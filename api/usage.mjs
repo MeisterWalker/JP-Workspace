@@ -1,0 +1,85 @@
+import {createHash} from 'node:crypto';
+
+const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
+const ID=/^[a-zA-Z0-9_-]{16,80}$/;
+const SCRIPT=`
+local action=ARGV[1]
+local browser=ARGV[2]
+local tab=ARGV[3]
+local tool=ARGV[4]
+local now=tonumber(ARGV[5])
+local cutoff=now-90000
+local ids={'chat-formatter','pif-quote','pay-off','payroll-deposits'}
+local rate=redis.call('INCR',KEYS[5])
+if rate==1 then redis.call('EXPIRE',KEYS[5],60) end
+if rate>900 then return cjson.encode({limited=true}) end
+redis.call('HSETNX',KEYS[3],'startedAt',now)
+redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',cutoff)
+if action=='heartbeat' or action=='leave' then
+ for _,id in ipairs(ids) do redis.call('ZREM',KEYS[1],browser..'|'..tab..'|'..id) end
+ if action=='heartbeat' then
+  redis.call('ZADD',KEYS[1],now,browser..'|'..tab..'|'..tool)
+  redis.call('EXPIRE',KEYS[1],180)
+ end
+end
+if action=='use' then
+ local fresh=redis.call('SET',KEYS[4],'1','NX','EX',604800)
+ if fresh then redis.call('HINCRBY',KEYS[2],tool,1) end
+end
+local tools={}
+local perBrowser={}
+local online={}
+local total=0
+for _,id in ipairs(ids) do
+ local uses=tonumber(redis.call('HGET',KEYS[2],id) or '0')
+ tools[id]={online=0,uses=uses}
+ perBrowser[id]={}
+ total=total+uses
+end
+local live=redis.call('ZRANGEBYSCORE',KEYS[1],'('..cutoff,'+inf')
+for _,member in ipairs(live) do
+ local b,t,id=string.match(member,'^([^|]+)|([^|]+)|([^|]+)$')
+ if tools[id] then online[b]=true;perBrowser[id][b]=true end
+end
+local count=0
+for _ in pairs(online) do count=count+1 end
+for _,id in ipairs(ids) do for _ in pairs(perBrowser[id]) do tools[id].online=tools[id].online+1 end end
+return cjson.encode({configured=true,onlineNow=count,totalUses=total,tools=tools,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})
+`;
+
+function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.end(JSON.stringify(data));}
+async function bodyOf(req){
+ if(typeof req.body==='object'&&req.body!==null&&!Buffer.isBuffer(req.body)){if(Buffer.byteLength(JSON.stringify(req.body))>2048)throw Error('large');return req.body;}
+ let text=typeof req.body==='string'?req.body:Buffer.isBuffer(req.body)?req.body.toString('utf8'):'';
+ if(req.body===undefined){for await(const chunk of req){text+=chunk.toString();if(Buffer.byteLength(text)>2048)throw Error('large');}}
+ if(Buffer.byteLength(text)>2048)throw Error('large');return JSON.parse(text);
+}
+export default async function handler(req,res){
+ if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(res,405,{error:'Method not allowed'});}
+ let action='stats',clientId='',tabId='',tool='',eventId='none';
+ if(req.method==='POST'){
+  const origin=req.headers.origin,host=req.headers.host;
+  if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
+  let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
+  const allowed=['action','clientId','tabId','tool','eventId'];
+  if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
+  ({action,clientId,tabId,tool,eventId='none'}=body);
+  if(!['heartbeat','leave','use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
+  if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
+  if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
+  if(action==='leave')tool='';
+ }
+ const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
+ if(!url||!token)return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
+ try{
+  const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.upstash.io'))throw Error('config');
+  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
+  const rateId=createHash('sha256').update(token+'|'+ip).digest('hex').slice(0,24);
+  const prefix=process.env.VERCEL_ENV==='preview'?'jp:{workspace-preview}:usage:v1':'jp:{workspace}:usage:v1';
+  const command=['EVAL',SCRIPT,5,prefix+':live',prefix+':counts',prefix+':meta',prefix+':event:'+eventId,prefix+':rate:'+rateId,action,clientId,tabId,tool,Date.now()];
+  const response=await fetch(parsed.href.replace(/\/$/,''),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error('upstream');const result=await response.json();if(result.error||typeof result.result!=='string')throw Error('upstream');const stats=JSON.parse(result.result);
+  if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
+  return send(res,200,stats);
+ }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
+}
