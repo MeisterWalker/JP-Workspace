@@ -130,13 +130,13 @@ The following requirements were explicitly approved by the user and **MUST** be 
 
 ---
 
-## 7. Current Working State (as of session 5)
+## 7. Current Working State (as of session 6 — Knowledge Base Integration)
 
 | File | Lines | Uncommitted Status |
 | :--- | ---: | :--- |
-| `app.js` | 1770 | Modified (unstaged) |
-| `index.html` | 1121 | Modified (unstaged) |
-| `style.css` | 1832 | Modified (unstaged) |
+| `app.js` | ~3703 | Modified (unstaged) |
+| `index.html` | ~1344 | Modified (unstaged) |
+| `style.css` | Modified | Modified (unstaged) |
 | `DEVELOPMENT_HANDOFF.md` | — | Untracked |
 
 **Verified via headless Chrome screenshots** (stored in artifact dir):
@@ -147,16 +147,133 @@ The following requirements were explicitly approved by the user and **MUST** be 
 | `live_homepage_light.png` | Homepage light mode — `?theme=light` URL param working correctly |
 | `live_phonedesk.png` | Phone Desk / Notes with interest adjustment |
 | `live_chatdesk.png` | Chat Desk / Five9 Formatter |
+| `notes_interest_adj.png` | PIF interest adjustment calculator (empty state) |
+| `notes_interest_adj_active.png` | PIF interest adjustment calculator (populated, `$104.91 - $96.17= Y $8.74`) |
 
 **No commits, pushes, or Vercel deployments have been made.** Awaiting user approval before any deployment gate steps.
 
 ---
 
-## 8. Known Remaining Items
+## 8. Session 6 — Knowledge Base Integration (COMPLETED)
+
+### Phase 1: Source Extraction ✅
+
+| Source File | Date | Extracted |
+| :--- | :--- | :--- |
+| `CUSTOMER_FAQ_S__7_18_25.xlsx` | 7/18/25 | 18 FAQs across 4 categories |
+| `epic-required-note-templates.html` | 10.21.26 | 62 EPIC Note templates across 5 categories |
+
+**FAQ Categories (18 total):**
+- Tribal & Licensing (3)
+- Payments & Payoffs (5)
+- Credit & Eligibility (5)
+- Company & Call Center (5)
+
+**EPIC Note Categories (62 total):**
+- Payments & Banking (16)
+- Verification & Underwriting (19)
+- Account Servicing & Legal (19)
+- Collections & Settlements (3)
+- Call Dispositions (5)
+
+Scratch data files (read-only reference, not in repo):
+- `faqs_data.mjs` — 18 FAQ objects with categories, aliases, and approved canned responses
+- `epic_notes_data.mjs` — 62 EPIC Note template objects with placeholders, instructions, and KB links
+
+### Phase 2: HTML Structure (`index.html`) ✅
+
+Phone Desk subnav tabs (in order):
+1. `tab-phone-notes` → EPIC Notes (`#notesview`, line 468)
+2. `tab-phone-faqs` → Customer FAQs (`#faqview`, line 762)
+3. `tab-phone-quote` → PIF Quote
+4. `tab-phone-brands` → Brand Directory
+5. `tab-phone-payroll` → Payroll Deposit Finder
+
+**`#notesview` contains:**
+- Header search input (`notes-search-input`)
+- 6 category filter chips (All, Payments & Banking, Verification & Underwriting, Account Servicing & Legal, Collections & Settlements, Call Dispositions)
+- Template selector dropdown (`notes-template-select`, grouped by `<optgroup>`)
+- Instruction card (`notes-instruction-card`)
+- KB link (`notes-kb-link`)
+- PAY IN FULL form (all 9 fields — preserved exactly from session 3–4)
+- Dynamic placeholder form container (`notes-dynamic-form`)
+- Output textarea (`notes-output`)
+- `Copy Title` + `Copy Complete Note` buttons
+
+**`#faqview` contains:**
+- Search input (`faq-search-input`)
+- 4 category chips (All, Tribal & Licensing, Payments & Payoffs, Credit & Eligibility, Company & Call Center)
+- FAQ master list (`faq-list-container`)
+- Detail pane (`faq-detail-pane`) with approved response card
+- `Copy Response` + `Copy Q&A` buttons
+
+**`#command-list`** has `open-faqs` command item (Ctrl+K palette).
+
+**Homepage shortcuts** include `home-shortcut-faqs` button.
+
+### Phase 3: CSS (`style.css`) ✅
+
+~400 lines appended covering:
+`.notes-header`, `.faq-workbench-card`, `.faq-item`, `.faq-detail-pane`, `.faq-response-card`, `.dynamic-placeholder-group`, `.dynamic-yn-btn`, `.note-output-subject-bar`, `mark.search-highlight`
+
+### Phase 4: app.js (FULLY REBUILT) ✅
+
+The full `app.js` was assembled via build scripts (see scratch dir) and verified with Node.js syntax check and unit tests.
+
+**Key functions added:**
+
+| Function | Purpose |
+| :--- | :--- |
+| `escapeHtml(str)` | XSS-safe HTML escaping (line 152) — CRITICAL, was missing in prior build |
+| `parseTemplatePlaceholders(template)` | Regex extracts `[PLACEHOLDER]` tokens from EPIC note body |
+| `selectEpicNote(noteId, preserveSearch)` | Switches active template, updates UI, KB links, instruction card |
+| `renderDynamicForm(note)` | Generates text/Y-N input rows for all placeholders in chosen template |
+| `updateDynamicNote()` | Fills template body with live form values → output textarea |
+| `populateNotesTemplateSelect(filteredNotes)` | Groups 62 templates into 5 `<optgroup>` sections |
+| `filterEpicNotes()` | Search + category chip filter for template picker |
+| `copyNoteTitle()` | Copies note title to clipboard |
+| `updateNotes()` | Full PAY IN FULL notation generator (all 9 fields, preserved) |
+| `calculateInterestAdjustment()` | PIF interest fee calculator (`$104.91 - $96.17= Y $8.74`) |
+| `searchFaqs(query, category)` | Relevance-scored FAQ search (title > aliases > body) |
+| `renderFaqList()` | Master FAQ list with `<mark>` highlights |
+| `selectFaqItem(faqId)` | Selects and renders FAQ detail pane |
+| `renderFaqDetail(faq)` | Detail card with keyword pills and copy buttons |
+| `showSection(section)` | Updated to handle `'faqs'` / `'faqview'` |
+| `routeTo(desk, section)` | Updated with `'faqs'` section and `#customer-faqs` hash |
+| `restoreRoute()` | Updated for `#customer-faqs`, `#faqs`, `#faq` hashes |
+| `filterCommands(query)` | Multi-category search — appends dynamic FAQ + EPIC Notes results |
+| `executeCommand(id)` | Handles `select-faq:<id>`, `select-note:<id>`, `open-faqs` |
+
+**Unit Test Results (all passed):**
+- Interest adjustment: `$104.91 - $96.17= Y $8.74` ✅
+- Tribal FAQ search returns correct result ✅
+- Military FAQ search returns correct result ✅
+- 219 total placeholders across 62 templates ✅
+- Node.js syntax check (`node -c app.js`): **PASSED** ✅
+
+### Scratch Files (reference only, not in repo)
+
+Location: `C:\Users\MintoPH15\.gemini\antigravity\brain\13436070-4a0b-4461-b981-fe9e48a39457\scratch\`
+
+| File | Purpose |
+| :--- | :--- |
+| `faqs_data.mjs` | FAQ source data module (18 items) |
+| `epic_notes_data.mjs` | EPIC Notes source data module (62 items) |
+| `categorized_faqs.json` | Categorized FAQ export |
+| `epic_notes.json` | EPIC Notes export |
+| `assembled_app.js` | Pre-escapeHtml build of app.js |
+| `build_app.mjs` | Assembly script |
+| `insert_escape.mjs` | Script that injected `escapeHtml` into app.js |
+| `test_assembled.mjs` | Unit tests (all passing) |
+
+---
+
+## 9. Known Remaining Items
 
 | Item | Priority | Notes |
 | :--- | :---: | :--- |
-| Commit & push all changes to `main` or `redesign/raycast-desks` | High | Requires explicit user approval |
-| Vercel deploy | High | Requires explicit user approval |
-| `module.exports` CJS block at EOF of `app.js` | Low | Added for Node test runner; harmless in browser (guarded by `typeof module !== 'undefined'`) |
-| `serve_once.mjs` + `capture_views.mjs` temp files in repo root | Low | Should be deleted before commit |
+| **Commit & push all changes to `main`** | 🔴 High | Requires explicit user approval — do NOT auto-commit |
+| **Vercel production deploy** | 🔴 High | Requires explicit user approval — do NOT auto-deploy |
+| **Live browser verification** of `#notesview` and `#faqview` | 🟡 Medium | Syntax and unit tests pass; visual browser check still needed |
+| `module.exports` CJS block at EOF of `app.js` | 🟢 Low | Harmless in browser (guarded by `typeof module !== 'undefined'`) |
+| Temp files in repo root (`serve_once.mjs`, `capture_views.mjs`) | 🟢 Low | Delete before commit |

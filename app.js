@@ -149,6 +149,15 @@ const payoffBrands = Object.keys(defaultBrandPhones);
 function localDateValue(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
+function escapeHtml(str) {
+  if (!str && str !== 0) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 function responseDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
   const [year, month, day] = value.split('-').map(Number), d = new Date(year, month - 1, day);
@@ -584,7 +593,1227 @@ for (const [id, section] of [
 phoneNote();
 updateResponses();
 
-// --- 6B. PHONE DESK NOTES & EPICLOAN NOTATION GENERATOR ---
+// --- 6B. EPIC REQUIRED NOTES & NOTATION GENERATOR ---
+const customerFaqsData = [
+  {
+    "id": "faq-licensed",
+    "question": "Are you licensed in my state? If not why?",
+    "answer": "The loans are originated on Tribal Land. The laws of the Tribe govern the Loan Agreement. For more information about Tribal loans, please visit our website.",
+    "aliases": [
+      "license",
+      "licensed",
+      "state license",
+      "tribal",
+      "tribal land",
+      "legal",
+      "legality",
+      "sovereign",
+      "governing law"
+    ],
+    "category": "Tribal & Licensing"
+  },
+  {
+    "id": "faq-payoff-penalty",
+    "question": "Can I pay the account off prior to the due date without a penalty?",
+    "answer": "Yes, there are no penalties for early payoffs. You will only pay interest for the time the loan is outstanding. We encourage our customers to pay off the loan early to save money on interest. ",
+    "aliases": [
+      "early payoff",
+      "penalty",
+      "prepayment",
+      "pre-payment",
+      "pay early",
+      "save interest",
+      "pif penalty"
+    ],
+    "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-monthly-payments",
+    "question": "Can I set up monthly payments?",
+    "answer": "The payment schedule is generated to match your pay frequency.",
+    "aliases": [
+      "monthly",
+      "frequency",
+      "schedule",
+      "pay frequency",
+      "biweekly",
+      "change schedule",
+      "payment schedule"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-ach-or-mail",
+    "question": "Do I have to make payments via ACH or can I mail in my payments?",
+    "answer": "ACH is the quickest and easiest method to make payments and avoid late fees and penalties. We do accept other payment methods such as debit cards, cashier's checks, or money orders. ",
+    "aliases": [
+      "mail",
+      "mail payment",
+      "ach",
+      "payment method",
+      "debit card",
+      "cashiers check",
+      "money order",
+      "check",
+      "ways to pay"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-military",
+    "question": "Do you offer loans to military members?",
+    "answer": "Unfortunately, we do not have products available for Military members at this time. ",
+    "aliases": [
+      "military",
+      "armed forces",
+      "service member",
+      "veteran",
+      "mla",
+      "active duty",
+      "defense"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-credit-checks",
+    "question": "Do you run credit checks? Do you report to Credit Bureaus? ",
+    "answer": "We do not run or report credit to any of the 3 major credit bureaus. We do run and report credit to National databases including but not limited to Clarity and Factor Trust.",
+    "aliases": [
+      "credit check",
+      "credit bureau",
+      "experian",
+      "equifax",
+      "transunion",
+      "clarity",
+      "factor trust",
+      "credit score",
+      "reporting"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-loan-in-state",
+    "question": "Do you loan in my State?",
+    "answer": "States we lend in do change and you are welcome to check our website for States we do not lend in. ",
+    "aliases": [
+      "state",
+      "lend in state",
+      "eligible states",
+      "where do you lend",
+      "availability",
+      "restricted states"
+    ],
+    "category": "Tribal & Licensing"
+  },
+  {
+    "id": "faq-credit-serve",
+    "question": "Do you work for Credit Serve?",
+    "answer": "I am an authorized call center representative for (Insert Portfolio Name) located in (Insert Call Center State).",
+    "aliases": [
+      "credit serve",
+      "who do you work for",
+      "call center",
+      "third party",
+      "portfolio"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-funding-time",
+    "question": "How long will it take to get my money if I am approved?",
+    "answer": "As soon as the next business day. The exact time will depend on your bank's processing schedule and policies. Weekends and Holiday's are not considered a business day.",
+    "aliases": [
+      "how long",
+      "funding time",
+      "when do i get money",
+      "deposit time",
+      "next business day",
+      "turnaround",
+      "funds"
+    ],
+    "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-unemployed",
+    "question": "I am unemployed, do I qualify or can I get a loan?",
+    "answer": "We do accept all forms of income including unemployment and you are welcome to apply. ",
+    "aliases": [
+      "unemployed",
+      "unemployment",
+      "jobless",
+      "no job",
+      "income qualification",
+      "benefits"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-income-minimum",
+    "question": "I only make $X a month will I qualify for a loan?",
+    "answer": "Income is one of the factors in determining whether your information meets our lending criteria, and you are welcome to apply. ",
+    "aliases": [
+      "income",
+      "make a month",
+      "salary",
+      "low income",
+      "minimum income",
+      "how much income"
+    ],
+    "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-bad-credit",
+    "question": "Is bad credit okay? ",
+    "answer": "We consider all types of credit backgrounds. You are welcome to apply.",
+    "aliases": [
+      "bad credit",
+      "poor credit",
+      "no credit",
+      "low score",
+      "credit score requirement",
+      "approval with bad credit"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-change-payment-date",
+    "question": "What if I have to make a change to my payment date?",
+    "answer": "In order to make any changes to the payment schedule, you will need to contact a customer service representative no later than three (3) business days prior to your next scheduled Payment. Would you like me to provide you with the customer service phone number?",
+    "aliases": [
+      "change date",
+      "reschedule",
+      "due date",
+      "move payment",
+      "postpone",
+      "3 business days",
+      "courtesy"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-apr",
+    "question": "What is the APR% of your loans?",
+    "answer": "There are many factors that go into determining the APR %. APR varies between customers and their specific loan situation. This is an expensive form of credit, therefore, we encourage customers to pay off their loans as soon as possible. ",
+    "aliases": [
+      "apr",
+      "interest rate",
+      "rate",
+      "percentage",
+      "how much interest",
+      "cost of loan",
+      "expensive"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-highest-amount",
+    "question": "What is the highest loan amount I can get with your company?",
+    "answer": "There are many factors that go into determining loan amount eligibility. As a first-time customer, we do offer loans up to $3000.",
+    "aliases": [
+      "highest amount",
+      "maximum loan",
+      "max amount",
+      "how much can i borrow",
+      "3000",
+      "limit",
+      "first time customer"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-location",
+    "question": "Where are you located?",
+    "answer": "Loans are originated on Tribal Land. I am an authorized call center representative located in a call center in (Insert Call Center State).",
+    "aliases": [
+      "location",
+      "where are you",
+      "office",
+      "headquarters",
+      "call center location",
+      "address",
+      "tribal land"
+    ],
+    "category": "Tribal & Licensing"
+  },
+  {
+    "id": "faq-call-center-name",
+    "question": "What is the name of the Call Center you work for? ",
+    "answer": "I am not authorized to provide any information regarding the confidential terms within the contractual relationship between my employer and any third party.",
+    "aliases": [
+      "call center name",
+      "name of call center",
+      "who is your employer",
+      "agency name",
+      "company name"
+    ],
+    "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-company-name",
+    "question": "What is the name of the company you work for? ",
+    "answer": "I am an authorized call center representative for (Insert Portfolio Name) located in (Insert Call Center State).",
+    "aliases": [
+      "company name",
+      "what company",
+      "who do you work for",
+      "lender name",
+      "portfolio name"
+    ],
+    "category": "Company & Call Center"
+  }
+];
+const epicNotesData = [
+  {
+    "id": "note-ach-correction-codes",
+    "title": "ACH CORRECTION CODES",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/ach-correction-codes-2",
+    "kbText": "https://operations.helpdocsonline.com/ach-correction-codes",
+    "instructions": "",
+    "body": "C-Code (Insert C-Code) acknowledged and updated.",
+    "aliases": [
+      "ach",
+      "c-code",
+      "correction",
+      "nacha",
+      "return code",
+      "update banking"
+    ]
+  },
+  {
+    "id": "note-ach-reinstatement",
+    "title": "ACH REINSTATEMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/ach-reinstatement-procedure-2",
+    "kbText": "https://operations.helpdocsonline.com/ach-reinstatement-procedure-2",
+    "instructions": "",
+    "body": "Customer requested to reinstate ACH Authorization on (Insert Date of Request MM/DD/YY).\nSupervisor completed the reinstatement: (Name of Supervisor)\nACH REINSTATMENT DISCLOSURE READ: (Y/N)",
+    "aliases": [
+      "reinstate",
+      "ach resume",
+      "ach authorization",
+      "reinstatement disclosure"
+    ]
+  },
+  {
+    "id": "note-ach-revoke-all-payments",
+    "title": "ACH REVOKE - ALL FUTURE PAYMENTS",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/ach-revocation-procedure",
+    "kbText": "https://operations.helpdocsonline.com/ach-revocation-procedure",
+    "instructions": "",
+    "body": "Customer requested ACH Revocation for all Future Payments on (Insert Date of Request MM/DD/YY)\nACH Authorization has been Revoked: (Y/N)\nAccount Flagged as ACH Revocation: (Y/N)\nNew Payment Method: (Insert New Payment Method Debit, CC, or Money Order)\nACH REVOKE EMAIL SENT: (Y/N)\nSUPERVISOR EMAILED: (Y/N)",
+    "aliases": [
+      "revoke",
+      "cancel ach",
+      "stop ach",
+      "all payments",
+      "future payments",
+      "debit payment"
+    ]
+  },
+  {
+    "id": "note-ach-revoke-single-payment",
+    "title": "ACH REVOKE - SINGLE PAYMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/ach-revocation-procedure",
+    "kbText": "https://operations.helpdocsonline.com/ach-revocation-procedure",
+    "instructions": "",
+    "body": "Customer requested ACH Revocation Only for Next Upcoming Payment on (Insert Date of Request MM/DD/YY)\nPayment due on (Insert Payment Due Date Changed MM/DD/YY) was changed from ACH to Debit.\nSUPERVISOR EMAILED: (Y/N)",
+    "aliases": [
+      "revoke single",
+      "one payment ach",
+      "switch to debit",
+      "stop payment"
+    ]
+  },
+  {
+    "id": "note-banking-changes-agent-portal",
+    "title": "BANKING CHANGES AGENT PORTAL",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/banking-change-alert",
+    "kbText": "https://operations.helpdocsonline.com/banking-change-alert",
+    "instructions": "",
+    "body": "Application Withdrawn: (Y/N)\nDuplicate Banking Data Note present: (Y/N)",
+    "aliases": [
+      "banking changes",
+      "portal banking",
+      "duplicate banking",
+      "withdrawn"
+    ]
+  },
+  {
+    "id": "note-banking-verification-manual-3way",
+    "title": "BANKING VERIFICATION - MANUAL VERIFICATION: 3-WAY CALL",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/banking-verification-3-way-call",
+    "kbText": "https://operations.helpdocsonline.com/banking-verification-3-way-call",
+    "instructions": "MANUAL PROCESS - ONLY USED IF AGENT PORTAL HAS A SYSTEM OUTAGE",
+    "body": "3-Way Call completed: (Y/N)\nABA & Account Number Verified: (Y/N)\nACH Restrictions: (Y/N)\nAccount Balance: (Insert Current Account Balance Amount $XXX.XX)\nDirect Deposit Coming From: (Insert Name of Employer on the Direct Deposit)\nList Dates & Amounts of Last 4 Direct Deposit Payments: (Insert Dates & Amounts of last 4 Direct Deposits)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nCompetitor Loans: (Insert Number of Competitor Loans)\nCompetitor NSF's: (Insert Number of NSF's)\nQualification Amount: (Insert the Amount of the Loan the Customer is Qualified for $XXX.XX)\nAccepted Amount: (Insert the Amount of the Loan that the Customer Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Sign: (Y/N)\nVBT/SMS Opt-in: (Y/N)",
+    "aliases": [
+      "3-way",
+      "three way call",
+      "manual verification",
+      "bank verify",
+      "system outage"
+    ]
+  },
+  {
+    "id": "note-banking-verification-payment-3way",
+    "title": "BANKING VERIFICATION - PAYMENT VERIFICATION: 3-WAY CALL",
+    "category": "Verification & Underwriting",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Bank Verification Completed to verify ACH Payment on: (Insert Date MM/DD/YY)\nBanking Verification Completed Via: (Insert 3-Way Bank Call or DL)\nACH Posted Successfully: (Y/N)",
+    "aliases": [
+      "payment verification",
+      "3-way payment",
+      "ach posted",
+      "decisionlogic dl"
+    ]
+  },
+  {
+    "id": "note-bk-info-change-to-attorney",
+    "title": "BANKRUPTCY PROCEDURE: CUST. REQUESTED INFO. CHANGE TO BK ATTORNEY'S INFO",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "kbText": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "instructions": "",
+    "body": "Customer requested the following account information be changed to the BK Attorney's Information:\nEmail: (Insert Email Change Request)\nPhone #: (Insert Phone # Change Request)\nAddress: (Insert Address Change Request)\nDID NOT CHANGE THE INFORMATION ON THE ACCOUNT IN EPIC: (Y/N)",
+    "aliases": [
+      "bankruptcy",
+      "bk attorney",
+      "attorney info",
+      "lawyer",
+      "legal"
+    ]
+  },
+  {
+    "id": "note-bk-attorney-retained",
+    "title": "BANKRUPTCY PROCEDURE: ATTORNEY RETAINED",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "kbText": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "instructions": "",
+    "body": "Notification of Bankruptcy via: (Insert Method of Notification Phone, Email, Live Chat, SMS, Physical Mail, Electronically)\nAttorney's Name: (Insert Attorney's Name)\nAttorney's Phone Number: (Insert Attorney's Phone Number)\nCase Number: (Insert Case Number)\nBankruptcy Chapter Filed: (Insert Chapter Filed)\nDate the BK was Filed: (Insert Date BK was Filed MM/DD/YY)\nAdvised customer Confirmation of BK must be received within 30 days of today's date, or normal activity will resume: (Y/N)\nAdvised customer Attorney communications must be sent to management@insertdba.com: (Y/N)\nBANKRUPTCY INFORMATION REQUIRED EMAIL SENT TO CUSTOMER: (Y/N)\nAccount has been placed in Bankruptcy Status in EPIC: (PENDING OR CONFIRMED)\nACH Authorization has been Revoked: (Y/N)\nRequired Bankruptcy Documentation Uploaded: (Y/N)",
+    "aliases": [
+      "bankruptcy",
+      "attorney retained",
+      "chapter 7",
+      "chapter 13",
+      "bk case number"
+    ]
+  },
+  {
+    "id": "note-bk-no-attorney-retained",
+    "title": "BANKRUPTCY PROCEDURE: NO ATTORNEY RETAINED",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "kbText": "https://operations.helpdocsonline.com/bankruptcy-procedure-2",
+    "instructions": "",
+    "body": "Notification of Bankruptcy via: (Insert Method of Notification Phone, Email, Live Chat, SMS, Physical Mail, Electronically)\nAttorney's Name: (Insert Attorney's Name)\nAttorney's Phone Number: (Insert Attorney's Phone Number)\nCase Number: (Insert Case Number)\nBankruptcy Chapter Filed: (Insert Chapter Filed)\nDate the BK was Filed: (Insert Date BK was Filed MM/DD/YY)\nAdvised customer Confirmation of BK must be received within 30 days of today's date, or normal activity will resume: (Y/N)\nAdvised customer Attorney communications must be sent to management@insertdba.com: (Y/N)\nBANKRUPTCY INFORMATION REQUIRED EMAIL SENT TO CUSTOMER: (Y/N)\nAccount has been placed in Bankruptcy Status in EPIC: (PENDING OR CONFIRMED)\nACH Authorization has been Revoked: (Y/N)\nRequired Bankruptcy Documentation Uploaded: (Y/N)",
+    "aliases": [
+      "pro se",
+      "no attorney",
+      "bankruptcy self",
+      "bk filing"
+    ]
+  },
+  {
+    "id": "note-cease-desist-request",
+    "title": "CEASE & DESIST REQUEST",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/cease-desist-process",
+    "kbText": "https://operations.helpdocsonline.com/cease-desist-process",
+    "instructions": "Select Verbal or Written Request format. If written, note must specify document was uploaded.",
+    "body": "Type: Verbal\n\nFuture Communication: Customer requested no future communications via any method.\n\nAction Taken on the Account:\nCease & Desist Flag Applied: (Y/N)\nPhone Numbers DNC'D: (Y/N)\nEmail and SMS opted out of both Operational and Marketing: (Y/N)\nAdvised customer to formally place their Cease & Desist request in writing and provided email and mailing address: (Y/N)\n\n---\n\nType: Written Request (If it is a written request, a note must specify that the document was uploaded)\n\nFuture Communication: Customer requested no future communications via any method\n\nAction Taken on the Account:\nCease & Desist Flag Applied: (Y/N)\nPhone Numbers DNC'd: (Y/N)\nEmail and SMS opted out of both Operational and Marketing: (Y/N)\nCease & Desist Written Request Uploaded to Documents: (Y/N)",
+    "aliases": [
+      "c&d",
+      "cease and desist",
+      "stop calling",
+      "stop contact",
+      "do not contact",
+      "harassment"
+    ]
+  },
+  {
+    "id": "note-cccs-info-change",
+    "title": "CCCS: CUST. REQUESTED INFO. CHANGE TO CCCS INFO.",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/cccs/debt-consolidation-process",
+    "kbText": "https://operations.helpdocsonline.com/cccs/debt-consolidation-process",
+    "instructions": "",
+    "body": "Customer requested the following account information be changed to the CCCS companies information:\nEmail: (Insert Email Change Request)\nPhone #: (Insert Phone # Change Request)\nAddress: (Insert Address Change Request)\nDID NOT CHANGE THE INFORMATION ON THE ACCOUNT IN EPIC: (Y/N)",
+    "aliases": [
+      "cccs info",
+      "consumer credit counseling",
+      "debt settlement info"
+    ]
+  },
+  {
+    "id": "note-cccs-debt-consolidation",
+    "title": "CCCS/DEBT CONSOLIDATION",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/cccs/debt-consolidation-process",
+    "kbText": "https://operations.helpdocsonline.com/cccs/debt-consolidation-process",
+    "instructions": "",
+    "body": "Customer advised enrolled in CCCS/Debt Consolidation. Advised customer of the following requirements:\nCCCS Company Name: (Insert CCCS Company Name)\nCCCS Phone Number: (Insert CCCS Company Phone Number)\nCCCS Account #: (Insert CCC Company Account Number)\nAdvised customer that CCCS communications must be sent to management@insertdba.com: (Y/N)\nAdvised customer unable to speak directly with the CCCS company until we are provided with Power of Attorney (POA): (Y/N)\nAdvised customer CCCS confirmation and POA must be obtained within 30 days, or normal activity will resume: (Y/N)\nCCCS/DEBT CONSOLIDATION INFORMATION REQUIRED EMAIL SENT TO CUSTOMER: (Y/N)\nAccount has been placed in CCCS Status in EPIC: (PENDING OR CONFIRMED)\nACH Authorization has been Revoked: (Y/N)\nRequired CCCS Documentation/POA Uploaded: (Y/N)",
+    "aliases": [
+      "cccs",
+      "debt consolidation",
+      "poa",
+      "power of attorney",
+      "settlement company"
+    ]
+  },
+  {
+    "id": "note-change-of-address-physical",
+    "title": "CHANGE OF ADDRESS (PHYSICAL MOVE)",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/change-of-address-process",
+    "kbText": "https://operations.helpdocsonline.com/change-of-address-process",
+    "instructions": "",
+    "body": "Customer requested a Change of Address due to a physical move.\nAddress Updated in EPIC Account: (Y/N)\nDid the customer move to a State that does not support ACH Processing: (Y/N)\nUpdated Payment Method to (If applicable): (Debit Card, Cashiers Check or Money Order)\nDid the customer move to a State that required an ACH Endpoint Update: (Y/N)\nUpdated ACH Endpoint to (if applicable): (PDS OR VIKING)",
+    "aliases": [
+      "moved",
+      "relocation",
+      "state change",
+      "endpoint",
+      "pds",
+      "viking"
+    ]
+  },
+  {
+    "id": "note-client-banking-not-unique",
+    "title": "CLIENT BANKING INFO. - NOT UNIQUE",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
+    "kbText": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
+    "instructions": "",
+    "body": "Alert received for Bank Account info Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the bank account info.)\nBoth Accounts share both the same Routing and Account Number: (Y/N)\nBoth Accounts only share the Account Number: (Y/N)\nBrief Description of the investigation (See Client Does Not Have Unique Info. Process for examples):\nDid the Investigation Require Supervisor Approval: (Y/N)",
+    "aliases": [
+      "duplicate bank",
+      "shared account",
+      "fraud alert",
+      "not unique"
+    ]
+  },
+  {
+    "id": "note-client-cell-not-unique",
+    "title": "CLIENT CELL PHONE # - NOT UNIQUE",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
+    "kbText": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
+    "instructions": "",
+    "body": "Alert received for Cell Phone Number Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the cell phone # info.)\nRequested the newest account to provide an alternate phone number: (Insert New Cell Phone Number Provided)\nBrief Description of the Investigation: (See Client Does Not Have Unique Info. Process for examples):\nDid the Investigation Require Supervisor Approval: (Y/N)",
+    "aliases": [
+      "duplicate phone",
+      "shared cell",
+      "phone alert"
+    ]
+  },
+  {
+    "id": "note-customer-requested-settlement",
+    "title": "CUSTOMER REQUESTED SETTLEMENT",
+    "category": "Collections & Settlements",
+    "kbLink": "https://operations.helpdocsonline.com/agent-settlement-process",
+    "kbText": "https://operations.helpdocsonline.com/agent-settlement-process",
+    "instructions": "",
+    "body": "• Reason for the settlement:\n• Settlement offer:\n• Request submitted to supervisor for review: (YES/NO)",
+    "aliases": [
+      "settle",
+      "settlement offer",
+      "negotiate balance",
+      "discount payoff"
+    ]
+  },
+  {
+    "id": "note-customer-verification-cs",
+    "title": "CUSTOMER VERIFICATION (CUSTOMER SERVICE)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/customer-verification-process",
+    "kbText": "https://operations.helpdocsonline.com/customer-verification-process",
+    "instructions": "",
+    "body": "Disclosed Company Name & Agent Name: (Y/N)\nCall Monitoring Disclosure Read: (Y/N)\nVerified Customers Full name: (Y/N)\nVerified Email: (Y/N)\nVerified Cell Phone Number: (Y/N)\nVerified Last 4 of SSN or DOB: (Y/N)",
+    "aliases": [
+      "verification",
+      "cs verify",
+      "id check",
+      "call monitoring",
+      "dob ssn"
+    ]
+  },
+  {
+    "id": "note-customer-verification-gaia",
+    "title": "CUSTOMER VERIFICATION PROCESS (GAIA)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/customer-verification-process-2",
+    "kbText": "https://operations.helpdocsonline.com/customer-verification-process-2",
+    "instructions": "",
+    "body": "Disclosed Company Name & Agent Name: (Y/N)\nCall Monitoring Disclosure Read: (GAIA)\nEmail: (Y/N)\nVerified Identity via Customers Full name: (GAIA)\nCell Phone Number: (GAIA)\nLast 4 of SSN or DOB: (GAIA)",
+    "aliases": [
+      "gaia",
+      "gaia verification",
+      "portal verify"
+    ]
+  },
+  {
+    "id": "note-customer-verification-collections",
+    "title": "CUSTOMER VERIFICATION (COLLECTIONS)",
+    "category": "Verification & Underwriting",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Disclosed Company Name & Agent Name: (Y/N)\nCall Monitoring Disclosure and Mini Miranda Disclosure Read: (Y/N)\nVerified Customers Full name: (Y/N)\nVerified Email: (Y/N)\nVerified Cell Phone Number: (Y/N)\nVerified Last 4 of SSN or DOB: (Y/N)",
+    "aliases": [
+      "mini miranda",
+      "collections verify",
+      "fdcpa disclosure"
+    ]
+  },
+  {
+    "id": "note-collections-settlement-pif",
+    "title": "COLLECTIONS SETTLEMENT PIF",
+    "category": "Collections & Settlements",
+    "kbLink": "https://operations.helpdocsonline.com/settlement-calculator-customer",
+    "kbText": "https://operations.helpdocsonline.com/settlement-calculator-customer",
+    "instructions": "",
+    "body": "Customer requested to Pay in Full on (Insert Date of Request MM/DD/YY)\nPIF/SIF Processing Date: (Insert PIF/SIF Date MM/DD/YY)\nCurrent Balance: (Insert Current Balance Owing on the Account)\nPIF/SIF Amount as of Today: (Using SIF calculator - Insert PIF/SIF Amount $XXX.XX)\nPayment Method: (Insert Payment Method ACH, Debit, CC, or Money Order)\nPAYMENT DISCLOSURE READ: (Y/N)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nDifference between PIF vs. SIF: (Insert Amounts of PIF $XXX.XX vs. SIF $XXX.XX)\nNotified customer of pending payment (If applicable): (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "aliases": [
+      "sif",
+      "settlement in full",
+      "collections pif",
+      "sif calculator",
+      "waived balance"
+    ]
+  },
+  {
+    "id": "note-credit-freeze-denial",
+    "title": "CREDIT FREEZE DENIAL",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/credit-freeze-denial",
+    "kbText": "https://operations.helpdocsonline.com/credit-freeze-denial",
+    "instructions": "",
+    "body": "Denied for Credit Freeze.\nProvided the customer with the Clarity information (Y/N)\nAdd any other relevant information:",
+    "aliases": [
+      "credit freeze",
+      "clarity locked",
+      "frozen credit bureau"
+    ]
+  },
+  {
+    "id": "note-deceased-customer",
+    "title": "DECEASED CUSTOMER",
+    "category": "Account Servicing & Legal",
+    "kbLink": "http://operations.helpdocsonline.com/deceased-customer",
+    "kbText": "http://operations.helpdocsonline.com/deceased-customer",
+    "instructions": "",
+    "body": "Requested a copy of the Death Certificate: (Y/N)\nACH Authorization has been Revoked: (Y/N)\nAccount Flagged as ACH Revocation: (Y/N)\nEmailed Supervisor: (Y/N)",
+    "aliases": [
+      "deceased",
+      "passed away",
+      "death certificate",
+      "estate"
+    ]
+  },
+  {
+    "id": "note-denial",
+    "title": "DENIAL",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/denial",
+    "kbText": "https://operations.helpdocsonline.com/denial",
+    "instructions": "",
+    "body": "Loan was Denied: (Insert Reason for Denial)\nDENIAL DISCLOSURE READ: (Y/N)\nApplication Withdrawn: (Y/N)\nAdverse Action Letter Sent Automatically",
+    "aliases": [
+      "denied",
+      "decline",
+      "declined loan",
+      "adverse action"
+    ]
+  },
+  {
+    "id": "note-dnc",
+    "title": "DNC (DO NOT CALL)",
+    "category": "Account Servicing & Legal",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Customer Request to have (Home and or Cell) to be added to the Do Not Call list.\nPhone Number(s) DNC'D: (Y/N)",
+    "aliases": [
+      "dnc",
+      "do not call",
+      "remove number",
+      "stop calling"
+    ]
+  },
+  {
+    "id": "note-email-invalid",
+    "title": "EMAIL INVALID",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/email-invalid-flag-process",
+    "kbText": "https://operations.helpdocsonline.com/email-invalid-flag-process",
+    "instructions": "",
+    "body": "Updated Email in EPIC: (Y/N)\nOpt-In Script: (Y/N)\nMarketing Opt-In selected: (Y/N)\nEmail Invalid Flag removed: (Y/N)",
+    "aliases": [
+      "bad email",
+      "bounce email",
+      "remove invalid email flag",
+      "opt in email"
+    ]
+  },
+  {
+    "id": "note-esign-consent-opt-out",
+    "title": "E-SIGN CONSENT OPT-OUT",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/agent-utilized-flags",
+    "kbText": "https://operations.helpdocsonline.com/agent-utilized-flags",
+    "instructions": "",
+    "body": "Customer requested to opt out of electronic signature\nAccount Flagged as E-Sign Consent Opt-Out: (Y/N)",
+    "aliases": [
+      "esign opt out",
+      "paper disclosure",
+      "electronic signature revoke"
+    ]
+  },
+  {
+    "id": "note-follow-up-times-numbers",
+    "title": "FOLLOW UP TIMES / NUMBERS",
+    "category": "Verification & Underwriting",
+    "kbLink": "http://operations.helpdocsonline.com/follow-up-times",
+    "kbText": "http://operations.helpdocsonline.com/follow-up-times",
+    "instructions": "",
+    "body": "Follow Up Time Set to: (Insert Follow Up Time)\nFollow Up Numbers needed to Complete Loan: (Insert all Follow Up Numbers applicable 4, 6, 8, 9)",
+    "aliases": [
+      "follow up",
+      "f/u",
+      "followup numbers",
+      "callback time"
+    ]
+  },
+  {
+    "id": "note-general-questions",
+    "title": "GENERAL QUESTIONS",
+    "category": "Call Dispositions",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Customer inquired about (Insert Reason Customer Called), advised (Insert Information Provided by Agent)",
+    "aliases": [
+      "inquiry",
+      "general call",
+      "question",
+      "call notes"
+    ]
+  },
+  {
+    "id": "note-inactive-call",
+    "title": "INACTIVE CALL",
+    "category": "Call Dispositions",
+    "kbLink": "https://operations.helpdocsonline.com/inactive-campaign-scripts",
+    "kbText": "https://operations.helpdocsonline.com/inactive-campaign-scripts",
+    "instructions": "",
+    "body": "LVM: Inactive Call attempted to congratulate customer on VIP Status and invite them back to re-apply.\nNVML: Inactive Call attempted to congratulate customer on VIP Status and invite them back to re-apply.",
+    "aliases": [
+      "lvm",
+      "nvml",
+      "vip status",
+      "outbound campaign",
+      "reapply"
+    ]
+  },
+  {
+    "id": "note-interest-free-loan",
+    "title": "INTEREST-FREE LOAN",
+    "category": "Payments & Banking",
+    "kbLink": "http://operations.helpdocsonline.com/interest-free-loan-process",
+    "kbText": "http://operations.helpdocsonline.com/interest-free-loan-process",
+    "instructions": "",
+    "body": "Customer has scheduled Pay Off for the first payment date of (Insert First Payment Date MM/DD/YY).\nManaged Fee(s) due to Interest Free Promotion (if applicable): (Insert Amount of Fees Managed $XXX.XX)",
+    "aliases": [
+      "promo",
+      "interest free",
+      "0% interest",
+      "first payment payoff"
+    ]
+  },
+  {
+    "id": "note-lite-verify-stores-40-66",
+    "title": "LITE VERIFY (STORES 40 AND 66)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/store-40-lv",
+    "kbText": "https://operations.helpdocsonline.com/store-40-lv",
+    "instructions": "",
+    "body": "Lite Verify Verbal Verification:\nVerified Opted Into SMS Via Pin: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not Debit Consolidation: (Y/N)\nEmployment: (Y/N)\nPay Frequency: (Y/N)\nPay Date: (Y/N)\nCustomer's Current Address: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDate of Customers Last Direct Deposit: (MM/DD/YY)\nAmount of Last Direct Deposit: ($XXX.XX)\nDate of Customers Next Direct Deposit: (MM/DD/YY)",
+    "aliases": [
+      "lite verify",
+      "store 40",
+      "store 66",
+      "sms pin",
+      "direct deposit"
+    ]
+  },
+  {
+    "id": "note-loan-origination",
+    "title": "LOAN ORIGINATION",
+    "category": "Verification & Underwriting",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Qualification Amount: (Insert Qualification Amount $XXX.XX)\nAccepted Amount: (Insert Amount Accepted by Customer $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set to: (Insert Follow-Up Time)",
+    "aliases": [
+      "origination",
+      "new loan",
+      "funded",
+      "qualification amount"
+    ]
+  },
+  {
+    "id": "note-loan-rebuttal",
+    "title": "LOAN REBUTTAL",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/loan-rebuttal-process",
+    "kbText": "https://operations.helpdocsonline.com/loan-rebuttal-process",
+    "instructions": "",
+    "body": "The Customer Stated that: (Insert Customer Objection)\nOffered Rebuttal: (Y/N)\nName of Rebuttal Offered: (Payment Reduction, RC, Loan Increase, Premium Loan)\nCAT Team ONLY: (Standard, First Payment Discount, Interest Rate Reduction)\nCustomer Rebuttal Outcome: (Insert if Accepted/Declined)",
+    "aliases": [
+      "rebuttal",
+      "objection",
+      "payment reduction",
+      "cat team",
+      "discount offer"
+    ]
+  },
+  {
+    "id": "note-loan-transfer",
+    "title": "LOAN TRANSFER",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
+    "kbText": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
+    "instructions": "VERIFICATIONS ARE NOT REQUIRED FOR LOAN TRANSFERS FOR BANKING OR PAY DATE UPDATES. VERIFICATIONS ARE REQUIRED WHEN CONDUCTING LOAN TRANSFERS TO ST19 - DEFERRAL AND ST27- NEW TERMS.",
+    "body": "VBT (if applicable): (Y/N)\nVerified not Military (if applicable): (Y/N)\nVerified not in Bankruptcy (if applicable): (Y/N)\nVerified not in Debt Consolidation (if applicable): (Y/N)\nOriginal Store #: (Insert Original Store #)\nTransfer Store #: (Insert Transfer Store #)\nReason for Loan Transfer: (Insert Reason)\nVerified Correct Pay Dates (if applicable): (Y/N)\nVerified Banking ABA / Account Numbers (if applicable): (Y/N)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
+    "aliases": [
+      "transfer store",
+      "st19",
+      "st27",
+      "deferral",
+      "new terms",
+      "port loan"
+    ]
+  },
+  {
+    "id": "note-make-up-payment",
+    "title": "MAKE-UP PAYMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/pending-collections-schedule-a-make-up-payment",
+    "kbText": "https://operations.helpdocsonline.com/pending-collections-schedule-a-make-up-payment",
+    "instructions": "",
+    "body": "Make-up payment is scheduled via (Insert Payment Method ACH/Debit) on (Insert Date Schedule Date of Make up Payment MM/DD/YY) in the amount of ($XXX.XX)\nPAYMENT DISCLOSURE READ: (Y/N)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "aliases": [
+      "make up",
+      "missed payment",
+      "catch up",
+      "collections payment"
+    ]
+  },
+  {
+    "id": "note-manual-credit-agent",
+    "title": "MANUAL CREDIT - AGENT",
+    "category": "Payments & Banking",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "If a Loan Transfer is needed, Manual Credit must be completed before Loan Transfer. If ACH is revoked, ask customer for permission to temporarily reinstate ACH to complete request.",
+    "body": "Reason Manual Credit Request:\nManual Credit Request Submitted to Supervisor? (Y/N)\nInformed the customer that we will follow up once the request has been reviewed. This can take up to 3 business days. (Y/N)\n\nNOTE:\n• If a Loan Transfer is needed. The Manual Credit needs to be completed before the Loan Transfer.\n• If ACH is revoked, the Agent will need to ask the customer for permission to temporarily reinstate the ACH to complete the request if approved.",
+    "aliases": [
+      "credit refund",
+      "manual credit",
+      "supervisor credit",
+      "refund payment"
+    ]
+  },
+  {
+    "id": "note-multiple-payments",
+    "title": "MULTIPLE PAYMENTS",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/multiple-payment-disclosure",
+    "kbText": "https://operations.helpdocsonline.com/multiple-payment-disclosure",
+    "instructions": "",
+    "body": "Customer requested to make a total of (Insert Number of Payments X) payments in the amount of (Insert Amount of Payments $XXX.XX)\nPayment Frequency: (Insert Frequency Weekly, Bi-weekly, Semi-Monthly, Monthly)\nPayment Method: (Insert Payment Method ACH, Debit, CC, Money Order)\nPayment Dates: (Insert Payment Dates MM/DD/YY)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nPayment Authorization letter sent: (Y/N)\nMULTIPLE PAYMENT DISCLOSURE READ: (Y/N)\nADVISE CUSTOMER THIS IS IN ADDITION TO THEIR REGULAR SCHEDULED PAYMENT: (Y/N)",
+    "aliases": [
+      "split payments",
+      "multiple payments",
+      "extra payments",
+      "partial payments"
+    ]
+  },
+  {
+    "id": "note-ndr-ndu",
+    "title": "NDR/NDU (NEW DATA RECEIVED / NEW DATA UPDATED)",
+    "category": "Account Servicing & Legal",
+    "kbLink": "http://operations.helpdocsonline.com/new-data-ndr/ndu-manual-process",
+    "kbText": "http://operations.helpdocsonline.com/new-data-ndr/ndu-manual-process",
+    "instructions": "",
+    "body": "New Data received reviewed by the agent in the EPIC Account:\nIncome: (Y/N)\nNew Email: (Y/N)\nNew Phone: (Y/N)\nPay Frequency: (Y/N)\nState of Residence: (Y/N)\nDid the ACH Endpoint require an update due to State change? (Y/N)\nUpdated ACH Endpoint to (if applicable): (PDS OR VIKING)",
+    "aliases": [
+      "ndr",
+      "ndu",
+      "new data",
+      "address update",
+      "endpoint change"
+    ]
+  },
+  {
+    "id": "note-operations-support-request",
+    "title": "OPERATIONS SUPPORT REQUEST",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/operations-support-request",
+    "kbText": "https://operations.helpdocsonline.com/operations-support-request",
+    "instructions": "",
+    "body": "The customer requested (Insert Details of the customer request)\nRequest Follow Up was submitted to Operations (Y/N)",
+    "aliases": [
+      "ops support",
+      "escalation to ops",
+      "operations request",
+      "ticket"
+    ]
+  },
+  {
+    "id": "note-payment-plan",
+    "title": "PAYMENT PLAN",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/settlement-payment-plan-procedure",
+    "kbText": "https://operations.helpdocsonline.com/settlement-payment-plan-procedure",
+    "instructions": "",
+    "body": "Payment Plan has been scheduled with the following details:\nTotal Amount of Payment Plan: (Insert Total Amount of PP $XXX.XX)\nPayment Plan: Customer agreed to a total of (Insert Number of Payments X) payments in the amount of (Insert Amount of Payments $XXX.XX)\nPayment Plan Frequency: (Insert PP Frequency Weekly, Bi-weekly, Semi-Monthly, Monthly)\nPayment Method: (Insert Payment Method ACH, Debit, CC, Money Order)\nPayment Plan Start Date: (Insert Date of First Payment Due Date MM/DD/YY)\nPayment Plan End Date: (Insert Date of Last Payment Due Date MM/DD/YY)\nPAYMENT DISCLOSURE READ: (Y/N)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nPAYMENT PLAN EMAIL SENT: (Y/N)",
+    "aliases": [
+      "workout plan",
+      "installment plan",
+      "settlement plan",
+      "pay arrangement"
+    ]
+  },
+  {
+    "id": "note-pay-in-full",
+    "title": "PAY IN FULL",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/set-up-pay-in-full-process",
+    "kbText": "https://operations.helpdocsonline.com/set-up-pay-in-full-process",
+    "instructions": "Includes live Processing Difference and Interest Fee Adjustment calculator.",
+    "body": "Customer requested to Pay in Full on: (Insert Date the PIF was Requested MM/DD/YY)\nPIF Processing Date: (Insert Date when PIF will be Processed MM/DD/YY)\nPIF Amount: (Insert PIF Amount)\nPayment Method: (Insert Payment Method ACH, Debit, CC, Money Order)\nPAYMENT DISCLOSURE READ: (Y/N)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nNotified Customer of Pending Payment (if applicable): (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "aliases": [
+      "pif",
+      "pay off",
+      "pay in full",
+      "paid in full",
+      "settle loan"
+    ]
+  },
+  {
+    "id": "note-personal-check-payment-type",
+    "title": "PERSONAL CHECK PAYMENT TYPE",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/personal-check-payment-type-pending-applications",
+    "kbText": "https://operations.helpdocsonline.com/personal-check-payment-type-pending-applications",
+    "instructions": "",
+    "body": "Payment Type is Personal Check\nOffered ACH Rebuttal: (Y/N)\nAlternate Payment Method: (Debit Card, Cashiers Check, or Money Order)\nNotified Supervisor: (Y/N)",
+    "aliases": [
+      "paper check",
+      "personal check",
+      "check by mail"
+    ]
+  },
+  {
+    "id": "note-pif-quote-pending-existing",
+    "title": "PIF QUOTE (PENDING AND EXISTING LOANS)",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/pay-off-pif-quote-process",
+    "kbText": "https://operations.helpdocsonline.com/pay-off-pif-quote-process",
+    "instructions": "",
+    "body": "Customer Requested Pay in Full Quote\nAdvised PIF amount is: (Insert PIF Amount Quoted $XXX.XX) for pay off date of (Insert the Pay Off Date for the PIF Quote MM/DD/YY), advised customer quote is only good for the date quoted, as interest is accrued daily, and offered to set up payment for the customer.\nDid Customer Accept/Decline to Set Up PIF: (Insert Accepted/Declined)\nNotified Customer of Pending Payment (if applicable): (Y/N)",
+    "aliases": [
+      "quote",
+      "payoff quote",
+      "daily interest",
+      "pif amount"
+    ]
+  },
+  {
+    "id": "note-potential-fraud-manual",
+    "title": "POTENTIAL FRAUD (MANUAL PROCESS)",
+    "category": "Verification & Underwriting",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Verified caller's Phone Number, Email, and SSN: (Y/N)\nThe caller provided different information than what was on file in this account: (Y/N)\nAccount information was not changed, and the provided caller information is retained for fraud investigation below: (Y/N)\nPhone Number Provided: (Y/N)\nEmail Provided: (Y/N)\nSSN Provided: (Y/N)",
+    "aliases": [
+      "fraud",
+      "imposter",
+      "identity theft",
+      "suspicious caller",
+      "security alert"
+    ]
+  },
+  {
+    "id": "note-reschedule-payment",
+    "title": "RESCHEDULE PAYMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/reschedule-a-payment-process",
+    "kbText": "http://operations.helpdocsonline.com/reschedule-payment",
+    "instructions": "",
+    "body": "Customer Requested to Reschedule Payment from: (Insert Original Date MM/DD/YY) to (Insert Rescheduled Date MM/DD/YY).\nAdvised Customer Next Scheduled Payment is: (Insert Next Payment Date MM/DD/YY)\nCustomer Understood/Agreed: (Y/N)\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)\nRESCHEDULE PAYMENT DISCLOSURE READ: (Y/N)",
+    "aliases": [
+      "reschedule",
+      "extension",
+      "courtesy move",
+      "change due date"
+    ]
+  },
+  {
+    "id": "note-rescind-processed",
+    "title": "RESCIND PROCESSED",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
+    "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
+    "instructions": "",
+    "body": "Customer Requested to Cancel Loan\nReason for Rescind (if able to obtain): (Insert Reason Customer is Requesting to Rescind)\nConfirmed Funding was Received: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "aliases": [
+      "cancel loan",
+      "rescind",
+      "return funds",
+      "loan cancellation"
+    ]
+  },
+  {
+    "id": "note-rescind-pending",
+    "title": "RESCIND PENDING",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
+    "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
+    "instructions": "",
+    "body": "Customer Requested to Cancel Loan via: (Insert Communications Method Email or SMS)\nReason for Rescind: (if able to obtain): (Insert Reason Customer is Requesting to Rescind)\nWas Funding Received: (if able to obtain): (Y/N)\nVerified Banking ABA / Account Numbers: (if able to obtain): (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nScheduled Follow Up Reminder for Pending Rescind: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "aliases": [
+      "rescind pending",
+      "cancel email",
+      "cancel sms",
+      "pending rescind"
+    ]
+  },
+  {
+    "id": "note-settlement-accepted",
+    "title": "SETTLEMENT ACCEPTED",
+    "category": "Collections & Settlements",
+    "kbLink": "https://operations.helpdocsonline.com/supervisor-settlement-process",
+    "kbText": "https://operations.helpdocsonline.com/supervisor-settlement-process",
+    "instructions": "",
+    "body": "The customer requested to settle the account due to: (Insert Reason for Request)\nTotal Settlement Amount: (Insert Settlement Amount $XXX.XX)\nTotal Amount Waived: (Insert Amount Waived $XXX.XX)\nOPS Manager Approved: (Insert Ops Manager Name)\nThe settlement is a one-time courtesy.",
+    "aliases": [
+      "settlement approved",
+      "amount waived",
+      "courtesy settlement",
+      "manager approval"
+    ]
+  },
+  {
+    "id": "note-skip-payment",
+    "title": "SKIP PAYMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/skip-a-payment-process",
+    "kbText": "https://operations.helpdocsonline.com/skip-a-payment-process",
+    "instructions": "",
+    "body": "Customer Requested to Skip Payment Date of: (Insert Date of Payment Requested to Skip MM/DD/YY).\nAdvised Payment Skipped is a one-time courtesy: (Y/N)\nAdvised Skip Payment is being Added to the Final Payment on: (Y/N) (Insert Final Payment Date MM/DD/YY) for the amount of (Insert Total of Final Payment $XXX.XX)\nAdvised Customer of the Next Payment Due Date and Amount: (Y/N)\nSKIP PAYMENT EMAIL SENT: (Y/N)",
+    "aliases": [
+      "skip payment",
+      "skip-a-pay",
+      "courtesy skip",
+      "add to end of loan"
+    ]
+  },
+  {
+    "id": "note-take-a-payment",
+    "title": "TAKE A PAYMENT",
+    "category": "Payments & Banking",
+    "kbLink": "https://operations.helpdocsonline.com/take-a-payment-process",
+    "kbText": "https://operations.helpdocsonline.com/take-a-payment-process",
+    "instructions": "",
+    "body": "Customer Requested to Make a Payment in the Amount of: (Insert Payment Amount $XXX.XX) via (Insert Payment Method ACH/Debit) for (Insert Payment Processing Date MM/DD/YY).\nManaged Fee(s) (if applicable): (Insert Amount of Fees Managed $XXX.XX)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)\nPAYMENT DISCLOSURE READ: (Y/N)",
+    "aliases": [
+      "one time payment",
+      "manual debit",
+      "process payment",
+      "pay today"
+    ]
+  },
+  {
+    "id": "note-top-up-manual",
+    "title": "TOP UP - Manual",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal-2",
+    "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal-2",
+    "instructions": "",
+    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nTop Up Qualification Amount: (Insert Top Up Qualification Amount $XXX.XX)\nTop Up Accepted Amount: (Insert Top Amount Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
+    "aliases": [
+      "top up",
+      "additional funds",
+      "reloan",
+      "refinance",
+      "boost"
+    ]
+  },
+  {
+    "id": "note-top-up-agent-portal",
+    "title": "TOP UP - Agent Portal",
+    "category": "Verification & Underwriting",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Customer Requested Additional Funds\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
+    "aliases": [
+      "portal top up",
+      "quick top up",
+      "additional funds portal"
+    ]
+  },
+  {
+    "id": "note-top-up-call",
+    "title": "TOP UP CALL",
+    "category": "Call Dispositions",
+    "kbLink": "https://operations.helpdocsonline.com/top-up-campaign-scripts",
+    "kbText": "https://operations.helpdocsonline.com/top-up-campaign-scripts",
+    "instructions": "",
+    "body": "LVM: Top Up Call attempted to advise customer of Top Up eligibility.\nNVML: Inactive Call attempted to advise customer of Top Up eligibility.",
+    "aliases": [
+      "top up campaign",
+      "outbound top up",
+      "lvm top up",
+      "nvml top up"
+    ]
+  },
+  {
+    "id": "note-top-up-denial-customer",
+    "title": "TOP UP DENIAL (CUSTOMER)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
+    "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
+    "instructions": "",
+    "body": "Verified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nCustomer was offered additional funds of: (Insert Top Up Qualification Amount $XXX.XX)\nCustomer declined the additional funds offer due to (if able to obtain): (Insert Reason Top Up was Declined)",
+    "aliases": [
+      "declined top up",
+      "customer declined funds",
+      "refused offer"
+    ]
+  },
+  {
+    "id": "note-top-up-denial-company",
+    "title": "TOP UP DENIAL (COMPANY)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
+    "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
+    "instructions": "",
+    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nCustomer requested additional funds, advised customer they are not eligible for additional funds at this time.",
+    "aliases": [
+      "not eligible for top up",
+      "ineligible funds",
+      "company top up denial"
+    ]
+  },
+  {
+    "id": "note-verification-questions-complete",
+    "title": "VERIFICATION QUESTIONS COMPLETE",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/store-cards",
+    "kbText": "https://operations.helpdocsonline.com/stores",
+    "instructions": "",
+    "body": "VBT: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDirect Deposits: (Y/N)\nOnline Banking: (Y/N)\nEmployer: (Insert Employer Name)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nAmount of Net (Take-Home) Pay each Pay Check: (Insert Net Pay Amount $XXX.XX)",
+    "aliases": [
+      "full verification",
+      "vbt",
+      "complete verification",
+      "underwriting questions"
+    ]
+  },
+  {
+    "id": "note-verification-questions-rc-vip-af",
+    "title": "VERIFICATION QUESTIONS (RC/VIP STORES 02,11,12) (AF STORES 39, 57, 60,61, 65, 68, 73)",
+    "category": "Verification & Underwriting",
+    "kbLink": "https://operations.helpdocsonline.com/store-cards",
+    "kbText": "https://operations.helpdocsonline.com/stores",
+    "instructions": "",
+    "body": "VBT (if applicable): (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not Debit Consolidation: (Y/N)\nVerbally Verified Banking ABA / Account Numbers: (Y/N)\nQualification Amount: (Insert Qualification Amount $XXX.XX)\nAccepted Amount: (Insert the Amount of the Loan that the Customer Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
+    "aliases": [
+      "vip stores",
+      "af stores",
+      "store 02",
+      "store 11",
+      "store 12",
+      "store 39",
+      "store 57",
+      "store 60",
+      "store 61",
+      "store 65",
+      "store 68",
+      "store 73"
+    ]
+  },
+  {
+    "id": "note-voicemail-cs",
+    "title": "VOICEMAIL CUSTOMER SERVICE",
+    "category": "Call Dispositions",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Left Voicemail\nNo Voicemail Left: Mailbox Full\nNo Voicemail Left: Number Not taking calls at this time",
+    "aliases": [
+      "left voicemail",
+      "vm cs",
+      "mailbox full",
+      "no voicemail"
+    ]
+  },
+  {
+    "id": "note-voicemail-collections",
+    "title": "VOICEMAIL COLLECTIONS",
+    "category": "Call Dispositions",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "",
+    "body": "Left Voicemail\nNo Voicemail Left: Mailbox Full\nNo Voicemail Left: Number Not taking calls at this time",
+    "aliases": [
+      "collections vm",
+      "collections voicemail",
+      "outbound vm"
+    ]
+  },
+  {
+    "id": "note-voided-loan",
+    "title": "VOIDED LOAN",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/void-a-loan-process",
+    "kbText": "https://operations.helpdocsonline.com/void-a-loan-process",
+    "instructions": "",
+    "body": "Customer Requested to Cancel the Loan due to: (Insert Reason Customer is Requesting to Cancel)\nLoan Rebuttal Attempted: (Y/N)\nName of Loan Rebuttal Offered: (Payment Reduction, RC, Loan Increase, Premium Loan)\nVoided Email Sent Automatically",
+    "aliases": [
+      "void loan",
+      "cancel before funding",
+      "loan rebuttal"
+    ]
+  },
+  {
+    "id": "note-withdraw-request",
+    "title": "WITHDRAW REQUEST",
+    "category": "Account Servicing & Legal",
+    "kbLink": "https://operations.helpdocsonline.com/withdraw-an-application",
+    "kbText": "https://operations.helpdocsonline.com/withdraw-an-application",
+    "instructions": "",
+    "body": "Customer Requested to Withdraw the loan due to: (Insert Reason Customer is Requesting to Withdraw)\nLoan Rebuttal Attempted: (Y/N)\nWithdraw Email Sent Automatically",
+    "aliases": [
+      "withdraw",
+      "withdraw application",
+      "cancel application"
+    ]
+  }
+];
+
+// Financial & Note Helper Functions
 function formatNoteDate(dateStr) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     const today = new Date();
@@ -646,23 +1875,6 @@ function generatePifNote({
   ].join('\n');
 }
 
-// Extensible template registry
-const noteTemplates = {
-  pif: {
-    id: 'pif',
-    name: 'PAY IN FULL',
-    generate: generatePifNote
-  }
-};
-let activeNoteTemplate = 'pif';
-let adjustmentConfirmed = false;
-let currentAdjustmentNotation = '';
-
-// Set default dates on load
-for (const id of ['note-reqdate', 'note-procdate']) {
-  if ($(id)) $(id).value = localDateValue();
-}
-
 /**
  * PIF Interest Fee Adjustment Calculation
  * Step 1: Processing Difference = EpicLoan Processing Amount - Today's PIF Quote
@@ -707,7 +1919,7 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
       diffCents,
       adjCents: null,
       notation: '',
-      message: 'Enter both Today\'s PIF Quote and EpicLoan Processing Amount.',
+      message: "Enter both Today's PIF Quote and EpicLoan Processing Amount.",
       statusClass: 'status-error'
     };
   }
@@ -739,7 +1951,6 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
   }
 
   const adjCents = origCents - diffCents;
-  // Exact format requested: $104.91 - $96.17= Y $8.74
   const notation = `${formatCurrency(origCents)} - ${formatCurrency(adjCents)}= Y ${formatCurrency(diffCents)}`;
 
   return {
@@ -754,7 +1965,315 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
   };
 }
 
+// State for Notes & PIF
+let currentEpicNoteId = 'note-pay-in-full';
+let activeNotesCategory = 'all';
+let notesSearchTerm = '';
+let adjustmentConfirmed = false;
+let currentAdjustmentNotation = '';
+const dynamicFormState = {};
+
+// Placeholder parser
+function parseTemplatePlaceholders(body) {
+  if (!body) return [];
+  const regex = /\((?:Insert\s+[^)]+|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-]+)\)/gi;
+  const matches = [];
+  const seen = new Set();
+  let m;
+  while ((m = regex.exec(body)) !== null) {
+    const raw = m[0];
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      const inner = raw.slice(1, -1).trim();
+      let type = 'text';
+      if (/^y\/n$/i.test(inner)) type = 'yn';
+      else if (/mm\/dd\/yy/i.test(inner) || /date/i.test(inner)) type = 'date';
+      matches.push({ raw, label: inner, type });
+    }
+  }
+  return matches;
+}
+
+function selectEpicNote(noteId, preserveSearch = false) {
+  const note = epicNotesData.find(n => n.id === noteId) || epicNotesData[0];
+  currentEpicNoteId = note.id;
+
+  // Sync select dropdown
+  const selectEl = $('notes-template-select');
+  if (selectEl && selectEl.value !== note.id) {
+    selectEl.value = note.id;
+  }
+
+  // Update header titles & badges
+  if ($('note-active-title-label')) $('note-active-title-label').textContent = note.title;
+  if ($('note-active-cat-label')) $('note-active-cat-label').textContent = note.category;
+  if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
+
+  // Instructions card
+  const instrCard = $('note-instruction-card');
+  const instrText = $('note-instruction-text');
+  if (instrCard && instrText) {
+    if (note.instructions && note.instructions.trim()) {
+      instrText.textContent = note.instructions;
+      instrCard.hidden = false;
+    } else {
+      instrCard.hidden = true;
+    }
+  }
+
+  // KB link pill
+  const kbRow = $('note-kb-row');
+  const kbLink = $('note-kb-link');
+  const kbNa = $('note-kb-na');
+  if (kbRow && kbLink && kbNa) {
+    if (note.kbUrl && note.kbUrl.trim()) {
+      kbLink.href = note.kbUrl;
+      kbLink.hidden = false;
+      kbNa.hidden = true;
+    } else {
+      kbLink.hidden = true;
+      kbNa.hidden = false;
+    }
+  }
+
+  // Toggle form: PIF vs Dynamic
+  const isPif = note.id === 'note-pay-in-full';
+  if ($('notes-pif-form')) $('notes-pif-form').hidden = !isPif;
+  if ($('notes-dynamic-form')) $('notes-dynamic-form').hidden = isPif;
+  if ($('note-example')) $('note-example').hidden = !isPif;
+
+  if (isPif) {
+    updateNotes();
+  } else {
+    renderDynamicForm(note);
+  }
+}
+
+function renderDynamicForm(note) {
+  const container = $('notes-dynamic-form');
+  if (!container) return;
+  container.replaceChildren();
+
+  const placeholders = parseTemplatePlaceholders(note.body);
+  if ($('note-field-count')) {
+    $('note-field-count').textContent = `${placeholders.length} field${placeholders.length === 1 ? '' : 's'} ready`;
+  }
+
+  if (placeholders.length === 0) {
+    const info = document.createElement('div');
+    info.className = 'form-group';
+    info.innerHTML = '<span class="field-hint-text">This template has no dynamic placeholders. Notation is ready to paste.</span>';
+    container.appendChild(info);
+    updateDynamicNote(note);
+    return;
+  }
+
+  placeholders.forEach((p, idx) => {
+    const group = document.createElement('div');
+    group.className = 'form-group dynamic-placeholder-group';
+    const fieldId = `dyn-field-${idx}`;
+
+    const label = document.createElement('label');
+    label.htmlFor = fieldId;
+    label.innerHTML = `<span>${escapeHtml(p.label)}</span>`;
+    group.appendChild(label);
+
+    const val = dynamicFormState[p.raw] || '';
+
+    if (p.type === 'yn') {
+      // Accessible Y/N toggle group, unselected by default
+      const btnGroup = document.createElement('div');
+      btnGroup.className = 'dynamic-yn-group';
+      btnGroup.role = 'radiogroup';
+      btnGroup.setAttribute('aria-label', p.label);
+
+      const btnY = document.createElement('button');
+      btnY.type = 'button';
+      btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'Y' ? ' active' : '');
+      btnY.textContent = 'Y (Yes)';
+      btnY.onclick = () => {
+        dynamicFormState[p.raw] = (dynamicFormState[p.raw] === 'Y' ? '' : 'Y');
+        renderDynamicForm(note);
+      };
+
+      const btnN = document.createElement('button');
+      btnN.type = 'button';
+      btnN.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'N' ? ' active' : '');
+      btnN.textContent = 'N (No)';
+      btnN.onclick = () => {
+        dynamicFormState[p.raw] = (dynamicFormState[p.raw] === 'N' ? '' : 'N');
+        renderDynamicForm(note);
+      };
+
+      btnGroup.appendChild(btnY);
+      btnGroup.appendChild(btnN);
+      group.appendChild(btnGroup);
+
+      const hint = document.createElement('span');
+      hint.className = 'field-hint-text';
+      hint.textContent = val ? `Selected: ${val}` : 'Unselected (Click Y or N to record disclosure)';
+      group.appendChild(hint);
+    } else {
+      const input = document.createElement('input');
+      input.id = fieldId;
+      input.type = p.type === 'date' ? 'date' : 'text';
+      input.value = val;
+      input.placeholder = `Enter ${p.label.toLowerCase()}`;
+      input.autocomplete = 'off';
+      input.addEventListener('input', e => {
+        dynamicFormState[p.raw] = e.target.value;
+        updateDynamicNote(note);
+      });
+      group.appendChild(input);
+    }
+
+    container.appendChild(group);
+  });
+
+  updateDynamicNote(note);
+}
+
+function updateDynamicNote(note) {
+  let text = note.body;
+  const placeholders = parseTemplatePlaceholders(note.body);
+  placeholders.forEach(p => {
+    const val = dynamicFormState[p.raw];
+    if (val !== undefined && val !== '') {
+      text = text.replaceAll(p.raw, val);
+    }
+  });
+
+  if ($('note-output')) $('note-output').value = text;
+  if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
+  if ($('note-line-count')) {
+    const lines = text ? text.split('\n').length : 0;
+    $('note-line-count').textContent = `${lines} lines`;
+  }
+}
+
+function populateNotesTemplateSelect(filteredNotes = epicNotesData) {
+  const select = $('notes-template-select');
+  if (!select) return;
+  select.replaceChildren();
+
+  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Collections & Settlements', 'Call Dispositions'];
+  categories.forEach(cat => {
+    const inCat = filteredNotes.filter(n => n.category === cat);
+    if (inCat.length > 0) {
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = `${cat} (${inCat.length})`;
+      inCat.forEach(n => {
+        const opt = document.createElement('option');
+        opt.value = n.id;
+        opt.textContent = n.title;
+        optgroup.appendChild(opt);
+      });
+      select.appendChild(optgroup);
+    }
+  });
+
+  const hasCurrent = filteredNotes.some(n => n.id === currentEpicNoteId);
+  if (!hasCurrent && filteredNotes.length > 0) {
+    selectEpicNote(filteredNotes[0].id);
+  } else if (hasCurrent) {
+    select.value = currentEpicNoteId;
+  }
+}
+
+function filterEpicNotes() {
+  const q = notesSearchTerm.toLowerCase().trim();
+  let filtered = epicNotesData;
+
+  if (activeNotesCategory !== 'all') {
+    filtered = filtered.filter(n => n.category === activeNotesCategory);
+  }
+
+  if (q) {
+    filtered = filtered.filter(n => {
+      return n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        (n.instructions && n.instructions.toLowerCase().includes(q));
+    });
+  }
+
+  populateNotesTemplateSelect(filtered);
+
+  if ($('notes-search-clear')) {
+    $('notes-search-clear').hidden = !q;
+  }
+}
+
+// Attach Notes Header Listeners
+if ($('notes-search-input')) {
+  $('notes-search-input').addEventListener('input', e => {
+    notesSearchTerm = e.target.value;
+    filterEpicNotes();
+  });
+}
+
+if ($('notes-search-clear')) {
+  $('notes-search-clear').onclick = () => {
+    notesSearchTerm = '';
+    if ($('notes-search-input')) $('notes-search-input').value = '';
+    filterEpicNotes();
+    $('notes-search-input')?.focus();
+  };
+}
+
+document.querySelectorAll('.notes-cat-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.notes-cat-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeNotesCategory = chip.dataset.cat || 'all';
+    filterEpicNotes();
+  });
+});
+
+if ($('notes-template-select')) {
+  $('notes-template-select').addEventListener('change', e => {
+    selectEpicNote(e.target.value);
+  });
+}
+
+// Copy Title Handlers
+async function copyNoteTitle() {
+  const currentNote = epicNotesData.find(n => n.id === currentEpicNoteId) || epicNotesData[0];
+  const title = currentNote ? currentNote.title : 'PAY IN FULL';
+  try {
+    await navigator.clipboard.writeText(title);
+  } catch {
+    const tempInput = document.createElement('input');
+    tempInput.value = title;
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    document.execCommand('copy');
+    document.body.removeChild(tempInput);
+  }
+
+  for (const labelId of ['copy-title-label', 'copy-title-label-top']) {
+    const el = $(labelId);
+    if (el) {
+      el.textContent = 'Copied Title!';
+      setTimeout(() => { if ($(labelId)) $(labelId).textContent = 'Copy Title'; }, 1800);
+    }
+  }
+}
+
+if ($('copy-note-title')) $('copy-note-title').onclick = copyNoteTitle;
+if ($('note-copy-title-top')) $('note-copy-title-top').onclick = copyNoteTitle;
+
+// Initialize PIF Inputs defaults
+for (const id of ['note-reqdate', 'note-procdate']) {
+  if ($(id)) $(id).value = localDateValue();
+}
+
 function updateNotes() {
+  if (currentEpicNoteId !== 'note-pay-in-full') {
+    const note = epicNotesData.find(n => n.id === currentEpicNoteId);
+    if (note) updateDynamicNote(note);
+    return;
+  }
+
   const reqDate = $('note-reqdate')?.value;
   const procDate = $('note-procdate')?.value;
   const pifAmount = $('note-pifamount')?.value;
@@ -764,7 +2283,7 @@ function updateNotes() {
   const pendingNotify = $('note-pendingnotify')?.value || 'NA';
   const authEmail = $('note-authemail')?.value || 'Y';
 
-  // Difference Calculator: EpicLoan processing amount - Today's PIF amount
+  // Difference Calculator
   const pifCents = parseCents(pifAmount);
   const epicCents = parseCents(epicAmount);
   const diffCents = epicCents - pifCents;
@@ -796,7 +2315,7 @@ function updateNotes() {
     } else if (!epicAmount && pifAmount) {
       diffNote.textContent = 'Enter EpicLoan processing amount to compare';
     } else if (epicAmount && !pifAmount) {
-      diffNote.textContent = 'Enter Today\'s PIF amount to compare';
+      diffNote.textContent = "Enter Today's PIF amount to compare";
     } else if (diffCents === 0) {
       diffNote.textContent = 'Amounts match';
     } else if (diffCents > 0) {
@@ -811,11 +2330,8 @@ function updateNotes() {
   const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
   currentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
 
-  // Update UI Elements in the Interest Adjustment Card
   const procDiffEl = $('adj-proc-diff');
-  if (procDiffEl) {
-    procDiffEl.textContent = formatCurrency(Math.max(0, adjResult.diffCents));
-  }
+  if (procDiffEl) procDiffEl.textContent = formatCurrency(Math.max(0, adjResult.diffCents));
 
   const adjInterestValEl = $('adj-interest-val');
   const adjInterestBadge = $('adj-interest-badge');
@@ -851,9 +2367,7 @@ function updateNotes() {
   const applyLabel = $('adj-apply-label');
   const copyFeeBtn = $('copy-fee-notation');
 
-  if (copyFeeBtn) {
-    copyFeeBtn.disabled = !adjResult.valid;
-  }
+  if (copyFeeBtn) copyFeeBtn.disabled = !adjResult.valid;
 
   if (applyBtn) {
     applyBtn.disabled = !adjResult.valid;
@@ -863,13 +2377,10 @@ function updateNotes() {
     } else {
       applyBtn.classList.remove('adj-applied');
       if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
-      if (!adjResult.valid) {
-        adjustmentConfirmed = false;
-      }
+      if (!adjResult.valid) adjustmentConfirmed = false;
     }
   }
 
-  // Synchronize Managed Fee(s) field only when confirmed
   if (adjustmentConfirmed && adjResult.valid) {
     if ($('note-managedfees') && $('note-managedfees').value !== adjResult.notation) {
       $('note-managedfees').value = adjResult.notation;
@@ -882,10 +2393,7 @@ function updateNotes() {
   }
 
   const managedFees = $('note-managedfees')?.value || '';
-
-  // Generate notation string using active template
-  const tmpl = noteTemplates[activeNoteTemplate] || noteTemplates.pif;
-  const notation = tmpl.generate({
+  const notation = generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
     pifAmount,
@@ -896,17 +2404,15 @@ function updateNotes() {
     authEmailSent: authEmail
   });
 
-  if ($('note-output')) {
-    $('note-output').value = notation;
-  }
-
+  if ($('note-output')) $('note-output').value = notation;
+  if ($('note-output-subject')) $('note-output-subject').textContent = 'PAY IN FULL';
   if ($('note-line-count')) {
     const lines = notation ? notation.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
 }
 
-// Event Listeners for Notes inputs
+// Event Listeners for PIF inputs
 for (const id of [
   'note-reqdate', 'note-procdate',
   'note-pifamount', 'note-epicamount', 'note-originterest',
@@ -947,7 +2453,6 @@ if ($('adj-apply-btn')) {
   };
 }
 
-// Clear Fee Adjustment Button
 if ($('adj-clear-btn')) {
   $('adj-clear-btn').onclick = () => {
     if ($('note-originterest')) $('note-originterest').value = '';
@@ -961,7 +2466,6 @@ if ($('adj-clear-btn')) {
   };
 }
 
-// Copy Managed Fee Notation Button
 let feeTimer;
 if ($('copy-fee-notation')) {
   $('copy-fee-notation').onclick = async () => {
@@ -987,7 +2491,6 @@ if ($('copy-fee-notation')) {
   };
 }
 
-// Use PIF Quote in Notes Button
 if ($('note-use-quote')) {
   $('note-use-quote').onclick = () => {
     const amt = $('quote-amount')?.value;
@@ -999,7 +2502,6 @@ if ($('note-use-quote')) {
   };
 }
 
-// Load Sample PIF Button
 if ($('note-example')) {
   $('note-example').onclick = () => {
     if ($('note-reqdate')) $('note-reqdate').value = localDateValue();
@@ -1021,29 +2523,33 @@ if ($('note-example')) {
   };
 }
 
-// Reset Form Button
 if ($('note-reset')) {
   $('note-reset').onclick = () => {
-    if ($('note-reqdate')) $('note-reqdate').value = localDateValue();
-    if ($('note-procdate')) $('note-procdate').value = localDateValue();
-    if ($('note-pifamount')) $('note-pifamount').value = '';
-    if ($('note-epicamount')) $('note-epicamount').value = '';
-    if ($('note-originterest')) $('note-originterest').value = '';
-    adjustmentConfirmed = false;
-    if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
-    if ($('note-disclosure')) $('note-disclosure').value = 'Y';
-    if ($('note-managedfees')) {
-      $('note-managedfees').value = '';
-      delete $('note-managedfees').dataset.autoPopulated;
+    if (currentEpicNoteId === 'note-pay-in-full') {
+      if ($('note-reqdate')) $('note-reqdate').value = localDateValue();
+      if ($('note-procdate')) $('note-procdate').value = localDateValue();
+      if ($('note-pifamount')) $('note-pifamount').value = '';
+      if ($('note-epicamount')) $('note-epicamount').value = '';
+      if ($('note-originterest')) $('note-originterest').value = '';
+      adjustmentConfirmed = false;
+      if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
+      if ($('note-disclosure')) $('note-disclosure').value = 'Y';
+      if ($('note-managedfees')) {
+        $('note-managedfees').value = '';
+        delete $('note-managedfees').dataset.autoPopulated;
+      }
+      if ($('note-pendingnotify')) $('note-pendingnotify').value = 'NA';
+      if ($('note-authemail')) $('note-authemail').value = 'Y';
+      updateNotes();
+      $('note-pifamount')?.focus();
+    } else {
+      for (const k in dynamicFormState) delete dynamicFormState[k];
+      const note = epicNotesData.find(n => n.id === currentEpicNoteId);
+      if (note) renderDynamicForm(note);
     }
-    if ($('note-pendingnotify')) $('note-pendingnotify').value = 'NA';
-    if ($('note-authemail')) $('note-authemail').value = 'Y';
-    updateNotes();
-    $('note-pifamount')?.focus();
   };
 }
 
-// Copy Notation Button (Safe: strictly local clipboard, no storage or analytics logging)
 let noteTimer;
 if ($('copy-note')) {
   $('copy-note').onclick = async () => {
@@ -1064,13 +2570,336 @@ if ($('copy-note')) {
       label.textContent = 'Copied!';
       clearTimeout(noteTimer);
       noteTimer = setTimeout(() => {
-        if ($('copy-note-label')) $('copy-note-label').textContent = 'Copy Notation';
+        if ($('copy-note-label')) $('copy-note-label').textContent = 'Copy Complete Note';
       }, 1800);
     }
   };
 }
-updateNotes();
 
+// Initial populate of template picker
+populateNotesTemplateSelect();
+selectEpicNote('note-pay-in-full');
+
+// --- 6C. CUSTOMER FAQS MASTER-DETAIL CONTROLLER ---
+let activeFaqCategory = 'all';
+let faqSearchQuery = '';
+let selectedFaqId = customerFaqsData[0]?.id || 'faq-1';
+
+function highlightMatches(text, query) {
+  if (!query || !text) return escapeHtml(text);
+  const escaped = escapeHtml(text);
+  const tokens = query.toLowerCase().trim().split(/\s+/).filter(t => t.length > 1);
+  if (tokens.length === 0) return escaped;
+
+  const pattern = new RegExp(`(${tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return escaped.replace(pattern, '<mark class="search-highlight">$1</mark>');
+}
+
+function searchFaqs(query, category = 'all') {
+  const q = (query || '').toLowerCase().trim();
+  const tokens = q.split(/\s+/).filter(t => t.length > 0);
+
+  let results = customerFaqsData.slice();
+
+  if (category && category !== 'all') {
+    results = results.filter(f => f.category === category);
+  }
+
+  if (tokens.length === 0) {
+    return results;
+  }
+
+  const scored = [];
+  results.forEach(faq => {
+    const qLower = faq.question.toLowerCase();
+    const aLower = faq.answer.toLowerCase();
+    const aliasStr = (faq.aliases || []).join(' ').toLowerCase();
+
+    let score = 0;
+
+    if (qLower.includes(q)) score += 150;
+    if (aliasStr.includes(q)) score += 100;
+    if (aLower.includes(q)) score += 50;
+
+    tokens.forEach(tok => {
+      if (qLower.includes(tok)) score += 100;
+      if (aliasStr.includes(tok)) score += 60;
+      if (aLower.includes(tok)) score += 20;
+    });
+
+    if (score > 0) {
+      scored.push({ faq, score });
+    }
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(s => s.faq);
+}
+
+function renderFaqList() {
+  const listEl = $('faq-list');
+  const emptyEl = $('faq-empty-state');
+  if (!listEl) return;
+
+  const results = searchFaqs(faqSearchQuery, activeFaqCategory);
+  listEl.replaceChildren();
+
+  const total = customerFaqsData.length;
+  if ($('faq-count-badge')) {
+    $('faq-count-badge').textContent = faqSearchQuery || activeFaqCategory !== 'all'
+      ? `${results.length} of ${total} FAQs`
+      : `${total} FAQs`;
+  }
+  if ($('faq-footer-count')) {
+    $('faq-footer-count').textContent = `${results.length} approved response${results.length === 1 ? '' : 's'}`;
+  }
+
+  if (results.length === 0) {
+    listEl.hidden = true;
+    if (emptyEl) emptyEl.hidden = false;
+    renderFaqDetail(null);
+    return;
+  }
+
+  listEl.hidden = false;
+  if (emptyEl) emptyEl.hidden = true;
+
+  if (!results.some(f => f.id === selectedFaqId)) {
+    selectedFaqId = results[0].id;
+  }
+
+  results.forEach((faq, index) => {
+    const item = document.createElement('div');
+    item.className = 'faq-item' + (faq.id === selectedFaqId ? ' selected' : '');
+    item.dataset.id = faq.id;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', faq.id === selectedFaqId ? 'true' : 'false');
+    item.tabIndex = 0;
+
+    const highlightedQuestion = highlightMatches(faq.question, faqSearchQuery);
+    const highlightedSnippet = highlightMatches(faq.answer.slice(0, 110) + '...', faqSearchQuery);
+
+    item.innerHTML = `
+      <div class="faq-item-top">
+        <span class="faq-item-cat">${escapeHtml(faq.category)}</span>
+        <span class="faq-item-id">#${index + 1}</span>
+      </div>
+      <h4 class="faq-item-question">${highlightedQuestion}</h4>
+      <p class="faq-item-snippet">${highlightedSnippet}</p>
+    `;
+
+    item.addEventListener('click', () => {
+      selectFaqItem(faq.id);
+    });
+
+    item.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectFaqItem(faq.id);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = item.nextElementSibling;
+        if (next && next.classList.contains('faq-item')) {
+          next.focus();
+          selectFaqItem(next.dataset.id);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = item.previousElementSibling;
+        if (prev && prev.classList.contains('faq-item')) {
+          prev.focus();
+          selectFaqItem(prev.dataset.id);
+        }
+      }
+    });
+
+    listEl.appendChild(item);
+  });
+
+  const activeFaq = results.find(f => f.id === selectedFaqId) || results[0];
+  renderFaqDetail(activeFaq);
+}
+
+function selectFaqItem(faqId) {
+  selectedFaqId = faqId;
+  const listEl = $('faq-list');
+  if (listEl) {
+    listEl.querySelectorAll('.faq-item').forEach(el => {
+      const isSelected = el.dataset.id === faqId;
+      el.classList.toggle('selected', isSelected);
+      el.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    });
+  }
+  const faq = customerFaqsData.find(f => f.id === faqId);
+  renderFaqDetail(faq);
+}
+
+function renderFaqDetail(faq) {
+  const content = $('faq-detail-content');
+  const qEl = $('faq-detail-question');
+  const catEl = $('faq-detail-cat');
+  const kwList = $('faq-detail-keywords');
+  const kwWrap = $('faq-keywords-wrap');
+  const textEl = $('faq-detail-text');
+  const copyBtn = $('faq-copy-response');
+  const copyQaBtn = $('faq-copy-qa');
+
+  if (!faq) {
+    if (qEl) qEl.textContent = 'No FAQ selected';
+    if (catEl) catEl.textContent = 'None';
+    if (kwWrap) kwWrap.hidden = true;
+    if (textEl) textEl.textContent = 'Select an FAQ on the left to inspect approved response text.';
+    if (copyBtn) copyBtn.disabled = true;
+    if (copyQaBtn) copyQaBtn.disabled = true;
+    return;
+  }
+
+  if (copyBtn) copyBtn.disabled = false;
+  if (copyQaBtn) copyQaBtn.disabled = false;
+
+  if (qEl) qEl.innerHTML = highlightMatches(faq.question, faqSearchQuery);
+  if (catEl) catEl.textContent = faq.category;
+
+  if (kwList && kwWrap) {
+    kwList.replaceChildren();
+    if (faq.aliases && faq.aliases.length > 0) {
+      kwWrap.hidden = false;
+      faq.aliases.forEach(kw => {
+        const pill = document.createElement('span');
+        pill.className = 'faq-keyword-pill';
+        pill.textContent = kw;
+        pill.onclick = () => {
+          faqSearchQuery = kw;
+          if ($('faq-search-input')) $('faq-search-input').value = kw;
+          renderFaqList();
+        };
+        kwList.appendChild(pill);
+      });
+    } else {
+      kwWrap.hidden = true;
+    }
+  }
+
+  if (textEl) {
+    textEl.innerHTML = highlightMatches(faq.answer, faqSearchQuery);
+  }
+}
+
+// Copy Handlers for FAQs
+let faqCopyTimer;
+if ($('faq-copy-response')) {
+  $('faq-copy-response').onclick = async () => {
+    const faq = customerFaqsData.find(f => f.id === selectedFaqId);
+    if (!faq) return;
+    try {
+      await navigator.clipboard.writeText(faq.answer);
+    } catch {
+      const tempInput = document.createElement('textarea');
+      tempInput.value = faq.answer;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+    }
+    const label = $('faq-copy-label');
+    if (label) {
+      label.textContent = 'Copied Response!';
+      clearTimeout(faqCopyTimer);
+      faqCopyTimer = setTimeout(() => {
+        if ($('faq-copy-label')) $('faq-copy-label').textContent = 'Copy Response';
+      }, 1800);
+    }
+  };
+}
+
+let faqQaTimer;
+if ($('faq-copy-qa')) {
+  $('faq-copy-qa').onclick = async () => {
+    const faq = customerFaqsData.find(f => f.id === selectedFaqId);
+    if (!faq) return;
+    const combined = `Q: ${faq.question}\n\nA: ${faq.answer}`;
+    try {
+      await navigator.clipboard.writeText(combined);
+    } catch {
+      const tempInput = document.createElement('textarea');
+      tempInput.value = combined;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+    }
+    const btn = $('faq-copy-qa');
+    if (btn) {
+      const originalText = btn.textContent;
+      btn.textContent = 'Copied Q&A!';
+      clearTimeout(faqQaTimer);
+      faqQaTimer = setTimeout(() => {
+        if ($('faq-copy-qa')) $('faq-copy-qa').textContent = originalText;
+      }, 1800);
+    }
+  };
+}
+
+// Search & Filter event bindings for FAQs
+if ($('faq-search-input')) {
+  $('faq-search-input').addEventListener('input', e => {
+    faqSearchQuery = e.target.value;
+    if ($('faq-search-clear')) $('faq-search-clear').hidden = !faqSearchQuery;
+    renderFaqList();
+  });
+  $('faq-search-input').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const firstItem = $('faq-list')?.querySelector('.faq-item');
+      if (firstItem) firstItem.focus();
+    }
+  });
+}
+
+if ($('faq-search-clear')) {
+  $('faq-search-clear').onclick = () => {
+    faqSearchQuery = '';
+    if ($('faq-search-input')) $('faq-search-input').value = '';
+    $('faq-search-clear').hidden = true;
+    renderFaqList();
+    $('faq-search-input')?.focus();
+  };
+}
+
+document.querySelectorAll('.faq-filter-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.faq-filter-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeFaqCategory = chip.dataset.cat || 'all';
+    renderFaqList();
+  });
+});
+
+document.querySelectorAll('.suggestion-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const term = btn.dataset.search || '';
+    faqSearchQuery = term;
+    if ($('faq-search-input')) $('faq-search-input').value = term;
+    if ($('faq-search-clear')) $('faq-search-clear').hidden = false;
+    renderFaqList();
+  });
+});
+
+if ($('faq-reset-search-btn')) {
+  $('faq-reset-search-btn').onclick = () => {
+    faqSearchQuery = '';
+    activeFaqCategory = 'all';
+    if ($('faq-search-input')) $('faq-search-input').value = '';
+    if ($('faq-search-clear')) $('faq-search-clear').hidden = true;
+    document.querySelectorAll('.faq-filter-chip').forEach(c => {
+      c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
+    });
+    renderFaqList();
+  };
+}
+
+// Initial render of FAQ list
+renderFaqList();
 // --- 7. BRAND DIRECTORY RENDERING & 1-CLICK COPY ---
 function renderBrandCards() {
   const container = $('brand-cards-container');
@@ -1358,49 +3187,59 @@ updatePayroll(true);
 })();
 
 // --- 10. PRIMARY WORKSPACE & DESK NAVIGATION ---
-let currentDesk = 'chat'; // 'phone' | 'chat'
-let currentSection = 'formatter'; // 'notes' | 'formatter' | 'payoff' | 'quote' | 'brands' | 'payroll' | 'usage'
-const deskStorageKey = 'jp-workspace.desk.v1';
+let currentDesk = 'phone';
+let currentSection = 'notes';
 
 try {
-  const savedDesk = localStorage.getItem(deskStorageKey);
-  if (savedDesk === 'phone' || savedDesk === 'chat') currentDesk = savedDesk;
-} catch { }
+  const savedDesk = localStorage.getItem('jp_active_desk');
+  if (savedDesk === 'phone' || savedDesk === 'chat') {
+    currentDesk = savedDesk;
+  }
+} catch {
+  // Graceful degradation when localStorage is unavailable
+}
 
 function setDesk(desk) {
-  currentDesk = desk === 'phone' ? 'phone' : 'chat';
-  try { localStorage.setItem(deskStorageKey, currentDesk); } catch { }
+  if (desk !== 'phone' && desk !== 'chat') return;
+  currentDesk = desk;
+  try {
+    localStorage.setItem('jp_active_desk', desk);
+  } catch {}
 
+  const isPhone = desk === 'phone';
   if ($('desk-phone-btn')) {
-    $('desk-phone-btn').classList.toggle('active', currentDesk === 'phone' && currentSection !== 'home');
-    $('desk-phone-btn').setAttribute('aria-pressed', String(currentDesk === 'phone' && currentSection !== 'home'));
+    $('desk-phone-btn').classList.toggle('active', isPhone);
+    $('desk-phone-btn').setAttribute('aria-pressed', isPhone ? 'true' : 'false');
   }
   if ($('desk-chat-btn')) {
-    $('desk-chat-btn').classList.toggle('active', currentDesk === 'chat' && currentSection !== 'home');
-    $('desk-chat-btn').setAttribute('aria-pressed', String(currentDesk === 'chat' && currentSection !== 'home'));
+    $('desk-chat-btn').classList.toggle('active', !isPhone);
+    $('desk-chat-btn').setAttribute('aria-pressed', !isPhone ? 'true' : 'false');
   }
-  if ($('desk-home-btn')) {
-    $('desk-home-btn').classList.toggle('active', currentSection === 'home');
-    $('desk-home-btn').setAttribute('aria-pressed', String(currentSection === 'home'));
-  }
-  if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone' || currentSection === 'home';
-  if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat' || currentSection === 'home';
-  if ($('desk-mode-label')) {
-    $('desk-mode-label').textContent = currentSection === 'home'
-      ? 'Overview • Introduction & Story'
-      : currentDesk === 'phone'
-        ? 'Phone Desk • Active Call Hub'
-        : 'Chat Desk • Five9 Queue Hub';
-  }
+
   if ($('status-current-desk')) {
-    $('status-current-desk').textContent = currentSection === 'home' ? 'Home' : currentDesk === 'phone' ? 'Phone Desk' : 'Chat Desk';
+    $('status-current-desk').textContent = isPhone ? 'Phone Desk' : 'Chat Desk';
   }
+
+  const indicator = $('status-desk-indicator');
+  if (indicator) {
+    indicator.className = 'statusbar-item ' + (isPhone ? 'desk-phone-active' : 'desk-chat-active');
+  }
+
+  if ($('desk-mode-label')) {
+    $('desk-mode-label').textContent = isPhone
+      ? 'Phone Desk \u2022 Active Call Hub'
+      : 'Chat Desk \u2022 Five9 Queue Hub';
+  }
+
+  if ($('subnav-phone')) $('subnav-phone').hidden = !isPhone;
+  if ($('subnav-chat')) $('subnav-chat').hidden = isPhone;
 }
 
 function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
   const isNotes = section === 'notes';
+  const isFaqs = section === 'faqs';
   const isFormatter = section === 'formatter';
   const isPayoff = section === 'payoff' || section === 'quote';
   const isBrands = section === 'brands';
@@ -1410,6 +3249,7 @@ function showSection(section) {
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
   if ($('notesview')) $('notesview').hidden = !isNotes;
+  if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
@@ -1437,6 +3277,7 @@ function showSection(section) {
   // Sync Subnav Tab highlights
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
+    'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
     'tab-phone-quote': currentDesk === 'phone' && section === 'quote',
     'tab-phone-brands': currentDesk === 'phone' && isBrands,
     'tab-phone-payroll': currentDesk === 'phone' && isPayroll,
@@ -1451,7 +3292,8 @@ function showSection(section) {
   // Update Status Bar
   const toolTitles = {
     home: 'Overview',
-    notes: 'Phone Notes',
+    notes: 'EPIC Notes',
+    faqs: 'Customer FAQs',
     formatter: 'Five9 Chat Formatter',
     payoff: 'Canned Payoff Responses',
     quote: 'PIF Quote',
@@ -1504,14 +3346,15 @@ function routeTo(desk, section, pushHash = true) {
   showSection(section);
 
   const hash = section === 'notes' ? '#notes'
-    : section === 'formatter' ? '#chat-formatter'
-      : section === 'quote' ? '#pif-quote'
-        : section === 'payoff' ? '#pay-off'
-          : section === 'brands' ? '#brand-directory'
-            : section === 'payroll' ? '#payroll-deposits'
-              : section === 'usage' ? '#usage'
-                : desk === 'phone' ? '#phone-desk'
-                  : '#chat-desk';
+    : section === 'faqs' ? '#customer-faqs'
+      : section === 'formatter' ? '#chat-formatter'
+        : section === 'quote' ? '#pif-quote'
+          : section === 'payoff' ? '#pay-off'
+            : section === 'brands' ? '#brand-directory'
+              : section === 'payroll' ? '#payroll-deposits'
+                : section === 'usage' ? '#usage'
+                  : desk === 'phone' ? '#phone-desk'
+                    : '#chat-desk';
 
   if (pushHash && globalThis.location && location.hash !== hash) {
     history.pushState(null, '', hash);
@@ -1528,8 +3371,10 @@ function restoreRoute() {
     } else if (hash === '#workspace-destinations') {
       setTimeout(() => $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
-  } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#phone-desk') {
+  } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#epic-notes' || hash === '#phone-desk') {
     routeTo('phone', 'notes', false);
+  } else if (hash === '#customer-faqs' || hash === '#faqs' || hash === '#faq') {
+    routeTo('phone', 'faqs', false);
   } else if (hash === '#chat-desk' || hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
   } else if (hash === '#phone-quote') {
@@ -1545,10 +3390,8 @@ function restoreRoute() {
   } else if (hash === '#usage') {
     routeTo(currentDesk, 'usage', false);
   } else if (!hash) {
-    // Initial visit with no hash: show public homepage overview
     routeTo(currentDesk, 'home', false);
   } else {
-    // Default restore based on saved desk
     routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter', false);
   }
 }
@@ -1569,6 +3412,7 @@ if ($('home-hero-explore-btn')) {
   };
 }
 if ($('home-shortcut-notes')) $('home-shortcut-notes').onclick = () => routeTo('phone', 'notes');
+if ($('home-shortcut-faqs')) $('home-shortcut-faqs').onclick = () => routeTo('phone', 'faqs');
 if ($('home-shortcut-formatter')) $('home-shortcut-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('home-shortcut-quote')) $('home-shortcut-quote').onclick = () => routeTo('phone', 'quote');
 if ($('home-shortcut-brands')) $('home-shortcut-brands').onclick = () => routeTo('phone', 'brands');
@@ -1576,6 +3420,7 @@ if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => route
 
 // Subnav Tab Clicks
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
+if ($('tab-phone-faqs')) $('tab-phone-faqs').onclick = () => routeTo('phone', 'faqs');
 if ($('tab-phone-quote')) $('tab-phone-quote').onclick = () => routeTo('phone', 'quote');
 if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone', 'brands');
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
@@ -1589,7 +3434,6 @@ if ($('activity-pill-btn')) $('activity-pill-btn').onclick = () => {
   if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter');
   else routeTo(currentDesk, 'usage');
 };
-
 // --- 11. RAYCAST COMMAND PALETTE (Ctrl+K) ---
 const commandModal = $('command-modal');
 const commandInput = $('command-input');
@@ -1613,11 +3457,13 @@ function closeCommandPalette() {
 
 function filterCommands(query) {
   if (!commandList) return;
-  const q = query.toLowerCase().trim();
-  const items = commandList.querySelectorAll('.command-item');
-  const headers = commandList.querySelectorAll('.command-group-title');
+  const q = (query || '').toLowerCase().trim();
 
-  items.forEach(item => {
+  // Search static workspace and tool items
+  const staticItems = commandList.querySelectorAll('.command-item:not([data-dynamic="true"])');
+  const headers = commandList.querySelectorAll('.command-group-title:not([data-dynamic="true"])');
+
+  staticItems.forEach(item => {
     const text = item.textContent.toLowerCase();
     const match = !q || text.includes(q);
     item.hidden = !match;
@@ -1626,17 +3472,93 @@ function filterCommands(query) {
   headers.forEach(h => {
     let next = h.nextElementSibling;
     let anyVisible = false;
-    while (next && next.classList.contains('command-item')) {
+    while (next && next.classList.contains('command-item') && !next.dataset.dynamic) {
       if (!next.hidden) anyVisible = true;
       next = next.nextElementSibling;
     }
     h.hidden = !anyVisible;
   });
 
-  const visibleItems = Array.from(items).filter(i => !i.hidden);
-  items.forEach(i => i.classList.remove('selected'));
-  if (visibleItems.length > 0) {
-    visibleItems[0].classList.add('selected');
+  // Remove existing dynamic items
+  commandList.querySelectorAll('[data-dynamic="true"]').forEach(el => el.remove());
+
+  // If query entered, search FAQs and EPIC Notes
+  if (q.length > 1) {
+    // 1. Search FAQs
+    const matchingFaqs = customerFaqsData.filter(f => {
+      return f.question.toLowerCase().includes(q) ||
+        (f.aliases && f.aliases.some(a => a.toLowerCase().includes(q))) ||
+        f.answer.toLowerCase().includes(q);
+    }).slice(0, 4);
+
+    if (matchingFaqs.length > 0) {
+      const faqHeader = document.createElement('div');
+      faqHeader.className = 'command-group-title';
+      faqHeader.dataset.dynamic = 'true';
+      faqHeader.textContent = 'Customer FAQs';
+      commandList.appendChild(faqHeader);
+
+      matchingFaqs.forEach(faq => {
+        const btn = document.createElement('button');
+        btn.className = 'command-item';
+        btn.dataset.dynamic = 'true';
+        btn.dataset.action = `select-faq:${faq.id}`;
+        btn.setAttribute('role', 'option');
+        btn.innerHTML = `
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>${escapeHtml(faq.question)}</span>
+          </div>
+          <span style="font-size: 10px; color: var(--accent);">${escapeHtml(faq.category)}</span>
+        `;
+        btn.onclick = () => {
+          executeCommand(btn.dataset.action);
+          closeCommandPalette();
+        };
+        commandList.appendChild(btn);
+      });
+    }
+
+    // 2. Search EPIC Notes
+    const matchingNotes = epicNotesData.filter(n => {
+      return n.title.toLowerCase().includes(q) ||
+        n.category.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q);
+    }).slice(0, 5);
+
+    if (matchingNotes.length > 0) {
+      const notesHeader = document.createElement('div');
+      notesHeader.className = 'command-group-title';
+      notesHeader.dataset.dynamic = 'true';
+      notesHeader.textContent = 'EPIC Note Templates';
+      commandList.appendChild(notesHeader);
+
+      matchingNotes.forEach(note => {
+        const btn = document.createElement('button');
+        btn.className = 'command-item';
+        btn.dataset.dynamic = 'true';
+        btn.dataset.action = `select-note:${note.id}`;
+        btn.setAttribute('role', 'option');
+        btn.innerHTML = `
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+            <span>${escapeHtml(note.title)}</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">${escapeHtml(note.category)}</span>
+        `;
+        btn.onclick = () => {
+          executeCommand(btn.dataset.action);
+          closeCommandPalette();
+        };
+        commandList.appendChild(btn);
+      });
+    }
+  }
+
+  const allVisibleItems = Array.from(commandList.querySelectorAll('.command-item:not([hidden])'));
+  commandList.querySelectorAll('.command-item').forEach(i => i.classList.remove('selected'));
+  if (allVisibleItems.length > 0) {
+    allVisibleItems[0].classList.add('selected');
   }
 }
 
@@ -1646,6 +3568,7 @@ if (commandModal) {
     if (e.target === commandModal) closeCommandPalette();
   });
 }
+
 if (commandInput) {
   commandInput.addEventListener('input', e => filterCommands(e.target.value));
   commandInput.addEventListener('keydown', e => {
@@ -1682,11 +3605,36 @@ if (commandInput) {
 }
 
 function executeCommand(action) {
+  if (!action) return;
+
+  if (action.startsWith('select-faq:')) {
+    const faqId = action.replace('select-faq:', '');
+    routeTo('phone', 'faqs');
+    setTimeout(() => {
+      selectFaqItem(faqId);
+      const el = $('faq-list')?.querySelector(`[data-id="${faqId}"]`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
+    return;
+  }
+
+  if (action.startsWith('select-note:')) {
+    const noteId = action.replace('select-note:', '');
+    routeTo('phone', 'notes');
+    setTimeout(() => {
+      selectEpicNote(noteId);
+      const sel = $('notes-template-select');
+      if (sel) sel.value = noteId;
+    }, 50);
+    return;
+  }
+
   switch (action) {
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'formatter'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
+    case 'open-faqs': routeTo('phone', 'faqs'); break;
     case 'open-formatter': routeTo('chat', 'formatter'); break;
     case 'open-payoff': routeTo('chat', 'payoff'); break;
     case 'open-quote': routeTo(currentDesk, 'quote'); break;
@@ -1698,7 +3646,7 @@ function executeCommand(action) {
 }
 
 if (commandList) {
-  commandList.querySelectorAll('.command-item').forEach(item => {
+  commandList.querySelectorAll('.command-item:not([data-dynamic="true"])').forEach(item => {
     item.addEventListener('click', () => {
       executeCommand(item.dataset.action);
       closeCommandPalette();
@@ -1732,6 +3680,9 @@ window.addEventListener('keydown', e => {
     if (currentSection === 'notes' && $('copy-note')) {
       e.preventDefault();
       $('copy-note').click();
+    } else if (currentSection === 'faqs' && $('faq-copy-response')) {
+      e.preventDefault();
+      $('faq-copy-response').click();
     } else if (currentSection === 'formatter' && !$('copy')?.disabled) {
       e.preventDefault();
       $('copy').click();
@@ -1748,23 +3699,5 @@ window.addEventListener('keydown', e => {
   }
 });
 
-if (globalThis.window?.addEventListener) {
-  window.addEventListener('popstate', restoreRoute);
-  window.addEventListener('hashchange', restoreRoute);
-}
-
-// Initialize on load
+// Restore Route on Init
 restoreRoute();
-update(true);
-
-if (typeof window !== 'undefined') {
-  window.calculateInterestAdjustment = calculateInterestAdjustment;
-}
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    calculateInterestAdjustment,
-    noteTemplates,
-    parseCents,
-    formatCurrency
-  };
-}

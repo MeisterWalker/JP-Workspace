@@ -71,7 +71,11 @@
     <div class="subnav-tabs" id="subnav-phone" hidden>
       <button class="subnav-tab active" id="tab-phone-notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
-        <span>Notes</span>
+        <span>EPIC Notes</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-faqs" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Customer FAQs</span>
       </button>
       <button class="subnav-tab" id="tab-phone-quote" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
@@ -198,7 +202,11 @@
           <div class="home-desk-tools">
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
-              <span>Notes (PIF & Interest Adj.)</span>
+              <span>EPIC Notes (62)</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>Customer FAQs (18)</span>
             </span>
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
@@ -254,7 +262,11 @@
       <div class="home-shortcuts">
         <h3>Go straight to a tool</h3>
         <button id="home-shortcut-notes" type="button">
-          <span>Notes (EpicLoan)<small>PAY IN FULL notation & fee adjustment</small></span>
+          <span>EPIC Notes<small>62 approved note templates</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button id="home-shortcut-faqs" type="button">
+          <span>Customer FAQs<small>18 official canned responses</small></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
         <button id="home-shortcut-formatter" type="button">
@@ -453,47 +465,41 @@
     <!-- ====================================================================
          VIEW 2: Phone Desk Notes & Notation Generator (Phone Desk Primary)
          ==================================================================== -->
-    <section id="notesview" class="workspace-panel" hidden aria-label="Phone Desk Notes">
+    <section id="notesview" class="workspace-panel" hidden aria-label="EPIC Required Notes">
       <div class="workbench-card">
-        <!-- Template Selection Header Strip -->
-        <header class="workbench-header" role="group" aria-label="Notation Templates">
-          <div class="template-selector-wrap">
-            <span class="template-selector-label">Template:</span>
-            <div class="template-pill-group" role="tablist" aria-label="Notation Template">
-              <button class="template-pill active" id="tmpl-pif" type="button" role="tab" aria-selected="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-                <span>PAY IN FULL</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Payment Arrangement</span>
-                <span class="pill-tag">Soon</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Promise to Pay</span>
-                <span class="pill-tag">Soon</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Callback</span>
-                <span class="pill-tag">Soon</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Banking Info Update</span>
-                <span class="pill-tag">Soon</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Customer Inquiry</span>
-                <span class="pill-tag">Soon</span>
-              </button>
-              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
-                <span>Escalation</span>
-                <span class="pill-tag">Soon</span>
+        <!-- Template Selection & Search Header Strip -->
+        <header class="workbench-header notes-header" role="group" aria-label="EPIC Notation Templates">
+          <div class="notes-search-and-select">
+            <div class="notes-search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 62 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
+              <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
+            <div class="notes-cat-chips" role="tablist" aria-label="Template Categories">
+              <button class="notes-cat-chip active" data-cat="all" type="button">All (62)</button>
+              <button class="notes-cat-chip" data-cat="Payments & Banking" type="button">Payments & Banking (16)</button>
+              <button class="notes-cat-chip" data-cat="Verification & Underwriting" type="button">Verification (19)</button>
+              <button class="notes-cat-chip" data-cat="Account Servicing & Legal" type="button">Servicing & Legal (19)</button>
+              <button class="notes-cat-chip" data-cat="Collections & Settlements" type="button">Collections (3)</button>
+              <button class="notes-cat-chip" data-cat="Call Dispositions" type="button">Dispositions (5)</button>
+            </div>
+            <div class="notes-template-picker-row">
+              <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
+              <select id="notes-template-select" class="config-select notes-picker-select" aria-label="Select EPIC Note Template"></select>
+              <span class="notes-doc-date" title="Source: epic-required-note-templates(1).html">Last Edited: 10.21.26</span>
+            </div>
           </div>
-          <div class="pane-actions">
+
+          <div class="pane-actions notes-top-actions">
             <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               <span>Sample PIF</span>
+            </button>
+            <button class="btn btn-sm btn-ghost" id="note-copy-title-top" type="button" title="Copy exact Note Subject Title for EPIC">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span id="copy-title-label-top">Copy Title</span>
             </button>
             <button class="btn btn-sm btn-ghost" id="note-reset" type="button" title="Reset all note fields to defaults">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
@@ -509,12 +515,28 @@
             <div class="pane-toolbar">
               <div class="pane-title">
                 <span class="pane-badge">01</span>
-                <span>Pay in Full Parameters</span>
+                <span id="note-active-title-label">Pay in Full Parameters</span>
               </div>
-              <span class="field-hint-text">Auto-generates EpicLoan notation</span>
+              <span class="field-hint-text" id="note-active-cat-label">Auto-generates EpicLoan notation</span>
             </div>
 
-            <div class="notes-form-body">
+            <!-- Warning / Instruction Callout -->
+            <div class="note-instruction-card" id="note-instruction-card" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="note-instruction-text"></span>
+            </div>
+
+            <!-- KB Reference Link Pill -->
+            <div class="note-kb-row" id="note-kb-row">
+              <span class="kb-label">KB Reference:</span>
+              <a href="https://operations.helpdocsonline.com/set-up-pay-in-full-process" target="_blank" rel="noopener noreferrer" class="kb-link-pill" id="note-kb-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                <span id="note-kb-text">View Procedure Guide</span>
+              </a>
+              <span class="kb-na-badge" id="note-kb-na" hidden>N/A</span>
+            </div>
+
+            <div class="notes-form-body" id="notes-pif-form">
               <!-- Dates Row -->
               <div class="form-row">
                 <div class="form-group">
@@ -685,6 +707,11 @@
               </div>
             </div>
 
+            <!-- Dynamic Form Container for all other 61 templates -->
+            <div class="notes-form-body" id="notes-dynamic-form" hidden>
+              <!-- Dynamically populated placeholder inputs -->
+            </div>
+
             <div class="pane-footer">
               <span id="note-field-count">Fields ready</span>
               <span>EPICLOAN NOTATION</span>
@@ -699,11 +726,21 @@
                 <span>Live EpicLoan Notation Preview</span>
               </div>
               <div class="pane-actions">
-                <button class="btn btn-sm btn-primary" id="copy-note" type="button">
+                <button class="btn btn-sm btn-ghost" id="copy-note-title" type="button" title="Copy exact Note Subject Title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="copy-title-label">Copy Title</span>
+                </button>
+                <button class="btn btn-sm btn-primary" id="copy-note" type="button" title="Copy complete notation to clipboard">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                  <span id="copy-note-label">Copy Notation</span>
+                  <span id="copy-note-label">Copy Complete Note</span>
                 </button>
               </div>
+            </div>
+
+            <!-- Subject Line Notice -->
+            <div class="note-output-subject-bar">
+              <span class="subject-tag">SUBJECT TITLE:</span>
+              <code id="note-output-subject">PAY IN FULL</code>
             </div>
 
             <div class="pane-editor">
@@ -713,6 +750,119 @@
             <div class="pane-footer">
               <span id="note-line-count">9 lines</span>
               <span class="status-badge ready" id="note-ready-status" role="status">Ready to Paste</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2B: Customer FAQs & Approved Canned Responses (Phone Desk)
+         ==================================================================== -->
+    <section id="faqview" class="workspace-panel" hidden aria-label="Customer FAQs">
+      <div class="workbench-card faq-workbench-card">
+        <!-- Header with Search & Quick Filters -->
+        <header class="workbench-header faq-header">
+          <div class="faq-search-wrap">
+            <div class="faq-search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="faq-search-input" class="faq-search-input" placeholder="Search approved customer FAQs (e.g. legal, licensed, tribal, military, bad credit, payoff, apr)..." autocomplete="off" spellcheck="false">
+              <button id="faq-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div class="faq-filter-chips" role="tablist" aria-label="FAQ Categories">
+              <button class="faq-filter-chip active" data-cat="all" type="button">All (18)</button>
+              <button class="faq-filter-chip" data-cat="Tribal & Licensing" type="button">Tribal & Licensing</button>
+              <button class="faq-filter-chip" data-cat="Payments & Payoffs" type="button">Payments & Payoffs</button>
+              <button class="faq-filter-chip" data-cat="Credit & Eligibility" type="button">Credit & Eligibility</button>
+              <button class="faq-filter-chip" data-cat="Company & Call Center" type="button">Company & Portfolio</button>
+            </div>
+          </div>
+          <div class="faq-header-meta">
+            <span class="faq-count-badge" id="faq-count-badge">18 FAQs</span>
+            <span class="faq-source-badge" title="Source: CUSTOMER_FAQ_S__7_18_25.xlsx">Doc: 7/18/25</span>
+          </div>
+        </header>
+
+        <!-- Split Workbench: List on Left, Inspector on Right -->
+        <div class="workbench-body faq-body">
+          <!-- Left: FAQ Results List -->
+          <div class="workbench-pane faq-list-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">01</span>
+                <span>Approved Questions</span>
+              </div>
+              <span class="field-hint-text" id="faq-list-status">Instant search • ↑ ↓ to navigate</span>
+            </div>
+            <div class="faq-list" id="faq-list" role="listbox" aria-label="Customer FAQs">
+              <!-- Dynamically populated FAQ item cards -->
+            </div>
+            <div class="faq-empty-state" id="faq-empty-state" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="empty-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              <h4>No matching customer responses found</h4>
+              <p>Try searching for: <button class="suggestion-btn" type="button" data-search="tribal">tribal</button>, <button class="suggestion-btn" type="button" data-search="licensed">licensed</button>, <button class="suggestion-btn" type="button" data-search="military">military</button>, <button class="suggestion-btn" type="button" data-search="credit">credit</button>, <button class="suggestion-btn" type="button" data-search="apr">apr</button>, <button class="suggestion-btn" type="button" data-search="payoff">payoff</button></p>
+              <button class="btn btn-sm btn-ghost" id="faq-reset-search-btn" type="button">Reset Search</button>
+            </div>
+            <div class="pane-footer">
+              <span id="faq-footer-count">18 approved responses</span>
+              <span>VERBATIM POLICY</span>
+            </div>
+          </div>
+
+          <!-- Right: Detailed Viewer -->
+          <div class="workbench-pane faq-detail-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">02</span>
+                <span>Official Canned Response</span>
+              </div>
+              <div class="pane-actions">
+                <button class="btn btn-sm btn-ghost" id="faq-copy-qa" type="button" title="Copy both question and approved response">
+                  <span>Copy Q&A</span>
+                </button>
+                <button class="btn btn-sm btn-primary" id="faq-copy-response" type="button" title="Copy approved response text to clipboard">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="faq-copy-label">Copy Response</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="faq-detail-content" id="faq-detail-content">
+              <div class="faq-detail-header">
+                <div class="faq-badge-strip">
+                  <span class="faq-verified-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                    Approved Company Response
+                  </span>
+                  <span class="faq-category-pill" id="faq-detail-cat">Category</span>
+                </div>
+                <h3 class="faq-detail-question" id="faq-detail-question">Select an FAQ</h3>
+              </div>
+
+              <div class="faq-keywords-wrap" id="faq-keywords-wrap">
+                <span class="faq-keywords-label">Search Keywords:</span>
+                <div class="faq-keywords-list" id="faq-detail-keywords"></div>
+              </div>
+
+              <div class="faq-response-card">
+                <div class="faq-response-header">
+                  <span class="faq-response-label">VERBATIM CANNED RESPONSE</span>
+                  <span class="faq-response-guard">Do Not Alter Wording</span>
+                </div>
+                <div class="faq-response-text" id="faq-detail-text"></div>
+              </div>
+
+              <div class="faq-guideline-note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span>Customer service representatives must read or provide approved company responses verbatim without modifying lending terms or company representations.</span>
+              </div>
+            </div>
+
+            <div class="pane-footer">
+              <span id="faq-detail-status">Ready to copy</span>
+              <span>INTERNAL USE ONLY</span>
             </div>
           </div>
         </div>
@@ -1095,7 +1245,14 @@
         <button class="command-item" data-action="open-notes" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
-            <span>Phone Desk Notes (PAY IN FULL)</span>
+            <span>EPIC Required Notes (62 Templates)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+        </button>
+        <button class="command-item" data-action="open-faqs" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Customer FAQs (18 Canned Responses)</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
         </button>
