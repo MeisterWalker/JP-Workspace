@@ -1,5 +1,8 @@
 # JP Workspace Project Rules
 
+> [!IMPORTANT]
+> **Active Development Handoff**: Before making any development, UI, or architectural changes, the agent must read `DEVELOPMENT_HANDOFF.md` in the project root to understand the state of the in-progress Raycast-inspired redesign.
+
 ## 1. Project Overview & Architecture
 JP Workspace is a lightweight, responsive agent utility application designed for chat and phone representatives. It runs on client-side vanilla web technologies with a serverless analytics/counter backend deployed on Vercel.
 

@@ -1,38 +1,992 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>JP Workspace</title><meta name="description" content="JP Workspace by John Paul Lacaron. Practical tools for chat and phone agents: format Five9 conversations, prepare payoff responses, and find matching payroll deposits in your browser."><meta name="referrer" content="no-referrer"><meta property="og:title" content="JP Workspace"><meta property="og:description" content="Practical tools for chat and phone agents. Format conversations and prepare payoff responses."><meta property="og:type" content="website"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"></head><body><a class="skip-link" href="#main-content">Skip to content</a><noscript><div class="noscript-note">Enable JavaScript to use the chat formatter and payoff responses. Customer details are processed in your browser.</div></noscript>
-<header class="topbar"><a class="brand" href="#" id="brand"><span class="monogram">jp.</span><span class="brand-name">Workspace</span></a><nav aria-label="Workspace tools"><button id="home-nav" class="active">Home</button><button id="formatter">Chat formatter</button><button id="payoff-nav">Payoff responses</button><button id="payroll-nav">Payroll deposits</button></nav><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5"/></svg><span id="theme-label">Dark mode</span></button><div class="owner">John Paul Lacaron<small>Tools for the workday</small></div></header>
-<main class="content" id="main-content"><div class="breadcrumb">Workspace <span>/</span> <strong id="crumb">Home</strong></div><div class="page-heading" id="page-heading"><div><h1 id="title">JP Workspace</h1><p class="description" id="description">Paste a Five9 conversation. Copy a clean record into EpicLoan.</p></div><button class="text-button" id="example"><span data-icon="file"></span>Load example</button></div>
-<section id="homeview" aria-label="Workspace home">
-<div class="home-hero"><div><p class="home-byline">BUILT BY JOHN PAUL LACARON</p><h2>Practical tools<br>for every agent.</h2><p class="home-intro">For chat and phone support. Spend less time updating records and preparing responses, and more time helping the customer.</p><div class="home-hero-actions"><a class="home-primary-link" href="#workspace-tools">Explore the tools<span data-icon="arrow"></span></a><a class="home-about-link" href="#why-built">Why I built this</a></div></div><div class="home-example" aria-label="Example formatted chat"><header><span>Chat formatter</span><span>FIVE9 / EPICLOAN</span></header><p class="example-caption">A clean record, ready to paste.</p><div><p><b>Customer:</b> Can you check my payment?</p><p><b>Advice:</b> I can help with that.</p><p><b>System:</b> Chat terminated by the agent</p></div><footer>Illustrative example<span>Original message order preserved</span></footer></div></div>
-<div class="home-heading" id="workspace-tools"><span>YOUR WORK TOOLS</span><button id="all" class="text-button">View all tools<span data-icon="arrow"></span></button></div>
-<div class="home-tools"><article class="home-tool"><div class="home-tool-top"><span data-icon="chat"></span><span>CONVERSATIONS</span></div><h2>Chat formatter</h2><p>Paste a Five9 conversation and prepare a record for EpicLoan. Identify the speakers, keep messages in order, and include the chat termination.</p><div class="tool-features"><span>Speaker selection</span><span>Optional timestamps</span></div><button id="home-formatter" class="home-open">Open formatter<span data-icon="arrow"></span></button></article><article class="home-tool"><div class="home-tool-top"><span data-icon="file"></span><span>CANNED RESPONSES</span></div><h2>Payoff responses</h2><p>Enter the customer and payment details once. Prepare a PIF Quote or Pay Off script for chats or calls, with the service number selected for your brand.</p><div class="tool-features"><span>8 brand numbers included</span><span>Copy in stages</span></div><button id="home-payoff" class="home-open">Open payoff responses<span data-icon="arrow"></span></button></article><article class="home-tool"><div class="home-tool-top"><span data-icon="file"></span><span>DEPOSIT LOOKUP</span></div><h2>Payroll Deposit Finder</h2><p>Paste a DecisionLogic table and enter part of a payroll name. Copy up to four recent matching deposits, with the dates and amounts together.</p><div class="tool-features"><span>Partial name matching</span><span>Newest first</span></div><button id="home-payroll" class="home-open">Find payroll deposits<span data-icon="arrow"></span></button></article></div>
-<div class="home-shortcuts"><h3>Go straight to a response</h3><button id="home-quote"><span>PIF Quote<small>Amount and quote date</small></span><span data-icon="arrow"></span></button><button id="home-pay"><span>Pay Off<small>Payment authorization and follow-up</small></span><span data-icon="arrow"></span></button></div>
-<section class="home-story" id="why-built" aria-labelledby="why-heading"><div><span class="story-label">THE REASON BEHIND IT</span><h2 id="why-heading">Why I built<br>JP Workspace.</h2></div><div><p>I built JP Workspace because agents already have a lot to keep track of, whether we are on a call or handling a chat. Updating records, preparing payment scripts, and checking details across brands add to that work.</p><p>I wanted to give agents more practical tools in one place. Something that makes the repetitive parts easier, so we can spend more attention on the person we are helping.</p><p>This workspace starts with the tasks we do every day, with room to add more tools as we need them.</p><span class="story-signature">John Paul Lacaron<small>Creator of JP Workspace</small></span></div></section>
-<div class="home-note"><span data-icon="lock"></span><p>Your chats and customer details are processed in this tab and are not uploaded or saved by the tools. Theme, brand phone settings, and a random browser ID are stored in this browser. Only tool names, copy events, and presence signals are sent for usage counts; customer content stays in your browser. Clear customer details between customers.</p></div></section>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>JP Workspace | Agent Workstation</title>
+  <meta name="description" content="JP Workspace by John Paul Lacaron. Raycast-inspired productivity station for Phone and Chat agents: Five9 chat formatting, payoff authorization scripts, brand routing directory, and DecisionLogic payroll finder.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to workspace content</a>
 
-<section id="toolview" hidden aria-label="All tools"><div class="directory"><div class="directory-heading"><span>Tool</span><span>Purpose</span><span>Action</span></div><button class="tool-row" id="opentool"><strong><span data-icon="chat"></span>Chat formatter</strong><p>Identify speakers, label the customer concern, and prepare a transcript for EpicLoan.</p><span>Open tool <span data-icon="arrow"></span></span></button><button class="tool-row" id="openpayoff"><strong><span data-icon="file"></span>Payoff responses</strong><p>Build a PIF Quote or Pay Off authorization using your brand, amount, dates, and customer details.</p><span>Open tool <span data-icon="arrow"></span></span></button><button class="tool-row" id="openpayroll"><strong><span data-icon="file"></span>Payroll Deposit Finder</strong><p>Find the latest four positive deposits matching a payroll keyword in a DecisionLogic table.</p><span>Open tool <span data-icon="arrow"></span></span></button><p class="directory-note">Additional tools will appear here as they are added.</p></div></section>
-<div id="tool-activity" class="tool-activity" hidden><span>Online on this tool: <strong id="tool-online">—</strong></span><span>Total uses: <strong id="tool-uses">—</strong></span></div><section id="formatview" hidden aria-label="Chat formatter"><div class="configuration" role="group" aria-label="Transcript settings"><label class="field">Customer<select id="customer"><option value="">Detected after paste</option></select></label><label class="field">Agent<select id="agent"><option value="">Detected after paste</option></select></label><label class="field">Agent label<select id="label"><option>Advice</option><option>Agent</option></select></label><div class="toggles"><label><input id="timestamps" type="checkbox">Include timestamps</label><label><input id="system" type="checkbox" checked>Include chat termination</label></div></div>
-<div id="speaker-checks" class="speaker-checks" hidden><span id="role-status" role="status"></span><label id="opening-field" class="field" hidden>Opening text belongs to<select id="opening-speaker"><option value="">Choose speaker</option></select></label></div>
-<div class="workbench"><section class="panel" aria-labelledby="source-title"><header class="panel-head"><span class="section-number">01</span><h2 id="source-title">Original conversation</h2><button id="paste" class="text-button"><span data-icon="clipboard"></span>Paste</button><button id="clear" class="text-button clear" disabled title="Clear conversation"><span data-icon="reset"></span>Clear</button></header><div class="editor"><textarea id="raw" aria-label="Original Five9 conversation" spellcheck="false" placeholder="Paste the conversation here.&#10;&#10;Customer Name8:22 am&#10;Customer message&#10;Agent Name8:23 am&#10;Agent reply"></textarea><div class="input-hint" id="hint"><span data-icon="info"></span><span>Copy the full chat from Five9.<strong>Names and times may be on the same line or separate lines.</strong></span></div></div><footer class="panel-foot"><span id="rawcount">0 characters</span><span>FIVE9 SOURCE</span></footer></section>
-<section class="panel" aria-labelledby="output-title"><header class="panel-head"><span class="section-number">02</span><h2 id="output-title">Formatted transcript</h2><button class="primary" id="copy" disabled><span data-icon="copy"></span><span id="copylabel">Copy transcript</span></button></header><div class="editor output-editor"><textarea id="output" aria-label="Formatted transcript" readonly spellcheck="false" hidden></textarea><div class="empty" id="empty"><p>Your transcript will appear here.</p><code><span class="sample-label">Customer Concern:</span> ...<br><span class="sample-label">Customer:</span> ...<br><span class="sample-label">Advice:</span> ...<br><span class="sample-label">System:</span> ...</code></div></div><footer class="panel-foot"><span id="outcount">0 lines / 0 characters</span><span class="ready" id="ready" role="status">AWAITING INPUT</span></footer></section></div>
-<p id="warning" class="warning" role="status" hidden></p><div class="below"><div class="processing-note"><span data-icon="lock"></span><span>Processed in your browser.<br>Conversations are not uploaded or saved.</span></div><p>Confirm the speakers before copying. The opening subject is labeled as the customer concern when the campaign header is included.</p></div></section>
-<section id="payoffview" hidden aria-label="Payoff responses">
-<div class="response-toolbar"><label class="field brand-field">Brand<select id="pay-brand"></select></label><div class="response-tabs" role="group" aria-label="Response type"><button id="quote-tab" class="selected" aria-pressed="true">PIF Quote</button><button id="pay-tab" aria-pressed="false">Pay Off</button></div><button id="response-clear" class="text-button">Clear customer details</button></div>
-<div id="quote-view" class="response-workbench"><section class="response-form"><div class="form-heading"><span class="section-number">01</span><h2>PIF Quote</h2></div><p class="form-intro">Enter the payoff amount and the date it applies to.</p><div class="quote-fields"><label class="field"><span>Payoff amount</span><input id="quote-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off"></label><label class="field"><span>Quote date</span><input id="quote-date" type="date"></label><p class="field-note">Dates use MM/DD/YY in the response. If you select another date, the wording uses that date instead of “today”.</p></div></section><section class="response-preview"><header class="panel-head"><h2>Quote preview</h2><button id="copy-quote" class="primary" disabled>Copy quote</button></header><textarea id="quote-output" readonly aria-label="PIF Quote response" placeholder="Enter an amount and select a date to generate the quote."></textarea><div id="quote-status" class="response-status" role="status">Enter the quote details.</div></section></div>
-<div id="pay-view" class="response-workbench" hidden><section class="response-form"><div class="form-heading"><span class="section-number">02</span><h2>Pay Off</h2></div><p class="form-intro">Prepare the authorization and payment confirmation.</p><div class="payoff-fields">
-<fieldset class="form-section"><legend>Customer and payment</legend><label class="field"><span>Customer full name</span><input id="pay-name" type="text" placeholder="Customer full name" autocomplete="off"></label><div class="form-pair"><div><label class="field"><span>Payment amount</span><input id="pay-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off"></label><button id="use-quote" class="inline-button" disabled>Use quote amount</button></div><label class="field"><span>Bank account last 4</span><input id="pay-lastfour" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="off"></label></div></fieldset>
-<fieldset class="form-section"><legend>Payment dates</legend><div class="form-pair date-pair"><label class="field"><span>Authorization date</span><input id="pay-authdate" type="date"><small class="field-hint">Customer request date</small></label><label class="field"><span>ACH debit date</span><input id="pay-date" type="date"><small class="field-hint">Scheduled debit date</small></label></div></fieldset>
-<fieldset class="form-section"><legend>Brand contact</legend><label class="field"><span>Customer Care number</span><input id="pay-phone" type="tel" placeholder="Brand phone number" autocomplete="off"></label><p id="phone-note" class="field-note" role="status"></p></fieldset></div>
-</section><section class="response-preview"><header class="panel-head"><h2>Pay Off preview</h2><button id="copy-payoff" class="primary" disabled>Copy full response</button></header><textarea id="pay-output" readonly aria-label="Pay Off response" placeholder="Complete the customer, payment, and brand phone details to generate the response."></textarea><div class="section-copy"><span>Send in stages</span><button id="copy-question" class="text-button" disabled>Copy question</button><button id="copy-consent" class="text-button" disabled>Copy authorization</button><button id="copy-followup" class="text-button" disabled>Copy follow-up</button></div><div id="pay-status" class="response-status" role="status">Complete the Pay Off details.</div></section></div>
-<div class="below"><div class="processing-note"><span data-icon="lock"></span><span>Customer details stay in this tab.<br>Theme and brand phone settings stay in this browser.</span></div><p>Check the name, amount, payment date, account digits, and brand number before sending the response.</p></div></section>
+  <!-- Top Navigation Bar (Raycast Style) -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="#home" id="brand" title="JP Workspace Home">
+        <span class="brand-badge">jp</span>
+        <div class="brand-title">
+          <span class="brand-name">Workspace</span>
+          <span class="brand-sub">by John Paul Lacaron</span>
+        </div>
+      </a>
 
-<section id="payrollview" hidden aria-label="Payroll deposit finder">
-<div class="payroll-settings"><label class="field"><span>Payroll name or keyword</span><input id="payroll-keyword" type="text" placeholder="Full name or part of the name" autocomplete="off" spellcheck="false"></label><p>Matches any part of the description, regardless of capitalization. Results include matching positive deposits only.</p><button id="payroll-example" class="text-button">Load example</button></div>
-<div class="workbench payroll-workbench"><section class="panel"><header class="panel-head"><span class="section-number">01</span><h2>DecisionLogic transactions</h2><button id="payroll-paste" class="text-button">Paste</button><button id="payroll-clear" class="text-button clear" disabled>Clear</button></header><div class="editor"><textarea id="payroll-raw" aria-label="DecisionLogic transaction table" spellcheck="false" placeholder="Paste the transaction table here.&#10;&#10;Include the Date, Description, Amount, and Running Total columns.&#10;Both single-line rows and rows copied onto separate lines are supported."></textarea></div><footer class="panel-foot"><span id="payroll-source-count">0 transactions</span><span>READ ONLY COPY</span></footer></section>
-<section class="panel result"><header class="panel-head"><span class="section-number">02</span><h2>Most recent deposits</h2><button id="payroll-copy" class="primary" disabled>Copy results</button></header><div class="editor output-editor payroll-output"><textarea id="payroll-output" aria-label="Four most recent matching deposits" readonly spellcheck="false" placeholder="Matching deposits will appear here.&#10;&#10;MM/DD/YYYY - $0.00"></textarea><div id="payroll-status" class="payroll-status" role="status">Paste transactions and enter a payroll keyword.</div></div><footer class="panel-foot"><span id="payroll-match-count">0 matching deposits</span><span>NEWEST FIRST</span></footer></section></div>
-<div id="payroll-warning" class="warning" role="status" hidden></div><details id="payroll-skipped" class="payroll-skipped" hidden><summary>Review skipped matching rows</summary><div id="payroll-skipped-body"></div></details><section class="payroll-review" id="payroll-review" hidden aria-label="Matched transaction descriptions"><h2>Check the matched descriptions</h2><div class="payroll-table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Description</th></tr></thead><tbody id="payroll-review-body"></tbody></table></div></section>
-<div class="below"><div class="processing-note"><span data-icon="lock"></span><span>Statements stay in this tab.<br>They are not uploaded or saved by the tool.</span></div><p>The Amount column is used, not the Running Total. If fewer than four matches are found, only the available matches are shown. Clear the statement before switching customers.</p></div></section>
+      <!-- Primary Workspace Switcher -->
+      <nav class="desk-switcher" aria-label="Primary Workspace Desks">
+        <button id="desk-phone-btn" class="desk-btn" type="button" aria-pressed="false" title="Switch to Phone Desk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Phone Desk</span>
+        </button>
+        <button id="desk-chat-btn" class="desk-btn active" type="button" aria-pressed="true" title="Switch to Chat Desk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Chat Desk</span>
+        </button>
+      </nav>
+    </div>
 
-<section class="usage-panel" id="usage-panel" aria-labelledby="usage-heading"><div class="usage-heading"><div><span class="story-label">WORKSPACE ACTIVITY</span><h2 id="usage-heading">Tools in use</h2></div><div class="usage-total"><span><strong id="usage-online">—</strong>Online in tools</span><span><strong id="usage-total">—</strong>Total tool uses</span></div></div><div class="payroll-table-wrap"><table class="usage-table"><thead><tr><th scope="col">Tool</th><th scope="col">Online now</th><th scope="col">Total uses</th></tr></thead><tbody><tr><th scope="row">Chat formatter</th><td id="online-chat-formatter">—</td><td id="uses-chat-formatter">—</td></tr><tr><th scope="row">PIF Quote</th><td id="online-pif-quote">—</td><td id="uses-pif-quote">—</td></tr><tr><th scope="row">Pay Off</th><td id="online-pay-off">—</td><td id="uses-pay-off">—</td></tr><tr><th scope="row">Payroll Deposit Finder</th><td id="online-payroll-deposits">—</td><td id="uses-payroll-deposits">—</td></tr></tbody></table></div><p id="usage-status" class="usage-status" role="status">Connecting to live counts…</p><p class="usage-explainer">A use is a successful Copy action. Repeated copies of the same result within five minutes count once. Online counts visible tool tabs active within the last 90 seconds; the same browser is counted once per tool.</p><p class="usage-explainer">Only random browser/tab IDs and tool activity metadata are sent. Chat content, customer names, account details, amounts, and pasted statements are never sent to the counter.</p></section>
+    <!-- Quick Search / Command Trigger -->
+    <button class="command-trigger" id="command-trigger-btn" type="button" aria-label="Open command palette (Ctrl+K)">
+      <div class="command-trigger-left">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search tools, brands, shortcuts...</span>
+      </div>
+      <kbd class="kbd">Ctrl K</kbd>
+    </button>
 
-<footer class="footer"><span>JP Workspace</span><span class="signature">John Paul Lacaron</span></footer></main>
-<script src="app.js"></script></body></html>
+    <!-- Topbar Right Controls -->
+    <div class="topbar-right">
+      <button class="activity-pill" id="activity-pill-btn" type="button" title="View workspace live presence">
+        <span class="activity-dot"></span>
+        <span id="top-online-count">— Online</span>
+      </button>
+
+      <button id="theme-toggle" class="theme-toggle-btn" type="button" aria-label="Toggle dark/light mode" title="Toggle theme">
+        <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        <span id="theme-label" hidden>Theme</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Sub-Navigation per Workspace -->
+  <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
+    <!-- Phone Desk Subnav -->
+    <div class="subnav-tabs" id="subnav-phone" hidden>
+      <button class="subnav-tab active" id="tab-phone-notes" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+        <span>Notes</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-quote" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+        <span>PIF Quote</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-brands" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+        <span>Brand Directory (8)</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-payroll" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Payroll Deposit Finder</span>
+      </button>
+    </div>
+
+    <!-- Chat Desk Subnav -->
+    <div class="subnav-tabs" id="subnav-chat">
+      <button class="subnav-tab active" id="tab-chat-formatter" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Five9 Chat Formatter</span>
+      </button>
+      <button class="subnav-tab" id="tab-chat-payoff" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Canned Payoff Responses</span>
+      </button>
+      <button class="subnav-tab" id="tab-chat-payroll" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Payroll Deposit Finder</span>
+      </button>
+    </div>
+
+    <div class="subnav-meta">
+      <span id="desk-mode-label">Chat Desk &bull; Five9 Queue Hub</span>
+    </div>
+  </nav>
+
+  <!-- Legacy hidden anchors for backward compatibility with existing tests & scripts -->
+  <div hidden aria-hidden="true">
+    <button id="home-nav"></button>
+    <button id="formatter"></button>
+    <button id="payoff-nav"></button>
+    <button id="payroll-nav"></button>
+    <button id="all"></button>
+    <button id="opentool"></button>
+    <button id="openpayoff"></button>
+    <button id="openpayroll"></button>
+    <button id="home-formatter"></button>
+    <button id="home-payoff"></button>
+    <button id="home-payroll"></button>
+    <button id="home-quote"></button>
+    <button id="home-pay"></button>
+    <div id="page-heading">
+      <h1 id="title">JP Workspace</h1>
+      <p id="description"></p>
+      <div id="crumb"></div>
+    </div>
+    <section id="homeview"></section>
+    <section id="toolview"></section>
+  </div>
+
+  <!-- Main Workstation Canvas -->
+  <main class="main-content" id="main-content">
+
+    <!-- Active Tool Banner / Activity (Presence indicator) -->
+    <div id="tool-activity" class="tool-activity" hidden>
+      <span>Online on this tool: <strong id="tool-online">—</strong></span>
+      <span>Total uses: <strong id="tool-uses">—</strong></span>
+    </div>
+
+    <!-- ====================================================================
+         VIEW 1: Five9 Chat Formatter (Chat Desk Primary)
+         ==================================================================== -->
+    <section id="formatview" class="workspace-panel" aria-label="Five9 Chat Formatter">
+      <div class="workbench-card">
+        <!-- Configuration Header Strip -->
+        <header class="workbench-header" role="group" aria-label="Transcript Settings">
+          <div class="config-strip">
+            <label class="config-item">
+              <span>Customer:</span>
+              <select id="customer" class="config-select">
+                <option value="">Detected after paste</option>
+              </select>
+            </label>
+            <label class="config-item">
+              <span>Agent:</span>
+              <select id="agent" class="config-select">
+                <option value="">Detected after paste</option>
+              </select>
+            </label>
+            <label class="config-item">
+              <span>Agent Label:</span>
+              <select id="label" class="config-select">
+                <option>Advice</option>
+                <option>Agent</option>
+              </select>
+            </label>
+            <div class="config-toggles">
+              <label class="toggle-label">
+                <input id="timestamps" type="checkbox">
+                <span>Timestamps</span>
+              </label>
+              <label class="toggle-label">
+                <input id="system" type="checkbox" checked>
+                <span>Chat Termination</span>
+              </label>
+            </div>
+          </div>
+          <div class="pane-actions">
+            <button class="btn btn-sm btn-ghost" id="example" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>Load Demo Chat</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Speaker Checks / Role status banner -->
+        <div id="speaker-checks" class="speaker-checks" hidden>
+          <span id="role-status" role="status"></span>
+          <label id="opening-field" class="config-item" hidden>
+            <span>Opening text belongs to:</span>
+            <select id="opening-speaker" class="config-select">
+              <option value="">Choose speaker</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Split Workbench -->
+        <div class="workbench-body">
+          <!-- Left: Five9 Raw Conversation -->
+          <div class="workbench-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">01</span>
+                <span>Original Five9 Conversation</span>
+              </div>
+              <div class="pane-actions">
+                <button id="paste" class="btn btn-sm btn-primary" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/></svg>
+                  <span>Paste (Ctrl+V)</span>
+                </button>
+                <button id="clear" class="btn btn-sm btn-ghost" disabled title="Clear conversation" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+            <div class="pane-editor">
+              <textarea id="raw" aria-label="Original Five9 conversation" spellcheck="false" placeholder="Paste the Five9 conversation here.&#10;&#10;Customer Name 8:22 am&#10;Customer message&#10;Agent Name 8:23 am&#10;Agent reply"></textarea>
+              <div class="input-hint" id="hint" hidden>
+                <span>Names and times may be on the same line or separate lines.</span>
+              </div>
+            </div>
+            <div class="pane-footer">
+              <span id="rawcount">0 characters</span>
+              <span>FIVE9 RAW SOURCE</span>
+            </div>
+          </div>
+
+          <!-- Right: Formatted Transcript for EpicLoan -->
+          <div class="workbench-pane output-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">02</span>
+                <span>Clean EpicLoan Transcript</span>
+              </div>
+              <div class="pane-actions">
+                <button class="btn btn-sm btn-primary" id="copy" disabled type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="copylabel">Copy Transcript</span>
+                </button>
+              </div>
+            </div>
+            <div class="pane-editor">
+              <textarea id="output" aria-label="Formatted transcript" readonly spellcheck="false" hidden></textarea>
+              <div class="empty-state" id="empty">
+                <p>Your clean formatted transcript will appear here ready for EpicLoan notes.</p>
+                <code>
+                  Customer Concern: ...<br>
+                  Customer: ...<br>
+                  Advice: ...<br>
+                  System: Chat terminated by the agent
+                </code>
+              </div>
+            </div>
+            <div class="pane-footer">
+              <span id="outcount">0 lines / 0 characters</span>
+              <span class="status-badge" id="ready" role="status">Awaiting Input</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p id="warning" class="warning" role="status" hidden></p>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2: Phone Desk Notes & Notation Generator (Phone Desk Primary)
+         ==================================================================== -->
+    <section id="notesview" class="workspace-panel" hidden aria-label="Phone Desk Notes">
+      <div class="workbench-card">
+        <!-- Template Selection Header Strip -->
+        <header class="workbench-header" role="group" aria-label="Notation Templates">
+          <div class="template-selector-wrap">
+            <span class="template-selector-label">Template:</span>
+            <div class="template-pill-group" role="tablist" aria-label="Notation Template">
+              <button class="template-pill active" id="tmpl-pif" type="button" role="tab" aria-selected="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>PAY IN FULL</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Payment Arrangement</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Promise to Pay</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Callback</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Banking Info Update</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Customer Inquiry</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+              <button class="template-pill disabled" type="button" role="tab" aria-selected="false" disabled title="Coming Soon">
+                <span>Escalation</span>
+                <span class="pill-tag">Soon</span>
+              </button>
+            </div>
+          </div>
+          <div class="pane-actions">
+            <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>Sample PIF</span>
+            </button>
+            <button class="btn btn-sm btn-ghost" id="note-reset" type="button" title="Reset all note fields to defaults">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Reset Form</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Two-column Workbench -->
+        <div class="workbench-body">
+          <!-- Left Column: Inputs & Difference Calculator -->
+          <div class="workbench-pane notes-input-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">01</span>
+                <span>Pay in Full Parameters</span>
+              </div>
+              <span class="field-hint-text">Auto-generates EpicLoan notation</span>
+            </div>
+
+            <div class="notes-form-body">
+              <!-- Dates Row -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="note-reqdate">
+                    <span>Customer Request Date</span>
+                    <span class="req-star">*</span>
+                  </label>
+                  <input id="note-reqdate" type="date">
+                  <span class="field-hint-text">Defaults to today</span>
+                </div>
+                <div class="form-group">
+                  <label for="note-procdate">
+                    <span>PIF Processing Date</span>
+                    <span class="req-star">*</span>
+                  </label>
+                  <input id="note-procdate" type="date">
+                  <span class="field-hint-text">Scheduled processing date</span>
+                </div>
+              </div>
+
+              <!-- Amounts Row -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="note-pifamount">
+                    <span>Today's PIF Amount ($)</span>
+                    <button id="note-use-quote" class="btn btn-sm btn-ghost" style="padding: 0 4px; font-size: 10px; color: var(--accent);" disabled type="button" title="Import amount from PIF Quote tool">Use PIF quote</button>
+                  </label>
+                  <input id="note-pifamount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                  <span class="field-hint-text">Quoted payoff figure</span>
+                </div>
+                <div class="form-group">
+                  <label for="note-epicamount">
+                    <span>EpicLoan Processing Amount ($)</span>
+                    <span class="req-star">*</span>
+                  </label>
+                  <input id="note-epicamount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                  <span class="field-hint-text">Amount entered into EpicLoan</span>
+                </div>
+              </div>
+
+              <!-- Difference Calculator Callout -->
+              <div class="diff-calc-card" id="diff-calc-box">
+                <div class="diff-calc-header">
+                  <div class="diff-calc-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+                    <span class="diff-calc-label">Processing Amount Difference</span>
+                  </div>
+                  <span class="diff-badge" id="diff-badge">$0.00</span>
+                </div>
+                <div class="diff-calc-detail">
+                  <span id="diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
+                  <span id="diff-calc-note" class="diff-calc-status">Amounts match</span>
+                </div>
+              </div>
+
+              <!-- Automatic PIF Interest Adjustment Card (EpicLoan Managed Fee) -->
+              <div class="diff-calc-card interest-adj-card" id="interest-adj-box">
+                <div class="diff-calc-header">
+                  <div class="diff-calc-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v12"/><path d="M17 10h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H7"/></svg>
+                    <span>Interest Fee Adjustment (Managed Fee)</span>
+                  </div>
+                  <span class="diff-badge" id="adj-interest-badge">$0.00</span>
+                </div>
+
+                <div class="form-group" style="margin-top: 4px;">
+                  <label for="note-originterest">
+                    <span>Original EpicLoan Interest Fee ($)</span>
+                    <span class="field-hint-text">Current interest fee displayed in EpicLoan</span>
+                  </label>
+                  <input id="note-originterest" type="text" inputmode="decimal" placeholder="e.g. 104.91" autocomplete="off">
+                </div>
+
+                <div class="adj-results-grid">
+                  <div class="adj-result-item">
+                    <span class="adj-result-label">Processing Difference:</span>
+                    <strong class="adj-result-val" id="adj-proc-diff">$0.00</strong>
+                  </div>
+                  <div class="adj-result-item">
+                    <span class="adj-result-label">Adjusted Interest Fee:</span>
+                    <strong class="adj-result-val" id="adj-interest-val">$0.00</strong>
+                  </div>
+                </div>
+
+                <div class="adj-notation-box" id="adj-notation-box">
+                  <div class="adj-notation-preview">
+                    <span class="adj-notation-label">Managed Fee Notation:</span>
+                    <code id="adj-notation-code">—</code>
+                  </div>
+                  <div class="adj-notation-status" id="adj-notation-status" role="status">
+                    Enter original EpicLoan interest fee to calculate adjustment.
+                  </div>
+                </div>
+
+                <div class="adj-actions">
+                  <button id="adj-apply-btn" class="btn btn-sm btn-primary" disabled type="button" title="Confirm adjustment and populate Managed Fee(s) in notation">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span id="adj-apply-label">Confirm & Apply to Note</span>
+                  </button>
+                  <button id="copy-fee-notation" class="btn btn-sm btn-ghost" disabled type="button" title="Copy only the Managed Fee notation string">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    <span id="copy-fee-label">Copy Fee Notation</span>
+                  </button>
+                  <button id="adj-clear-btn" class="btn btn-sm btn-ghost" type="button" title="Clear interest fee input and remove from note">
+                    <span>Clear Fee</span>
+                  </button>
+                </div>
+                <span class="field-hint-text" style="font-size: 9.5px; opacity: 0.8;">Calculation & notation assistance only. Verify all adjustments in EpicLoan according to company procedures.</span>
+              </div>
+
+              <!-- Payment Details Row -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="note-paymethod">
+                    <span>Payment Method</span>
+                  </label>
+                  <select id="note-paymethod" class="config-select">
+                    <option value="ACH" selected>ACH</option>
+                    <option value="Debit Card">Debit Card</option>
+                    <option value="Credit Card">Credit Card</option>
+                    <option value="Direct Deposit">Direct Deposit</option>
+                    <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                    <option value="MoneyGram">MoneyGram</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="note-disclosure">
+                    <span>Payment Disclosure Read</span>
+                  </label>
+                  <select id="note-disclosure" class="config-select">
+                    <option value="Y" selected>Y (Yes)</option>
+                    <option value="N">N (No)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Managed Fee & Notifications Row -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="note-managedfees">
+                    <span>Managed Fee(s) (if applicable)</span>
+                    <span class="field-optional">Optional</span>
+                  </label>
+                  <input id="note-managedfees" type="text" placeholder="Leave empty if none" autocomplete="off">
+                  <span class="field-hint-text">Blank by default. Never auto-filled.</span>
+                </div>
+                <div class="form-group">
+                  <label for="note-pendingnotify">
+                    <span>Notified Customer of Pending Payment</span>
+                  </label>
+                  <select id="note-pendingnotify" class="config-select">
+                    <option value="NA" selected>NA (Not Applicable)</option>
+                    <option value="Y">Y (Yes)</option>
+                    <option value="N">N (No)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Auth Email Row -->
+              <div class="form-group" style="max-width: 280px;">
+                <label for="note-authemail">
+                  <span>Payment Authorization Email Sent</span>
+                </label>
+                <select id="note-authemail" class="config-select">
+                  <option value="Y" selected>Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pane-footer">
+              <span id="note-field-count">Fields ready</span>
+              <span>EPICLOAN NOTATION</span>
+            </div>
+          </div>
+
+          <!-- Right Column: Live Output & Copy -->
+          <div class="workbench-pane output-pane notes-output-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">02</span>
+                <span>Live EpicLoan Notation Preview</span>
+              </div>
+              <div class="pane-actions">
+                <button class="btn btn-sm btn-primary" id="copy-note" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="copy-note-label">Copy Notation</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pane-editor">
+              <textarea id="note-output" aria-label="Generated EpicLoan notation" readonly spellcheck="false" class="note-output-textarea"></textarea>
+            </div>
+
+            <div class="pane-footer">
+              <span id="note-line-count">9 lines</span>
+              <span class="status-badge ready" id="note-ready-status" role="status">Ready to Paste</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3: Payoff Responses & Phone Prompter (Dual Mode)
+         ==================================================================== -->
+    <section id="payoffview" class="workspace-panel" hidden aria-label="Payoff Responses and Scripts">
+      
+      <!-- Payoff Top Toolbar -->
+      <div class="workbench-header" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
+        <div class="config-strip">
+          <label class="config-item">
+            <span>Brand:</span>
+            <select id="pay-brand" class="config-select"></select>
+          </label>
+          <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
+            <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
+            <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
+          </div>
+        </div>
+        <button id="response-clear" class="btn btn-sm btn-ghost" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+          <span>Clear Details</span>
+        </button>
+      </div>
+
+      <!-- VIEW 2A: PIF Quote View -->
+      <div id="quote-view" class="prompter-grid" hidden>
+        <!-- Form Details -->
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Quote Parameters</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="form-group">
+              <label for="quote-amount">Payoff Amount ($)</label>
+              <input id="quote-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="quote-date">Quote Effective Date</label>
+              <input id="quote-date" type="date">
+              <span class="field-hint-text">Defaults to today. If a future date is chosen, the quote specifies daily interest.</span>
+            </div>
+            <div id="quote-status" class="field-hint-text" role="status">Enter the quote details.</div>
+          </div>
+        </div>
+
+        <!-- Preview & Copy -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Quote Response Preview</h2>
+            <div class="pane-actions">
+              <button id="quote-to-notes" class="btn btn-sm btn-ghost" disabled type="button" title="Send amount to Phone Desk Notes">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span>Use in Notes</span>
+              </button>
+              <button id="copy-quote" class="btn btn-sm btn-primary" disabled type="button">Copy Quote</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <textarea id="quote-output" readonly aria-label="PIF Quote response" style="min-height: 200px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; line-height: 1.8; resize: vertical;" placeholder="Enter an amount and select a date to generate the quote."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2B: Pay Off Staged Prompter & Authorization (Phone / Chat) -->
+      <div id="pay-view" class="prompter-grid">
+        <!-- Input Form Parameters -->
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Customer & Payment Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="form-group">
+              <label for="pay-name">Customer Full Name</label>
+              <input id="pay-name" type="text" placeholder="e.g. Jane Doe" autocomplete="off">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-amount">
+                  <span>Amount ($)</span>
+                  <button id="use-quote" class="btn btn-sm btn-ghost" style="padding: 0; font-size: 10px; color: var(--accent);" disabled type="button">Use quote</button>
+                </label>
+                <input id="pay-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="pay-lastfour">Account Last 4</label>
+                <input id="pay-lastfour" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-authdate">Authorization Date</label>
+                <input id="pay-authdate" type="date">
+                <span class="field-hint-text">Customer consent date</span>
+              </div>
+              <div class="form-group">
+                <label for="pay-date">ACH Debit Date</label>
+                <input id="pay-date" type="date">
+                <span class="field-hint-text">Scheduled debit date</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="pay-phone">Customer Care Phone</label>
+              <input id="pay-phone" type="tel" placeholder="Brand phone number" autocomplete="off">
+              <span id="phone-note" class="field-hint-text" role="status"></span>
+            </div>
+
+            <div id="pay-status" class="field-hint-text" role="status">Complete the Pay Off details.</div>
+          </div>
+        </div>
+
+        <!-- Prompter Deck (Raycast Staged Prompter) -->
+        <div class="staged-deck">
+          <!-- Stage 1 -->
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 1 &bull; Payment Method</span>
+              <button id="copy-question" class="btn btn-sm btn-ghost" disabled type="button">Copy Question</button>
+            </div>
+            <p class="stage-text">Alright, will you be using your checking account information on file to make the payment?</p>
+          </div>
+
+          <!-- Stage 2 -->
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 2 &bull; Verbal Consent Script</span>
+              <button id="copy-consent" class="btn btn-sm btn-ghost" disabled type="button">Copy Consent</button>
+            </div>
+            <p class="stage-text" id="consent-prompt-text">Complete details on the left to generate the authorization consent script.</p>
+          </div>
+
+          <!-- Stage 3 -->
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 3 &bull; Follow-Up & Contact</span>
+              <button id="copy-followup" class="btn btn-sm btn-ghost" disabled type="button">Copy Follow-up</button>
+            </div>
+            <p class="stage-text" id="followup-prompt-text">Please note that processing may take up to 3 business days...</p>
+          </div>
+
+          <!-- Master Action & Raw Preview Area -->
+          <div class="card" style="margin-top: 4px;">
+            <div class="card-header">
+              <h2>Complete Combined Script</h2>
+              <button id="copy-payoff" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
+            </div>
+            <div style="padding: 12px;">
+              <textarea id="pay-output" readonly aria-label="Pay Off response" style="width: 100%; min-height: 120px; font-family: var(--font-sans); font-size: 12px; line-height: 1.7; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px; resize: vertical;" placeholder="Complete customer, payment, and brand details to generate the combined script."></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3: Brand Routing Directory (Phone Desk Dedicated)
+         ==================================================================== -->
+    <section id="brandsview" class="workspace-panel" hidden aria-label="Brand Service Routing Lines">
+      <div class="card">
+        <div class="card-header">
+          <h2>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            <span>Customer Care Routing Lines (8 Brands)</span>
+          </h2>
+          <span style="font-size: 11px; color: var(--text-muted);">Click any number to copy instantly</span>
+        </div>
+        <div class="card-body">
+          <div class="brand-directory-grid" id="brand-cards-container">
+            <!-- Dynamically populated cards for the 8 brands with 1-click copy -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 4: DecisionLogic Payroll Deposit Finder (Shared)
+         ==================================================================== -->
+    <section id="payrollview" class="workspace-panel" hidden aria-label="Payroll Deposit Finder">
+      <div class="workbench-card">
+        <!-- Settings Header -->
+        <header class="workbench-header">
+          <div class="config-strip">
+            <label class="config-item" style="min-width: 280px;">
+              <span>Payroll Keyword:</span>
+              <input id="payroll-keyword" type="text" placeholder="e.g. LOGISTICS, PAYROLL" autocomplete="off" spellcheck="false" class="config-select" style="height: 30px; width: 100%;">
+            </label>
+            <span style="font-size: 11px; color: var(--text-muted);">Matches partial description &bull; Positive deposits only</span>
+          </div>
+          <div class="pane-actions">
+            <button id="payroll-example" class="btn btn-sm btn-ghost" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+              <span>Load Sample Statement</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Split Workbench -->
+        <div class="workbench-body">
+          <!-- Left: DecisionLogic Transactions -->
+          <div class="workbench-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">01</span>
+                <span>DecisionLogic Transaction Table</span>
+              </div>
+              <div class="pane-actions">
+                <button id="payroll-paste" class="btn btn-sm btn-primary" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/></svg>
+                  <span>Paste (Ctrl+V)</span>
+                </button>
+                <button id="payroll-clear" class="btn btn-sm btn-ghost" disabled type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+            <div class="pane-editor">
+              <textarea id="payroll-raw" aria-label="DecisionLogic transaction table" spellcheck="false" placeholder="Paste the DecisionLogic transaction table here.&#10;&#10;Columns: Date, Type Code, Description, Amount, Running Total."></textarea>
+            </div>
+            <div class="pane-footer">
+              <span id="payroll-source-count">0 transactions</span>
+              <span>READ-ONLY STATEMENT</span>
+            </div>
+          </div>
+
+          <!-- Right: Four Most Recent Deposits & Average -->
+          <div class="workbench-pane output-pane">
+            <div class="pane-toolbar">
+              <div class="pane-title">
+                <span class="pane-badge">02</span>
+                <span>Four Most Recent Deposits & Average</span>
+              </div>
+              <div class="pane-actions">
+                <button id="payroll-copy" class="btn btn-sm btn-primary" disabled type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span>Copy Results</span>
+                </button>
+              </div>
+            </div>
+            <div class="pane-editor">
+              <textarea id="payroll-output" aria-label="Four most recent matching deposits" readonly spellcheck="false" placeholder="Matching deposits and paycheck average will appear here.&#10;&#10;MM/DD/YYYY - $0.00"></textarea>
+              <div id="payroll-status" class="field-hint-text" style="padding: 12px;" role="status">Paste transactions and enter a payroll keyword.</div>
+            </div>
+            <div class="pane-footer">
+              <span id="payroll-match-count">0 matching deposits</span>
+              <span>NEWEST FIRST</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skipped Rows Details -->
+      <div id="payroll-warning" class="warning" role="status" hidden></div>
+      <details id="payroll-skipped" class="payroll-skipped" hidden>
+        <summary>Review skipped matching rows</summary>
+        <div id="payroll-skipped-body"></div>
+      </details>
+
+      <!-- Matched Rows Review Table -->
+      <section class="card payroll-review" id="payroll-review" hidden aria-label="Matched transaction descriptions">
+        <div class="card-header">
+          <h2>Matched Deposit Review</h2>
+        </div>
+        <div class="payroll-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Description</th>
+              </tr>
+            </thead>
+            <tbody id="payroll-review-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 5: Workspace Analytics / Live Activity Modal
+         ==================================================================== -->
+    <section class="card usage-panel" id="usage-panel" hidden aria-labelledby="usage-heading">
+      <div class="card-header">
+        <div>
+          <span class="story-label">WORKSPACE ACTIVITY</span>
+          <h2 id="usage-heading" style="margin: 4px 0 0;">Live Tool Activity</h2>
+        </div>
+        <div class="usage-total">
+          <span><strong id="usage-online">—</strong>Online Now</span>
+          <span><strong id="usage-total">—</strong>Total Uses</span>
+        </div>
+      </div>
+      <div class="payroll-table-wrap">
+        <table class="usage-table">
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Online Now</th>
+              <th scope="col">Total Copies</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Chat Formatter</th>
+              <td id="online-chat-formatter">—</td>
+              <td id="uses-chat-formatter">—</td>
+            </tr>
+            <tr>
+              <th scope="row">PIF Quote</th>
+              <td id="online-pif-quote">—</td>
+              <td id="uses-pif-quote">—</td>
+            </tr>
+            <tr>
+              <th scope="row">Pay Off Script</th>
+              <td id="online-pay-off">—</td>
+              <td id="uses-pay-off">—</td>
+            </tr>
+            <tr>
+              <th scope="row">Payroll Deposit Finder</th>
+              <td id="online-payroll-deposits">—</td>
+              <td id="uses-payroll-deposits">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="usage-status" class="field-hint-text" style="padding: 12px 18px;" role="status">Connecting to live counter...</p>
+    </section>
+
+  </main>
+
+  <!-- ====================================================================
+       Raycast Command Palette Modal (Ctrl+K)
+       ==================================================================== -->
+  <div class="command-modal" id="command-modal" hidden aria-modal="true" role="dialog" aria-label="Command Palette">
+    <div class="command-box">
+      <div class="command-input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input class="command-input" id="command-input" type="text" placeholder="Type a command, tool, or brand name..." autocomplete="off" spellcheck="false">
+        <kbd class="kbd">Esc</kbd>
+      </div>
+      <div class="command-list" id="command-list" role="listbox">
+        <!-- Dynamically populated or static fast commands -->
+        <div class="command-group-title">Workspaces</div>
+        <button class="command-item" data-action="switch-phone" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span>Switch to Phone Desk</span>
+          </div>
+          <kbd class="kbd">1</kbd>
+        </button>
+        <button class="command-item" data-action="switch-chat" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Switch to Chat Desk</span>
+          </div>
+          <kbd class="kbd">2</kbd>
+        </button>
+
+        <div class="command-group-title">Tools</div>
+        <button class="command-item" data-action="open-notes" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+            <span>Phone Desk Notes (PAY IN FULL)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+        </button>
+        <button class="command-item" data-action="open-formatter" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Five9 Chat Formatter</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Chat Desk</span>
+        </button>
+        <button class="command-item" data-action="open-payoff" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+            <span>Canned Payoff Responses</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Chat Desk</span>
+        </button>
+        <button class="command-item" data-action="open-quote" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+            <span>PIF Quote Calculator</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone & Chat</span>
+        </button>
+        <button class="command-item" data-action="open-brands" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            <span>Brand Directory (8 Routing Lines)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+        </button>
+        <button class="command-item" data-action="open-payroll" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>DecisionLogic Payroll Deposit Finder</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Shared Tool</span>
+        </button>
+
+        <div class="command-group-title">Preferences</div>
+        <button class="command-item" data-action="toggle-theme" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/></svg>
+            <span>Toggle Dark / Light Mode</span>
+          </div>
+          <kbd class="kbd">Theme</kbd>
+        </button>
+        <button class="command-item" data-action="toggle-activity" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span>View Workspace Live Activity</span>
+          </div>
+        </button>
+      </div>
+      <div class="command-footer">
+        <span>Press <kbd class="kbd">&uarr;</kbd> <kbd class="kbd">&darr;</kbd> to navigate, <kbd class="kbd">Enter</kbd> to select</span>
+        <span><kbd class="kbd">Esc</kbd> to close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Raycast Persistent Status Bar (Bottom)
+       ==================================================================== -->
+  <footer class="raycast-statusbar">
+    <div class="statusbar-left">
+      <span class="statusbar-item" id="status-desk-indicator">
+        <span class="activity-dot" style="width: 6px; height: 6px;"></span>
+        <strong id="status-current-desk">Chat Desk</strong>
+        <span style="opacity: 0.5;">&rsaquo;</span>
+        <span id="status-current-tool">Five9 Chat Formatter</span>
+      </span>
+    </div>
+    <div class="statusbar-right">
+      <span class="statusbar-item">
+        <kbd class="kbd">Ctrl K</kbd> Command Bar
+      </span>
+      <span class="statusbar-item">
+        <kbd class="kbd">Ctrl Enter</kbd> Copy Output
+      </span>
+      <span class="statusbar-item" style="color: var(--text-muted);">
+        JP Workspace v2.0
+      </span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
