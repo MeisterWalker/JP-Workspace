@@ -1116,7 +1116,7 @@ const epicNotesData = [
   {
     "id": "note-customer-requested-settlement",
     "title": "CUSTOMER REQUESTED SETTLEMENT",
-    "category": "Collections & Settlements",
+    "category": "Settlements",
     "kbLink": "https://operations.helpdocsonline.com/agent-settlement-process",
     "kbText": "https://operations.helpdocsonline.com/agent-settlement-process",
     "instructions": "",
@@ -1601,7 +1601,7 @@ const epicNotesData = [
   {
     "id": "note-settlement-accepted",
     "title": "SETTLEMENT ACCEPTED",
-    "category": "Collections & Settlements",
+    "category": "Settlements",
     "kbLink": "https://operations.helpdocsonline.com/supervisor-settlement-process",
     "kbText": "https://operations.helpdocsonline.com/supervisor-settlement-process",
     "instructions": "",
@@ -1813,6 +1813,20 @@ const epicNotesData = [
   }
 ];
 
+// ─── Collections Department Exclusion Filter ─────────────────────────────────
+// These templates are designated for the Collections Department and must not
+// appear in the agent-facing Phone Desk. The source data is preserved below.
+const COLLECTIONS_EXCLUDED_IDS = new Set([
+  'note-customer-verification-collections', // CUSTOMER VERIFICATION (COLLECTIONS)
+  'note-collections-settlement-pif',         // COLLECTIONS SETTLEMENT PIF
+  'note-voicemail-collections',              // VOICEMAIL COLLECTIONS
+]);
+
+// availableEpicNotes is the filtered working set used throughout the UI.
+// epicNotesData is kept intact as the source of truth.
+const availableEpicNotes = epicNotesData.filter(n => !COLLECTIONS_EXCLUDED_IDS.has(n.id));
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Financial & Note Helper Functions
 function formatNoteDate(dateStr) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
@@ -1995,7 +2009,7 @@ function parseTemplatePlaceholders(body) {
 }
 
 function selectEpicNote(noteId, preserveSearch = false) {
-  const note = epicNotesData.find(n => n.id === noteId) || epicNotesData[0];
+  const note = availableEpicNotes.find(n => n.id === noteId) || availableEpicNotes[0];
   currentEpicNoteId = note.id;
 
   // Sync select dropdown
@@ -2151,12 +2165,12 @@ function updateDynamicNote(note) {
   }
 }
 
-function populateNotesTemplateSelect(filteredNotes = epicNotesData) {
+function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   const select = $('notes-template-select');
   if (!select) return;
   select.replaceChildren();
 
-  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Collections & Settlements', 'Call Dispositions'];
+  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions'];
   categories.forEach(cat => {
     const inCat = filteredNotes.filter(n => n.category === cat);
     if (inCat.length > 0) {
@@ -2182,7 +2196,7 @@ function populateNotesTemplateSelect(filteredNotes = epicNotesData) {
 
 function filterEpicNotes() {
   const q = notesSearchTerm.toLowerCase().trim();
-  let filtered = epicNotesData;
+  let filtered = availableEpicNotes;
 
   if (activeNotesCategory !== 'all') {
     filtered = filtered.filter(n => n.category === activeNotesCategory);
@@ -2237,7 +2251,7 @@ if ($('notes-template-select')) {
 
 // Copy Title Handlers
 async function copyNoteTitle() {
-  const currentNote = epicNotesData.find(n => n.id === currentEpicNoteId) || epicNotesData[0];
+  const currentNote = availableEpicNotes.find(n => n.id === currentEpicNoteId) || availableEpicNotes[0];
   const title = currentNote ? currentNote.title : 'PAY IN FULL';
   try {
     await navigator.clipboard.writeText(title);
@@ -2269,7 +2283,7 @@ for (const id of ['note-reqdate', 'note-procdate']) {
 
 function updateNotes() {
   if (currentEpicNoteId !== 'note-pay-in-full') {
-    const note = epicNotesData.find(n => n.id === currentEpicNoteId);
+    const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
     if (note) updateDynamicNote(note);
     return;
   }
@@ -2544,7 +2558,7 @@ if ($('note-reset')) {
       $('note-pifamount')?.focus();
     } else {
       for (const k in dynamicFormState) delete dynamicFormState[k];
-      const note = epicNotesData.find(n => n.id === currentEpicNoteId);
+      const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
       if (note) renderDynamicForm(note);
     }
   };
@@ -3520,7 +3534,7 @@ function filterCommands(query) {
     }
 
     // 2. Search EPIC Notes
-    const matchingNotes = epicNotesData.filter(n => {
+    const matchingNotes = availableEpicNotes.filter(n => {
       return n.title.toLowerCase().includes(q) ||
         n.category.toLowerCase().includes(q) ||
         n.body.toLowerCase().includes(q);
