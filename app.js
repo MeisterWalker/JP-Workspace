@@ -12,8 +12,13 @@
   const label = document.getElementById('theme-label');
   let preference = '';
   try {
-    const saved = localStorage.getItem(key);
-    if (saved === 'dark' || saved === 'light') preference = saved;
+    const urlTheme = new URLSearchParams(window.location?.search || '').get('theme');
+    if (urlTheme === 'light' || urlTheme === 'dark') {
+      preference = urlTheme;
+    } else {
+      const saved = localStorage.getItem(key);
+      if (saved === 'dark' || saved === 'light') preference = saved;
+    }
   } catch { }
   const media = globalThis.window?.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function apply(theme) {
@@ -1367,25 +1372,34 @@ function setDesk(desk) {
   try { localStorage.setItem(deskStorageKey, currentDesk); } catch { }
 
   if ($('desk-phone-btn')) {
-    $('desk-phone-btn').classList.toggle('active', currentDesk === 'phone');
-    $('desk-phone-btn').setAttribute('aria-pressed', String(currentDesk === 'phone'));
+    $('desk-phone-btn').classList.toggle('active', currentDesk === 'phone' && currentSection !== 'home');
+    $('desk-phone-btn').setAttribute('aria-pressed', String(currentDesk === 'phone' && currentSection !== 'home'));
   }
   if ($('desk-chat-btn')) {
-    $('desk-chat-btn').classList.toggle('active', currentDesk === 'chat');
-    $('desk-chat-btn').setAttribute('aria-pressed', String(currentDesk === 'chat'));
+    $('desk-chat-btn').classList.toggle('active', currentDesk === 'chat' && currentSection !== 'home');
+    $('desk-chat-btn').setAttribute('aria-pressed', String(currentDesk === 'chat' && currentSection !== 'home'));
   }
-  if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone';
-  if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat';
+  if ($('desk-home-btn')) {
+    $('desk-home-btn').classList.toggle('active', currentSection === 'home');
+    $('desk-home-btn').setAttribute('aria-pressed', String(currentSection === 'home'));
+  }
+  if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone' || currentSection === 'home';
+  if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat' || currentSection === 'home';
   if ($('desk-mode-label')) {
-    $('desk-mode-label').textContent = currentDesk === 'phone' ? 'Phone Desk • Active Call Hub' : 'Chat Desk • Five9 Queue Hub';
+    $('desk-mode-label').textContent = currentSection === 'home'
+      ? 'Overview • Introduction & Story'
+      : currentDesk === 'phone'
+        ? 'Phone Desk • Active Call Hub'
+        : 'Chat Desk • Five9 Queue Hub';
   }
   if ($('status-current-desk')) {
-    $('status-current-desk').textContent = currentDesk === 'phone' ? 'Phone Desk' : 'Chat Desk';
+    $('status-current-desk').textContent = currentSection === 'home' ? 'Home' : currentDesk === 'phone' ? 'Phone Desk' : 'Chat Desk';
   }
 }
 
 function showSection(section) {
   currentSection = section;
+  const isHome = section === 'home';
   const isNotes = section === 'notes';
   const isFormatter = section === 'formatter';
   const isPayoff = section === 'payoff' || section === 'quote';
@@ -1394,12 +1408,22 @@ function showSection(section) {
   const isUsage = section === 'usage';
 
   // Toggle Section Views
+  if ($('homeview')) $('homeview').hidden = !isHome;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
+
+  // Toggle Sub-Navigation based on active desk and view
+  if (isHome) {
+    if ($('subnav-phone')) $('subnav-phone').hidden = true;
+    if ($('subnav-chat')) $('subnav-chat').hidden = true;
+  } else {
+    if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone';
+    if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat';
+  }
 
   if (section === 'quote') {
     responseMode(false);
@@ -1426,6 +1450,7 @@ function showSection(section) {
 
   // Update Status Bar
   const toolTitles = {
+    home: 'Overview',
     notes: 'Phone Notes',
     formatter: 'Five9 Chat Formatter',
     payoff: 'Canned Payoff Responses',
@@ -1444,7 +1469,38 @@ function showSection(section) {
 }
 
 function routeTo(desk, section, pushHash = true) {
+  if (section === 'home') {
+    currentSection = 'home';
+    showSection('home');
+
+    if ($('desk-home-btn')) {
+      $('desk-home-btn').classList.add('active');
+      $('desk-home-btn').setAttribute('aria-pressed', 'true');
+    }
+    if ($('desk-phone-btn')) {
+      $('desk-phone-btn').classList.remove('active');
+      $('desk-phone-btn').setAttribute('aria-pressed', 'false');
+    }
+    if ($('desk-chat-btn')) {
+      $('desk-chat-btn').classList.remove('active');
+      $('desk-chat-btn').setAttribute('aria-pressed', 'false');
+    }
+    if ($('desk-mode-label')) $('desk-mode-label').textContent = 'Overview \u2022 Introduction & Story';
+    if ($('status-current-desk')) $('status-current-desk').textContent = 'Home';
+    if ($('status-current-tool')) $('status-current-tool').textContent = 'Overview';
+
+    if (pushHash && globalThis.location && location.hash !== '#home' && location.hash !== '') {
+      history.pushState(null, '', '#home');
+    }
+    if (globalThis.window?.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
   setDesk(desk);
+  if ($('desk-home-btn')) {
+    $('desk-home-btn').classList.remove('active');
+    $('desk-home-btn').setAttribute('aria-pressed', 'false');
+  }
   showSection(section);
 
   const hash = section === 'notes' ? '#notes'
@@ -1460,16 +1516,24 @@ function routeTo(desk, section, pushHash = true) {
   if (pushHash && globalThis.location && location.hash !== hash) {
     history.pushState(null, '', hash);
   }
+  if (globalThis.window?.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function restoreRoute() {
   const hash = globalThis.location?.hash || '';
-  if (hash === '#notes' || hash === '#phone-notes' || hash === '#phone-desk') {
+  if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
+    routeTo(currentDesk, 'home', false);
+    if (hash === '#why-built') {
+      setTimeout(() => $('why-built')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    } else if (hash === '#workspace-destinations') {
+      setTimeout(() => $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#phone-desk') {
     routeTo('phone', 'notes', false);
-  } else if (hash === '#phone-quote') {
-    routeTo('phone', 'quote', false);
   } else if (hash === '#chat-desk' || hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
+  } else if (hash === '#phone-quote') {
+    routeTo('phone', 'quote', false);
   } else if (hash === '#pif-quote') {
     routeTo(currentDesk, 'quote', false);
   } else if (hash === '#pay-off' || hash === '#payoff-responses') {
@@ -1480,6 +1544,9 @@ function restoreRoute() {
     routeTo('phone', 'brands', false);
   } else if (hash === '#usage') {
     routeTo(currentDesk, 'usage', false);
+  } else if (!hash) {
+    // Initial visit with no hash: show public homepage overview
+    routeTo(currentDesk, 'home', false);
   } else {
     // Default restore based on saved desk
     routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter', false);
@@ -1487,9 +1554,25 @@ function restoreRoute() {
 }
 
 // Desk Switcher Clicks
+if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'formatter');
-if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter'); };
+if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentDesk, 'home'); };
+
+// Homepage Buttons & Direct Links
+if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');
+if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'formatter');
+if ($('home-hero-explore-btn')) {
+  $('home-hero-explore-btn').onclick = e => {
+    e.preventDefault();
+    $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' });
+  };
+}
+if ($('home-shortcut-notes')) $('home-shortcut-notes').onclick = () => routeTo('phone', 'notes');
+if ($('home-shortcut-formatter')) $('home-shortcut-formatter').onclick = () => routeTo('chat', 'formatter');
+if ($('home-shortcut-quote')) $('home-shortcut-quote').onclick = () => routeTo('phone', 'quote');
+if ($('home-shortcut-brands')) $('home-shortcut-brands').onclick = () => routeTo('phone', 'brands');
+if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => routeTo(currentDesk, 'payroll');
 
 // Subnav Tab Clicks
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
@@ -1600,6 +1683,7 @@ if (commandInput) {
 
 function executeCommand(action) {
   switch (action) {
+    case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'formatter'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;

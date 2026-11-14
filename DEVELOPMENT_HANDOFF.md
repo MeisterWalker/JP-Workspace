@@ -110,3 +110,53 @@ The following requirements were explicitly approved by the user and **MUST** be 
    - Command Palette (`Ctrl+K`) operational with non-destructive `Esc` handling.
    - Zero framework dependencies; pure vanilla HTML5/CSS/JS.
    - Deployment gate strictly respected (no commits, pushes, or deployments without user permission).
+
+3. **Homepage Preservation & Introduction Enhancement** *(completed session 4–5)*:
+   - Original homepage identity restored from Git commit `a44bf33`.
+   - `#homeview` section fully populated with:
+     - **Hero section**: Two-column layout — headline "Practical tools for every agent." + CTA buttons left; illustrative Five9 formatter preview card (`home-example`) right.
+     - **Primary Workspaces** (`#workspace-destinations`): Phone Desk card + Chat Desk card, each with tool chips and `Open` CTA buttons (`#home-open-phone`, `#home-open-chat`).
+     - **Tool Shortcuts** (`.home-shortcuts`): 5 quick-access buttons for Notes, Chat Formatter, PIF Quote, Brand Directory, Payroll Finder.
+     - **"Why I Built" section** (`#why-built`): Founder story by John Paul Lacaron, two-column layout (quote card + body text), signature.
+     - Security note + footer attribution.
+   - `app.js` routing updated: `routeTo()`, `showSection()`, and `setDesk()` all handle `section === 'home'` to hide subnavs, set correct status bar labels, and update `desk-mode-label` to "Overview • Introduction & Story".
+   - `?theme=light/dark` URL param supported in theme controller (line 15–21 of `app.js`) for headless screenshot capture.
+   - `#desk-home-btn` ("Overview") added to desktop switcher nav; wired to `routeTo(currentDesk, 'home')`.
+   - `open-home` command added to `Ctrl+K` command palette.
+   - All 5 shortcut buttons + `Open Phone/Chat Desk` buttons wired to their respective `routeTo()` calls.
+   - Brand logo click routes to homepage.
+   - `Explore the Desks` CTA smooth-scrolls to `#workspace-destinations`.
+   - **Bug fixed (session 5)**: `routeTo` home path now also sets `desk-mode-label` to "Overview • Introduction & Story". Previously it only set `status-current-desk`, causing the status bar to show the last active desk ("Chat Desk • Five9 Queue Hub") on initial homepage load.
+
+---
+
+## 7. Current Working State (as of session 5)
+
+| File | Lines | Uncommitted Status |
+| :--- | ---: | :--- |
+| `app.js` | 1770 | Modified (unstaged) |
+| `index.html` | 1121 | Modified (unstaged) |
+| `style.css` | 1832 | Modified (unstaged) |
+| `DEVELOPMENT_HANDOFF.md` | — | Untracked |
+
+**Verified via headless Chrome screenshots** (stored in artifact dir):
+
+| Screenshot | Description |
+| :--- | :--- |
+| `live_homepage_dark.png` | Homepage dark mode — status bar correctly shows "Overview • Introduction & Story" |
+| `live_homepage_light.png` | Homepage light mode — `?theme=light` URL param working correctly |
+| `live_phonedesk.png` | Phone Desk / Notes with interest adjustment |
+| `live_chatdesk.png` | Chat Desk / Five9 Formatter |
+
+**No commits, pushes, or Vercel deployments have been made.** Awaiting user approval before any deployment gate steps.
+
+---
+
+## 8. Known Remaining Items
+
+| Item | Priority | Notes |
+| :--- | :---: | :--- |
+| Commit & push all changes to `main` or `redesign/raycast-desks` | High | Requires explicit user approval |
+| Vercel deploy | High | Requires explicit user approval |
+| `module.exports` CJS block at EOF of `app.js` | Low | Added for Node test runner; harmless in browser (guarded by `typeof module !== 'undefined'`) |
+| `serve_once.mjs` + `capture_views.mjs` temp files in repo root | Low | Should be deleted before commit |

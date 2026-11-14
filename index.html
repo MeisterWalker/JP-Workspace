@@ -26,6 +26,10 @@
 
       <!-- Primary Workspace Switcher -->
       <nav class="desk-switcher" aria-label="Primary Workspace Desks">
+        <button id="desk-home-btn" class="desk-btn" type="button" aria-pressed="false" title="Overview & Story">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Overview</span>
+        </button>
         <button id="desk-phone-btn" class="desk-btn" type="button" aria-pressed="false" title="Switch to Phone Desk">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           <span>Phone Desk</span>
@@ -124,7 +128,6 @@
       <p id="description"></p>
       <div id="crumb"></div>
     </div>
-    <section id="homeview"></section>
     <section id="toolview"></section>
   </div>
 
@@ -136,6 +139,191 @@
       <span>Online on this tool: <strong id="tool-online">—</strong></span>
       <span>Total uses: <strong id="tool-uses">—</strong></span>
     </div>
+
+    <!-- ====================================================================
+         VIEW 0: JP Workspace Homepage (Overview & Founder Story)
+         ==================================================================== -->
+    <section id="homeview" class="workspace-panel homeview-panel" aria-label="Workspace home">
+      <!-- Original Hero Section with Five9 Formatter Illustrative Example -->
+      <div class="home-hero">
+        <div class="home-hero-text">
+          <p class="home-byline">BUILT BY JOHN PAUL LACARON</p>
+          <h2>Practical tools<br>for every agent.</h2>
+          <p class="home-intro">For chat and phone support. Spend less time updating records and preparing responses, and more time helping the customer.</p>
+          <div class="home-hero-actions">
+            <a class="home-primary-link" href="#workspace-destinations" id="home-hero-explore-btn">
+              <span>Explore the Desks</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+            <a class="home-about-link" href="#why-built">Why I built this</a>
+          </div>
+        </div>
+
+        <!-- Illustrative Five9 Formatted Transcript Preview (Preserved Original) -->
+        <div class="home-example" aria-label="Example formatted chat">
+          <header>
+            <span>Chat formatter</span>
+            <span class="home-example-tag">FIVE9 / EPICLOAN</span>
+          </header>
+          <p class="example-caption">A clean record, ready to paste.</p>
+          <div class="example-convo">
+            <p><b>Customer:</b> Can you check my payment?</p>
+            <p><b>Advice:</b> I can help with that.</p>
+            <p><b>System:</b> Chat terminated by the agent</p>
+          </div>
+          <footer>
+            <span>Illustrative example</span>
+            <span>Original message order preserved</span>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Workspace Destinations (Phone Desk & Chat Desk) -->
+      <div class="home-heading" id="workspace-destinations">
+        <span>PRIMARY WORKSPACES</span>
+        <span class="home-heading-hint">Choose your workspace or switch anytime with <kbd class="kbd">Ctrl K</kbd></span>
+      </div>
+
+      <div class="home-desks-grid">
+        <!-- Phone Desk Destination Card -->
+        <article class="home-desk-card" id="home-card-phone">
+          <div class="home-desk-top">
+            <div class="home-desk-icon-badge phone-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </div>
+            <span class="home-desk-tag">ACTIVE CALL HUB</span>
+          </div>
+          <h2>Phone Desk</h2>
+          <p>For agents handling calls, verification, payroll deposits, payoff responses, and related workflows.</p>
+          <div class="home-desk-tools">
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+              <span>Notes (PIF & Interest Adj.)</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+              <span>PIF Quote</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+              <span>Brand Directory (8)</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>Payroll Deposit Finder</span>
+            </span>
+          </div>
+          <button class="home-desk-btn" id="home-open-phone" type="button">
+            <span>Open Phone Desk</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </article>
+
+        <!-- Chat Desk Destination Card -->
+        <article class="home-desk-card" id="home-card-chat">
+          <div class="home-desk-top">
+            <div class="home-desk-icon-badge chat-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <span class="home-desk-tag">FIVE9 QUEUE HUB</span>
+          </div>
+          <h2>Chat Desk</h2>
+          <p>For agents handling Five9 conversations, customer messaging, transcript formatting, and written responses.</p>
+          <div class="home-desk-tools">
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>Five9 Chat Formatter</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>Canned Payoff Responses</span>
+            </span>
+            <span class="desk-tool-chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>Payroll Deposit Finder</span>
+            </span>
+          </div>
+          <button class="home-desk-btn" id="home-open-chat" type="button">
+            <span>Open Chat Desk</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </article>
+      </div>
+
+      <!-- Quick Direct Tool Shortcuts -->
+      <div class="home-shortcuts">
+        <h3>Go straight to a tool</h3>
+        <button id="home-shortcut-notes" type="button">
+          <span>Notes (EpicLoan)<small>PAY IN FULL notation & fee adjustment</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button id="home-shortcut-formatter" type="button">
+          <span>Chat Formatter<small>Five9 transcript to EpicLoan</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button id="home-shortcut-quote" type="button">
+          <span>PIF Quote<small>Amount and quote date</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button id="home-shortcut-brands" type="button">
+          <span>Brand Directory<small>8 routing lines with 1-click copy</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button id="home-shortcut-payroll" type="button">
+          <span>Payroll Finder<small>DecisionLogic 4-deposit averager</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+
+      <!-- Thoughtfully Designed "Why I Built JP Workspace" Section -->
+      <section class="home-story" id="why-built" aria-labelledby="why-heading">
+        <div class="home-story-sidebar">
+          <span class="story-label">THE REASON BEHIND IT</span>
+          <h2 id="why-heading">Why I built<br>JP Workspace.</h2>
+          <div class="story-quote-card">
+            <span class="story-quote-mark">&ldquo;</span>
+            <p class="story-quote-text">Spend less time managing tools and more time helping customers.</p>
+          </div>
+        </div>
+        <div class="home-story-body">
+          <p class="story-lead">
+            JP Workspace was created by <strong>John Paul Lacaron</strong>, a loan processing and customer support representative who wanted to simplify repetitive daily tasks.
+          </p>
+          <p>
+            Working with multiple systems, limited computer resources, and simultaneous customer interactions made switching between tools inefficient during high-volume shifts.
+          </p>
+          <p>
+            Instead of relying on numerous tabs and scattered resources, JP began developing practical utilities to streamline common tasks, including Five9 chat formatting, payroll deposit identification, payoff responses, and customer support workflows.
+          </p>
+          <p>
+            What started as a personal productivity solution evolved into a shared workspace designed to help fellow agents work more efficiently.
+          </p>
+          <div class="story-signature">
+            <span class="signature-name">John Paul Lacaron</span>
+            <small>Loan Processing & Customer Support Representative &middot; Creator of JP Workspace</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- Security / Processing Note -->
+      <div class="home-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand phone settings, and desk selections stay in this browser. Only anonymous tool activity signals are sent for aggregate usage counts. Clear customer details between interactions.</p>
+      </div>
+
+      <!-- Public Footer Attribution -->
+      <footer class="home-footer">
+        <div class="home-footer-brand">
+          <span class="brand-badge">jp</span>
+          <span>Workspace</span>
+        </div>
+        <div class="home-footer-meta">
+          <span>Created by John Paul Lacaron</span>
+          <span class="meta-dot">&middot;</span>
+          <span>Client-side tools for the workday</span>
+        </div>
+      </footer>
+    </section>
 
     <!-- ====================================================================
          VIEW 1: Five9 Chat Formatter (Chat Desk Primary)
@@ -880,7 +1068,14 @@
       </div>
       <div class="command-list" id="command-list" role="listbox">
         <!-- Dynamically populated or static fast commands -->
-        <div class="command-group-title">Workspaces</div>
+        <div class="command-group-title">Workspaces & Overview</div>
+        <button class="command-item" data-action="open-home" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Overview & Founder Story</span>
+          </div>
+          <kbd class="kbd">H</kbd>
+        </button>
         <button class="command-item" data-action="switch-phone" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
