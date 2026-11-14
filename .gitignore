@@ -1,0 +1,21 @@
+# Environment and secrets
+.env
+.env*.local
+*.local
+
+# Vercel and cache
+.vercel
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# System and logs
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+
+# Ensure project rules are tracked
+!GEMINI.md
+!AGENTS.md
