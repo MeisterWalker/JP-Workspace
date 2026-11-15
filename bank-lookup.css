@@ -1,0 +1,64 @@
+/* Scoped Bank Lookup styles reuse the application's light/dark design tokens. */
+.bank-lookup { max-width: 1040px; margin: 0 auto; padding: 16px 0 48px; }
+.bank-lookup[hidden], .bank-lookup [hidden] { display: none !important; }
+.bank-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.bank-heading h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.8px; margin: 0 0 8px; text-wrap: balance; }
+.bank-heading p, .bank-lookup p { color: var(--text-secondary); line-height: 1.65; }
+.bank-heading p { margin: 0; }
+.bank-mock-badge { padding: 6px 10px; border: 1px solid currentColor; border-radius: var(--radius-sm); color: var(--text-primary); font: 700 11px var(--font-mono); white-space: nowrap; }
+.bank-warning { padding: 16px 18px; border: 1px solid var(--border-line); border-left: 4px solid var(--accent); border-radius: var(--radius-md); background: var(--bg-subtle); margin-bottom: 22px; }
+.bank-warning strong { display: block; font-size: 13px; color: var(--text-primary); }
+.bank-warning p { margin: 7px 0 0; max-width: 78ch; font-size: 13px; }
+.bank-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+.bank-card { min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 24px; background: var(--bg-surface); box-shadow: var(--shadow-sm); }
+.bank-card h2 { font-size: 17px; margin: 0 0 20px; letter-spacing: -0.3px; }
+.bank-lookup label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.bank-lookup input, .bank-lookup select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border-line); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text-primary); }
+.bank-lookup input { font: 500 20px var(--font-mono); letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.bank-lookup input[aria-invalid="true"] { border-color: var(--accent); }
+.bank-lookup .bank-hint { font-size: 12px; margin: 8px 0 18px; }
+.bank-lookup .bank-error { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 8px 0; }
+.bank-error:empty { display: none; }
+.bank-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.bank-lookup .btn { min-height: 44px; padding: 10px 14px; transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast); }
+/* Use existing palette values with sufficient contrast for small button text. */
+.bank-lookup .btn-primary { background: var(--accent-hover); border-color: var(--accent-hover); }
+:root[data-theme="dark"] .bank-lookup .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-app); }
+:root[data-theme="dark"] .bank-lookup .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--bg-app); }
+.bank-lookup .btn-primary:disabled { background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+.bank-lookup :is(button, select), #desk-bank-btn { touch-action: manipulation; }
+.bank-lookup .bank-sample { margin: 18px 0 0; }
+.bank-sample button { font: inherit; color: var(--text-primary); background: none; border: 0; border-bottom: 1px solid var(--border-line); padding: 6px 0; cursor: pointer; min-height: 44px; }
+.bank-sample button:hover { border-color: var(--text-primary); }
+.bank-lookup :is(button, input, select):focus-visible, #desk-bank-btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 3px; }
+.bank-status { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+.bank-result { border-top: 1px solid var(--border-subtle); margin-top: 20px; padding-top: 20px; }
+.bank-result h3 { font-size: 21px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.bank-lookup .bank-result-warning { font-size: 12px; font-weight: 600; color: var(--text-primary); margin: 0 0 18px; }
+.bank-result dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px 16px; font-size: 13px; }
+.bank-result dt { color: var(--text-secondary); }
+.bank-result dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+#bank-result-routingNumber { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.bank-lookup .bank-footnote { margin: 20px 0 0; font-size: 12px; }
+@media (max-width: 760px) {
+  .bank-grid { grid-template-columns: minmax(0, 1fr); }
+  .bank-card { padding: 20px; }
+  .bank-heading { flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
+  /* Accommodate the fourth action using the existing compact navigation pattern. */
+  .desk-switcher .desk-btn span { display: none; }
+}
+@media (max-width: 600px) {
+  .topbar-left { gap: 8px; }
+  .topbar-left .brand { padding-right: 8px; }
+  .topbar-left .brand-title { display: none; }
+  .desk-switcher .desk-btn { padding-inline: 8px; flex-shrink: 0; }
+  .topbar .command-trigger { flex: 0 0 30px; max-width: 30px; padding: 0; justify-content: center; }
+  .topbar .command-trigger .kbd, .topbar .activity-pill #top-online-count { display: none; }
+  .topbar .activity-pill { padding-inline: 6px; }
+  .topbar-right { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bank-lookup .btn, #desk-bank-btn { transition: none; }
+}
