@@ -429,11 +429,76 @@ try {
 if ($('pay-brand')) {
   payoffBrands.forEach(brand => $('pay-brand').add(new Option(brand, brand)));
 }
-for (const id of ['quote-date', 'pay-date', 'pay-authdate']) {
-  if ($(id)) $(id).value = localDateValue();
+let manualPayDateSelected = false;
+function initPayoffDates() {
+  const usToday = getUsBusinessToday();
+  const nextBiz = getNextBusinessDay(usToday);
+  if ($('quote-date') && !$('quote-date').value) $('quote-date').value = usToday;
+  if ($('pay-authdate') && !$('pay-authdate').value) $('pay-authdate').value = usToday;
+  if ($('pay-date') && !manualPayDateSelected) $('pay-date').value = nextBiz;
+  updatePayDateWarning();
 }
+initPayoffDates();
 if ($('pay-phone') && $('pay-brand')) {
   $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
+}
+
+function updatePayDateWarning() {
+  const payDate = $('pay-date')?.value;
+  const warningEl = $('pay-date-warning');
+  const hintEl = $('pay-date-hint');
+  if (!payDate) return;
+
+  const status = getDateStatus(payDate);
+  if (warningEl) {
+    if (status.isHoliday) {
+      warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; ACH processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else if (status.isWeekend) {
+      warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else {
+      warningEl.hidden = true;
+    }
+  }
+
+  if (hintEl) {
+    const nextBiz = getNextBusinessDay(getUsBusinessToday());
+    if (payDate === nextBiz) {
+      hintEl.textContent = 'Suggested next U.S. business day';
+    } else {
+      hintEl.textContent = `Scheduled: ${status.dowName}`;
+    }
+  }
+}
+
+function updatePayDateWarning() {
+  const payDate = $('pay-date')?.value;
+  const warningEl = $('pay-date-warning');
+  const hintEl = $('pay-date-hint');
+  if (!payDate) return;
+
+  const status = getDateStatus(payDate);
+  if (warningEl) {
+    if (status.isHoliday) {
+      warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; ACH processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else if (status.isWeekend) {
+      warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else {
+      warningEl.hidden = true;
+    }
+  }
+
+  if (hintEl) {
+    const nextBiz = getNextBusinessDay(getUsBusinessToday());
+    if (payDate === nextBiz) {
+      hintEl.textContent = 'Suggested next U.S. business day';
+    } else {
+      hintEl.textContent = `Scheduled: ${status.dowName}`;
+    }
+  }
 }
 
 function phoneNote() {
@@ -533,6 +598,16 @@ if ($('pay-tab')) $('pay-tab').onclick = () => responseMode(true);
 for (const id of ['quote-amount', 'quote-date', 'quote-decision', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
   if ($(id)) $(id).addEventListener('input', updateResponses);
 }
+if ($('pay-date')) {
+  $('pay-date').addEventListener('input', () => {
+    manualPayDateSelected = true;
+    updatePayDateWarning();
+  });
+  $('pay-date').addEventListener('change', () => {
+    manualPayDateSelected = true;
+    updatePayDateWarning();
+  });
+}
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
   if ($('pay-phone')) $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
   phoneNote();
@@ -566,6 +641,10 @@ function proceedQuoteToPayoff() {
   if ($('pay-amount')) {
     $('pay-amount').value = quoteAmt;
   }
+  if (!manualPayDateSelected && $('pay-date')) {
+    $('pay-date').value = getNextBusinessDay(getUsBusinessToday());
+    updatePayDateWarning();
+  }
 
   updateResponses();
   routeTo('chat', 'payoff');
@@ -594,9 +673,12 @@ if ($('response-clear')) $('response-clear').onclick = () => {
   for (const id of ['quote-amount', 'quote-decision', 'pay-name', 'pay-amount', 'pay-lastfour']) {
     if ($(id)) $(id).value = '';
   }
-  for (const id of ['quote-date', 'pay-date', 'pay-authdate']) {
-    if ($(id)) $(id).value = localDateValue();
-  }
+  manualPayDateSelected = false;
+  const usToday = getUsBusinessToday();
+  if ($('quote-date')) $('quote-date').value = usToday;
+  if ($('pay-authdate')) $('pay-authdate').value = usToday;
+  if ($('pay-date')) $('pay-date').value = getNextBusinessDay(usToday);
+  updatePayDateWarning();
   updateResponses();
 };
 
@@ -2053,6 +2135,20 @@ function getDateStatus(dateStr) {
   };
 }
 
+function getSuggestedProcessingDate(method, baseDate) {
+  const today = baseDate || getUsBusinessToday();
+  if (method === 'Debit Card') {
+    return today;
+  }
+  return getNextBusinessDay(today);
+}
+
+function formatDateMMDDYYYY(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
+  const [y, m, d] = dateStr.split('-');
+  return `${m}/${d}/${y}`;
+}
+
 let manualProcDateSelected = false;
 
 function initPifDates(force = false) {
@@ -2060,8 +2156,10 @@ function initPifDates(force = false) {
   if ($('note-reqdate') && (force || !$('note-reqdate').value)) {
     $('note-reqdate').value = usToday;
   }
+  const method = $('note-paymethod')?.value || 'ACH';
+  const suggested = getSuggestedProcessingDate(method, usToday);
   if ($('note-procdate') && (force || !manualProcDateSelected)) {
-    $('note-procdate').value = getNextBusinessDay(usToday);
+    $('note-procdate').value = suggested;
     manualProcDateSelected = false;
   }
   updateProcDateWarning();
@@ -2071,27 +2169,89 @@ function updateProcDateWarning() {
   const procDate = $('note-procdate')?.value;
   const warningEl = $('note-procdate-warning');
   const hintEl = $('note-procdate-hint');
+  const method = $('note-paymethod')?.value || 'ACH';
   if (!procDate) return;
 
   const status = getDateStatus(procDate);
-  if (warningEl) {
-    if (status.isHoliday) {
-      warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; processing will occur on the next business day.`;
-      warningEl.hidden = false;
-    } else if (status.isWeekend) {
-      warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
-      warningEl.hidden = false;
+  const usToday = getUsBusinessToday();
+  const nextBiz = getNextBusinessDay(usToday);
+
+  if (method === 'Debit Card') {
+    if (status.isWeekend || status.isHoliday) {
+      if (warningEl) {
+        warningEl.textContent = `⚠️ Non-business day (${status.dowName}${status.isHoliday ? ' - ' + status.holidayName : ''}). Debit card may not settle today; confirm permitted processing date.`;
+        warningEl.hidden = false;
+      }
     } else {
-      warningEl.hidden = true;
+      if (warningEl) warningEl.hidden = true;
+    }
+    if (hintEl) {
+      hintEl.textContent = procDate === usToday ? 'Suggested: Same-day debit processing' : `Scheduled: ${status.dowName}`;
+    }
+  } else if (method === 'ACH') {
+    if (warningEl) {
+      if (status.isHoliday) {
+        warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; processing will occur on the next business day.`;
+        warningEl.hidden = false;
+      } else if (status.isWeekend) {
+        warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
+        warningEl.hidden = false;
+      } else {
+        warningEl.hidden = true;
+      }
+    }
+    if (hintEl) {
+      if (procDate === nextBiz) {
+        hintEl.textContent = 'Next U.S. business day';
+      } else {
+        hintEl.textContent = `Scheduled: ${status.dowName}`;
+      }
+    }
+  } else {
+    if (warningEl) warningEl.hidden = true;
+    if (hintEl) hintEl.textContent = `Manual date selection (${status.dowName})`;
+  }
+}
+
+function handlePifPayMethodChange() {
+  const method = $('note-paymethod')?.value;
+  const currentProcDate = $('note-procdate')?.value;
+  const usToday = getUsBusinessToday();
+  const nextBiz = getNextBusinessDay(usToday);
+  const pifAmount = $('note-pifamount')?.value;
+
+  if (method === 'ACH') {
+    if (manualProcDateSelected && currentProcDate && currentProcDate !== nextBiz) {
+      const ok = confirm(`Payment method changed to ACH. Replace manual processing date (${currentProcDate}) with suggested next business day (${nextBiz})?`);
+      if (ok) {
+        if ($('note-procdate')) $('note-procdate').value = nextBiz;
+        manualProcDateSelected = false;
+      }
+    } else if (!manualProcDateSelected) {
+      if ($('note-procdate')) $('note-procdate').value = nextBiz;
+    }
+  } else if (method === 'Debit Card') {
+    if (manualProcDateSelected && currentProcDate && currentProcDate !== usToday) {
+      const ok = confirm(`Payment method changed to Debit Card. Replace manual processing date (${currentProcDate}) with suggested same-day date (${usToday})?`);
+      if (ok) {
+        if ($('note-procdate')) $('note-procdate').value = usToday;
+        manualProcDateSelected = false;
+      }
+    } else if (!manualProcDateSelected) {
+      if ($('note-procdate')) $('note-procdate').value = usToday;
     }
   }
 
-  if (hintEl) {
-    const nextBiz = getNextBusinessDay(getUsBusinessToday());
-    if (procDate === nextBiz) {
-      hintEl.textContent = 'Next U.S. business day';
+  updateProcDateWarning();
+  updateNotes();
+
+  const noticeEl = $('note-interest-date-notice');
+  if (noticeEl) {
+    if (pifAmount && pifAmount !== '0.00' && pifAmount !== '0') {
+      noticeEl.textContent = 'Notice: Payment method / processing date updated. Verify quoted PIF amount and accrued interest in EpicLoan.';
+      noticeEl.hidden = false;
     } else {
-      hintEl.textContent = `Scheduled: ${status.dowName}`;
+      noticeEl.hidden = true;
     }
   }
 }
@@ -2337,7 +2497,7 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
 }
 
 // State for Notes & PIF
-let currentEpicNoteId = 'note-pay-in-full';
+let currentEpicNoteId = null;
 let activeNotesCategory = 'all';
 let notesSearchTerm = '';
 let adjustmentConfirmed = false;
@@ -2671,8 +2831,30 @@ function parseTemplatePlaceholders(body) {
 }
 
 function selectEpicNote(noteId, preserveSearch = false) {
-  const note = availableEpicNotes.find(n => n.id === noteId) || availableEpicNotes[0];
+  if (!noteId) {
+    returnToNotesBrowse();
+    return;
+  }
+  const note = availableEpicNotes.find(n => n.id === noteId);
+  if (!note) {
+    returnToNotesBrowse();
+    return;
+  }
   currentEpicNoteId = note.id;
+
+  // Hide browse view and show form + output panes
+  if ($('notes-browse-view')) $('notes-browse-view').hidden = true;
+  if ($('notes-input-pane')) $('notes-input-pane').hidden = false;
+  if ($('notes-output-pane')) $('notes-output-pane').hidden = false;
+  if ($('btn-notes-back-browse')) $('btn-notes-back-browse').hidden = false;
+  if ($('note-copy-title-top')) $('note-copy-title-top').hidden = false;
+  if ($('note-reset')) $('note-reset').hidden = false;
+
+  // Reset internal form panel scroll to top
+  $('notes-pif-form')?.scrollTo(0, 0);
+  $('notes-dynamic-form')?.scrollTo(0, 0);
+  $('notes-input-pane')?.scrollTo(0, 0);
+  $('notes-output-pane')?.scrollTo(0, 0);
 
   // Sync select dropdown
   const selectEl = $('notes-template-select');
@@ -3116,10 +3298,167 @@ function updateDynamicNote(note) {
   }
 }
 
+function scoreNoteSearch(note, query) {
+  if (!query) return 0;
+  const q = query.toLowerCase().trim();
+  const title = (note.title || '').toLowerCase();
+  const cat = (note.category || '').toLowerCase();
+  const body = (note.body || '').toLowerCase();
+  const instructions = (note.instructions || '').toLowerCase();
+  const keywords = (note.keywords || []).map(k => k.toLowerCase());
+
+  // 1. Exact title matches
+  if (title === q) return 1000;
+  // 2. Title prefix matches
+  if (title.startsWith(q)) return 800;
+  // 3. Partial title matches
+  if (title.includes(q)) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const isWord = new RegExp('\\b' + escaped, 'i').test(title);
+    return isWord ? 650 : 600;
+  }
+  // 4. Keyword matches
+  if (keywords.some(k => k.includes(q))) return 400;
+  // 5. Template body / instructions matches
+  if (body.includes(q) || instructions.includes(q)) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const isWord = new RegExp('\\b' + escaped, 'i').test(body);
+    return isWord ? 250 : 200;
+  }
+  // 6. Category matches
+  if (cat.includes(q)) return 100;
+
+  // Multi-token matches
+  const tokens = q.split(/\s+/).filter(t => t.length > 1);
+  if (tokens.length > 1) {
+    let score = 0;
+    for (const t of tokens) {
+      if (title.includes(t)) score += 50;
+      else if (body.includes(t)) score += 10;
+    }
+    return score;
+  }
+  return 0;
+}
+
+function renderNotesBrowseGrid(notes) {
+  const grid = $('notes-browse-grid');
+  const emptyEl = $('notes-browse-empty');
+  if (!grid) return;
+  grid.replaceChildren();
+
+  if (notes.length === 0) {
+    grid.hidden = true;
+    if (emptyEl) emptyEl.hidden = false;
+    return;
+  }
+
+  grid.hidden = false;
+  if (emptyEl) emptyEl.hidden = true;
+
+  notes.forEach(note => {
+    const card = document.createElement('div');
+    card.className = 'notes-browse-card';
+    card.setAttribute('data-id', note.id);
+    if (!card.dataset) card.dataset = {};
+    card.dataset.id = note.id;
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `Select template: ${note.title}`);
+
+    const cleanSnippet = (note.body || '').replace(/[\r\n]+/g, ' ').slice(0, 115);
+
+    card.innerHTML = `
+      <div class="notes-browse-card-head">
+        <span class="notes-browse-card-title">${escapeHtml(note.title)}</span>
+        <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+      </div>
+      <p class="notes-browse-card-snippet">${escapeHtml(cleanSnippet)}...</p>
+      <div class="notes-browse-card-footer">
+        <span>${note.id === 'note-pay-in-full' ? 'PIF Calculator & Fees' : 'Required Notation'}</span>
+        <span class="notes-browse-card-action">Select &rarr;</span>
+      </div>
+    `;
+
+    card.addEventListener('click', () => {
+      selectEpicNote(note.id);
+    });
+
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectEpicNote(note.id);
+      }
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+function showNotesBrowseView(notes) {
+  if ($('notes-browse-view')) $('notes-browse-view').hidden = false;
+  if ($('notes-input-pane')) $('notes-input-pane').hidden = true;
+  if ($('notes-output-pane')) $('notes-output-pane').hidden = true;
+  if ($('btn-notes-back-browse')) $('btn-notes-back-browse').hidden = true;
+  if ($('note-example')) $('note-example').hidden = true;
+  if ($('note-copy-title-top')) $('note-copy-title-top').hidden = true;
+  if ($('note-reset')) $('note-reset').hidden = true;
+  if ($('notes-template-select')) $('notes-template-select').value = '';
+  renderNotesBrowseGrid(notes || availableEpicNotes);
+}
+
+function returnToNotesBrowse() {
+  currentEpicNoteId = null;
+  notesSearchTerm = '';
+  if ($('notes-search-input')) $('notes-search-input').value = '';
+  if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
+  activeNotesCategory = 'all';
+  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+    c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
+  });
+  filterEpicNotes();
+  showNotesBrowseView(availableEpicNotes);
+}
+
+function clearNotesSearch() {
+  notesSearchTerm = '';
+  if ($('notes-search-input')) $('notes-search-input').value = '';
+  if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
+  activeNotesCategory = 'all';
+  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+    c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
+  });
+  filterEpicNotes();
+
+  if (currentEpicNoteId) {
+    const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
+    if (note) {
+      if ($('notes-browse-view')) $('notes-browse-view').hidden = true;
+      if ($('notes-input-pane')) $('notes-input-pane').hidden = false;
+      if ($('notes-output-pane')) $('notes-output-pane').hidden = false;
+      if ($('btn-notes-back-browse')) $('btn-notes-back-browse').hidden = false;
+      if ($('note-example')) $('note-example').hidden = note.id !== 'note-pay-in-full';
+      if ($('note-copy-title-top')) $('note-copy-title-top').hidden = false;
+      if ($('note-reset')) $('note-reset').hidden = false;
+      if ($('notes-template-select')) $('notes-template-select').value = note.id;
+    } else {
+      showNotesBrowseView(availableEpicNotes);
+    }
+  } else {
+    showNotesBrowseView(availableEpicNotes);
+  }
+  $('notes-search-input')?.focus();
+}
+
 function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   const select = $('notes-template-select');
   if (!select) return;
   select.replaceChildren();
+
+  const placeholderOpt = document.createElement('option');
+  placeholderOpt.value = '';
+  placeholderOpt.textContent = 'Select a notation template...';
+  select.appendChild(placeholderOpt);
 
   const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions'];
   categories.forEach(cat => {
@@ -3138,10 +3477,10 @@ function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   });
 
   const hasCurrent = filteredNotes.some(n => n.id === currentEpicNoteId);
-  if (!hasCurrent && filteredNotes.length > 0) {
-    selectEpicNote(filteredNotes[0].id);
-  } else if (hasCurrent) {
+  if (hasCurrent && currentEpicNoteId) {
     select.value = currentEpicNoteId;
+  } else {
+    select.value = '';
   }
 }
 
@@ -3154,17 +3493,25 @@ function filterEpicNotes() {
   }
 
   if (q) {
-    filtered = filtered.filter(n => {
-      return n.title.toLowerCase().includes(q) ||
-        n.body.toLowerCase().includes(q) ||
-        (n.instructions && n.instructions.toLowerCase().includes(q));
-    });
+    const scored = filtered
+      .map(n => ({ note: n, score: scoreNoteSearch(n, q) }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.note.title.localeCompare(b.note.title));
+    filtered = scored.map(item => item.note);
   }
 
   populateNotesTemplateSelect(filtered);
+  renderNotesBrowseGrid(filtered);
 
   if ($('notes-search-clear')) {
     $('notes-search-clear').hidden = !q;
+  }
+
+  // When searching, if current active template does not match search or if in browse view, show browse results explicitly
+  if (q) {
+    if (!currentEpicNoteId || !filtered.some(n => n.id === currentEpicNoteId)) {
+      showNotesBrowseView(filtered);
+    }
   }
 }
 
@@ -3177,12 +3524,13 @@ if ($('notes-search-input')) {
 }
 
 if ($('notes-search-clear')) {
-  $('notes-search-clear').onclick = () => {
-    notesSearchTerm = '';
-    if ($('notes-search-input')) $('notes-search-input').value = '';
-    filterEpicNotes();
-    $('notes-search-input')?.focus();
-  };
+  $('notes-search-clear').onclick = clearNotesSearch;
+}
+if ($('btn-notes-back-browse')) {
+  $('btn-notes-back-browse').onclick = returnToNotesBrowse;
+}
+if ($('notes-browse-clear-btn')) {
+  $('notes-browse-clear-btn').onclick = clearNotesSearch;
 }
 
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
@@ -3229,10 +3577,25 @@ async function copyNoteTitle() {
 if ($('copy-note-title')) $('copy-note-title').onclick = copyNoteTitle;
 if ($('note-copy-title-top')) $('note-copy-title-top').onclick = copyNoteTitle;
 
+
+// Make date inputs fully clickable across browsers
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('input[type="date"]').forEach(input => {
+    input.addEventListener('click', () => {
+      try {
+        if (typeof input.showPicker === 'function') input.showPicker();
+      } catch {}
+    });
+  });
+}
+
 // Initialize PIF Inputs defaults with next U.S. business day
 initPifDates();
 if ($('btn-proceed-pif')) {
   $('btn-proceed-pif').onclick = proceedToPayInFull;
+}
+if ($('note-paymethod')) {
+  $('note-paymethod').addEventListener('change', handlePifPayMethodChange);
 }
 
 function updateNotes() {
@@ -3578,9 +3941,10 @@ if ($('copy-note')) {
   };
 }
 
-// Initial populate of template picker
-populateNotesTemplateSelect();
-selectEpicNote('note-pay-in-full');
+// Initial populate of template picker and start in clean default Browse / Home state
+currentEpicNoteId = null;
+showNotesBrowseView(availableEpicNotes);
+populateNotesTemplateSelect(availableEpicNotes);
 
 // --- 6C. CUSTOMER FAQS MASTER-DETAIL CONTROLLER ---
 let activeFaqCategory = 'all';
@@ -3734,6 +4098,14 @@ function selectFaqItem(faqId) {
   }
   const faq = customerFaqsData.find(f => f.id === faqId);
   renderFaqDetail(faq);
+
+  // Reset detail response panel scroll to top without scrolling the webpage or question list
+  const detailContent = $('faq-detail-content');
+  if (detailContent) detailContent.scrollTop = 0;
+
+  // On mobile viewports, open response panel
+  const faqCard = document.querySelector('.faq-workbench-card');
+  if (faqCard) faqCard.classList.add('mobile-detail-open');
 }
 
 function renderFaqDetail(faq) {
@@ -3886,6 +4258,20 @@ document.querySelectorAll('.suggestion-btn').forEach(btn => {
     renderFaqList();
   });
 });
+
+if ($('faq-mobile-back')) {
+  $('faq-mobile-back').onclick = () => {
+    const faqCard = document.querySelector('.faq-workbench-card');
+    if (faqCard) faqCard.classList.remove('mobile-detail-open');
+  };
+}
+
+if ($('faq-mobile-back')) {
+  $('faq-mobile-back').onclick = () => {
+    const faqCard = document.querySelector('.faq-workbench-card');
+    if (faqCard) faqCard.classList.remove('mobile-detail-open');
+  };
+}
 
 if ($('faq-reset-search-btn')) {
   $('faq-reset-search-btn').onclick = () => {
@@ -4789,5 +5175,14 @@ if (typeof module !== 'undefined' && module.exports) {
     setTemplateValue,
     updateCategoryChipCounts,
     proceedQuoteToPayoff,
+    scoreNoteSearch,
+    showNotesBrowseView,
+    returnToNotesBrowse,
+    clearNotesSearch,
+    getSuggestedProcessingDate,
+    formatDateMMDDYYYY,
+    handlePifPayMethodChange,
+    updatePayDateWarning,
+    manualPayDateSelected: () => manualPayDateSelected,
   };
 }

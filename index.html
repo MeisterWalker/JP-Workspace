@@ -531,6 +531,10 @@
           </div>
 
           <div class="pane-actions notes-top-actions">
+            <button class="btn btn-sm btn-ghost" id="btn-notes-back-browse" type="button" title="Return to template catalog" hidden>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              <span>Back to Browse</span>
+            </button>
             <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               <span>Sample PIF</span>
@@ -548,8 +552,26 @@
 
         <!-- Two-column Workbench -->
         <div class="workbench-body">
+          <!-- Default Browse / Home View when no template is selected -->
+          <div class="notes-browse-view" id="notes-browse-view">
+            <div class="notes-browse-hero">
+              <span class="notes-browse-tag">EPIC Notes</span>
+              <h2>Search or select a notation template to get started</h2>
+              <p class="notes-browse-sub">Browse all 49 approved company note templates below or filter by title, keyword, or category.</p>
+            </div>
+            <div class="notes-browse-grid" id="notes-browse-grid">
+              <!-- Dynamically populated template cards -->
+            </div>
+            <div class="notes-browse-empty" id="notes-browse-empty" hidden>
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="empty-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              <h4>No matching EPIC Notes found</h4>
+              <p>No notation templates matched your search query. Try searching by keyword, or clear your search to browse all categories.</p>
+              <button class="btn btn-sm btn-ghost" id="notes-browse-clear-btn" type="button">Clear Search</button>
+            </div>
+          </div>
+
           <!-- Left Column: Inputs & Difference Calculator -->
-          <div class="workbench-pane notes-input-pane">
+          <div class="workbench-pane notes-input-pane" id="notes-input-pane" hidden>
             <div class="pane-toolbar">
               <div class="pane-title">
                 <span class="pane-badge">01</span>
@@ -629,6 +651,7 @@
                   <span id="diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
                   <span id="diff-calc-note" class="diff-calc-status">Amounts match</span>
                 </div>
+                <div id="note-interest-date-notice" class="note-interest-date-notice" hidden></div>
               </div>
 
               <!-- Automatic PIF Interest Adjustment Card (EpicLoan Managed Fee) -->
@@ -787,7 +810,7 @@
           </div>
 
           <!-- Right Column: Live Output & Copy -->
-          <div class="workbench-pane output-pane notes-output-pane">
+          <div class="workbench-pane output-pane notes-output-pane" id="notes-output-pane" hidden>
             <div class="pane-toolbar">
               <div class="pane-title">
                 <span class="pane-badge">02</span>
@@ -886,6 +909,10 @@
           <!-- Right: Detailed Viewer -->
           <div class="workbench-pane faq-detail-pane">
             <div class="pane-toolbar">
+              <button class="btn btn-sm btn-ghost faq-mobile-back-btn" id="faq-mobile-back" type="button" title="Back to Questions list">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                <span>Back to Questions</span>
+              </button>
               <div class="pane-title">
                 <span class="pane-badge">02</span>
                 <span>Official Canned Response</span>
@@ -1057,7 +1084,8 @@
               <div class="form-group">
                 <label for="pay-date">ACH Debit Date</label>
                 <input id="pay-date" type="date">
-                <span class="field-hint-text">Scheduled debit date</span>
+                <span class="field-hint-text" id="pay-date-hint">Suggested next U.S. business day</span>
+                <div id="pay-date-warning" class="field-warning-text" hidden></div>
               </div>
             </div>
 
@@ -1100,14 +1128,14 @@
             <p class="stage-text" id="followup-prompt-text">Please note that processing may take up to 3 business days...</p>
           </div>
 
-          <!-- Master Action & Raw Preview Area -->
-          <div class="card" style="margin-top: 4px;">
+          <!-- Master Action & Raw Preview Area (Task 4 Redesigned) -->
+          <div class="card pay-output-card">
             <div class="card-header">
               <h2>Complete Combined Script</h2>
               <button id="copy-payoff" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
             </div>
-            <div style="padding: 12px;">
-              <textarea id="pay-output" readonly aria-label="Pay Off response" style="width: 100%; min-height: 120px; font-family: var(--font-sans); font-size: 12px; line-height: 1.7; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px; resize: vertical;" placeholder="Complete customer, payment, and brand details to generate the combined script."></textarea>
+            <div class="pay-output-container">
+              <textarea id="pay-output" readonly aria-label="Pay Off response" class="pay-output-textarea" placeholder="Complete customer, payment, and brand details to generate the combined script."></textarea>
             </div>
           </div>
         </div>

@@ -3368,3 +3368,329 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   margin: 0;
   color: inherit;
 }
+
+
+/* ==========================================================================
+   SESSION 13: FAQS WORKSPACE TWO-PANEL SCROLL & RESPONSIVENESS (TASK 1)
+   ========================================================================== */
+.faq-workbench-card {
+  height: calc(100vh - 160px);
+  min-height: 580px;
+  max-height: 840px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.faq-header {
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.faq-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.faq-list-pane {
+  flex: 0 0 40% !important;
+  max-width: 40% !important;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.faq-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.faq-detail-pane {
+  flex: 0 0 60% !important;
+  max-width: 60% !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+
+.faq-detail-pane .pane-toolbar {
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.faq-detail-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 24px;
+}
+
+.faq-mobile-back-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 4px 8px;
+  margin-right: 8px;
+}
+
+@media (max-width: 768px) {
+  .faq-workbench-card {
+    height: auto;
+    min-height: 520px;
+    max-height: none;
+  }
+  .faq-body {
+    flex-direction: column;
+  }
+  .faq-list-pane {
+    flex: 1 1 auto !important;
+    max-width: 100% !important;
+    min-width: 0;
+    max-height: 480px;
+  }
+  .faq-detail-pane {
+    flex: 1 1 auto !important;
+    max-width: 100% !important;
+  }
+  .faq-workbench-card.mobile-detail-open .faq-list-pane {
+    display: none;
+  }
+  .faq-workbench-card.mobile-detail-open .faq-detail-pane {
+    display: flex;
+    max-height: none;
+  }
+  .faq-workbench-card.mobile-detail-open .faq-mobile-back-btn {
+    display: inline-flex;
+  }
+}
+
+/* ==========================================================================
+   SESSION 13: EPIC NOTES DEFAULT BROWSE STATE & CARDS (TASKS 2 & 3)
+   ========================================================================== */
+.notes-browse-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: var(--bg-surface);
+}
+
+.notes-browse-hero {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.notes-browse-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--accent);
+  background: var(--accent-subtle, rgba(224, 72, 40, 0.12));
+  padding: 2px 7px;
+  border-radius: var(--radius-sm, 4px);
+  margin-bottom: 8px;
+}
+
+.notes-browse-hero h2 {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 6px 0;
+  letter-spacing: -0.2px;
+}
+
+.notes-browse-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0;
+  max-width: 720px;
+}
+
+.notes-browse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.notes-browse-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 8px);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: all var(--transition-fast, 120ms ease);
+  text-align: left;
+  position: relative;
+}
+
+.notes-browse-card:hover,
+.notes-browse-card:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.notes-browse-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notes-browse-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.notes-browse-card-cat {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.notes-browse-card-snippet {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.notes-browse-card-footer {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-faint, #64748b);
+}
+
+.notes-browse-card-action {
+  font-weight: 600;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notes-browse-empty {
+  padding: 40px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.notes-browse-empty h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.notes-browse-empty p {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 440px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   SESSION 13: PAY OFF COMPLETE COMBINED SCRIPT LAYOUT (TASK 4)
+   ========================================================================== */
+.pay-output-card {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin-top: 8px;
+}
+
+.pay-output-container {
+  padding: 14px 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pay-output-textarea {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  min-height: 190px !important;
+  max-height: 380px !important;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  font-size: 12.5px !important;
+  line-height: 1.7 !important;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  padding: 12px 14px;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  outline: none;
+  transition: border-color var(--transition-fast, 120ms ease);
+}
+
+.pay-output-textarea:focus {
+  border-color: var(--accent);
+}
+
+/* Date Notice Pill */
+.note-interest-date-notice {
+  font-size: 11px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: var(--radius-sm, 4px);
+  padding: 4px 8px;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+[data-theme="light"] .note-interest-date-notice {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.25);
+}

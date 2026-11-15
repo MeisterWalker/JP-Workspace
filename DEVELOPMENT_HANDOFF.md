@@ -498,7 +498,91 @@ Location: `C:\Users\MintoPH15\.gemini\antigravity\brain\13436070-4a0b-4461-b981-
 
 ---
 
-## 14. Known Remaining Items
+## 14. Session 13: Final Workflow, Navigation, and Payment Date Improvements (2026-11-15)
+
+### 1. TASK 1: Customer FAQs Navigation and Scrolling
+- **Two-Panel Workbench Layout**: Replaced the full-page scroll layout with a fixed-height workbench (`height: calc(100vh - 160px);`).
+  - **Left Panel (FAQ Library)**: 40% width (`flex: 0 0 40% !important; min-width: 300px;`) with independent vertical scroll (`overflow-y: auto;`).
+  - **Right Panel (Selected Response)**: 60% width (`flex: 0 0 60% !important;`) with independent vertical scroll (`overflow-y: auto;`).
+- **Independent Scrolling & Sticky Elements**:
+  - Sticky FAQ header keeps search bar and category chips visible at all times.
+  - Sticky response toolbar keeps the "Copy Response" button pinned and instantly accessible.
+  - Selecting a question immediately renders details and resets `faq-detail-content.scrollTop = 0` without jumping the overall webpage or resetting question list position.
+- **Mobile Responsive Flow**:
+  - Automatically switches to a full-width detail view (`.mobile-detail-open`) when a question is selected on mobile viewports.
+  - Added dedicated `<button id="faq-mobile-back">` ("Back to Questions") in the response header to return cleanly to the question list.
+
+### 2. TASK 2: EPIC Notes Search Accuracy and Ranking Engine
+- **Relevance Scoring Engine (`scoreNoteSearch`)**:
+  - Implemented strict prioritization ranking across all 49 templates:
+    1. Exact Title Match: `1000` points
+    2. Title Prefix Match: `800` points
+    3. Partial Title Match: `650` (whole word) / `600` (substring) points
+    4. Keyword Match: `400` points
+    5. Template Body / Instructions Match: `250` (whole word) / `200` (substring) points
+    6. Category Match: `100` points
+- **No Unintended Auto-Selection**: Searching for terms like "customer" displays matching candidates (`CUSTOMER REQUESTED SETTLEMENT`, `CUSTOMER VERIFICATION`) in the browse grid rather than automatically locking onto body-only matches like `ACH REINSTATEMENT`.
+- **Empty State**: Displays dedicated empty state (`#notes-browse-empty`) with `"No matching EPIC Notes found."` and a 1-click `"Clear Search"` button.
+
+### 3. TASK 3: EPIC Notes Default Home and Browse Catalog
+- **Default Startup Screen**:
+  - Application initializes with `currentEpicNoteId = null`.
+  - Shows clean default hero: `"EPIC Notes: Search or select a notation template to get started"` with a compact 49-card responsive grid (`#notes-browse-grid`).
+  - Hides input and preview panes until a template is selected deliberately.
+- **"Back to Browse" Workflow**:
+  - Added `<button id="btn-notes-back-browse">` ("Back to Browse") in the notation toolbar.
+  - Returns to the catalog grid, resets category chip to "All", clears the search bar, and preserves any entered form data in `templateFormStores`.
+- **Scroll Management**: Selecting any template automatically resets internal form scroll (`$('notes-pif-form')?.scrollTo(0, 0)` and `$('notes-dynamic-form')?.scrollTo(0, 0)`).
+
+### 4. TASK 4: Complete Combined Script UI in Chat Desk
+- **Full-Width Redesign**: Re-engineered `#pay-output` using `.pay-output-card` and `.pay-output-textarea`.
+- **Styling**: Enforced `width: 100% !important; box-sizing: border-box !important; min-height: 190px !important; max-height: 380px !important; resize: vertical !important; white-space: pre-wrap !important; line-height: 1.7 !important; font-family: var(--font-mono); font-size: 13px !important;`.
+- **Theme Contrast**: High readability and seamless aesthetics across both light and dark modes. Preserved all 5 script stages, brand phone routing numbers, and approved wording verbatim.
+
+### 5. TASK 5: Automatic ACH Debit Date in Canned Payoff Responses
+- **U.S. Central Time Sync**: Time logic now evaluates dates in U.S. Central time (`America/Chicago`) to avoid premature date rollover.
+- **Next Business Day Automation**: Pay Off Script debit date (`#pay-date`) automatically initializes to the next eligible U.S. business day (`getNextBusinessDay(getUsBusinessToday())`), skipping weekends and observed federal holidays.
+- **Manual Date Tracking & Warnings**:
+  - Tracks manual agent edits (`manualPayDateSelected`).
+  - Added `#pay-date-hint` ("Suggested next U.S. business day" or day of week).
+  - Added `#pay-date-warning` warning agents when a manual date falls on a weekend or federal holiday (e.g., Thanksgiving, Christmas, Memorial Day).
+
+### 6. TASK 6: PAY IN FULL Payment Method Date Automation
+- **Payment Method Date Rules**:
+  - **ACH**: Automatically suggests the next eligible U.S. business day.
+  - **Debit Card**: Automatically suggests the current U.S. business day (`getUsBusinessToday()`). Warns if current date is a non-business day.
+  - **Cashier Check / Money Order**: Preserves manual date selection.
+- **Switching Methods & Overwrite Protection**:
+  - Switching between ACH and Debit Card prompts confirmation before replacing manually chosen dates.
+  - Changing payment method or processing date when a PIF quote exists displays `#note-interest-date-notice` reminding agents to verify accrued interest in EpicLoan.
+- **Universal Datepicker Clickability**: Enhanced all `input[type="date"]` elements to trigger native browser calendar pickers via `input.showPicker()`.
+
+### 7. TASK 7: Centralized Shared Date Utility
+- Centralized date, holiday, and business day calculations exported and shared between Phone Desk and Chat Desk:
+  - `getUsBusinessToday(timeZone)`
+  - `getNextBusinessDay(baseDate)`
+  - `isBusinessDay(y, m, d)`
+  - `isFederalHoliday(y, m, d)`
+  - `getObservedFederalHolidays(year)`
+  - `getDateStatus(dateStr)`
+  - `getSuggestedProcessingDate(method, baseDate)`
+  - `formatDateMMDDYYYY(dateStr)`
+
+### 8. TASK 8 & 9: Verification Deliverables & Screenshots
+- **Automated Tests**: `test_session13.cjs` — **22 / 22 tests passed (100%)**.
+- **JavaScript Syntax**: `node -c app.js` — PASSED with zero errors.
+- **Headless Chrome Browser Screenshots**:
+  - `faqs_two_panel_desktop.png`: Two-panel FAQ workbench with 40/60 split, independent scrolling, and sticky header/response toolbar.
+  - `notes_browse_default_state.png`: EPIC Notes default home state showing hero text, search bar, chips, and 49-card browsing catalog.
+  - `notes_search_customer_ranking.png`: Search query `"customer"` ranking title matches at the top of the browse grid.
+  - `notes_back_to_browse.png`: Active notation view with "Back to Browse" button visible in the top actions.
+  - `combined_script_full_width.png`: Complete Combined Script full-width textarea with min-height 190px and copy button.
+  - `ach_payoff_next_biz_date.png`: Pay Off Script with suggested next eligible U.S. business day in `#pay-date`.
+  - `pif_debit_card_same_day.png`: PAY IN FULL with Debit Card same-day date and accrued interest verification notice.
+
+---
+
+## 15. Known Remaining Items
 
 | Item | Priority | Notes |
 | :--- | :---: | :--- |
