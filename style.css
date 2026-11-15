@@ -1096,6 +1096,42 @@ svg {
   align-items: start;
 }
 
+/* Stacks preview cards inside a single prompter-grid column */
+.prompter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Read-only EpicLoan notation preview (PIF Quote / Pay in Full) */
+.notation-output-textarea {
+  width: 100%;
+  min-height: 240px;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  white-space: pre;
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.notation-output-textarea:focus {
+  border-color: var(--border-focus);
+}
+
+.notation-output-textarea::placeholder {
+  font-family: var(--font-sans);
+  color: var(--text-faint);
+  white-space: pre-wrap;
+}
+
 .card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);

@@ -81,6 +81,61 @@ test('PAY IN FULL notation keeps exact amount, date, and nine-line format', () =
   assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/15\/2026/);
   assert.match(note, /PIF Processing Date: 11\/16\/2026\nPIF Amount: \$100.25/);
 });
+test('PIF QUOTE notation reuses entered values and defaults pending payment to NA', () => {
+  const { api } = loadApp();
+  const note = api.generatePifQuoteNote({ amount: '1189.33', date: '2026-11-16', decision: 'Declined' });
+  assert.equal(note.split('\n').length, 5);
+  assert.match(note, /^PIF QUOTE \(PENDING AND EXISTING LOANS\)\nCustomer Requested Pay in Full Quote\n/);
+  assert.match(note, /Advised PIF amount is: \$1,189\.33 for pay off date of 11\/16\/2026, advised customer quote is only good for the date quoted, as interest is accrued daily, and offered to set up payment for the customer\./);
+  assert.match(note, /Did Customer Accept\/Decline to Set Up PIF: Declined/);
+  assert.match(note, /Notified Customer of Pending Payment \(if applicable\): NA$/);
+});
+test('PIF QUOTE notation tracks input changes and rejects incomplete input', () => {
+  const { api } = loadApp();
+  const accepted = api.generatePifQuoteNote({ amount: '752.30', date: '2026-11-03', decision: 'Accepted', pendingNotify: 'Card ending 4242' });
+  assert.match(accepted, /Advised PIF amount is: \$752\.30 for pay off date of 11\/03\/2026/);
+  assert.match(accepted, /Did Customer Accept\/Decline to Set Up PIF: Accepted/);
+  assert.match(accepted, /Notified Customer of Pending Payment \(if applicable\): Card ending 4242$/);
+  assert.equal(api.generatePifQuoteNote({ amount: '1.00', date: '2026-11-16', decision: 'Accepted', pendingNotify: '   ' }).split('\n').pop(), 'Notified Customer of Pending Payment (if applicable): NA');
+  assert.equal(api.generatePifQuoteNote({ amount: '', date: '2026-11-16', decision: 'Declined' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: '0', date: '2026-11-16', decision: 'Declined' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: 'abc', date: '2026-11-16', decision: 'Declined' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: '100.00', date: '', decision: 'Declined' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: '100.00', date: '2026-13-45', decision: 'Declined' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: '100.00', date: '2026-11-16', decision: '' }), '');
+  assert.equal(api.generatePifQuoteNote({ amount: '100.00', date: '2026-11-16', decision: 'Accepted-ish' }), '');
+});
+test('Pay in Full notation preserves entered method, disclosure, fees, and authorization values', () => {
+  const { api } = loadApp();
+  const note = api.generatePifNote({
+    requestDate: '2026-11-03',
+    processDate: '2026-11-04',
+    pifAmount: '752.30',
+    paymentMethod: 'ACH',
+    disclosureRead: 'Y',
+    managedFees: '$104.91 - $96.17= Y $8.74',
+    pendingNotify: 'NA',
+    authEmailSent: 'Y'
+  });
+  assert.equal(note.split('\n').length, 9);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/03\/2026\nPIF Processing Date: 11\/04\/2026\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
+  const no = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '752.30', disclosureRead: 'N', authEmailSent: 'N' });
+  assert.match(no, /PAYMENT DISCLOSURE READ: N/);
+  assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
+});
+test('mode switcher exposes three distinct payoff workflows without losing legacy booleans', () => {
+  const { api, context } = loadApp();
+  const calls = [];
+  vm.runInContext('globalThis.__tools = []; globalThis.JPUsage.setTool = name => globalThis.__tools.push(name);', context);
+  context.responseMode('quote');
+  context.responseMode('pitf');
+  context.responseMode('pay');
+  context.responseMode(false);
+  context.responseMode(true);
+  assert.deepEqual([...context.__tools], ['pif-quote', 'pay-off', 'pay-off', 'pif-quote', 'pay-off']);
+  assert.equal(typeof api.responseMode, 'function');
+  assert.equal(typeof api.updatePitfNotation, 'function');
+});
 test('business dates skip weekends, federal holidays, and handle leap day', () => {
   const { api } = loadApp();
   assert.equal(api.getNextBusinessDay('2026-11-13'), '2026-11-16');
@@ -112,6 +167,21 @@ test('payroll finder filters, sorts four most recent deposits, and averages cent
   assert.equal(found.rows[0].date, '11/08/2026');
   assert.equal(parsed.withdrawals, 1);
   assert.match(context.formatPayrollSummary(found.rows), /Average per paycheck: \$100.00/);
+});
+test('payroll finder entry lives exclusively under the Phone Desk subnav', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const phone = html.slice(html.indexOf('id="subnav-phone"'), html.indexOf('id="subnav-chat"'));
+  const chat = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
+  assert.equal((phone.match(/Payroll Deposit Finder/g) || []).length, 1, 'Phone Desk must expose exactly one payroll entry');
+  assert.equal((chat.match(/Payroll Deposit Finder/g) || []).length, 0, 'Chat Desk must not expose a payroll entry');
+  assert.match(phone, /id="tab-phone-payroll"/);
+  assert.doesNotMatch(html, /tab-chat-payroll/);
+  assert.doesNotMatch(html, /Shared Tool/);
+  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
+  const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
+  assert.match(command, /Phone Desk/);
+  assert.doesNotMatch(command, /Chat Desk/);
 });
 test('brand inventory, quote generation, and counter abstraction remain available', () => {
   const { context } = loadApp();

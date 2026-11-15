@@ -92,7 +92,7 @@
       </button>
     </div>
 
-    <!-- Chat Desk Subnav: Five9 Chat Formatter, Canned Payoff Responses, PIF Quote, Payroll Deposit Finder -->
+    <!-- Chat Desk Subnav: Five9 Chat Formatter, Canned Payoff Responses, PIF Quote -->
     <div class="subnav-tabs" id="subnav-chat">
       <button class="subnav-tab active" id="tab-chat-formatter" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -105,10 +105,6 @@
       <button class="subnav-tab" id="tab-chat-quote" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
         <span>PIF Quote</span>
-      </button>
-      <button class="subnav-tab" id="tab-chat-payroll" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Payroll Deposit Finder</span>
       </button>
     </div>
 
@@ -288,10 +284,6 @@
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               <span>Canned Payoff Responses</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>Payroll Deposit Finder</span>
             </span>
           </div>
           <button class="home-desk-btn" id="home-open-chat" type="button">
@@ -987,6 +979,7 @@
           </label>
           <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
             <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
+            <button id="pitf-tab" class="desk-btn" type="button" aria-pressed="false">Pay in Full</button>
             <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
           </div>
         </div>
@@ -1025,27 +1018,172 @@
               </select>
               <span class="field-hint-text" id="quote-decision-hint">Select Accepted to enable Pay Off Script handoff</span>
             </div>
+            <div class="form-group">
+              <label for="quote-pending">
+                <span>Pending Payment Information</span>
+                <span class="field-optional">Optional</span>
+              </label>
+              <input id="quote-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
+              <span class="field-hint-text">Defaults to NA. Used for "Notified Customer of Pending Payment" in the EpicLoan notation.</span>
+            </div>
             <div id="quote-status" class="field-hint-text" role="status">Enter the quote details.</div>
           </div>
         </div>
 
         <!-- Preview & Copy -->
+        <div class="prompter-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2>Quote Response Preview</h2>
+              <div class="pane-actions">
+                <button id="btn-proceed-payoff" class="btn btn-sm btn-proceed" disabled type="button" title="Transfer quoted amount to Pay Off Script">
+                  <span>Proceed to Pay Off Script</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button id="quote-to-notes" class="btn btn-sm btn-ghost" disabled type="button" hidden title="Send amount to Phone Desk Notes">
+                  <span>Use in Notes</span>
+                </button>
+                <button id="copy-quote" class="btn btn-sm btn-primary" disabled type="button">Copy Quote</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <textarea id="quote-output" readonly aria-label="PIF Quote response" style="min-height: 200px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; line-height: 1.8; resize: vertical;" placeholder="Enter an amount and select a date to generate the quote."></textarea>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>PIF Quote EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-quote-notation" class="btn btn-sm btn-primary" disabled type="button" title="Copy only the PIF Quote EpicLoan notation">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <textarea id="quote-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="PIF Quote EpicLoan notation" placeholder="Enter the payoff amount, a valid quote date, and the customer decision to generate the EpicLoan notation."></textarea>
+              <div id="quote-notation-status" class="field-hint-text" role="status">Enter the payoff amount, quote date, and customer decision to generate the notation.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2A-2: Pay in Full EpicLoan Notation (separate workflow from PIF Quote) -->
+      <div id="pitf-view" class="prompter-grid" hidden>
         <div class="card">
           <div class="card-header">
-            <h2>Quote Response Preview</h2>
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Pay in Full Parameters</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pitf-reqdate">
+                  <span>Customer Requested Date</span>
+                  <span class="req-star">*</span>
+                </label>
+                <input id="pitf-reqdate" type="date">
+                <span class="field-hint-text">Date the customer requested Pay in Full</span>
+              </div>
+              <div class="form-group">
+                <label for="pitf-procdate">
+                  <span>PIF Processing Date</span>
+                  <span class="req-star">*</span>
+                </label>
+                <input id="pitf-procdate" type="date">
+                <span class="field-hint-text">Date the payment is processed</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="pitf-amount">
+                <span>PIF Amount ($)</span>
+                <span class="req-star">*</span>
+              </label>
+              <input id="pitf-amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+              <span class="field-hint-text">Shown in the notation with two decimal places</span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pitf-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pitf-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="pitf-disclosure">
+                  <span>Payment Disclosure Read</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pitf-disclosure" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y">Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="pitf-fees">
+                <span>Managed Fee(s) (if applicable)</span>
+                <span class="field-optional">Optional</span>
+              </label>
+              <input id="pitf-fees" type="text" placeholder="e.g. $104.91 - $96.17= Y $8.74" autocomplete="off">
+              <span class="field-hint-text">Entered exactly as written. Never auto-calculated or auto-filled.</span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pitf-pending">
+                  <span>Pending Payment Information</span>
+                  <span class="field-optional">Optional</span>
+                </label>
+                <input id="pitf-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
+                <span class="field-hint-text">Defaults to NA</span>
+              </div>
+              <div class="form-group">
+                <label for="pitf-authemail">
+                  <span>Payment Authorization Email Sent</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pitf-authemail" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y">Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="pitf-status" class="field-hint-text" role="status">Complete the Pay in Full details.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">02</span>
+              <span>Pay in Full EpicLoan Notation</span>
+            </h2>
             <div class="pane-actions">
-              <button id="btn-proceed-payoff" class="btn btn-sm btn-proceed" disabled type="button" title="Transfer quoted amount to Pay Off Script">
-                <span>Proceed to Pay Off Script</span>
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-              <button id="quote-to-notes" class="btn btn-sm btn-ghost" disabled type="button" hidden title="Send amount to Phone Desk Notes">
-                <span>Use in Notes</span>
-              </button>
-              <button id="copy-quote" class="btn btn-sm btn-primary" disabled type="button">Copy Quote</button>
+              <button id="copy-pitf-notation" class="btn btn-sm btn-primary" disabled type="button" title="Copy only the Pay in Full EpicLoan notation">Copy Notation</button>
             </div>
           </div>
           <div class="card-body">
-            <textarea id="quote-output" readonly aria-label="PIF Quote response" style="min-height: 200px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; line-height: 1.8; resize: vertical;" placeholder="Enter an amount and select a date to generate the quote."></textarea>
+            <textarea id="pitf-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Pay in Full EpicLoan notation" placeholder="Complete the customer requested date, processing date, PIF amount, payment method, disclosure, and authorization email fields to generate the notation."></textarea>
+            <div id="pitf-notation-status" class="field-hint-text" role="status">Complete the required fields to generate the notation.</div>
           </div>
         </div>
       </div>
@@ -1171,7 +1309,7 @@
     </section>
 
     <!-- ====================================================================
-         VIEW 4: DecisionLogic Payroll Deposit Finder (Shared)
+         VIEW 4: DecisionLogic Payroll Deposit Finder (Phone Desk)
          ==================================================================== -->
     <section id="payrollview" class="workspace-panel" hidden aria-label="Payroll Deposit Finder">
       <div class="workbench-card">
@@ -1456,7 +1594,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <span>DecisionLogic Payroll Deposit Finder</span>
           </div>
-          <span style="font-size: 10px; color: var(--text-muted);">Shared Tool</span>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
         </button>
 
         <div class="command-group-title">Preferences</div>
