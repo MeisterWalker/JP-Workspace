@@ -39,8 +39,12 @@ async function main() {
     page.setDefaultTimeout(10000);
     await page.setRequestInterception(true);
     page.on('request', request => {
-      if (new URL(request.url()).origin === origin) request.continue();
-      else { errors.push('Unexpected external request: ' + request.url()); request.abort(); }
+      const url = request.url();
+      const scheme = url.slice(0, url.indexOf(':')).toLowerCase();
+      // data:/blob: are browser-internal inline resources, never network requests.
+      if (scheme === 'data' || scheme === 'blob') { request.continue(); return; }
+      if (new URL(url).origin === origin) request.continue();
+      else { errors.push('Unexpected external request: ' + url); request.abort(); }
     });
     page.on('pageerror', error => errors.push(error.message));
     const visible = selector => page.$eval(selector, el => !el.hidden && !!el.getClientRects().length);

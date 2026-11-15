@@ -110,16 +110,22 @@ browser sandbox, attach to a user's browser, or weaken machine protections.
   `style.css`, `api/usage.mjs`, `vercel.json` and existing documentation are unchanged.
 - Theme controller persistence and Bank Lookup button palette contrast passed
   automated checks. Visible focus, labels and live regions were reviewed in source.
-- Optional local browser attempt: Puppeteer 25.17.0 and its installed browser were
-  found, but Windows denied launch with exit code `3221225506` (`0xC0000022`).
-  No security settings, sandbox flags, or active-user browser sessions were changed.
-- **Not verified in a rendered browser:** desktop/mobile layout and overflow,
-  both themes' visual appearance, real Tab/Enter and screen-reader behavior,
-  native Back/Forward/refresh behavior, and production CSP execution. The included
-  optional browser script covers these checks when browser execution is allowed.
-  No successful browser screenshots were produced. Pure-JavaScript navigation,
-  history bindings, UI state transitions, and command dispatch did pass the
-  dependency-free harness; those results are not a claim of browser verification.
+- Optional local browser verification ran in headless Chromium (Chrome 157,
+  through a globally installed Puppeteer) and reported **15 checks passed,
+  0 failures**. It covered light/dark layouts at 1440, 1024, 768, 390 and 320px
+  with no horizontal overflow, visible warnings, native Enter/Tab focus and
+  labels, every search state, history/refresh/command dispatch, theme
+  persistence, and the existing tools. The request interceptor allows
+  browser-internal `data:` and `blob:` resources while still blocking and
+  reporting unexpected external network requests.
+- Remaining browser-related limitations: no human visual or screen-reader audit
+  was performed, and the automated run does not replace one. On the machine used,
+  the execution sandbox blocked some Chromium file writes (color profiles and the
+  recent-items cache); this did not prevent the checks above from completing, and
+  no sandbox flags, security settings, or active-user browser sessions were
+  changed. Production Vercel CSP execution and native browser sessions were not
+  exercised; the script serves the app with production CSP headers from a
+  temporary loopback-only server.
 - Live Railway lookup, deployed Redis connectivity, login and production deployment
   were not tested or activated in this mock-only phase.
 
