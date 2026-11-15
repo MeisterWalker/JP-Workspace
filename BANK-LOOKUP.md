@@ -7,8 +7,9 @@ The last Phone/Chat Desk preference is retained while using Bank Lookup.
 
 ## Data and safeguards
 
-- The only sample is `121000358`, with illustrative Wells Fargo Bank, N.A.,
-  San Francisco, CA fields and **November 2018** directory context.
+- The only sample is `121000358`, with illustrative BANK OF AMERICA, N.A.,
+  HENRICO, VA fields, **November 2018** directory context, and directory
+  status code `1`.
 - This fixture is not a verified extraction of a directory response. No current
   bank details, active status, ACH eligibility, wire eligibility, account
   ownership, or payment instructions are verified by this feature.

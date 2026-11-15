@@ -27,16 +27,17 @@ test('mock result has historical provenance and unverified eligibility', async (
   assert.equal(api.mode, 'mock');
   assert.equal(service.mode, 'mock');
   assert.equal(result.routingNumber, '121000358');
-  assert.equal(result.bankName, 'Wells Fargo Bank, N.A.');
-  assert.equal(result.city, 'San Francisco');
-  assert.equal(result.state, 'CA');
+  assert.equal(result.bankName, 'BANK OF AMERICA, N.A.');
+  assert.equal(result.city, 'HENRICO');
+  assert.equal(result.state, 'VA');
   assert.equal(result.directoryDate, 'November 2018');
+  assert.equal(result.directoryStatus, '1');
   assert.match(result.source, /mock fixture/);
   assert.match(result.currentStatus, /not verified/i);
   assert.equal(result.achStatus, 'Not verified');
   assert.equal(result.wireStatus, 'Not verified');
   result.bankName = 'Changed by caller';
-  assert.equal((await service.lookup('121000358')).bankName, 'Wells Fargo Bank, N.A.');
+  assert.equal((await service.lookup('121000358')).bankName, 'BANK OF AMERICA, N.A.');
 });
 
 test('missing leading-zero number returns null without normalization', async () => {

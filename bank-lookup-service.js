@@ -27,12 +27,12 @@
 
   // Illustrative historical sample, NOT an authenticated or verified directory response.
   const sample = Object.freeze({
-    bankName: 'Wells Fargo Bank, N.A.',
+    bankName: 'BANK OF AMERICA, N.A.',
     routingNumber: '121000358',
-    city: 'San Francisco',
-    state: 'CA',
+    city: 'HENRICO',
+    state: 'VA',
     directoryDate: 'November 2018',
-    directoryStatus: 'Illustrative historical record',
+    directoryStatus: '1',
     currentStatus: 'Unknown • not verified',
     achStatus: 'Not verified',
     wireStatus: 'Not verified',
