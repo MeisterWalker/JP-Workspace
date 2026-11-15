@@ -268,12 +268,240 @@ Location: `C:\Users\MintoPH15\.gemini\antigravity\brain\13436070-4a0b-4461-b981-
 
 ---
 
-## 9. Known Remaining Items
+## 10. Session 7 — EPIC Notes Workflow Enhancements (COMPLETED)
+
+### 1. Template Exclusions & Counts
+- Excluded `note-ach-correction-codes` (`ACH CORRECTION CODES`) from the active dropdown, search results, category filter chips, and `Ctrl+K` command palette.
+- Added to `EXCLUDED_NOTE_IDS` (now 4 excluded templates total: 3 Collections dept + 1 redundant ACH notation).
+- `availableEpicNotes` count updated to **58** (from 59).
+- `Payments & Banking` category count updated to **15** (from 16).
+- Preserved all other ACH-related notation templates (`ACH REINSTATEMENT`, `ACH REVOKE ALL PAYMENTS`, `ACH REVOKE SINGLE PAYMENT`, `RESCHEDULE/ACH HOLD`).
+- All 62 original templates preserved intact in `epicNotesData` source archive.
+
+### 2. PIF Quote Enhancements (`note-pif-quote-pending-existing`)
+- **Removed "if applicable" Input Field**: Removed from dynamic placeholder parsing while keeping `(if applicable)` intact in the generated notation text (`Notified Customer of Pending Payment (if applicable): Y/N`).
+- **Customer Decision Dropdown**: Replaced `(Insert Accepted/Declined)` free-text field with a semantic `<select>` dropdown (`Accepted`, `Declined`) defaulting to unselected `"Select customer decision"`.
+- **Live Preview & Copy Synchronization**: Updating the decision immediately updates the live notation preview and copied text verbatim.
+- **Proceed to PAY IN FULL Handoff Button**:
+  - Added in `.pane-actions` top header and as a prominent card in the PIF Quote form.
+  - Enabled only when Customer Decision is `Accepted` and Quoted PIF Amount is `> $0.00`.
+  - Clicking validates amount, prompts for confirmation if an existing different PIF amount is present, transfers exact amount into `note-pifamount`, switches to `PAY IN FULL`, recalculates totals, shows a subtle feedback toast (`pif-transfer-toast`), and focuses the EpicLoan processing amount field.
+  - Includes a date reminder if the quote date differs from the scheduled processing date.
+
+### 3. Automatic Next U.S. Business Day & Federal Holiday Engine
+- **Calendar Engine**: Calculates all 11 official U.S. federal holidays across any year, including observed dates (Saturday → Friday, Sunday → Monday, and Dec 31 observations for New Year's Day).
+- **Time Zone Safety**: Calculates current business date using U.S. Central (`America/Chicago`) via `Intl.DateTimeFormat`, eliminating UTC/local time shifts.
+- **Business Day Progression**: Mon→Tue, Tue→Wed, Wed→Thu, Thu→Fri, Fri→Mon, Sat→Mon, Sun→Mon, skipping any observed federal holidays.
+- **Manual Date Safeguards**: Form warns the agent if an entered processing date falls on a weekend or observed federal holiday, but permits manual override for approved exceptions without reverting agent input.
+
+### 4. Verification & Screenshots
+- **Automated Tests**: 26/26 assertions passed in `test_enhancements_full.cjs`.
+- **Headless Chrome Screenshots**:
+  - `pif_quote_form_clean.png`: Clean 4-field PIF Quote form with decision dropdown, no "if applicable", and handoff controls.
+  - `pif_quote_to_pay_in_full.png`: Successful handoff to PAY IN FULL with $752.30 transferred, automatic next business day, and success toast.
+  - `pif_procdate_warning.png`: Warning banner for manual Thanksgiving holiday date selection.
+
+---
+
+## 11. Session 8 — Cleaned Templates, Adjusted Interest Fee Guidance, Date Picker Click, and Live U.S. Clocks (COMPLETED)
+
+### 1. Template Exclusions & Counts
+- Removed 5 additional unnecessary templates from agent-facing Phone Desk via `EXCLUDED_NOTE_IDS`:
+  1. `INTEREST-FREE LOAN` (`note-interest-free-loan`) — Payments & Banking
+  2. `MAKE-UP PAYMENT` (`note-make-up-payment`) — Payments & Banking
+  3. `BANKING VERIFICATION - MANUAL VERIFICATION: 3-WAY CALL` (`note-banking-verification-manual-3way`) — Verification & Underwriting
+  4. `BANKING VERIFICATION - PAYMENT VERIFICATION: 3-WAY CALL` (`note-banking-verification-payment-3way`) — Verification & Underwriting
+  5. `CUSTOMER VERIFICATION PROCESS (GAIA)` (`note-customer-verification-gaia`) — Verification & Underwriting
+- **Source Preservation**: All 5 templates remain intact in `epicNotesData` source archive (total 62).
+- **Available Working Set**: `availableEpicNotes` updated from 58 to **53** templates (62 total - 9 excluded).
+- **Category Counts Updated**:
+  - `All`: 58 → **53**
+  - `Payments & Banking`: 15 → **13**
+  - `Verification & Underwriting`: 18 → **15**
+- Filter chips and search placeholder (`Search 53 EPIC note templates...`) updated in `index.html` and synced in `app.js`.
+
+### 2. Adjusted Interest Fee: Prominent Display & Red Guidance
+- **Prominent Output**: Highlighted adjusted fee ($96.17) in a dedicated guidance block (`#adj-red-guidance-box`).
+- **Verbatim Red Guidance Banner**:
+  `"EPICLOAN ACTION REQUIRED: Review the Interest Fee row in Manage Payment. Enter the adjusted interest fee ($96.17) in the Current field and select Amendment when applicable. The waived interest difference is $8.74. Do not enter the difference as the adjusted fee."`
+- **One-Click Copy Buttons**:
+  - Small copy button next to the adjusted interest fee in the breakdown table.
+  - Dedicated "Copy Adjusted Fee" action button in the red guidance banner.
+- **Accurate Distinction**: Explicitly differentiates Original Interest Fee ($104.91), Waived Interest Difference ($8.74), and Adjusted Interest Fee ($96.17).
+
+### 3. Date Picker UX: Entire Input Interactive
+- Added delegated event handler on `document` targeting `input[type="date"]` calling `showPicker()` with fallback protection.
+- Updated `style.css` with `cursor: pointer` on `input[type="date"]` and `::-webkit-calendar-picker-indicator`.
+- Clicking anywhere within the date inputs (e.g. `ACH REVOKE - SINGLE PAYMENT`, `PAY IN FULL`, `PIF Quote`) opens the calendar picker smoothly.
+
+### 4. Dashboard: Live EST, CST, and PST Clocks
+- Added `#dashboard-clocks` strip to the top of `#homeview` Overview.
+- 3 compact cards with tabular monospace clocks for:
+  - Eastern Time (`America/New_York`): ET (`EST`/`EDT`)
+  - Central Time (`America/Chicago`): CT (`CST`/`CDT`)
+  - Pacific Time (`America/Los_Angeles`): PT (`PST`/`PDT`)
+- Formatted in 12-hour AM/PM with seconds (`07:15:53 AM`), dynamic DST time zone abbreviation (`Intl.DateTimeFormat`), and localized date (`Sun, Nov 15, 2026`).
+- Automatic cleanup on page unload (`beforeunload`).
+
+### 5. Verification & Screenshots
+- **Automated Tests**:
+  - `test_session10.cjs`: 100% pass across template exclusions, category counts, integer-cent calculations, guidance formatting, and time zone DST parsing.
+  - `test_enhancements_full.cjs`: 26/26 assertions passed.
+- **Browser Screenshots Captured**:
+  - `dashboard_live_clocks.png`: Live ET, CT, and PT clocks running on the Overview hero.
+  - `notes_dropdown_cleaned.png`: Cleaned 53-template dropdown with All (53), Payments & Banking (13), and Verification (15).
+  - `interest_fee_red_guidance.png`: Prominent adjusted interest fee ($96.17), copy button, and high-visibility red guidance instructions.
+
+---
+
+## 12. Session 9 — Dropdown Selections, Denial Searchable Combobox, and Template Cleanup (COMPLETED)
+
+### 1. Predefined Dropdown Controls
+- **TAKE A PAYMENT (`note-take-a-payment`)**:
+  - Replaced free-text Payment Method with a `<select>` dropdown containing exactly 4 options: `ACH`, `DEBIT`, `MONEY ORDER`, `Cashier Check`.
+  - Placeholder: `"Select payment method"`.
+  - PAY IN FULL payment method dropdown remains isolated and unaffected.
+- **DENIAL (`note-denial`)**:
+  - Replaced free-text Reason for Denial with a custom **searchable combobox**.
+  - Exactly 26 approved company denial reasons matching official wording and capitalization.
+  - Partial-word real-time filtering, keyboard navigation (Arrow Up, Arrow Down, Enter to select, Escape to close), outside click close.
+  - Default placeholder: `"Select denial reason"`.
+  - In-flow relative placement prevents any container clipping across desktop and mobile.
+- **FOLLOW UP TIMES / NUMBERS (`note-follow-up-times-numbers`)**:
+  - Follow Up Time dropdown with exactly 4 options: `8:00 PM`, `9:00 PM`, `10:00 PM`, `11:00 PM` (placeholder: `"Select follow-up time"`).
+  - Follow Up Numbers dropdown with exactly 2 options: `4, 6, 8`, `6 & 8` (placeholder: `"Select follow-up numbers"`).
+  - Selections operate completely independently.
+- **TOP UP - Manual (`note-top-up-manual`)**:
+  - Follow Up Time dropdown with exactly 3 options: `9:00 PM`, `10:00 PM`, `11:00 PM`.
+- **LOAN ORIGINATION (`note-loan-origination`)**:
+  - Follow Up Time dropdown with exactly 3 options: `8:00 PM`, `10:00 PM`, `11:00 PM`.
+- **VERIFICATIONS (RC/VIP 02,11,12) (`note-verification-questions-rc-vip-af`)**:
+  - Follow Up Time dropdown with exactly 3 options: `8:00 PM`, `10:00 PM`, `11:00 PM`.
+  - Unrelated verification templates remain unimpacted text fields.
+
+### 2. Isolated Template Form Stores
+- Implemented `templateFormStores` in `app.js` with `getTemplateValue(noteId, key)` and `setTemplateValue(noteId, key, val)`.
+- Prevents field collision across templates (e.g. `(Insert Follow Up Time)` between `TOP UP - Manual` and `FOLLOW-UP`).
+
+### 3. Excluded 4 Outdated Templates
+- Added 4 templates to `EXCLUDED_NOTE_IDS`:
+  1. `TOP UP CALL` (`note-top-up-call`) — Call Dispositions
+  2. `INACTIVE CALL` (`note-inactive-call`) — Call Dispositions
+  3. `VOICEMAIL CUSTOMER SERVICE` (`note-voicemail-cs`) — Call Dispositions
+  4. `E-SIGN CONSENT OPT-OUT` (`note-esign-consent-opt-out`) — Account Servicing & Legal
+- **Active working set**: 53 → **49** templates.
+- **Category counts**:
+  - `All`: 49
+  - `Payments & Banking`: 13
+  - `Account Servicing & Legal`: 18 (was 19)
+  - `Verification & Underwriting`: 15
+  - `Settlements`: 2
+  - `Call Dispositions`: 1 (was 4)
+- Source preservation: All 62 source templates remain intact in `epicNotesData`.
+
+### 4. DNC (DO NOT CALL) Cleaned
+- Updated `parseTemplatePlaceholders` to exclude `(s)` and `(es)` plural markers.
+- Removed the redundant `"s"` input with placeholder `"Enter s"` from `note-dnc` and `note-take-a-payment`.
+- DNC form now cleanly contains only `Home and or Cell` and `Y/N`.
+- Generated notation preserves `Phone Number(s) DNC'D: (Y/N)` verbatim without artifacts.
+
+### 5. Verification & Testing
+- **Automated Tests**:
+  - `test_session11.cjs`: 100% passed across all 9 test groups.
+  - `test_session10.cjs`: 100% passed (no regressions).
+  - Syntax check (`node -c app.js`): PASSED with zero errors.
+- **Browser Screenshots Captured**:
+  - `take_a_payment_dropdown.png`: 4 payment methods in TAKE A PAYMENT.
+  - `denial_reason_searchable.png`: Searchable combobox open with partial-word filtering ('bank') and 26 reasons.
+  - `followup_times_dropdown.png`: 4 follow-up times and 2 follow-up numbers.
+  - `dnc_cleaned_form.png`: Clean DNC form without "s" field.
+  - `notes_dropdown_49.png`: Updated 49 template list and category chips.
+
+---
+
+## 13. Session 10 — Brand Directory Layout, Clock Theme, PIF Quote to Chat Desk, Pay Off Handoff, and Verification Dropdown (COMPLETED)
+
+### 1. TASK 1: Fix Brand Directory Layout
+- **Root Cause**: The briefcase icon SVG in `#brandsview` was subject to flex stretching and inherited styling without explicit constraints on production builds.
+- **Header Structure**: Restructured into semantic `.brand-dir-header` container with `.brand-dir-title-wrap` and `.brand-dir-subtitle`.
+- **Icon Constraints**: Enforced exact 19px dimensions via `.brand-dir-icon`:
+  - `width: 19px !important; height: 19px !important; min-width: 19px !important; max-width: 20px !important; flex-shrink: 0 !important;`
+- **Flex Layout**: Desktop displays title left-aligned and `"Click any number to copy instantly"` right-aligned (`margin-left: auto`). Responsive mobile breakpoint (`@media (max-width: 640px)`) stacks vertically with left alignment.
+- **Brand Cards Preserved**: All 8 brand routing cards and 1-click copy buttons preserved verbatim.
+- Verified in both light and dark themes.
+
+### 2. TASK 2: Fix Dashboard Clock Theme
+- **Theme Support**: Overrode `.dashboard-clock-card` CSS with explicit selectors for `[data-theme="light"]` and `[data-theme="dark"]`.
+- **Light Theme**:
+  - Background: `#ffffff`
+  - Border: `#e2e8f0`
+  - Clock text: `#0f172a`
+  - Secondary labels: `#475569`
+  - Date: `#64748b`
+  - Abbr badge: `#f1f5f9` with border `#e2e8f0`
+- **Dark Theme**:
+  - Background: `#14161c`
+  - Border: `#242833`
+  - Clock text: `#f8fafc`
+  - Secondary labels: `#94a3b8`
+- **IANA Time Zones**: Clocks remain synchronized with `America/New_York` (ET), `America/Chicago` (CT), and `America/Los_Angeles` (PT) with dynamic DST abbreviations (`EST`/`EDT`, `CST`/`CDT`, `PST`/`PDT`).
+
+### 3. TASK 3: Move PIF Quote to Chat Desk
+- **Workspace Navigation Reorganization**:
+  - **Phone Desk subnav**: Removed `tab-phone-quote`. Subnav now contains exactly 4 tabs: `EPIC Notes`, `Customer FAQs`, `Brand Directory (8)`, and `Payroll Deposit Finder`.
+  - **Chat Desk subnav**: Added `tab-chat-quote`. Subnav now contains 4 tabs: `Five9 Chat Formatter`, `Canned Payoff Responses`, `PIF Quote`, and `Payroll Deposit Finder`.
+- **Routing & State**:
+  - Updated `tabMap`: `'tab-chat-quote': currentDesk === 'chat' && section === 'quote'` (removed `tab-phone-quote`).
+  - Hash routing `#phone-quote` and `#pif-quote` both restore cleanly to `routeTo('chat', 'quote', false)`.
+  - Command palette `open-quote` action updated to `routeTo('chat', 'quote')` with subtitle `"Chat Desk"`.
+  - Component code and calculation engine are singletons and never duplicated.
+
+### 4. TASK 4: PIF Quote to Canned Payoff Responses Handoff
+- **Customer Decision Dropdown**: Added `<select id="quote-decision">` to PIF Quote form with options: `Select customer decision`, `Accepted`, `Declined`.
+- **Proceed to Pay Off Script Button**: Added `<button id="btn-proceed-payoff" class="btn btn-sm btn-proceed">` to `.pane-actions`.
+- **Validation Logic**:
+  - Button is disabled by default.
+  - Enabled ONLY when a valid payoff amount is entered (`> $0.00`) AND Customer Decision is `Accepted`.
+  - When `Declined` is selected, handoff is disabled with hint: `"Quote declined by customer. Pay Off handoff disabled."`
+- **Handoff Execution (`proceedQuoteToPayoff`)**:
+  - Quoted amount transfers directly into `Chat Desk → Canned Payoff Responses → Pay Off Script → Amount ($)` (`#pay-amount`).
+  - Automatically switches view to `routeTo('chat', 'payoff')` and activates script mode (`responseMode(true)`).
+  - Automatically focuses the `Customer Full Name` input field (`#pay-name`).
+  - **Overwrite Guard**: Prompts user confirmation if `#pay-amount` already contains a different value.
+  - **Independence**: Does NOT touch or affect Phone Desk → EPIC Notes → PAY IN FULL.
+
+### 5. TASK 5: Verification Questions Complete Pay Frequency Dropdown
+- **Template**: `VERIFICATION QUESTIONS COMPLETE` (`note-verification-questions-complete`).
+- **Dropdown Conversion**: In `NOTE_CUSTOM_DROPDOWNS`, added:
+  - Key: `'(Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)'`
+  - Options: Exactly 4 options: `['Weekly', 'Bi-Weekly', 'Semi-Monthly', 'Monthly']`
+  - Placeholder: `'Select pay frequency'`
+  - Label: `'Pay Frequency'`
+- **Label Formatting**: Updated `formatPlaceholderLabel` to render `Pay Frequency <span class="req-star">*</span>`.
+- **Live Preview & Copy**: Selecting `Bi-Weekly` outputs `Pay Frequency: Bi-Weekly` in the live notation preview and copied text.
+- Preserved all other fields (Employer Name, Y/N toggles, Next Pay Date, Net Pay).
+
+### 6. Verification & Test Deliverables
+- **Automated Tests**: `test_session12.cjs` — **26 / 26 tests passed (100%)**.
+- **JavaScript Syntax**: `node -c app.js` — PASSED with zero errors.
+- **Headless Chrome Browser Screenshots**:
+  - `brand_directory_fixed.png`: Brand Directory showing the 19px briefcase icon, clean flex header, and right-aligned subtitle.
+  - `brand_directory_fixed_dark.png`: Brand Directory in dark mode.
+  - `dashboard_clocks_light.png`: Overview dashboard in light mode with white cards, subtle gray borders, and dark digits.
+  - `dashboard_clocks_dark.png`: Overview dashboard in dark mode with dark slate cards and light digits.
+  - `chatdesk_pif_quote.png`: Chat Desk subnav with active PIF Quote tab.
+  - `pif_quote_proceed_button.png`: PIF Quote with Customer Decision `Accepted` and enabled "Proceed to Pay Off Script" button.
+  - `pif_quote_to_payoff_handoff.png`: Pay Off Script with transferred `$1,265.18` amount and focused name field.
+  - `phone_desk_subnav.png`: Phone Desk subnav with exactly 4 tabs (no PIF Quote).
+  - `chat_desk_subnav.png`: Chat Desk subnav with 4 tabs including PIF Quote.
+  - `verification_pay_frequency_dropdown.png`: Verification Questions Complete showing the 4-option Pay Frequency dropdown.
+
+---
+
+## 14. Known Remaining Items
 
 | Item | Priority | Notes |
 | :--- | :---: | :--- |
 | **Commit & push all changes to `main`** | 🔴 High | Requires explicit user approval — do NOT auto-commit |
 | **Vercel production deploy** | 🔴 High | Requires explicit user approval — do NOT auto-deploy |
-| **Live browser verification** of `#notesview` and `#faqview` | 🟡 Medium | Syntax and unit tests pass; visual browser check still needed |
 | `module.exports` CJS block at EOF of `app.js` | 🟢 Low | Harmless in browser (guarded by `typeof module !== 'undefined'`) |
-| Temp files in repo root (`serve_once.mjs`, `capture_views.mjs`) | 🟢 Low | Delete before commit |

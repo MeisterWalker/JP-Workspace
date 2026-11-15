@@ -455,9 +455,24 @@ function updateResponses() {
     $('quote-status').textContent = quote ? 'Quote ready to copy.' : amount && !responseAmount(amount) ? 'Enter a positive amount with up to 2 decimal places.' : 'Enter the amount and select a valid quote date.';
   }
   const hasQuote = !!responseAmount(amount);
+  const decisionVal = $('quote-decision')?.value || '';
+  const canProceedPayoff = hasQuote && decisionVal === 'Accepted';
+
   if ($('use-quote')) $('use-quote').disabled = !hasQuote;
+  if ($('btn-proceed-payoff')) $('btn-proceed-payoff').disabled = !canProceedPayoff;
   if ($('quote-to-notes')) $('quote-to-notes').disabled = !hasQuote;
   if ($('note-use-quote')) $('note-use-quote').disabled = !hasQuote;
+
+  const decisionHint = $('quote-decision-hint');
+  if (decisionHint) {
+    if (decisionVal === 'Declined') {
+      decisionHint.textContent = 'Quote declined by customer. Pay Off handoff disabled.';
+    } else if (decisionVal === 'Accepted') {
+      decisionHint.textContent = hasQuote ? 'Quote accepted. Ready to proceed to Pay Off Script.' : 'Enter a valid payoff amount to proceed.';
+    } else {
+      decisionHint.textContent = 'Select Accepted to enable Pay Off Script handoff';
+    }
+  }
 
   generatedPayoff = makePayoff({
     brand: $('pay-brand')?.value,
@@ -515,7 +530,7 @@ function responseMode(pay) {
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode(false);
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode(true);
 
-for (const id of ['quote-amount', 'quote-date', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
+for (const id of ['quote-amount', 'quote-date', 'quote-decision', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
   if ($(id)) $(id).addEventListener('input', updateResponses);
 }
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
@@ -533,6 +548,31 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   phoneNote();
   updateResponses();
 });
+
+// ─── PIF Quote to Pay Off Script Handoff Controller (Task 4) ─────────────────
+function proceedQuoteToPayoff() {
+  const quoteAmt = $('quote-amount')?.value;
+  if (!responseAmount(quoteAmt)) return;
+
+  const decision = $('quote-decision')?.value;
+  if (decision !== 'Accepted') return;
+
+  const currentPayAmt = $('pay-amount')?.value?.trim();
+  if (currentPayAmt && currentPayAmt !== quoteAmt) {
+    const ok = confirm(`Pay Off Script already has an amount of ${currentPayAmt}. Overwrite with quoted amount ${quoteAmt}?`);
+    if (!ok) return;
+  }
+
+  if ($('pay-amount')) {
+    $('pay-amount').value = quoteAmt;
+  }
+
+  updateResponses();
+  routeTo('chat', 'payoff');
+  responseMode(true);
+  $('pay-name')?.focus();
+}
+
 if ($('use-quote')) $('use-quote').onclick = () => {
   if (responseAmount($('quote-amount')?.value)) {
     $('pay-amount').value = $('quote-amount').value;
@@ -548,8 +588,10 @@ if ($('quote-to-notes')) $('quote-to-notes').onclick = () => {
     $('note-epicamount')?.focus();
   }
 };
+if ($('btn-proceed-payoff')) $('btn-proceed-payoff').onclick = proceedQuoteToPayoff;
+if ($('quote-decision')) $('quote-decision').addEventListener('change', updateResponses);
 if ($('response-clear')) $('response-clear').onclick = () => {
-  for (const id of ['quote-amount', 'pay-name', 'pay-amount', 'pay-lastfour']) {
+  for (const id of ['quote-amount', 'quote-decision', 'pay-name', 'pay-amount', 'pay-lastfour']) {
     if ($(id)) $(id).value = '';
   }
   for (const id of ['quote-date', 'pay-date', 'pay-authdate']) {
@@ -1816,11 +1858,25 @@ const epicNotesData = [
 // ─── Collections Department Exclusion Filter ─────────────────────────────────
 // These templates are designated for the Collections Department and must not
 // appear in the agent-facing Phone Desk. The source data is preserved below.
-const COLLECTIONS_EXCLUDED_IDS = new Set([
+// ─── Department & Workflow Exclusion Filter ──────────────────────────────────
+// Exclude department-specific and unneeded notations from agent-facing Phone Desk.
+// The source data in epicNotesData is preserved intact as the historical source of truth.
+const EXCLUDED_NOTE_IDS = new Set([
   'note-customer-verification-collections', // CUSTOMER VERIFICATION (COLLECTIONS)
   'note-collections-settlement-pif',         // COLLECTIONS SETTLEMENT PIF
   'note-voicemail-collections',              // VOICEMAIL COLLECTIONS
+  'note-ach-correction-codes',               // ACH CORRECTION CODES (workflow enhancement)
+  'note-interest-free-loan',                 // INTEREST-FREE LOAN (Payments & Banking)
+  'note-make-up-payment',                    // MAKE-UP PAYMENT (Payments & Banking)
+  'note-banking-verification-manual-3way',   // BANKING VERIFICATION - MANUAL VERIFICATION: 3-WAY CALL (Verification)
+  'note-banking-verification-payment-3way',  // BANKING VERIFICATION - PAYMENT VERIFICATION: 3-WAY CALL (Verification)
+  'note-customer-verification-gaia',         // CUSTOMER VERIFICATION PROCESS (GAIA) (Verification)
+  'note-top-up-call',                        // TOP UP CALL (Call Dispositions)
+  'note-inactive-call',                      // INACTIVE CALL (Call Dispositions)
+  'note-voicemail-cs',                       // VOICEMAIL CUSTOMER SERVICE (Call Dispositions)
+  'note-esign-consent-opt-out',              // E-SIGN CONSENT OPT-OUT (Account Servicing & Legal)
 ]);
+const COLLECTIONS_EXCLUDED_IDS = EXCLUDED_NOTE_IDS; // backward compatibility
 
 // availableEpicNotes is the filtered working set used throughout the UI.
 // epicNotesData is kept intact as the source of truth.
@@ -1838,6 +1894,307 @@ function formatNoteDate(dateStr) {
   }
   const [yyyy, mm, dd] = dateStr.split('-');
   return `${mm.padStart(2, '0')}/${dd.padStart(2, '0')}/${yyyy}`;
+}
+
+
+// ─── U.S. Federal Holidays & Business Day Engine ─────────────────────────────
+function getDayOfWeek(year, month, day) {
+  return new Date(year, month - 1, day, 12, 0, 0).getDay();
+}
+
+function formatDateStr(year, month, day) {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getObservedFederalHolidays(year) {
+  const holidays = {};
+
+  function addHoliday(m, d, name) {
+    const dow = getDayOfWeek(year, m, d);
+    let obsM = m;
+    let obsD = d;
+    let obsY = year;
+
+    if (dow === 6) {
+      // Saturday -> observe on preceding Friday
+      const dt = new Date(year, m - 1, d - 1, 12, 0, 0);
+      obsY = dt.getFullYear();
+      obsM = dt.getMonth() + 1;
+      obsD = dt.getDate();
+    } else if (dow === 0) {
+      // Sunday -> observe on following Monday
+      const dt = new Date(year, m - 1, d + 1, 12, 0, 0);
+      obsY = dt.getFullYear();
+      obsM = dt.getMonth() + 1;
+      obsD = dt.getDate();
+    }
+
+    const key = formatDateStr(obsY, obsM, obsD);
+    holidays[key] = name;
+  }
+
+  // 1. New Year's Day (Jan 1)
+  addHoliday(1, 1, "New Year's Day");
+
+  // Check if Jan 1 of NEXT year falls on Saturday -> observed Dec 31 of this year
+  if (getDayOfWeek(year + 1, 1, 1) === 6) {
+    holidays[formatDateStr(year, 12, 31)] = "New Year's Day (Observed)";
+  }
+
+  // 2. Martin Luther King Jr. Day (3rd Monday in Jan)
+  const mlkFirstMon = 1 + (1 - getDayOfWeek(year, 1, 1) + 7) % 7;
+  const mlkDay = mlkFirstMon + 14;
+  holidays[formatDateStr(year, 1, mlkDay)] = "Martin Luther King Jr. Day";
+
+  // 3. Washington's Birthday (3rd Monday in Feb)
+  const washFirstMon = 1 + (1 - getDayOfWeek(year, 2, 1) + 7) % 7;
+  const washDay = washFirstMon + 14;
+  holidays[formatDateStr(year, 2, washDay)] = "Washington's Birthday";
+
+  // 4. Memorial Day (last Monday in May)
+  const memDay = 31 - (getDayOfWeek(year, 5, 31) - 1 + 7) % 7;
+  holidays[formatDateStr(year, 5, memDay)] = "Memorial Day";
+
+  // 5. Juneteenth National Independence Day (June 19)
+  addHoliday(6, 19, "Juneteenth National Independence Day");
+
+  // 6. Independence Day (July 4)
+  addHoliday(7, 4, "Independence Day");
+
+  // 7. Labor Day (1st Monday in Sep)
+  const laborDay = 1 + (1 - getDayOfWeek(year, 9, 1) + 7) % 7;
+  holidays[formatDateStr(year, 9, laborDay)] = "Labor Day";
+
+  // 8. Columbus Day (2nd Monday in Oct)
+  const colFirstMon = 1 + (1 - getDayOfWeek(year, 10, 1) + 7) % 7;
+  const colDay = colFirstMon + 7;
+  holidays[formatDateStr(year, 10, colDay)] = "Columbus Day";
+
+  // 9. Veterans Day (Nov 11)
+  addHoliday(11, 11, "Veterans Day");
+
+  // 10. Thanksgiving Day (4th Thursday in Nov)
+  const thxFirstThu = 1 + (4 - getDayOfWeek(year, 11, 1) + 7) % 7;
+  const thxDay = thxFirstThu + 21;
+  holidays[formatDateStr(year, 11, thxDay)] = "Thanksgiving Day";
+
+  // 11. Christmas Day (Dec 25)
+  addHoliday(12, 25, "Christmas Day");
+
+  return holidays;
+}
+
+function isFederalHoliday(year, month, day) {
+  const holidays = getObservedFederalHolidays(year);
+  const key = formatDateStr(year, month, day);
+  return holidays[key] || null;
+}
+
+function isBusinessDay(year, month, day) {
+  const dow = getDayOfWeek(year, month, day);
+  if (dow === 0 || dow === 6) return false;
+  if (isFederalHoliday(year, month, day)) return false;
+  return true;
+}
+
+function getNextBusinessDay(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    dateStr = getUsBusinessToday();
+  }
+  const [y, m, d] = dateStr.split('-').map(Number);
+  let dt = new Date(y, m - 1, d, 12, 0, 0);
+
+  while (true) {
+    dt.setDate(dt.getDate() + 1);
+    const cy = dt.getFullYear();
+    const cm = dt.getMonth() + 1;
+    const cd = dt.getDate();
+    if (isBusinessDay(cy, cm, cd)) {
+      return formatDateStr(cy, cm, cd);
+    }
+  }
+}
+
+function getUsBusinessToday(timeZone = 'America/Chicago') {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = formatter.formatToParts(new Date());
+    const year = parts.find(p => p.type === 'year').value;
+    const month = parts.find(p => p.type === 'month').value;
+    const day = parts.find(p => p.type === 'day').value;
+    return `${year}-${month}-${day}`;
+  } catch {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+}
+
+function getDateStatus(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return { isBusinessDay: false, isWeekend: false, isHoliday: false, holidayName: '', dowName: '' };
+  }
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dow = getDayOfWeek(y, m, d);
+  const dowNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const dowName = dowNames[dow];
+  const isWk = (dow === 0 || dow === 6);
+  const holiday = isFederalHoliday(y, m, d);
+  return {
+    isBusinessDay: !isWk && !holiday,
+    isWeekend: isWk,
+    isHoliday: Boolean(holiday),
+    holidayName: holiday || '',
+    dowName,
+  };
+}
+
+let manualProcDateSelected = false;
+
+function initPifDates(force = false) {
+  const usToday = getUsBusinessToday();
+  if ($('note-reqdate') && (force || !$('note-reqdate').value)) {
+    $('note-reqdate').value = usToday;
+  }
+  if ($('note-procdate') && (force || !manualProcDateSelected)) {
+    $('note-procdate').value = getNextBusinessDay(usToday);
+    manualProcDateSelected = false;
+  }
+  updateProcDateWarning();
+}
+
+function updateProcDateWarning() {
+  const procDate = $('note-procdate')?.value;
+  const warningEl = $('note-procdate-warning');
+  const hintEl = $('note-procdate-hint');
+  if (!procDate) return;
+
+  const status = getDateStatus(procDate);
+  if (warningEl) {
+    if (status.isHoliday) {
+      warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else if (status.isWeekend) {
+      warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
+      warningEl.hidden = false;
+    } else {
+      warningEl.hidden = true;
+    }
+  }
+
+  if (hintEl) {
+    const nextBiz = getNextBusinessDay(getUsBusinessToday());
+    if (procDate === nextBiz) {
+      hintEl.textContent = 'Next U.S. business day';
+    } else {
+      hintEl.textContent = `Scheduled: ${status.dowName}`;
+    }
+  }
+}
+
+
+// ─── Live U.S. Clocks Manager (EST, CST, PST) ────────────────────────────────
+let clockIntervalId = null;
+
+const US_TIME_ZONES = [
+  { id: 'et', name: 'Eastern Time', timeZone: 'America/New_York', code: 'ET' },
+  { id: 'ct', name: 'Central Time', timeZone: 'America/Chicago', code: 'CT' },
+  { id: 'pt', name: 'Pacific Time', timeZone: 'America/Los_Angeles', code: 'PT' },
+];
+
+function updateLiveClocks() {
+  const now = new Date();
+
+  US_TIME_ZONES.forEach(tz => {
+    try {
+      const timeFormatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz.timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      });
+
+      const tzFormatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz.timeZone,
+        timeZoneName: 'short',
+      });
+
+      const dateFormatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz.timeZone,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+      const timeStr = timeFormatter.format(now);
+      const parts = tzFormatter.formatToParts(now);
+      const tzAbbr = parts.find(p => p.type === 'timeZoneName')?.value || tz.code;
+      const dateStr = dateFormatter.format(now);
+
+      const timeEl = $(`clock-${tz.id}-time`);
+      const abbrEl = $(`clock-${tz.id}-abbr`);
+      const dateEl = $(`clock-${tz.id}-date`);
+
+      if (timeEl && timeEl.textContent !== timeStr) timeEl.textContent = timeStr;
+      if (abbrEl && abbrEl.textContent !== tzAbbr) abbrEl.textContent = tzAbbr;
+      if (dateEl && dateEl.textContent !== dateStr) dateEl.textContent = dateStr;
+    } catch (err) {
+      // Graceful fallback
+    }
+  });
+}
+
+function startLiveClocks() {
+  updateLiveClocks();
+  if (!clockIntervalId && typeof setInterval !== 'undefined') {
+    clockIntervalId = setInterval(updateLiveClocks, 1000);
+    if (clockIntervalId && typeof clockIntervalId.unref === 'function') {
+      clockIntervalId.unref();
+    }
+  }
+}
+
+function stopLiveClocks() {
+  if (clockIntervalId) {
+    clearInterval(clockIntervalId);
+    clockIntervalId = null;
+  }
+}
+
+async function copyAdjustedFeeAmount() {
+  const origInterest = $('note-originterest')?.value;
+  const pifAmount = $('note-pifamount')?.value;
+  const epicAmount = $('note-epicamount')?.value;
+  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+
+  if (!adjResult.valid) return;
+  const feeStr = (adjResult.adjCents / 100).toFixed(2);
+
+  try {
+    await navigator.clipboard.writeText(feeStr);
+  } catch {
+    const tempInput = document.createElement('input');
+    tempInput.value = feeStr;
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    document.execCommand('copy');
+    document.body.removeChild(tempInput);
+  }
+
+  const l1 = $('copy-adj-fee-label');
+  const l2 = $('copy-adj-direct-label');
+  if (l1) l1.textContent = 'Copied!';
+  if (l2) l2.textContent = 'Copied!';
+  setTimeout(() => {
+    if (l1) l1.textContent = 'Copy';
+    if (l2) l2.textContent = 'Copy Adjusted Fee';
+  }, 1800);
 }
 
 function parseCents(value) {
@@ -1987,6 +2344,293 @@ let adjustmentConfirmed = false;
 let currentAdjustmentNotation = '';
 const dynamicFormState = {};
 
+// ─── Predefined Notation Dropdowns & Template State Stores ────────────────────
+const DENIAL_REASONS = [
+  'Active Bankruptcy',
+  'Active Military',
+  'Approved Loan Value (ALV) Not Met',
+  'Bad ABA',
+  'Competitor Loans',
+  'Competitor NSFs',
+  'Customer Has Duplicate Application',
+  'Debt Consolidation / Management',
+  'DNDB',
+  'Do Not Lend Bank',
+  'Duplicate Bank Acct.',
+  'Inconsistent Income',
+  'Negative Bank Account Balance',
+  'Negative on Pay Date',
+  'No Bank Account',
+  'No Income Found',
+  'Non-ACH Bank Account',
+  'Pre-Paid Bank Account',
+  'Refuses to Verify income',
+  'Required Decision Logic Not Completed',
+  'Savings Account',
+  'Self Employed & Unable to Verify Income',
+  'Too Many Pay Date Withdrawals',
+  'Unable to Verify Bank Account Belongs to Customer',
+  'Unable to Verify Identity',
+  'Unable to verify via 3WC or Decision Logic',
+];
+
+const NOTE_CUSTOM_DROPDOWNS = {
+  'note-take-a-payment': {
+    '(Insert Payment Method ACH/Debit)': {
+      placeholder: 'Select payment method',
+      label: 'Payment Method',
+      options: ['ACH', 'DEBIT', 'MONEY ORDER', 'Cashier Check'],
+    },
+  },
+  'note-denial': {
+    '(Insert Reason for Denial)': {
+      placeholder: 'Select denial reason',
+      label: 'Reason for Denial',
+      searchable: true,
+      options: DENIAL_REASONS,
+    },
+  },
+  'note-follow-up-times-numbers': {
+    '(Insert Follow Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['8:00 PM', '9:00 PM', '10:00 PM', '11:00 PM'],
+    },
+    '(Insert all Follow Up Numbers applicable 4, 6, 8, 9)': {
+      placeholder: 'Select follow-up numbers',
+      label: 'Follow Up Numbers',
+      options: ['4, 6, 8', '6 & 8'],
+    },
+  },
+  'note-top-up-manual': {
+    '(Insert Follow Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['9:00 PM', '10:00 PM', '11:00 PM'],
+    },
+  },
+  'note-loan-origination': {
+    '(Insert Follow-Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['8:00 PM', '10:00 PM', '11:00 PM'],
+    },
+  },
+  'note-verification-questions-rc-vip-af': {
+    '(Insert Follow-Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['8:00 PM', '10:00 PM', '11:00 PM'],
+    },
+  },
+  'note-verification-questions-complete': {
+    '(Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)': {
+      placeholder: 'Select pay frequency',
+      label: 'Pay Frequency',
+      options: ['Weekly', 'Bi-Weekly', 'Semi-Monthly', 'Monthly'],
+    },
+  },
+};
+
+// Isolated form stores per template
+const templateFormStores = {};
+
+function getTemplateValue(noteId, key) {
+  if (templateFormStores[noteId] && templateFormStores[noteId][key] !== undefined) {
+    return templateFormStores[noteId][key];
+  }
+  return dynamicFormState[key] || '';
+}
+
+function setTemplateValue(noteId, key, val) {
+  if (!templateFormStores[noteId]) templateFormStores[noteId] = {};
+  templateFormStores[noteId][key] = val;
+  dynamicFormState[key] = val; // keep synced for backward compatibility (e.g. PIF quote transfer)
+}
+
+function clearTemplateValues(noteId) {
+  if (templateFormStores[noteId]) {
+    delete templateFormStores[noteId];
+  }
+}
+
+// Searchable Combobox Component Factory
+function createSearchableCombobox({ fieldId, label, placeholder, options, currentValue, onSelect }) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'combobox-container';
+  wrapper.id = `${fieldId}-combobox`;
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'combobox-trigger' + (currentValue ? ' has-value' : '');
+  trigger.id = `${fieldId}-trigger`;
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-label', label);
+
+  const selectedSpan = document.createElement('span');
+  selectedSpan.className = currentValue ? 'combobox-selected-text' : 'combobox-placeholder';
+  selectedSpan.textContent = currentValue || placeholder;
+  trigger.appendChild(selectedSpan);
+
+  const chevron = document.createElement('span');
+  chevron.className = 'combobox-chevron-icon';
+  chevron.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  trigger.appendChild(chevron);
+  wrapper.appendChild(trigger);
+
+  const dropdown = document.createElement('div');
+  dropdown.className = 'combobox-dropdown';
+  dropdown.id = `${fieldId}-dropdown`;
+  dropdown.hidden = true;
+
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'combobox-search-wrap';
+  searchWrap.innerHTML = '<svg class="combobox-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+
+  const searchInput = document.createElement('input');
+  searchInput.id = `${fieldId}-search`;
+  searchInput.type = 'text';
+  searchInput.className = 'combobox-search-input';
+  searchInput.placeholder = `Search ${options.length} denial reasons...`;
+  searchInput.autocomplete = 'off';
+  searchInput.spellcheck = false;
+  searchWrap.appendChild(searchInput);
+  dropdown.appendChild(searchWrap);
+
+  const list = document.createElement('div');
+  list.className = 'combobox-options-list';
+  list.setAttribute('role', 'listbox');
+  list.tabIndex = -1;
+  dropdown.appendChild(list);
+  wrapper.appendChild(dropdown);
+
+  let highlightedIndex = -1;
+  let currentFiltered = options.slice();
+
+  function renderList(query = '') {
+    list.replaceChildren();
+    const q = query.trim().toLowerCase();
+    currentFiltered = q
+      ? options.filter(opt => opt.toLowerCase().includes(q))
+      : options.slice();
+
+    if (currentFiltered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'combobox-empty';
+      empty.textContent = 'No matching denial reasons';
+      list.appendChild(empty);
+      highlightedIndex = -1;
+      return;
+    }
+
+    currentFiltered.forEach((opt, idx) => {
+      const item = document.createElement('div');
+      item.className = 'combobox-option' + (opt === currentValue ? ' selected' : '') + (idx === highlightedIndex ? ' highlighted' : '');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(opt === currentValue));
+      item.textContent = opt;
+
+      item.addEventListener('mouseenter', () => {
+        highlightedIndex = idx;
+        updateHighlight();
+      });
+
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectOption(opt);
+      });
+
+      list.appendChild(item);
+    });
+  }
+
+  function updateHighlight() {
+    const items = list.querySelectorAll('.combobox-option');
+    items.forEach((item, idx) => {
+      item.classList.toggle('highlighted', idx === highlightedIndex);
+      if (idx === highlightedIndex) {
+        item.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function selectOption(opt) {
+    currentValue = opt;
+    selectedSpan.textContent = opt;
+    selectedSpan.className = 'combobox-selected-text';
+    trigger.classList.add('has-value');
+    closeDropdown();
+    onSelect(opt);
+  }
+
+  function openDropdown() {
+    dropdown.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    searchInput.value = '';
+    highlightedIndex = -1;
+    renderList('');
+    setTimeout(() => searchInput.focus(), 50);
+  }
+
+  function closeDropdown() {
+    dropdown.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (dropdown.hidden) {
+      openDropdown();
+    } else {
+      closeDropdown();
+    }
+  });
+
+  searchInput.addEventListener('input', (e) => {
+    highlightedIndex = 0;
+    renderList(e.target.value);
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (currentFiltered.length > 0) {
+        highlightedIndex = (highlightedIndex + 1) % currentFiltered.length;
+        updateHighlight();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (currentFiltered.length > 0) {
+        highlightedIndex = (highlightedIndex - 1 + currentFiltered.length) % currentFiltered.length;
+        updateHighlight();
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (currentFiltered.length > 0 && highlightedIndex >= 0 && highlightedIndex < currentFiltered.length) {
+        selectOption(currentFiltered[highlightedIndex]);
+      } else if (currentFiltered.length === 1) {
+        selectOption(currentFiltered[0]);
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDropdown();
+      trigger.focus();
+    } else if (e.key === 'Tab') {
+      closeDropdown();
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!wrapper.contains(e.target) && !dropdown.hidden) {
+      closeDropdown();
+    }
+  });
+
+  return wrapper;
+}
+
+
 // Placeholder parser
 function parseTemplatePlaceholders(body) {
   if (!body) return [];
@@ -1996,12 +2640,30 @@ function parseTemplatePlaceholders(body) {
   let m;
   while ((m = regex.exec(body)) !== null) {
     const raw = m[0];
+    const inner = raw.slice(1, -1).trim();
+
+    // 1. Exclude "(if applicable)" from being parsed into an input field.
+    // Preserves the phrase in the notation without generating an unnecessary form control.
+    if (/^if\s+applicable$/i.test(inner)) {
+      continue;
+    }
+
+    // 2. Exclude "(s)" or "(es)" plural grammatical markers from being parsed into form fields.
+    // Eliminates the redundant "s" input from DNC (DO NOT CALL) while preserving "Phone Number(s) DNC'D: (Y/N)".
+    if (/^(?:s|es)$/i.test(inner)) {
+      continue;
+    }
+
     if (!seen.has(raw)) {
       seen.add(raw);
-      const inner = raw.slice(1, -1).trim();
       let type = 'text';
-      if (/^y\/n$/i.test(inner)) type = 'yn';
-      else if (/mm\/dd\/yy/i.test(inner) || /date/i.test(inner)) type = 'date';
+      if (/^y\/n$/i.test(inner)) {
+        type = 'yn';
+      } else if (/accepted\/declined/i.test(inner)) {
+        type = 'decision';
+      } else if (/mm\/dd\/yy/i.test(inner) || /date/i.test(inner)) {
+        type = 'date';
+      }
       matches.push({ raw, label: inner, type });
     }
   }
@@ -2057,16 +2719,190 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('note-example')) $('note-example').hidden = !isPif;
 
   if (isPif) {
+    if (!manualProcDateSelected) {
+      initPifDates(false);
+    }
     updateNotes();
   } else {
     renderDynamicForm(note);
   }
+  syncProceedButtonState(note);
+}
+
+let pifToastTimer = null;
+function showPifTransferFeedback(message, type = 'success') {
+  const toast = $('pif-transfer-toast');
+  if (!toast) return;
+
+  toast.className = 'pif-transfer-toast show' + (type === 'warning' ? ' toast-warning' : '');
+  const iconSvg = type === 'warning'
+    ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+
+  toast.innerHTML = `${iconSvg}<span>${escapeHtml(message)}</span>`;
+
+  clearTimeout(pifToastTimer);
+  pifToastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+  }, 4500);
+}
+
+function syncProceedButtonState(note) {
+  const isPifQuote = note && note.id === 'note-pif-quote-pending-existing';
+  const paneBtn = $('btn-proceed-pif');
+  const formBtn = $('btn-proceed-pif-form');
+  const statusEl = $('pif-handoff-status');
+
+  if (paneBtn) {
+    paneBtn.hidden = !isPifQuote;
+  }
+
+  if (!isPifQuote) return;
+
+  const decision = dynamicFormState['(Insert Accepted/Declined)'];
+  const rawAmt = dynamicFormState['(Insert PIF Amount Quoted $XXX.XX)'];
+  const cents = parseCents(rawAmt);
+
+  const canProceed = decision === 'Accepted' && cents > 0;
+
+  if (paneBtn) {
+    paneBtn.disabled = !canProceed;
+  }
+  if (formBtn) {
+    formBtn.disabled = !canProceed;
+  }
+
+  if (statusEl) {
+    if (decision === 'Accepted') {
+      if (cents > 0) {
+        statusEl.textContent = `Customer accepted quote. Ready to transfer ${(cents / 100).toFixed(2)} to PAY IN FULL.`;
+      } else {
+        statusEl.textContent = 'Customer accepted. Enter a valid quoted PIF amount above to proceed.';
+      }
+    } else if (decision === 'Declined') {
+      statusEl.textContent = 'Customer declined quote. Transfer to PAY IN FULL is not available.';
+    } else {
+      statusEl.textContent = 'Select customer decision (Accepted) to enable PAY IN FULL transfer.';
+    }
+  }
+}
+
+function proceedToPayInFull() {
+  const decisionKey = '(Insert Accepted/Declined)';
+  const decisionVal = dynamicFormState[decisionKey];
+
+  if (decisionVal === 'Declined') {
+    showPifTransferFeedback('Customer declined quote. Transfer to PAY IN FULL is only available for accepted quotes.', 'warning');
+    return;
+  }
+  if (decisionVal !== 'Accepted') {
+    showPifTransferFeedback('Please select customer decision as "Accepted" before proceeding.', 'warning');
+    return;
+  }
+
+  const amountKey = '(Insert PIF Amount Quoted $XXX.XX)';
+  const rawAmount = dynamicFormState[amountKey];
+  const parsedCents = parseCents(rawAmount);
+
+  if (!rawAmount || parsedCents <= 0) {
+    showPifTransferFeedback('Please enter a valid quoted PIF amount greater than $0.00.', 'warning');
+    return;
+  }
+
+  const formattedAmount = (parsedCents / 100).toFixed(2);
+
+  // Check if PAY IN FULL already has a different amount
+  const existingPifAmount = $('note-pifamount')?.value;
+  if (existingPifAmount && parseCents(existingPifAmount) > 0 && parseCents(existingPifAmount) !== parsedCents) {
+    const existingFormatted = (parseCents(existingPifAmount) / 100).toFixed(2);
+    const confirmOverwrite = window.confirm(
+      `PAY IN FULL already contains a PIF amount of ${existingFormatted}.\n\nDo you want to overwrite it with the quoted amount of ${formattedAmount}?`
+    );
+    if (!confirmOverwrite) return;
+  }
+
+  // Transfer the quoted amount
+  if ($('note-pifamount')) {
+    $('note-pifamount').value = formattedAmount;
+  }
+
+  // Date comparison notice: if quote date differs from intended processing date
+  const quoteDateKey = '(Insert the Pay Off Date for the PIF Quote MM/DD/YY)';
+  const quoteDate = dynamicFormState[quoteDateKey];
+  const procDate = $('note-procdate')?.value;
+  let dateNotice = '';
+  if (quoteDate && procDate) {
+    const formattedQuoteDate = formatNoteDate(quoteDate);
+    const formattedProcDate = formatNoteDate(procDate);
+    if (formattedQuoteDate !== formattedProcDate) {
+      dateNotice = ` (Note: Quote date ${formattedQuoteDate} differs from processing date ${formattedProcDate}; payoff may need recalculation)`;
+    }
+  }
+
+  // Switch to PAY IN FULL template
+  selectEpicNote('note-pay-in-full');
+
+  // Trigger calculations and output preview
+  updateNotes();
+
+  // Show subtle confirmation toast
+  showPifTransferFeedback(`PIF amount (${formattedAmount}) transferred successfully.${dateNotice}`, 'success');
+
+  // Focus next logical input
+  setTimeout(() => {
+    $('note-epicamount')?.focus();
+  }, 100);
+}
+
+function formatPlaceholderLabel(rawLabel, noteId) {
+  if (/accepted\/declined/i.test(rawLabel)) {
+    return 'Customer Decision (Accepted / Declined) <span class="req-star">*</span>';
+  }
+  if (/pif amount quoted/i.test(rawLabel)) {
+    return 'PIF Amount Quoted ($) <span class="req-star">*</span>';
+  }
+  if (/pay off date for the pif quote/i.test(rawLabel)) {
+    return 'Quote Pay Off Date <span class="req-star">*</span>';
+  }
+  if (/payment method/i.test(rawLabel)) {
+    return 'Payment Method <span class="req-star">*</span>';
+  }
+  if (/reason for denial/i.test(rawLabel)) {
+    return 'Reason for Denial <span class="req-star">*</span>';
+  }
+  if (/follow-?up time/i.test(rawLabel)) {
+    return 'Follow Up Time <span class="req-star">*</span>';
+  }
+  if (/follow up numbers/i.test(rawLabel)) {
+    return 'Follow Up Numbers <span class="req-star">*</span>';
+  }
+  if (/pay frequency/i.test(rawLabel)) {
+    return 'Pay Frequency <span class="req-star">*</span>';
+  }
+  if (/^y\/n$/i.test(rawLabel) && noteId === 'note-pif-quote-pending-existing') {
+    return 'Notified Customer of Pending Payment (if applicable)';
+  }
+  let label = rawLabel;
+  if (/^Insert\s+/i.test(label)) {
+    label = label.replace(/^Insert\s+/i, '');
+  }
+  return escapeHtml(label);
 }
 
 function renderDynamicForm(note) {
   const container = $('notes-dynamic-form');
   if (!container) return;
   container.replaceChildren();
+
+  const isPifQuote = note.id === 'note-pif-quote-pending-existing';
+
+  // Default Quote Payoff Date to US Business Today if not already set
+  if (isPifQuote) {
+    const qDateKey = '(Insert the Pay Off Date for the PIF Quote MM/DD/YY)';
+    if (!dynamicFormState[qDateKey]) {
+      dynamicFormState[qDateKey] = getUsBusinessToday();
+    }
+  }
 
   const placeholders = parseTemplatePlaceholders(note.body);
   if ($('note-field-count')) {
@@ -2079,6 +2915,7 @@ function renderDynamicForm(note) {
     info.innerHTML = '<span class="field-hint-text">This template has no dynamic placeholders. Notation is ready to paste.</span>';
     container.appendChild(info);
     updateDynamicNote(note);
+    syncProceedButtonState(note);
     return;
   }
 
@@ -2089,12 +2926,65 @@ function renderDynamicForm(note) {
 
     const label = document.createElement('label');
     label.htmlFor = fieldId;
-    label.innerHTML = `<span>${escapeHtml(p.label)}</span>`;
+    label.innerHTML = `<span>${formatPlaceholderLabel(p.label, note.id)}</span>`;
     group.appendChild(label);
 
-    const val = dynamicFormState[p.raw] || '';
+    const val = getTemplateValue(note.id, p.raw);
+    const customDropdown = NOTE_CUSTOM_DROPDOWNS[note.id] && NOTE_CUSTOM_DROPDOWNS[note.id][p.raw];
 
-    if (p.type === 'yn') {
+    if (customDropdown) {
+      if (customDropdown.searchable) {
+        // Searchable Combobox for Reason for Denial
+        const combobox = createSearchableCombobox({
+          fieldId,
+          label: customDropdown.label || p.label,
+          placeholder: customDropdown.placeholder,
+          options: customDropdown.options,
+          currentValue: val,
+          onSelect: selectedVal => {
+            setTemplateValue(note.id, p.raw, selectedVal);
+            updateDynamicNote(note);
+          },
+        });
+        group.appendChild(combobox);
+
+        const hint = document.createElement('span');
+        hint.className = 'field-hint-text';
+        hint.id = `${fieldId}-hint`;
+        hint.textContent = val ? `Selected: ${val}` : `${customDropdown.options.length} approved reasons available`;
+        group.appendChild(hint);
+      } else {
+        // Standard Predefined Dropdown (TAKE A PAYMENT, FOLLOW-UP, TOP UP, ORIGINATION, VERIFICATIONS)
+        const select = document.createElement('select');
+        select.id = fieldId;
+        select.className = 'config-select dynamic-select';
+        select.setAttribute('aria-label', customDropdown.label || p.label);
+
+        const optDefault = document.createElement('option');
+        optDefault.value = '';
+        optDefault.textContent = customDropdown.placeholder;
+        select.appendChild(optDefault);
+
+        customDropdown.options.forEach(opt => {
+          const optEl = document.createElement('option');
+          optEl.value = opt;
+          optEl.textContent = opt;
+          select.appendChild(optEl);
+        });
+
+        select.value = val || '';
+        select.addEventListener('change', e => {
+          setTemplateValue(note.id, p.raw, e.target.value);
+          updateDynamicNote(note);
+        });
+        group.appendChild(select);
+
+        const hint = document.createElement('span');
+        hint.className = 'field-hint-text';
+        hint.textContent = val ? `Selected: ${val}` : customDropdown.placeholder;
+        group.appendChild(hint);
+      }
+    } else if (p.type === 'yn') {
       // Accessible Y/N toggle group, unselected by default
       const btnGroup = document.createElement('div');
       btnGroup.className = 'dynamic-yn-group';
@@ -2106,7 +2996,8 @@ function renderDynamicForm(note) {
       btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'Y' ? ' active' : '');
       btnY.textContent = 'Y (Yes)';
       btnY.onclick = () => {
-        dynamicFormState[p.raw] = (dynamicFormState[p.raw] === 'Y' ? '' : 'Y');
+        const newVal = (getTemplateValue(note.id, p.raw) === 'Y' ? '' : 'Y');
+        setTemplateValue(note.id, p.raw, newVal);
         renderDynamicForm(note);
       };
 
@@ -2115,7 +3006,8 @@ function renderDynamicForm(note) {
       btnN.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'N' ? ' active' : '');
       btnN.textContent = 'N (No)';
       btnN.onclick = () => {
-        dynamicFormState[p.raw] = (dynamicFormState[p.raw] === 'N' ? '' : 'N');
+        const newVal = (getTemplateValue(note.id, p.raw) === 'N' ? '' : 'N');
+        setTemplateValue(note.id, p.raw, newVal);
         renderDynamicForm(note);
       };
 
@@ -2127,6 +3019,40 @@ function renderDynamicForm(note) {
       hint.className = 'field-hint-text';
       hint.textContent = val ? `Selected: ${val}` : 'Unselected (Click Y or N to record disclosure)';
       group.appendChild(hint);
+    } else if (p.type === 'decision') {
+      // Accessible Customer Decision dropdown
+      const select = document.createElement('select');
+      select.id = fieldId;
+      select.className = 'config-select dynamic-select';
+      select.setAttribute('aria-label', p.label);
+
+      const optPlaceholder = document.createElement('option');
+      optPlaceholder.value = '';
+      optPlaceholder.textContent = 'Select customer decision';
+      select.appendChild(optPlaceholder);
+
+      const optAccepted = document.createElement('option');
+      optAccepted.value = 'Accepted';
+      optAccepted.textContent = 'Accepted';
+      select.appendChild(optAccepted);
+
+      const optDeclined = document.createElement('option');
+      optDeclined.value = 'Declined';
+      optDeclined.textContent = 'Declined';
+      select.appendChild(optDeclined);
+
+      select.value = val || '';
+      select.addEventListener('change', e => {
+        setTemplateValue(note.id, p.raw, e.target.value);
+        updateDynamicNote(note);
+        syncProceedButtonState(note);
+      });
+      group.appendChild(select);
+
+      const hint = document.createElement('span');
+      hint.className = 'field-hint-text';
+      hint.textContent = val ? `Selected: ${val}` : 'Customer decision (Accepted enables PAY IN FULL transfer)';
+      group.appendChild(hint);
     } else {
       const input = document.createElement('input');
       input.id = fieldId;
@@ -2135,8 +3061,9 @@ function renderDynamicForm(note) {
       input.placeholder = `Enter ${p.label.toLowerCase()}`;
       input.autocomplete = 'off';
       input.addEventListener('input', e => {
-        dynamicFormState[p.raw] = e.target.value;
+        setTemplateValue(note.id, p.raw, e.target.value);
         updateDynamicNote(note);
+        if (isPifQuote) syncProceedButtonState(note);
       });
       group.appendChild(input);
     }
@@ -2144,14 +3071,38 @@ function renderDynamicForm(note) {
     container.appendChild(group);
   });
 
+  // For PIF QUOTE template, render bottom Proceed banner
+  if (isPifQuote) {
+    const banner = document.createElement('div');
+    banner.className = 'pif-handoff-banner';
+    banner.id = 'pif-handoff-banner';
+    banner.innerHTML = `
+      <div class="pif-handoff-info">
+        <strong>Handoff to PAY IN FULL</strong>
+        <span id="pif-handoff-status">Select customer decision (Accepted) to proceed.</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-proceed" id="btn-proceed-pif-form" disabled>
+        <span>Proceed to PAY IN FULL</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    `;
+    container.appendChild(banner);
+
+    const formProceedBtn = banner.querySelector('#btn-proceed-pif-form');
+    if (formProceedBtn) {
+      formProceedBtn.onclick = proceedToPayInFull;
+    }
+  }
+
   updateDynamicNote(note);
+  syncProceedButtonState(note);
 }
 
 function updateDynamicNote(note) {
   let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
   placeholders.forEach(p => {
-    const val = dynamicFormState[p.raw];
+    const val = getTemplateValue(note.id, p.raw);
     if (val !== undefined && val !== '') {
       text = text.replaceAll(p.raw, val);
     }
@@ -2234,14 +3185,16 @@ if ($('notes-search-clear')) {
   };
 }
 
-document.querySelectorAll('.notes-cat-chip').forEach(chip => {
-  chip.addEventListener('click', () => {
-    document.querySelectorAll('.notes-cat-chip').forEach(c => c.classList.remove('active'));
-    chip.classList.add('active');
-    activeNotesCategory = chip.dataset.cat || 'all';
-    filterEpicNotes();
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('.notes-cat-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.notes-cat-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeNotesCategory = chip.dataset.cat || 'all';
+      filterEpicNotes();
+    });
   });
-});
+}
 
 if ($('notes-template-select')) {
   $('notes-template-select').addEventListener('change', e => {
@@ -2276,9 +3229,10 @@ async function copyNoteTitle() {
 if ($('copy-note-title')) $('copy-note-title').onclick = copyNoteTitle;
 if ($('note-copy-title-top')) $('note-copy-title-top').onclick = copyNoteTitle;
 
-// Initialize PIF Inputs defaults
-for (const id of ['note-reqdate', 'note-procdate']) {
-  if ($(id)) $(id).value = localDateValue();
+// Initialize PIF Inputs defaults with next U.S. business day
+initPifDates();
+if ($('btn-proceed-pif')) {
+  $('btn-proceed-pif').onclick = proceedToPayInFull;
 }
 
 function updateNotes() {
@@ -2287,6 +3241,8 @@ function updateNotes() {
     if (note) updateDynamicNote(note);
     return;
   }
+
+  updateProcDateWarning();
 
   const reqDate = $('note-reqdate')?.value;
   const procDate = $('note-procdate')?.value;
@@ -2371,6 +3327,27 @@ function updateNotes() {
     notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '—';
   }
 
+  // Update Red Guidance and Copy Buttons for Adjusted Interest Fee
+  const redGuidanceBox = $('adj-red-guidance-box');
+  const prominentAmount = $('adj-guidance-amount-val');
+  const redFee = $('adj-red-fee');
+  const redDiff = $('adj-red-diff');
+  const copyAdjBtn = $('copy-adj-fee-btn');
+  const copyAdjDirectBtn = $('copy-adj-fee-direct-btn');
+
+  if (adjResult.valid) {
+    if (redGuidanceBox) redGuidanceBox.hidden = false;
+    if (prominentAmount) prominentAmount.textContent = formatCurrency(adjResult.adjCents);
+    if (redFee) redFee.textContent = formatCurrency(adjResult.adjCents);
+    if (redDiff) redDiff.textContent = formatCurrency(adjResult.diffCents);
+    if (copyAdjBtn) copyAdjBtn.disabled = false;
+    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = false;
+  } else {
+    if (redGuidanceBox) redGuidanceBox.hidden = true;
+    if (copyAdjBtn) copyAdjBtn.disabled = true;
+    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = true;
+  }
+
   const notationStatusEl = $('adj-notation-status');
   if (notationStatusEl) {
     notationStatusEl.textContent = adjResult.message;
@@ -2435,8 +3412,18 @@ for (const id of [
   'note-authemail'
 ]) {
   if ($(id)) {
-    $(id).addEventListener('input', updateNotes);
-    $(id).addEventListener('change', updateNotes);
+    $(id).addEventListener('input', e => {
+      if (id === 'note-procdate') {
+        manualProcDateSelected = true;
+      }
+      updateNotes();
+    });
+    $(id).addEventListener('change', e => {
+      if (id === 'note-procdate') {
+        manualProcDateSelected = true;
+      }
+      updateNotes();
+    });
   }
 }
 
@@ -2540,8 +3527,8 @@ if ($('note-example')) {
 if ($('note-reset')) {
   $('note-reset').onclick = () => {
     if (currentEpicNoteId === 'note-pay-in-full') {
-      if ($('note-reqdate')) $('note-reqdate').value = localDateValue();
-      if ($('note-procdate')) $('note-procdate').value = localDateValue();
+      manualProcDateSelected = false;
+      initPifDates(true);
       if ($('note-pifamount')) $('note-pifamount').value = '';
       if ($('note-epicamount')) $('note-epicamount').value = '';
       if ($('note-originterest')) $('note-originterest').value = '';
@@ -2557,6 +3544,7 @@ if ($('note-reset')) {
       updateNotes();
       $('note-pifamount')?.focus();
     } else {
+      clearTemplateValues(currentEpicNoteId);
       for (const k in dynamicFormState) delete dynamicFormState[k];
       const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
       if (note) renderDynamicForm(note);
@@ -3292,11 +4280,11 @@ function showSection(section) {
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
-    'tab-phone-quote': currentDesk === 'phone' && section === 'quote',
     'tab-phone-brands': currentDesk === 'phone' && isBrands,
     'tab-phone-payroll': currentDesk === 'phone' && isPayroll,
     'tab-chat-formatter': currentDesk === 'chat' && isFormatter,
-    'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote'),
+    'tab-chat-payoff': currentDesk === 'chat' && section === 'payoff',
+    'tab-chat-quote': currentDesk === 'chat' && section === 'quote',
     'tab-chat-payroll': currentDesk === 'chat' && isPayroll
   };
   for (const [id, active] of Object.entries(tabMap)) {
@@ -3391,10 +4379,8 @@ function restoreRoute() {
     routeTo('phone', 'faqs', false);
   } else if (hash === '#chat-desk' || hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
-  } else if (hash === '#phone-quote') {
-    routeTo('phone', 'quote', false);
-  } else if (hash === '#pif-quote') {
-    routeTo(currentDesk, 'quote', false);
+  } else if (hash === '#phone-quote' || hash === '#pif-quote') {
+    routeTo('chat', 'quote', false);
   } else if (hash === '#pay-off' || hash === '#payoff-responses') {
     routeTo('chat', 'payoff', false);
   } else if (hash === '#payroll-deposits') {
@@ -3435,12 +4421,12 @@ if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => route
 // Subnav Tab Clicks
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
 if ($('tab-phone-faqs')) $('tab-phone-faqs').onclick = () => routeTo('phone', 'faqs');
-if ($('tab-phone-quote')) $('tab-phone-quote').onclick = () => routeTo('phone', 'quote');
 if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone', 'brands');
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
+if ($('tab-chat-quote')) $('tab-chat-quote').onclick = () => routeTo('chat', 'quote');
 if ($('tab-chat-payroll')) $('tab-chat-payroll').onclick = () => routeTo('chat', 'payroll');
 
 if ($('activity-pill-btn')) $('activity-pill-btn').onclick = () => {
@@ -3651,7 +4637,7 @@ function executeCommand(action) {
     case 'open-faqs': routeTo('phone', 'faqs'); break;
     case 'open-formatter': routeTo('chat', 'formatter'); break;
     case 'open-payoff': routeTo('chat', 'payoff'); break;
-    case 'open-quote': routeTo(currentDesk, 'quote'); break;
+    case 'open-quote': routeTo('chat', 'quote'); break;
     case 'open-brands': routeTo('phone', 'brands'); break;
     case 'open-payroll': routeTo(currentDesk, 'payroll'); break;
     case 'toggle-theme': $('theme-toggle')?.click(); break;
@@ -3713,5 +4699,95 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// Wire Adjusted Interest Fee Copy Buttons
+if ($('copy-adj-fee-btn')) $('copy-adj-fee-btn').onclick = copyAdjustedFeeAmount;
+if ($('copy-adj-fee-direct-btn')) $('copy-adj-fee-direct-btn').onclick = copyAdjustedFeeAmount;
+
+// Date Pickers: Entire input interactive across field to trigger showPicker()
+document.addEventListener('click', e => {
+  const target = e.target;
+  if (target && target.tagName === 'INPUT' && target.type === 'date') {
+    if (typeof target.showPicker === 'function') {
+      try {
+        target.showPicker();
+      } catch (err) {}
+    }
+  }
+});
+
+// Start Live U.S. Clocks (EST, CST, PST)
+startLiveClocks();
+
+// Clean up timer on window unload
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', stopLiveClocks);
+}
+
+// Update Category Chip Counts dynamically
+function updateCategoryChipCounts() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  const chips = document.querySelectorAll('.notes-cat-chip');
+  if (!chips || chips.length === 0) return;
+
+  const total = availableEpicNotes.length;
+  chips.forEach(chip => {
+    const cat = chip.dataset.cat;
+    if (!cat || cat === 'all') {
+      chip.textContent = `All (${total})`;
+    } else {
+      const count = availableEpicNotes.filter(n => n.category === cat).length;
+      let label = cat;
+      if (cat === 'Verification & Underwriting') label = 'Verification';
+      else if (cat === 'Account Servicing & Legal') label = 'Servicing & Legal';
+      else if (cat === 'Call Dispositions') label = 'Dispositions';
+      chip.textContent = `${label} (${count})`;
+    }
+  });
+
+  const searchInput = $('notes-search-input');
+  if (searchInput) {
+    searchInput.placeholder = `Search ${total} EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)...`;
+  }
+}
+updateCategoryChipCounts();
+
 // Restore Route on Init
 restoreRoute();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    customerFaqsData,
+    epicNotesData,
+    availableEpicNotes,
+    EXCLUDED_NOTE_IDS,
+    COLLECTIONS_EXCLUDED_IDS,
+    searchFaqs,
+    filterEpicNotes,
+    selectEpicNote,
+    parseTemplatePlaceholders,
+    generatePifNote,
+    calculateInterestAdjustment,
+    formatCurrency,
+    parseCents,
+    getDayOfWeek,
+    formatDateStr,
+    getObservedFederalHolidays,
+    isFederalHoliday,
+    isBusinessDay,
+    getNextBusinessDay,
+    getUsBusinessToday,
+    getDateStatus,
+    proceedToPayInFull,
+    US_TIME_ZONES,
+    updateLiveClocks,
+    startLiveClocks,
+    stopLiveClocks,
+    copyAdjustedFeeAmount,
+    DENIAL_REASONS,
+    NOTE_CUSTOM_DROPDOWNS,
+    getTemplateValue,
+    setTemplateValue,
+    updateCategoryChipCounts,
+    proceedQuoteToPayoff,
+  };
+}

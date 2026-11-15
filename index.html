@@ -67,7 +67,7 @@
 
   <!-- Sub-Navigation per Workspace -->
   <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
-    <!-- Phone Desk Subnav -->
+    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Brand Directory, Payroll Deposit Finder -->
     <div class="subnav-tabs" id="subnav-phone" hidden>
       <button class="subnav-tab active" id="tab-phone-notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
@@ -76,10 +76,6 @@
       <button class="subnav-tab" id="tab-phone-faqs" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Customer FAQs</span>
-      </button>
-      <button class="subnav-tab" id="tab-phone-quote" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
-        <span>PIF Quote</span>
       </button>
       <button class="subnav-tab" id="tab-phone-brands" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
@@ -91,7 +87,7 @@
       </button>
     </div>
 
-    <!-- Chat Desk Subnav -->
+    <!-- Chat Desk Subnav: Five9 Chat Formatter, Canned Payoff Responses, PIF Quote, Payroll Deposit Finder -->
     <div class="subnav-tabs" id="subnav-chat">
       <button class="subnav-tab active" id="tab-chat-formatter" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -100,6 +96,10 @@
       <button class="subnav-tab" id="tab-chat-payoff" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span>Canned Payoff Responses</span>
+      </button>
+      <button class="subnav-tab" id="tab-chat-quote" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+        <span>PIF Quote</span>
       </button>
       <button class="subnav-tab" id="tab-chat-payroll" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -148,6 +148,44 @@
          VIEW 0: JP Workspace Homepage (Overview & Founder Story)
          ==================================================================== -->
     <section id="homeview" class="workspace-panel homeview-panel" aria-label="Workspace home">
+            <!-- Live U.S. Time Zones Clock Strip -->
+      <div class="dashboard-clocks-strip" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
+        <div class="dashboard-clock-card" id="clock-card-et">
+          <div class="dashboard-clock-meta">
+            <div class="dashboard-clock-title-group">
+              <span class="dashboard-clock-code">ET</span>
+              <span class="dashboard-clock-name">EASTERN TIME</span>
+            </div>
+            <span class="dashboard-clock-abbr" id="clock-et-abbr">EST</span>
+          </div>
+          <div class="dashboard-clock-time" id="clock-et-time">--:--:-- --</div>
+          <div class="dashboard-clock-date" id="clock-et-date">Loading date...</div>
+        </div>
+
+        <div class="dashboard-clock-card" id="clock-card-ct">
+          <div class="dashboard-clock-meta">
+            <div class="dashboard-clock-title-group">
+              <span class="dashboard-clock-code">CT</span>
+              <span class="dashboard-clock-name">CENTRAL TIME</span>
+            </div>
+            <span class="dashboard-clock-abbr" id="clock-ct-abbr">CST</span>
+          </div>
+          <div class="dashboard-clock-time" id="clock-ct-time">--:--:-- --</div>
+          <div class="dashboard-clock-date" id="clock-ct-date">Loading date...</div>
+        </div>
+
+        <div class="dashboard-clock-card" id="clock-card-pt">
+          <div class="dashboard-clock-meta">
+            <div class="dashboard-clock-title-group">
+              <span class="dashboard-clock-code">PT</span>
+              <span class="dashboard-clock-name">PACIFIC TIME</span>
+            </div>
+            <span class="dashboard-clock-abbr" id="clock-pt-abbr">PST</span>
+          </div>
+          <div class="dashboard-clock-time" id="clock-pt-time">--:--:-- --</div>
+          <div class="dashboard-clock-date" id="clock-pt-date">Loading date...</div>
+        </div>
+      </div>
       <!-- Original Hero Section with Five9 Formatter Illustrative Example -->
       <div class="home-hero">
         <div class="home-hero-text">
@@ -472,18 +510,18 @@
           <div class="notes-search-and-select">
             <div class="notes-search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 59 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
+              <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 49 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
               <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
             <div class="notes-cat-chips" role="tablist" aria-label="Template Categories">
-              <button class="notes-cat-chip active" data-cat="all" type="button">All (59)</button>
-              <button class="notes-cat-chip" data-cat="Payments & Banking" type="button">Payments & Banking (16)</button>
-              <button class="notes-cat-chip" data-cat="Verification & Underwriting" type="button">Verification (18)</button>
-              <button class="notes-cat-chip" data-cat="Account Servicing & Legal" type="button">Servicing & Legal (19)</button>
+              <button class="notes-cat-chip active" data-cat="all" type="button">All (49)</button>
+              <button class="notes-cat-chip" data-cat="Payments & Banking" type="button">Payments & Banking (13)</button>
+              <button class="notes-cat-chip" data-cat="Verification & Underwriting" type="button">Verification (15)</button>
+              <button class="notes-cat-chip" data-cat="Account Servicing & Legal" type="button">Servicing & Legal (18)</button>
               <button class="notes-cat-chip" data-cat="Settlements" type="button">Settlements (2)</button>
-              <button class="notes-cat-chip" data-cat="Call Dispositions" type="button">Dispositions (4)</button>
+              <button class="notes-cat-chip" data-cat="Call Dispositions" type="button">Dispositions (1)</button>
             </div>
             <div class="notes-template-picker-row">
               <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
@@ -553,7 +591,8 @@
                     <span class="req-star">*</span>
                   </label>
                   <input id="note-procdate" type="date">
-                  <span class="field-hint-text">Scheduled processing date</span>
+                  <span class="field-hint-text" id="note-procdate-hint">Next U.S. business day</span>
+                  <div id="note-procdate-warning" class="field-warning-text" hidden></div>
                 </div>
               </div>
 
@@ -612,12 +651,41 @@
 
                 <div class="adj-results-grid">
                   <div class="adj-result-item">
-                    <span class="adj-result-label">Processing Difference:</span>
+                    <span class="adj-result-label">Waived Interest Difference:</span>
                     <strong class="adj-result-val" id="adj-proc-diff">$0.00</strong>
                   </div>
                   <div class="adj-result-item">
-                    <span class="adj-result-label">Adjusted Interest Fee:</span>
-                    <strong class="adj-result-val" id="adj-interest-val">$0.00</strong>
+                    <span class="adj-result-label">Adjusted Interest Fee (Manage Payment):</span>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <strong class="adj-result-val" id="adj-interest-val">$0.00</strong>
+                      <button id="copy-adj-fee-btn" class="btn btn-sm btn-ghost" type="button" title="Copy adjusted interest fee amount" style="padding: 2px 6px; font-size: 11px;" disabled>
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        <span id="copy-adj-fee-label">Copy</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Prominent Adjusted Fee & Red EpicLoan Action Guidance -->
+                <div class="adj-red-guidance-box" id="adj-red-guidance-box" hidden>
+                  <div class="adj-guidance-amount-row">
+                    <div class="adj-guidance-amount-left">
+                      <span class="adj-guidance-amount-label">ADJUSTED INTEREST FEE:</span>
+                      <strong class="adj-guidance-amount-value" id="adj-guidance-amount-val">$0.00</strong>
+                    </div>
+                    <button id="copy-adj-fee-direct-btn" class="copy-adj-pill-btn" type="button" title="Copy adjusted fee amount">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span id="copy-adj-direct-label">Copy Adjusted Fee</span>
+                    </button>
+                  </div>
+                  <div class="adj-red-guidance-text">
+                    <div class="adj-red-guidance-heading">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                      <strong>EPICLOAN ACTION REQUIRED:</strong>
+                    </div>
+                    <p class="adj-red-guidance-msg">
+                      Review the <strong>Interest Fee</strong> row in Manage Payment. Enter the adjusted interest fee (<strong id="adj-red-fee">$0.00</strong>) in the <strong>Current</strong> field and select <strong>Amendment</strong> when applicable. The waived interest difference is <strong id="adj-red-diff">$0.00</strong>. Do not enter the difference as the adjusted fee.
+                    </p>
                   </div>
                 </div>
 
@@ -726,6 +794,10 @@
                 <span>Live EpicLoan Notation Preview</span>
               </div>
               <div class="pane-actions">
+                <button class="btn btn-sm btn-proceed" id="btn-proceed-pif" type="button" title="Transfer quoted amount to PAY IN FULL notation" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span id="btn-proceed-pif-label">Proceed to PAY IN FULL</span>
+                </button>
                 <button class="btn btn-sm btn-ghost" id="copy-note-title" type="button" title="Copy exact Note Subject Title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                   <span id="copy-title-label">Copy Title</span>
@@ -912,6 +984,15 @@
               <input id="quote-date" type="date">
               <span class="field-hint-text">Defaults to today. If a future date is chosen, the quote specifies daily interest.</span>
             </div>
+            <div class="form-group">
+              <label for="quote-decision">Customer Decision (Accepted / Declined)</label>
+              <select id="quote-decision" class="config-select dynamic-select">
+                <option value="">Select customer decision</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Declined">Declined</option>
+              </select>
+              <span class="field-hint-text" id="quote-decision-hint">Select Accepted to enable Pay Off Script handoff</span>
+            </div>
             <div id="quote-status" class="field-hint-text" role="status">Enter the quote details.</div>
           </div>
         </div>
@@ -921,8 +1002,11 @@
           <div class="card-header">
             <h2>Quote Response Preview</h2>
             <div class="pane-actions">
-              <button id="quote-to-notes" class="btn btn-sm btn-ghost" disabled type="button" title="Send amount to Phone Desk Notes">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <button id="btn-proceed-payoff" class="btn btn-sm btn-proceed" disabled type="button" title="Transfer quoted amount to Pay Off Script">
+                <span>Proceed to Pay Off Script</span>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+              <button id="quote-to-notes" class="btn btn-sm btn-ghost" disabled type="button" hidden title="Send amount to Phone Desk Notes">
                 <span>Use in Notes</span>
               </button>
               <button id="copy-quote" class="btn btn-sm btn-primary" disabled type="button">Copy Quote</button>
@@ -1034,14 +1118,17 @@
          VIEW 3: Brand Routing Directory (Phone Desk Dedicated)
          ==================================================================== -->
     <section id="brandsview" class="workspace-panel" hidden aria-label="Brand Service Routing Lines">
-      <div class="card">
-        <div class="card-header">
-          <h2>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-            <span>Customer Care Routing Lines (8 Brands)</span>
-          </h2>
-          <span style="font-size: 11px; color: var(--text-muted);">Click any number to copy instantly</span>
-        </div>
+      <div class="workbench-card brand-directory-workbench">
+        <header class="brand-dir-header">
+          <div class="brand-dir-title-wrap">
+            <svg class="brand-dir-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="14" x="2" y="7" rx="2" ry="2"/>
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+            </svg>
+            <h2 class="brand-dir-title">Customer Care Routing Lines (8 Brands)</h2>
+          </div>
+          <span class="brand-dir-subtitle">Click any number to copy instantly</span>
+        </header>
         <div class="card-body">
           <div class="brand-directory-grid" id="brand-cards-container">
             <!-- Dynamically populated cards for the 8 brands with 1-click copy -->
@@ -1275,7 +1362,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
             <span>PIF Quote Calculator</span>
           </div>
-          <span style="font-size: 10px; color: var(--text-muted);">Phone & Chat</span>
+          <span style="font-size: 10px; color: var(--text-muted);">Chat Desk</span>
         </button>
         <button class="command-item" data-action="open-brands" role="option">
           <div class="command-item-left">
@@ -1338,6 +1425,9 @@
       </span>
     </div>
   </footer>
+  <!-- PIF Transfer Notification Toast -->
+  <div id="pif-transfer-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
+
 
   <script src="app.js"></script>
 </body>
