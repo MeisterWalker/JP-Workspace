@@ -4626,6 +4626,7 @@ function setDesk(desk) {
 function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
+  const isBank = section === 'bank';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
   const isFormatter = section === 'formatter';
@@ -4636,6 +4637,7 @@ function showSection(section) {
 
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
+  if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
@@ -4645,7 +4647,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome) {
+  if (isHome || isBank) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
   } else {
@@ -4680,6 +4682,7 @@ function showSection(section) {
   // Update Status Bar
   const toolTitles = {
     home: 'Overview',
+    bank: 'Bank Lookup (mock)',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
     formatter: 'Five9 Chat Formatter',
@@ -4699,13 +4702,18 @@ function showSection(section) {
 }
 
 function routeTo(desk, section, pushHash = true) {
-  if (section === 'home') {
-    currentSection = 'home';
-    showSection('home');
+  if ($('desk-bank-btn')) {
+    $('desk-bank-btn').classList.toggle('active', section === 'bank');
+    $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'bank') {
+    const isHome = section === 'home';
+    currentSection = section;
+    showSection(section);
 
     if ($('desk-home-btn')) {
-      $('desk-home-btn').classList.add('active');
-      $('desk-home-btn').setAttribute('aria-pressed', 'true');
+      $('desk-home-btn').classList.toggle('active', isHome);
+      $('desk-home-btn').setAttribute('aria-pressed', isHome ? 'true' : 'false');
     }
     if ($('desk-phone-btn')) {
       $('desk-phone-btn').classList.remove('active');
@@ -4715,12 +4723,13 @@ function routeTo(desk, section, pushHash = true) {
       $('desk-chat-btn').classList.remove('active');
       $('desk-chat-btn').setAttribute('aria-pressed', 'false');
     }
-    if ($('desk-mode-label')) $('desk-mode-label').textContent = 'Overview \u2022 Introduction & Story';
-    if ($('status-current-desk')) $('status-current-desk').textContent = 'Home';
-    if ($('status-current-tool')) $('status-current-tool').textContent = 'Overview';
+    if ($('desk-mode-label')) $('desk-mode-label').textContent = isHome ? 'Overview \u2022 Introduction & Story' : 'Bank Lookup \u2022 Mock historical data';
+    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : 'Bank Lookup';
+    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : 'Mock historical data';
 
-    if (pushHash && globalThis.location && location.hash !== '#home' && location.hash !== '') {
-      history.pushState(null, '', '#home');
+    const hash = isHome ? '#home' : '#bank-lookup';
+    if (pushHash && globalThis.location && location.hash !== hash) {
+      history.pushState(null, '', hash);
     }
     if (globalThis.window?.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -4752,7 +4761,9 @@ function routeTo(desk, section, pushHash = true) {
 
 function restoreRoute() {
   const hash = globalThis.location?.hash || '';
-  if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
+  if (hash === '#bank-lookup') {
+    routeTo(currentDesk, 'bank', false);
+  } else if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
     routeTo(currentDesk, 'home', false);
     if (hash === '#why-built') {
       setTimeout(() => $('why-built')?.scrollIntoView({ behavior: 'smooth' }), 100);
@@ -4782,7 +4793,12 @@ function restoreRoute() {
   }
 }
 
+// History navigation restores the view without adding history entries.
+window.addEventListener('popstate', restoreRoute);
+window.addEventListener('hashchange', restoreRoute);
+
 // Desk Switcher Clicks
+if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'formatter');
@@ -5016,6 +5032,7 @@ function executeCommand(action) {
   }
 
   switch (action) {
+    case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'formatter'); break;

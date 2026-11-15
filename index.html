@@ -9,6 +9,7 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="bank-lookup.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
@@ -37,6 +38,10 @@
         <button id="desk-chat-btn" class="desk-btn active" type="button" aria-pressed="true" title="Switch to Chat Desk">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span>Chat Desk</span>
+        </button>
+        <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Lookup (mock data)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
+          <span>Bank Lookup</span>
         </button>
       </nav>
     </div>
@@ -1319,6 +1324,50 @@
       <p id="usage-status" class="field-hint-text" style="padding: 12px 18px;" role="status">Connecting to live counter...</p>
     </section>
 
+    <section id="bankview" class="workspace-panel bank-lookup" aria-labelledby="bank-title" hidden>
+      <header class="bank-heading">
+        <div><h1 id="bank-title">Bank Lookup</h1><p>Explore a bank directory sample by US ABA routing number.</p></div>
+        <span class="bank-mock-badge">MOCK DATA</span>
+      </header>
+      <aside class="bank-warning" aria-label="Mock and historical data warning">
+        <strong>MOCK DATA · HISTORICAL DATA · NOVEMBER 2018</strong>
+        <p>This local demonstration uses an illustrative sample with November 2018 directory context. It is not current or verified banking information. Do not use it to authorize payments, confirm account ownership, or determine current ACH or wire eligibility.</p>
+      </aside>
+      <div class="bank-grid">
+        <form id="bank-lookup-form" class="bank-card" aria-labelledby="bank-search-title" novalidate>
+          <h2 id="bank-search-title">Search the sample directory</h2>
+          <label for="bank-routing-number">ABA routing number</label>
+          <input id="bank-routing-number" name="routingNumber" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="[0-9]{9}" aria-describedby="bank-routing-hint bank-input-error" placeholder="e.g. 121000358…">
+          <p id="bank-routing-hint" class="bank-hint">Exactly nine digits. Leading zeros stay intact. A valid checksum does not confirm a bank is active.</p>
+          <p id="bank-input-error" class="bank-error"></p>
+          <label for="bank-scenario">Mock demonstration</label>
+          <select id="bank-scenario" name="scenario"><option value="lookup">Sample lookup</option><option value="error">Simulate a service error</option></select>
+          <div class="bank-actions"><button id="bank-search" class="btn btn-primary" type="submit">Look up bank</button><button id="bank-reset" class="btn btn-secondary" type="button">New search</button></div>
+          <p class="bank-sample"><button id="bank-use-sample" type="button">Try sample 121000358</button></p>
+          <p class="bank-footnote">Only one mock record is included. Other valid routing numbers show the no-results state.</p>
+        </form>
+        <section class="bank-card" aria-labelledby="bank-state-title">
+          <h2 id="bank-state-title">Find a historical sample</h2>
+          <p id="bank-status" class="bank-status" role="status" aria-live="polite" aria-atomic="true">Ready for a sample search. No live banking directory is connected.</p>
+          <article id="bank-result" class="bank-result" aria-label="Mock historical bank result" hidden>
+            <h3 id="bank-result-bankName"></h3>
+            <p class="bank-result-warning">MOCK DATA · HISTORICAL DATA<br>November 2018 context. Not current or verified.</p>
+            <dl>
+              <dt>Routing number</dt><dd id="bank-result-routingNumber"></dd>
+              <dt>City</dt><dd id="bank-result-city"></dd>
+              <dt>State</dt><dd id="bank-result-state"></dd>
+              <dt>Directory context</dt><dd id="bank-result-directoryDate"></dd>
+              <dt>Directory status code</dt><dd id="bank-result-directoryStatus"></dd>
+              <dt>Current status</dt><dd id="bank-result-currentStatus"></dd>
+              <dt>ACH eligibility</dt><dd id="bank-result-achStatus"></dd>
+              <dt>Wire eligibility</dt><dd id="bank-result-wireStatus"></dd>
+              <dt>Source</dt><dd id="bank-result-source"></dd>
+            </dl>
+          </article>
+        </section>
+      </div>
+      <p class="bank-footnote">Demo only. Searches stay in this browser tab and are not saved. An authenticated banking service is not connected.</p>
+    </section>
   </main>
 
   <!-- ====================================================================
@@ -1356,6 +1405,9 @@
           <kbd class="kbd">2</kbd>
         </button>
 
+        <button class="command-item" data-action="open-bank" type="button" role="option">
+          <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg><span>Bank Lookup · Mock historical data</span></div>
+        </button>
         <div class="command-group-title">Tools</div>
         <button class="command-item" data-action="open-notes" role="option">
           <div class="command-item-left">
@@ -1457,6 +1509,8 @@
   <div id="pif-transfer-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
 
 
+  <script src="bank-lookup-service.js"></script>
   <script src="app.js"></script>
+  <script src="bank-lookup-ui.js"></script>
 </body>
 </html>
