@@ -1371,6 +1371,13 @@ svg {
   border-color: var(--border-focus);
 }
 
+input,
+select,
+textarea {
+  scroll-margin-top: 96px;
+  scroll-margin-bottom: 96px;
+}
+
 /* Native <select> & <option> opaque backgrounds so popups match active theme */
 select,
 select option,
@@ -4112,4 +4119,300 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #0284c7;
   background: rgba(2, 132, 199, 0.08);
   border-color: rgba(2, 132, 199, 0.25);
+}
+
+/* Toolbar Action Group & Brand Quick-Ref Strip */
+.toolbar-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.brand-quickref-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.quickref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.quickref-brand-badge {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.quickref-brand-select {
+  font-size: 11px;
+  padding: 2px 6px;
+  height: 24px;
+}
+
+.quickref-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated, rgba(148, 163, 184, 0.12));
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.quickref-phone-btn {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.quickref-phone-btn:hover {
+  border-color: var(--accent);
+}
+
+.quickref-note-snippet {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.quickref-toggle-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.quickref-details {
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+/* Paste & Parse from EpicLoan Modal */
+.epicloan-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.epicloan-modal-backdrop[hidden] {
+  display: none;
+}
+
+.epicloan-modal-card {
+  width: min(560px, 100%);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.epicloan-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.epicloan-modal-header h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.epicloan-modal-sub {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.epicloan-paste-textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input, var(--bg-primary));
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.epicloan-paste-textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.epicloan-parse-preview {
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated, rgba(148, 163, 184, 0.08));
+  color: var(--text-muted);
+}
+
+.epicloan-parse-preview.has-matches {
+  color: var(--success, #16a34a);
+  border-color: rgba(22, 163, 74, 0.35);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.epicloan-parse-preview.no-matches {
+  color: var(--warning, #d97706);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.epicloan-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 4-Slot Multi-Customer Chat Desk Session Bar */
+.chat-session-bar {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.chat-session-bar[hidden] {
+  display: none;
+}
+
+.chat-session-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chat-slot-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.chat-slot-item.active {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.08);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+
+:root[data-theme="dark"] .chat-slot-item.active {
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.chat-slot-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-slot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chat-slot-dot.slot-1 { background: #3b82f6; }
+.chat-slot-dot.slot-2 { background: #10b981; }
+.chat-slot-dot.slot-3 { background: #f59e0b; }
+.chat-slot-dot.slot-4 { background: #8b5cf6; }
+
+.chat-slot-title {
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chat-slot-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.chat-slot-item.active .chat-slot-summary {
+  color: var(--text-secondary);
+}
+
+.chat-slot-reset {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-slot-reset:hover {
+  color: var(--danger, #ef4444);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+@media (max-width: 900px) {
+  .chat-session-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

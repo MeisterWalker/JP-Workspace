@@ -21,6 +21,7 @@ function loadApp(customEls = null) {
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => stored[key], setItem: (key, value) => { stored[key] = value; } },
     URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
     setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
     fetch() { throw Error('Regression harness must not make network requests'); },
     module: { exports: {} }
@@ -58,6 +59,7 @@ test('theme controller toggles and persists both themes', () => {
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => darkOsStored[key], setItem: (k, v) => { darkOsStored[k] = v; } },
     URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
     setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
     fetch() { throw Error('No network'); },
     module: { exports: {} }
@@ -644,4 +646,239 @@ test('System-wide required-field highlighter and hard output gate block incomple
   assert.ok(els['note-output'].value.length > 0, 'Unlocks dynamic template notation when all placeholders filled');
   assert.equal(els['copy-note'].disabled, false);
   assert.equal(els['note-blocker-banner'].hidden, true);
+});
+
+test('Smart auto-scroll centering uses cubic ease-in-out and advances only on field completion', () => {
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  assert.match(style, /scroll-margin-top:\s*96px;/);
+  assert.match(style, /scroll-margin-bottom:\s*96px;/);
+
+  const { api } = loadApp();
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    return {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() { },
+      ...extra
+    };
+  };
+
+  // 1. Safe fallback in Node when getBoundingClientRect is unavailable
+  const fallbackField = makeEl('fallback-field', '');
+  let fallbackScrolled = false;
+  let fallbackFocused = null;
+  fallbackField.scrollIntoView = (opts) => { fallbackScrolled = opts; };
+  fallbackField.focus = (opts) => { fallbackFocused = opts; };
+  api.smoothCenterElement(fallbackField, { shouldFocus: true });
+  assert.equal(fallbackScrolled.behavior, 'smooth');
+  assert.equal(fallbackScrolled.block, 'center');
+  assert.equal(fallbackFocused.preventScroll, true);
+
+  // 2. Advancing from completed field A to unfilled guided field B via completion triggers
+  const container = makeEl('test-form', '');
+  const fieldA = makeEl('field-a', '', { tagName: 'INPUT' });
+  const fieldB = makeEl('field-b', '', { tagName: 'INPUT' });
+  const fieldC = makeEl('field-c', '', { tagName: 'SELECT' });
+
+  let scrolledTargets = [];
+  let focusedTargets = [];
+  fieldB.scrollIntoView = () => scrolledTargets.push(fieldB);
+  fieldB.focus = (opts) => focusedTargets.push({ el: fieldB, opts });
+  fieldC.scrollIntoView = () => scrolledTargets.push(fieldC);
+  fieldC.focus = (opts) => focusedTargets.push({ el: fieldC, opts });
+
+  // Initial load: both A, B, C incomplete -> A is guided, no auto-scroll
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  assert.equal(fieldA.classList.contains('is-field-guided'), true);
+  assert.equal(scrolledTargets.length, 0);
+
+  // Mid-typing input makes A valid -> B becomes guided, still no auto-scroll until completion
+  fieldA.value = 'Ready';
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  assert.equal(fieldB.classList.contains('is-field-guided'), true);
+  assert.equal(scrolledTargets.length, 0);
+
+  // Pressing Enter on completed field A advances & focuses field B
+  const advancedAB = api.handleRequiredFieldCompletion(fieldA, { trigger: 'enter' });
+  assert.equal(advancedAB, true);
+  assert.deepEqual(scrolledTargets, [fieldB]);
+  assert.equal(focusedTargets.length, 1);
+  assert.equal(focusedTargets[0].el, fieldB);
+  assert.equal(focusedTargets[0].opts.preventScroll, true);
+
+  // Subsequent blur on already-completed field A must not double-trigger
+  const duplicateBlur = api.handleRequiredFieldCompletion(fieldA, { trigger: 'blur' });
+  assert.equal(duplicateBlur, false);
+  assert.equal(scrolledTargets.length, 1);
+
+  // Completing field B via blur when user clicked another interactive control scrolls without stealing focus
+  fieldB.value = 'Done';
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  const otherBtn = makeEl('other-btn', '', { tagName: 'BUTTON' });
+  const advancedBC = api.handleRequiredFieldCompletion(fieldB, { trigger: 'blur', relatedTarget: otherBtn });
+  assert.equal(advancedBC, true);
+  assert.deepEqual(scrolledTargets, [fieldB, fieldC]);
+  assert.equal(focusedTargets.length, 1, 'Should not steal focus when moving to another interactive control');
+});
+
+test('parseEpicLoanSummary extracts labeled EpicLoan fields and leaves unmatched fields empty', () => {
+  const { api } = loadApp();
+  const sample = [
+    'Customer Name: Jordan Rivera',
+    'Payoff Amount: $1,234.56',
+    'Original Interest Fee: $104.91',
+    'Account Ending in: ****4821',
+    'ACH Debit Date: 11/18/2026',
+    'Processing Date: 11/17/2026'
+  ].join('\n');
+
+  const parsed = api.parseEpicLoanSummary(sample);
+  assert.equal(parsed.customerName, 'Jordan Rivera');
+  assert.equal(parsed.pifAmount, '$1,234.56');
+  assert.equal(parsed.origInterest, '$104.91');
+  assert.equal(parsed.lastFour, '4821');
+  assert.equal(parsed.debitDate, '2026-11-18');
+  assert.equal(parsed.processingDate, '2026-11-17');
+  assert.equal(parsed.matchedFields.length, 6);
+
+  const partial = api.parseEpicLoanSummary('Borrower: Alex Mercer\nTotal Payoff: 850.5');
+  assert.equal(partial.customerName, 'Alex Mercer');
+  assert.equal(partial.pifAmount, '$850.50');
+  assert.equal(partial.origInterest, '');
+  assert.equal(partial.lastFour, '');
+  assert.equal(partial.debitDate, '');
+  assert.equal(partial.processingDate, '');
+});
+
+test('Brand Quick-Ref Strip updates dynamically when selected brand changes and DOM IDs are unique', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'chat-paste-epicloan', 'notes-paste-epicloan', 'epicloan-paste-modal',
+    'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast',
+    'chat-brand-quickref', 'notes-brand-quickref'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {
+    'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
+    'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
+    'chat-brand-quickref': { dataset: {}, textContent: '' },
+    'notes-brand-quickref': { dataset: {}, textContent: '' }
+  };
+  const { api } = loadApp(els);
+
+  api.syncBrandQuickRefStrips('Willow Lake Lending');
+  assert.equal(els['pay-brand'].value, 'Willow Lake Lending');
+  assert.equal(els['pay-phone'].value, '(855) 857-5253');
+  assert.equal(els['chat-brand-quickref'].dataset.brand, 'Willow Lake Lending');
+  assert.equal(els['notes-brand-quickref'].dataset.brand, 'Willow Lake Lending');
+  assert.match(els['chat-brand-quickref'].textContent, /\(855\) 857-5253/);
+
+  const ref = api.getBrandQuickRef('River Valley');
+  assert.equal(ref.phone, '(833) 987-4837');
+  assert.ok(ref.cutoff.length > 0 && ref.hours.length > 0 && ref.note.length > 0);
+});
+
+test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only active slot', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['chat-session-bar', 'chat-session-tabs']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      setAttribute() { },
+      addEventListener() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  for (const [id, val] of [
+    ['pay-brand', 'Minto Money'], ['pay-name', ''], ['pay-amount', '$'], ['pay-epicamount', '$'],
+    ['pay-originterest', '$'], ['pay-authdate', '2026-11-16'], ['pay-date', '2026-11-17'],
+    ['pay-lastfour', ''], ['pay-phone', '(844) 456-4686'], ['pay-method', ''],
+    ['pay-disclosure', ''], ['pay-pending', 'NA'], ['pay-authemail', ''],
+    ['quote-amount', '$'], ['quote-date', '2026-11-16'], ['quote-decision', ''], ['quote-pending', 'NA'],
+    ['payoff-notation-output', ''], ['payoff-notation-status', ''], ['copy-payoff-notation', ''],
+    ['quote-output', ''], ['quote-notation-output', ''], ['quote-notation-status', ''],
+    ['pay-adj-apply-btn', ''], ['pay-adj-apply-label', ''], ['pay-adj-notation-code', ''],
+    ['pay-adj-interest-val', ''], ['pay-adj-proc-diff', ''], ['pay-adj-interest-badge', ''],
+    ['pay-adj-red-guidance-box', ''], ['pay-adj-guidance-amount-val', ''], ['pay-adj-red-fee', ''], ['pay-adj-red-diff', '']
+  ]) makeEl(id, val);
+  makeEl('pay-tab', '', {});
+  makeEl('quote-tab', '', {});
+  els['pay-tab'].classList.add('active');
+
+  const { context, api } = loadApp(els);
+
+  // Populate Chat 1 (Minto Money Payoff with confirmed Managed Fee)
+  els['pay-name'].value = 'Jane Doe';
+  els['pay-brand'].value = 'Minto Money';
+  els['pay-amount'].value = '$752.30';
+  els['pay-epicamount'].value = '$767.30';
+  els['pay-originterest'].value = '$104.91';
+  api.updatePayoffFeeCalculator();
+  els['pay-adj-apply-btn'].click?.();
+  context.updateResponses();
+
+  assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[0]), /Jane Doe • MM • Payoff/);
+
+  // Switch to Chat 2 and enter a completely different PIF Quote customer
+  api.switchChatSlot(1);
+  assert.equal(api.getChatSessionState().activeIndex, 1);
+  assert.equal(els['pay-name'].value, '', 'Chat 2 starts clean');
+  assert.equal(els['pay-amount'].value, '$', 'Chat 2 amount defaults to $');
+
+  els['pay-name'].value = 'Mark Vance';
+  els['pay-brand'].value = 'Birch Lending';
+  api.responseMode(false); // PIF Quote mode
+  els['quote-amount'].value = '$1,120.00';
+  context.updateResponses();
+  assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[1]), /Mark Vance • BL • PIF Quote/);
+
+  // Switch back to Chat 1: Jane Doe's values must be intact
+  api.switchChatSlot(0);
+  assert.equal(els['pay-name'].value, 'Jane Doe');
+  assert.equal(els['pay-brand'].value, 'Minto Money');
+  assert.equal(els['pay-amount'].value, '$752.30');
+  assert.equal(els['pay-epicamount'].value, '$767.30');
+  assert.equal(els['pay-originterest'].value, '$104.91');
+
+  // Clear Chat 1 only: Chat 2 must remain intact
+  api.resetChatSlot(0, { keepCurrentView: true });
+  assert.equal(els['pay-name'].value, '');
+  assert.equal(els['pay-amount'].value, '$');
+  assert.equal(api.getChatSessionState().slots[1].payName, 'Mark Vance');
+  assert.equal(api.getChatSessionState().slots[1].brand, 'Birch Lending');
+  assert.equal(api.getChatSessionState().slots[1].quoteAmount, '$1,120.00');
 });

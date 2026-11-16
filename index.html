@@ -109,6 +109,11 @@
     </div>
   </nav>
 
+  <!-- Chat Desk 4-Slot Multi-Customer Session Bar -->
+  <div id="chat-session-bar" class="chat-session-bar" role="tablist" aria-label="Chat Desk Customer Sessions" hidden>
+    <div class="chat-session-tabs" id="chat-session-tabs"></div>
+  </div>
+
   <!-- Legacy hidden anchors for backward compatibility with existing tests & scripts -->
   <div hidden aria-hidden="true">
     <button id="home-nav"></button>
@@ -529,6 +534,10 @@
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
               <span>Back to Browse</span>
             </button>
+            <button class="btn btn-sm btn-ghost" id="notes-paste-epicloan" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+              <span>Paste EpicLoan</span>
+            </button>
             <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               <span>Sample PIF</span>
@@ -543,6 +552,9 @@
             </button>
           </div>
         </header>
+
+        <!-- Phone Desk Brand Quick-Ref Strip -->
+        <div id="notes-brand-quickref" class="brand-quickref-strip" aria-label="Phone Desk Brand Quick Reference"></div>
 
         <!-- Two-column Workbench -->
         <div class="workbench-body">
@@ -1011,11 +1023,20 @@
             <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
           </div>
         </div>
-        <button id="response-clear" class="btn btn-sm btn-ghost" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
-          <span>Clear Details</span>
-        </button>
+        <div class="toolbar-action-group">
+          <button id="chat-paste-epicloan" class="btn btn-sm btn-ghost" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <span>Paste EpicLoan</span>
+          </button>
+          <button id="response-clear" class="btn btn-sm btn-ghost" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+            <span>Clear Details</span>
+          </button>
+        </div>
       </div>
+
+      <!-- Chat Desk Brand Quick-Ref Strip -->
+      <div id="chat-brand-quickref" class="brand-quickref-strip" aria-label="Chat Desk Brand Quick Reference"></div>
 
       <!-- VIEW 2A: PIF Quote View -->
       <div id="quote-view" class="prompter-grid" hidden>
@@ -1737,6 +1758,28 @@
   </footer>
   <!-- PIF Transfer Notification Toast -->
   <div id="pif-transfer-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
+
+  <!-- EpicLoan Extraction Toast -->
+  <div id="epicloan-extract-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
+
+  <!-- Paste & Parse from EpicLoan Modal -->
+  <div id="epicloan-paste-modal" class="epicloan-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="epicloan-modal-title">
+    <div class="epicloan-modal-card">
+      <div class="epicloan-modal-header">
+        <div>
+          <h3 id="epicloan-modal-title">Paste &amp; Parse from EpicLoan</h3>
+          <p class="epicloan-modal-sub">Press <kbd>Ctrl+V</kbd> below to auto-extract customer name, payoff amount, interest fee, last 4, and dates.</p>
+        </div>
+        <button id="epicloan-modal-close" class="btn btn-sm btn-ghost" type="button" aria-label="Close Paste EpicLoan dialog">&times;</button>
+      </div>
+      <textarea id="epicloan-paste-input" class="epicloan-paste-textarea" rows="6" placeholder="Paste EpicLoan summary here (Ctrl+V)..."></textarea>
+      <div id="epicloan-parse-preview" class="epicloan-parse-preview" aria-live="polite"></div>
+      <div class="epicloan-modal-actions">
+        <button id="epicloan-paste-cancel" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+        <button id="epicloan-paste-apply" class="btn btn-sm btn-primary" type="button" disabled>Apply Parsed Fields</button>
+      </div>
+    </div>
+  </div>
 
 
   <script src="bank-lookup-service.js"></script>

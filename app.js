@@ -209,6 +209,209 @@ function attachCurrencyInput(input) {
   });
 }
 
+let activeScrollFrameId = null;
+
+function smoothCenterElement(el, { shouldFocus = false, duration = 380 } = {}) {
+  if (!el) return;
+  const detailsParent = typeof el.closest === 'function' ? el.closest('details') : null;
+  if (detailsParent) detailsParent.open = true;
+
+  if (activeScrollFrameId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(activeScrollFrameId);
+    activeScrollFrameId = null;
+  }
+
+  const focusTarget = () => {
+    if (!shouldFocus || typeof el.focus !== 'function') return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  };
+
+  const prefersReducedMotion = Boolean(
+    typeof globalThis.window?.matchMedia === 'function' &&
+    globalThis.window.matchMedia('(prefers-reduced-motion: reduce)')?.matches
+  );
+
+  if (typeof el.getBoundingClientRect !== 'function') {
+    el.scrollIntoView?.({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'center' });
+    focusTarget();
+    return;
+  }
+
+  const docObj = typeof document !== 'undefined' ? document : null;
+  const rootScrollingEl = docObj ? (docObj.scrollingElement || docObj.documentElement || docObj.body) : null;
+
+  let container = rootScrollingEl;
+  let node = el.parentElement;
+  while (node && node !== docObj?.body && node !== docObj?.documentElement) {
+    if (typeof globalThis.getComputedStyle === 'function') {
+      const style = globalThis.getComputedStyle(node);
+      const overflowY = style?.overflowY;
+      if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && node.scrollHeight > node.clientHeight + 1) {
+        container = node;
+        break;
+      }
+    }
+    node = node.parentElement;
+  }
+
+  const isRootScroll = !container || container === rootScrollingEl || container === docObj?.body || container === docObj?.documentElement;
+  const elRect = el.getBoundingClientRect();
+
+  let startScrollTop = 0;
+  let targetScrollTop = 0;
+
+  if (isRootScroll) {
+    const win = globalThis.window;
+    const viewportHeight = win?.innerHeight || container?.clientHeight || 0;
+    startScrollTop = win?.scrollY ?? win?.pageYOffset ?? container?.scrollTop ?? 0;
+
+    let topInset = 0;
+    let bottomInset = 0;
+    if (docObj && typeof docObj.querySelectorAll === 'function' && typeof globalThis.getComputedStyle === 'function') {
+      docObj.querySelectorAll('.topbar, .subnav, .mobile-bottom-nav').forEach(bar => {
+        const pos = globalThis.getComputedStyle(bar)?.position;
+        if (pos !== 'sticky' && pos !== 'fixed') return;
+        const rect = bar.getBoundingClientRect?.();
+        if (!rect || rect.height <= 0) return;
+        if (rect.top <= 4 && rect.bottom < viewportHeight / 2) {
+          topInset = Math.max(topInset, rect.bottom);
+        } else if (rect.bottom >= viewportHeight - 4 && rect.top > viewportHeight / 2) {
+          bottomInset = Math.max(bottomInset, viewportHeight - rect.top);
+        }
+      });
+    }
+
+    const usableCenter = topInset + Math.max(0, viewportHeight - topInset - bottomInset) / 2;
+    const elCenter = elRect.top + elRect.height / 2;
+    const maxScrollTop = Math.max(0, (container?.scrollHeight || 0) - viewportHeight);
+    targetScrollTop = Math.min(maxScrollTop, Math.max(0, startScrollTop + (elCenter - usableCenter)));
+  } else {
+    startScrollTop = container.scrollTop;
+    const containerRect = container.getBoundingClientRect();
+    const elCenterOffset = (elRect.top - containerRect.top) + elRect.height / 2;
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    targetScrollTop = Math.min(maxScrollTop, Math.max(0, startScrollTop + elCenterOffset - container.clientHeight / 2));
+  }
+
+  const applyScrollTop = (val) => {
+    if (isRootScroll && typeof globalThis.window?.scrollTo === 'function') {
+      globalThis.window.scrollTo(globalThis.window.scrollX || 0, val);
+    } else if (container) {
+      container.scrollTop = val;
+    }
+  };
+
+  if (prefersReducedMotion || typeof requestAnimationFrame !== 'function' || duration <= 0) {
+    applyScrollTop(targetScrollTop);
+    focusTarget();
+    return;
+  }
+
+  const delta = targetScrollTop - startScrollTop;
+  if (Math.abs(delta) < 1) {
+    focusTarget();
+    return;
+  }
+
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const startTime = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+
+  const step = (now) => {
+    const currentNow = typeof now === 'number' ? now : (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const progress = Math.min(1, Math.max(0, (currentNow - startTime) / duration));
+    const eased = easeInOutCubic(progress);
+    applyScrollTop(startScrollTop + delta * eased);
+    if (progress < 1) {
+      activeScrollFrameId = requestAnimationFrame(step);
+    } else {
+      activeScrollFrameId = null;
+      focusTarget();
+    }
+  };
+
+  activeScrollFrameId = requestAnimationFrame(step);
+}
+
+const requiredFieldContainerState = new WeakMap();
+const fieldToContainer = new WeakMap();
+const incompleteRequiredFields = new WeakSet();
+
+function isInteractiveControl(node) {
+  if (!node || typeof node !== 'object') return false;
+  const tag = String(node.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return true;
+  const tabIndex = typeof node.getAttribute === 'function' ? node.getAttribute('tabindex') : node.tabIndex;
+  return tabIndex !== null && tabIndex !== undefined && tabIndex !== '' && Number(tabIndex) >= 0;
+}
+
+function handleRequiredFieldCompletion(el, { trigger = 'change', relatedTarget = null } = {}) {
+  if (!el || typeof el !== 'object') return false;
+  const containerEl = fieldToContainer.get(el);
+  if (!containerEl) return false;
+  const state = requiredFieldContainerState.get(containerEl);
+  if (!state) return false;
+
+  const isNowValid = state.validByEl.get(el) === true;
+  const wasIncomplete = incompleteRequiredFields.has(el);
+  if (!isNowValid || !wasIncomplete) return false;
+
+  incompleteRequiredFields.delete(el);
+
+  const nextField = state.guidedEl;
+  if (!nextField || nextField === el || nextField === state.lastAutoScrolledEl) {
+    return false;
+  }
+
+  let shouldFocus = false;
+  if (trigger === 'select-change' || trigger === 'enter') {
+    shouldFocus = true;
+  } else if (trigger === 'blur') {
+    shouldFocus = !isInteractiveControl(relatedTarget);
+  } else if (trigger === 'change') {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    shouldFocus = !isInteractiveControl(relatedTarget || (activeEl && activeEl !== el ? activeEl : null));
+  }
+
+  state.lastAutoScrolledEl = nextField;
+  smoothCenterElement(nextField, { shouldFocus });
+  return true;
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('change', (e) => {
+    const target = e?.target;
+    if (!target || !fieldToContainer.has(target)) return;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag === 'SELECT') {
+      handleRequiredFieldCompletion(target, { trigger: 'select-change' });
+    } else if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      handleRequiredFieldCompletion(target, { trigger: 'change' });
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e?.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const target = e?.target;
+    if (!target || String(target.tagName || '').toUpperCase() !== 'INPUT') return;
+    if (!fieldToContainer.has(target)) return;
+    if (handleRequiredFieldCompletion(target, { trigger: 'enter' }) && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('focusout', (e) => {
+    const target = e?.target;
+    if (!target || !fieldToContainer.has(target)) return;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+    handleRequiredFieldCompletion(target, { trigger: 'blur', relatedTarget: e.relatedTarget || null });
+  });
+}
+
 function syncRequiredFieldHighlights(containerEl, requiredFields) {
   if (containerEl && typeof containerEl.querySelectorAll === 'function') {
     containerEl.querySelectorAll('input, select, textarea').forEach(el => {
@@ -231,6 +434,29 @@ function syncRequiredFieldHighlights(containerEl, requiredFields) {
       }
       missing.push({ el, label: item?.label || 'Required field' });
     }
+  }
+  const nextGuided = missing[0]?.el || null;
+  if (containerEl && typeof containerEl === 'object') {
+    const prevState = requiredFieldContainerState.get(containerEl) || { guidedEl: null, lastAutoScrolledEl: null, validByEl: new WeakMap() };
+    const validByEl = new WeakMap();
+    for (const item of (requiredFields || [])) {
+      const el = item?.el;
+      if (!el || typeof el !== 'object') continue;
+      fieldToContainer.set(el, containerEl);
+      const isMissing = missing.some(m => m.el === el);
+      validByEl.set(el, !isMissing);
+      if (isMissing) {
+        incompleteRequiredFields.add(el);
+      }
+    }
+    if (prevState.lastAutoScrolledEl && prevState.lastAutoScrolledEl !== nextGuided) {
+      prevState.lastAutoScrolledEl = null;
+    }
+    requiredFieldContainerState.set(containerEl, {
+      guidedEl: nextGuided,
+      lastAutoScrolledEl: prevState.lastAutoScrolledEl,
+      validByEl
+    });
   }
   return missing;
 }
@@ -257,10 +483,7 @@ function renderBlockerBanner(bannerEl, missing) {
       btn.textContent = item.label;
       btn.addEventListener('click', () => {
         if (!item.el) return;
-        const detailsParent = typeof item.el.closest === 'function' ? item.el.closest('details') : null;
-        if (detailsParent) detailsParent.open = true;
-        item.el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        item.el.focus?.();
+        smoothCenterElement(item.el, { shouldFocus: true });
       });
       chips.appendChild(btn);
     }
@@ -492,6 +715,7 @@ function update(source = false) {
   }
   const fmtMissing = syncRequiredFieldHighlights($('formatview'), fmtFields);
   renderBlockerBanner($('format-blocker-banner'), fmtMissing);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
 if ($('raw')) $('raw').addEventListener('input', () => update(true));
@@ -1079,6 +1303,7 @@ function updatePayoffNotation() {
     { el: $('pay-disclosure'), label: 'Payment Disclosure Read', valid: disclosure === 'Y' || disclosure === 'N' },
     { el: $('pay-authemail'), label: 'Payment Authorization Email Sent', valid: authEmail === 'Y' || authEmail === 'N' }
   ]);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
 let notationCopyTimers = {};
@@ -1192,6 +1417,7 @@ if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
   if ($('pay-phone')) $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
   phoneNote();
   updateResponses();
+  syncBrandQuickRefStrips($('pay-brand').value);
 });
 if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   const phone = $('pay-phone').value.trim();
@@ -1199,10 +1425,746 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
     brandPhones[$('pay-brand').value] = phone;
     try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { phoneStorageAvailable = false; }
     renderBrandCards();
+    syncBrandQuickRefStrips($('pay-brand').value);
   }
   phoneNote();
   updateResponses();
 });
+
+// ─── Brand Quick-Ref Strip & EpicLoan Paste-and-Parse ───────────────────────
+const brandQuickRefData = {
+  'Minto Money': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Verify 4-digit account mask and read ACH/Debit payoff disclosure verbatim before submitting PIF. Same-day debit posts immediately; ACH clears next business day.'
+  },
+  'Birch Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm customer authorization date and processing date match EpicLoan payoff quote. Use Interest Fee Adjustment calculator if EpicLoan processing amount differs.'
+  },
+  'Three Sticks Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Always verify pending ACH payments before quoting final PIF balance; mark Pending Payment Notification as NA when no pending draft exists.'
+  },
+  'Willow Lake Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Ensure customer care routing line (855) 857-5253 is included in Chat Desk follow-up script and verify verbal/written consent.'
+  },
+  'Deer Creek Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm payoff effective date against business-day calendar (skips weekends and federal holidays) and document Managed Fee variance when applicable.'
+  },
+  'Desert Ridge Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm 4-digit bank/card ending digits, read payoff authorization script, and send payment authorization email immediately after submission.'
+  },
+  'Rise Up Lending': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Double-check quote expiration date on PIF Quotes and confirm customer decision before pasting EpicLoan notation.'
+  },
+  'River Valley': {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Verify servicing line (833) 987-4837, confirm account last 4, and document all 9 lines of PAY IN FULL notation in EpicLoan.'
+  }
+};
+
+function getBrandQuickRef(brand) {
+  const activeBrand = payoffBrands.includes(brand) ? brand : payoffBrands[0];
+  const meta = brandQuickRefData[activeBrand] || {
+    cutoff: 'ACH Next Biz Day (4:00 PM CT)',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Verify customer care routing line, account last 4, and business-day processing date before submitting payoff.'
+  };
+  const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  return {
+    brand: activeBrand,
+    phone,
+    cutoff: meta.cutoff,
+    hours: meta.hours,
+    note: meta.note
+  };
+}
+
+function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false } = {}) {
+  if (!containerEl) return;
+  const info = getBrandQuickRef(brand);
+  containerEl.dataset.brand = info.brand;
+
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    containerEl.textContent = `${info.brand} | ${info.phone} | ${info.cutoff} | ${info.hours} | ${info.note}`;
+    return;
+  }
+
+  const prevExpanded = containerEl.dataset.expanded === 'true';
+  containerEl.replaceChildren();
+
+  const row = document.createElement('div');
+  row.className = 'quickref-row';
+
+  if (includeSelector) {
+    const label = document.createElement('label');
+    label.className = 'quickref-brand-picker';
+    const select = document.createElement('select');
+    select.id = 'notes-brand-select';
+    select.className = 'config-select quickref-brand-select';
+    select.setAttribute('aria-label', 'Active Servicing Brand');
+    for (const b of payoffBrands) {
+      const opt = document.createElement('option');
+      opt.value = b;
+      opt.textContent = b;
+      if (b === info.brand) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.addEventListener('change', () => {
+      syncBrandQuickRefStrips(select.value);
+    });
+    label.appendChild(select);
+    row.appendChild(label);
+  } else {
+    const brandBadge = document.createElement('span');
+    brandBadge.className = 'quickref-brand-badge';
+    brandBadge.textContent = info.brand;
+    row.appendChild(brandBadge);
+  }
+
+  const phoneBtn = document.createElement('button');
+  phoneBtn.type = 'button';
+  phoneBtn.className = 'quickref-pill quickref-phone-btn';
+  phoneBtn.title = `Copy ${info.brand} Customer Care phone`;
+  phoneBtn.textContent = `${info.phone} • Copy`;
+  phoneBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(info.phone);
+    } catch { }
+    phoneBtn.textContent = `${info.phone} • Copied!`;
+    setTimeout(() => { phoneBtn.textContent = `${info.phone} • Copy`; }, 1500);
+  });
+  row.appendChild(phoneBtn);
+
+  const cutoffPill = document.createElement('span');
+  cutoffPill.className = 'quickref-pill';
+  cutoffPill.textContent = info.cutoff;
+  row.appendChild(cutoffPill);
+
+  const hoursPill = document.createElement('span');
+  hoursPill.className = 'quickref-pill quickref-hours';
+  hoursPill.textContent = info.hours;
+  row.appendChild(hoursPill);
+
+  const noteSnippet = document.createElement('span');
+  noteSnippet.className = 'quickref-note-snippet';
+  noteSnippet.textContent = info.note;
+  row.appendChild(noteSnippet);
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'quickref-toggle-btn';
+  toggleBtn.setAttribute('aria-expanded', prevExpanded ? 'true' : 'false');
+  toggleBtn.textContent = prevExpanded ? 'Details ▴' : 'Details ▾';
+
+  const detailsBox = document.createElement('div');
+  detailsBox.className = 'quickref-details';
+  detailsBox.hidden = !prevExpanded;
+  detailsBox.textContent = `${info.brand} Servicing Note: ${info.note}`;
+
+  toggleBtn.addEventListener('click', () => {
+    const nextExpanded = detailsBox.hidden;
+    detailsBox.hidden = !nextExpanded;
+    containerEl.dataset.expanded = nextExpanded ? 'true' : 'false';
+    toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+    toggleBtn.textContent = nextExpanded ? 'Details ▴' : 'Details ▾';
+  });
+
+  row.appendChild(toggleBtn);
+  containerEl.appendChild(row);
+  containerEl.appendChild(detailsBox);
+}
+
+function syncBrandQuickRefStrips(brand) {
+  const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
+  if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
+    $('pay-brand').value = activeBrand;
+    if ($('pay-phone')) $('pay-phone').value = brandPhones[activeBrand] || defaultBrandPhones[activeBrand] || '';
+    if (typeof phoneNote === 'function') phoneNote();
+    if (typeof updateResponses === 'function') updateResponses();
+  }
+  renderBrandQuickRefStrip($('chat-brand-quickref'), activeBrand, { includeSelector: false });
+  renderBrandQuickRefStrip($('notes-brand-quickref'), activeBrand, { includeSelector: true });
+}
+
+function normalizeEpicDate(raw) {
+  if (!raw) return '';
+  const text = String(raw).trim();
+  const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = isoMatch[2].padStart(2, '0');
+    const d = isoMatch[3].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const usMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (usMatch) {
+    const m = usMatch[1].padStart(2, '0');
+    const d = usMatch[2].padStart(2, '0');
+    const y = usMatch[3].length === 2 ? `20${usMatch[3]}` : usMatch[3];
+    return `${y}-${m}-${d}`;
+  }
+  return '';
+}
+
+function formatParsedDollar(rawNum) {
+  if (!rawNum) return '';
+  const cents = parseCents(String(rawNum).replace(/,/g, ''));
+  if (!Number.isFinite(cents) || cents <= 0) return '';
+  return formatCurrency(cents);
+}
+
+function parseEpicLoanSummary(rawText) {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  const result = {
+    customerName: '',
+    pifAmount: '',
+    origInterest: '',
+    lastFour: '',
+    debitDate: '',
+    processingDate: '',
+    matchedFields: []
+  };
+  if (!text) return result;
+
+  // 1. Customer Name
+  const nameMatch = text.match(/(?:^|\n)\s*(?:customer\s*name|borrower\s*name|borrower|account\s*holder|customer|name)\s*[:\-]\s*([^\n\t|]+?)(?=\s{2,}|\t|\||$)/im);
+  if (nameMatch) {
+    const candidate = nameMatch[1].trim().replace(/\s+/g, ' ');
+    if (candidate && !/^(?:n\/?a|none|unknown|payoff|pif|amount|date|acct|account)$/i.test(candidate) && !/^\$?[\d,.]+$/.test(candidate)) {
+      result.customerName = candidate;
+      result.matchedFields.push({ key: 'customerName', label: 'Name', display: candidate });
+    }
+  }
+
+  // 2. Today's PIF / Payoff Amount
+  const pifMatch = text.match(/(?:today'?s\s*pif\s*amount|pif\s*amount|total\s*payoff|payoff\s*amount|payoff\s*quote|payoff\s*balance)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i)
+    || (/\b(?:payoff|pif)\b/i.test(text) ? text.match(/\$\s*([\d,]+\.\d{2})/) : null);
+  if (pifMatch) {
+    const formatted = formatParsedDollar(pifMatch[1]);
+    if (formatted) {
+      result.pifAmount = formatted;
+      result.matchedFields.push({ key: 'pifAmount', label: 'PIF Amount', display: formatted });
+    }
+  }
+
+  // 3. Original Interest Fee
+  const intMatch = text.match(/(?:original\s*(?:epicloan\s*)?interest(?:\s*fee)?|accrued\s*interest|interest\s*fee|finance\s*charge|interest\s*accrued)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  if (intMatch) {
+    const formatted = formatParsedDollar(intMatch[1]);
+    if (formatted) {
+      result.origInterest = formatted;
+      result.matchedFields.push({ key: 'origInterest', label: 'Interest Fee', display: formatted });
+    }
+  }
+
+  // 4. Account Last 4
+  const last4Match = text.match(/(?:account\s*ending\s*in|checking\s*ending\s*in|savings\s*ending\s*in|ending\s*in|last\s*4(?:\s*digits)?|acct\s*#?|account\s*#?)\s*[:\-#]?\s*(?:\.{2,}|\*{2,}|x{2,})?\s*(\d{4})\b/i)
+    || text.match(/(?:\*{3,4}|\.{3})\s*(\d{4})\b/);
+  if (last4Match) {
+    result.lastFour = last4Match[1];
+    result.matchedFields.push({ key: 'lastFour', label: 'Last 4', display: last4Match[1] });
+  }
+
+  // 5. Dates (ACH Debit / Due Date & Processing Date)
+  const debitMatch = text.match(/(?:ach\s*debit\s*date|debit\s*date|payment\s*date|next\s*due\s*date|due\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  if (debitMatch) {
+    const iso = normalizeEpicDate(debitMatch[1]);
+    if (iso) {
+      result.debitDate = iso;
+      result.matchedFields.push({ key: 'debitDate', label: 'Debit Date', display: iso });
+    }
+  }
+
+  const procMatch = text.match(/(?:pif\s*processing\s*date|processing\s*date|effective\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  if (procMatch) {
+    const iso = normalizeEpicDate(procMatch[1]);
+    if (iso) {
+      result.processingDate = iso;
+      result.matchedFields.push({ key: 'processingDate', label: 'Processing Date', display: iso });
+    }
+  }
+
+  return result;
+}
+
+let epicLoanToastTimer = null;
+function showEpicLoanToast(message) {
+  const toast = $('epicloan-extract-toast');
+  if (!toast || !message) return;
+  toast.textContent = message;
+  toast.classList?.add('show');
+  if (epicLoanToastTimer) clearTimeout(epicLoanToastTimer);
+  epicLoanToastTimer = setTimeout(() => {
+    toast.classList?.remove('show');
+  }, 4500);
+}
+
+function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
+  if (!parsed || !parsed.matchedFields || parsed.matchedFields.length === 0) return false;
+  const dateToUse = parsed.debitDate || parsed.processingDate;
+  const procToUse = parsed.processingDate || parsed.debitDate;
+
+  if (targetDesk === 'chat') {
+    if (parsed.customerName && $('pay-name')) $('pay-name').value = parsed.customerName;
+    if (parsed.pifAmount) {
+      if ($('pay-amount')) $('pay-amount').value = parsed.pifAmount;
+      if ($('quote-amount') && $('quote-view') && !$('quote-view').hidden) {
+        $('quote-amount').value = parsed.pifAmount;
+      }
+    }
+    if (parsed.origInterest && $('pay-originterest')) $('pay-originterest').value = parsed.origInterest;
+    if (parsed.lastFour && $('pay-lastfour')) $('pay-lastfour').value = parsed.lastFour;
+    if (dateToUse && $('pay-date')) {
+      $('pay-date').value = dateToUse;
+      manualPayDateSelected = true;
+    }
+    if (procToUse && $('quote-date') && $('quote-view') && !$('quote-view').hidden) {
+      $('quote-date').value = procToUse;
+    }
+    if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
+    if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
+    if (typeof updateResponses === 'function') updateResponses();
+  } else if (targetDesk === 'phone') {
+    if (currentEpicNoteId === 'note-pay-in-full') {
+      if (parsed.pifAmount && $('note-pifamount')) $('note-pifamount').value = parsed.pifAmount;
+      if (parsed.origInterest && $('note-originterest')) $('note-originterest').value = parsed.origInterest;
+      if (procToUse && $('note-procdate')) $('note-procdate').value = procToUse;
+      if (typeof updateNotes === 'function') updateNotes();
+    } else if (currentEpicNoteId) {
+      const activeNote = availableEpicNotes.find(n => n.id === currentEpicNoteId);
+      if (activeNote) {
+        const placeholders = parseTemplatePlaceholders(activeNote.body);
+        placeholders.forEach((p, idx) => {
+          const lower = p.label.toLowerCase();
+          let val = '';
+          if (/name|customer|borrower/.test(lower) && parsed.customerName) val = parsed.customerName;
+          else if ((p.type === 'currency' || /amount|payoff|pif|balance/.test(lower)) && parsed.pifAmount) val = parsed.pifAmount;
+          else if (/last\s*4|ending|acct|account/.test(lower) && parsed.lastFour) val = parsed.lastFour;
+          else if ((p.type === 'date' || /date/.test(lower)) && (procToUse || dateToUse)) val = procToUse || dateToUse;
+          if (val) {
+            setTemplateValue(activeNote.id, p.raw, val);
+            if ($(`dyn-field-${idx}`)) $(`dyn-field-${idx}`).value = val;
+          }
+        });
+        if (typeof updateDynamicNote === 'function') updateDynamicNote(activeNote);
+      }
+    }
+  }
+
+  const summary = parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ');
+  showEpicLoanToast(`Extracted: ${summary}`);
+  return true;
+}
+
+let epicLoanModalDesk = 'chat';
+let epicLoanLastTrigger = null;
+let epicLoanLastParsed = null;
+
+function openEpicLoanPasteModal(targetDesk, triggerEl = null) {
+  epicLoanModalDesk = targetDesk || 'chat';
+  epicLoanLastTrigger = triggerEl;
+  epicLoanLastParsed = null;
+  const modal = $('epicloan-paste-modal');
+  const input = $('epicloan-paste-input');
+  const preview = $('epicloan-parse-preview');
+  const applyBtn = $('epicloan-paste-apply');
+  if (!modal || !input) return;
+
+  input.value = '';
+  if (preview) {
+    preview.textContent = 'Waiting for EpicLoan text...';
+    preview.classList?.remove('has-matches', 'no-matches');
+  }
+  if (applyBtn) applyBtn.disabled = true;
+  modal.hidden = false;
+  setTimeout(() => { input.focus?.(); }, 10);
+}
+
+function closeEpicLoanPasteModal() {
+  const modal = $('epicloan-paste-modal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  epicLoanLastTrigger?.focus?.();
+}
+
+function refreshEpicLoanModalPreview() {
+  const input = $('epicloan-paste-input');
+  const preview = $('epicloan-parse-preview');
+  const applyBtn = $('epicloan-paste-apply');
+  if (!input) return;
+  const parsed = parseEpicLoanSummary(input.value);
+  epicLoanLastParsed = parsed;
+  const hasMatches = parsed.matchedFields.length > 0;
+  if (applyBtn) applyBtn.disabled = !hasMatches;
+  if (preview) {
+    preview.classList?.toggle('has-matches', hasMatches);
+    preview.classList?.toggle('no-matches', !hasMatches && Boolean(input.value.trim()));
+    preview.textContent = hasMatches
+      ? `Extracted: ${parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ')}`
+      : (input.value.trim() ? 'No EpicLoan fields recognized yet. Try pasting labeled lines (Customer Name, Payoff Amount, Last 4, Debit Date).' : 'Waiting for EpicLoan text...');
+  }
+}
+
+if ($('chat-paste-epicloan')) {
+  $('chat-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('chat', $('chat-paste-epicloan')));
+}
+if ($('notes-paste-epicloan')) {
+  $('notes-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('phone', $('notes-paste-epicloan')));
+}
+if ($('epicloan-modal-close')) $('epicloan-modal-close').addEventListener('click', closeEpicLoanPasteModal);
+if ($('epicloan-paste-cancel')) $('epicloan-paste-cancel').addEventListener('click', closeEpicLoanPasteModal);
+if ($('epicloan-paste-modal')) {
+  $('epicloan-paste-modal').addEventListener('click', (e) => {
+    if (e.target === $('epicloan-paste-modal')) closeEpicLoanPasteModal();
+  });
+}
+if ($('epicloan-paste-input')) {
+  $('epicloan-paste-input').addEventListener('input', refreshEpicLoanModalPreview);
+  $('epicloan-paste-input').addEventListener('paste', () => {
+    setTimeout(refreshEpicLoanModalPreview, 0);
+  });
+  $('epicloan-paste-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeEpicLoanPasteModal();
+    } else if (e.key === 'Enter' && !e.shiftKey && epicLoanLastParsed?.matchedFields?.length) {
+      e.preventDefault();
+      if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) closeEpicLoanPasteModal();
+    }
+  });
+}
+if ($('epicloan-paste-apply')) {
+  $('epicloan-paste-apply').addEventListener('click', () => {
+    if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) {
+      closeEpicLoanPasteModal();
+    }
+  });
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('epicloan-paste-modal') && !$('epicloan-paste-modal').hidden) {
+      closeEpicLoanPasteModal();
+    }
+  });
+}
+syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
+
+// ─── 4-Slot Multi-Customer Chat Desk Session Tabs ───────────────────────────
+const CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
+const CHAT_SLOT_COUNT = 4;
+let activeChatSlotIndex = 0;
+let isRestoringChatSlot = false;
+let chatSlotsInitialized = false;
+
+function createEmptyChatSlot(today = getUsBusinessToday()) {
+  const defaultBrand = payoffBrands[0];
+  return {
+    section: 'formatter',
+    payoffMode: true,
+    brand: defaultBrand,
+    payName: '',
+    payAmount: '$',
+    payEpicAmount: '$',
+    payAuthDate: today,
+    payDate: getNextBusinessDay(today),
+    manualPayDateSelected: false,
+    payLastFour: '',
+    payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    payMethod: '',
+    payDisclosure: '',
+    payPending: 'NA',
+    payAuthEmail: '',
+    payOrigInterest: '$',
+    payAdjustmentConfirmed: false,
+    payCurrentAdjustmentNotation: '',
+    payAppliedManagedFee: '',
+    payAdjManualState: null,
+    prevPayDiffNonZero: false,
+    quoteAmount: '$',
+    quoteDate: today,
+    quoteDecision: '',
+    quotePending: 'NA',
+    raw: '',
+    label: 'short',
+    timestamps: false,
+    system: true,
+    customer: '',
+    agent: '',
+    openingSpeaker: ''
+  };
+}
+
+let chatSessionSlots = Array.from({ length: CHAT_SLOT_COUNT }, () => createEmptyChatSlot());
+
+function isChatSlotPopulated(slot) {
+  if (!slot) return false;
+  return Boolean(
+    String(slot.payName || '').trim() ||
+    hasCurrencyDigits(slot.payAmount) ||
+    hasCurrencyDigits(slot.payEpicAmount) ||
+    hasCurrencyDigits(slot.payOrigInterest) ||
+    hasCurrencyDigits(slot.quoteAmount) ||
+    String(slot.payLastFour || '').trim() ||
+    String(slot.payMethod || '').trim() ||
+    String(slot.payDisclosure || '').trim() ||
+    String(slot.payAuthEmail || '').trim() ||
+    String(slot.quoteDecision || '').trim() ||
+    (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
+    (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
+    Boolean(slot.payAdjustmentConfirmed) ||
+    String(slot.raw || '').trim()
+  );
+}
+
+function getBrandInitials(brand) {
+  return String(brand || payoffBrands[0])
+    .trim()
+    .split(/\s+/)
+    .map(w => w[0]?.toUpperCase() || '')
+    .join('') || 'MM';
+}
+
+function formatChatSlotSummary(slot) {
+  if (!slot || !isChatSlotPopulated(slot)) return 'Empty';
+  const initials = getBrandInitials(slot.brand);
+  const modeLabel = (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+    ? 'Formatter'
+    : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const name = String(slot.payName || '').trim();
+  return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
+}
+
+function persistChatSlots() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.setItem === 'function') {
+      sessionStorage.setItem(CHAT_SLOTS_STORAGE_KEY, JSON.stringify({
+        activeIndex: activeChatSlotIndex,
+        slots: chatSessionSlots
+      }));
+    }
+  } catch { }
+}
+
+function snapshotActiveChatSlot() {
+  const prev = chatSessionSlots[activeChatSlotIndex] || createEmptyChatSlot();
+  const inChatTool = currentSection === 'formatter' || currentSection === 'payoff' || currentSection === 'quote';
+  const nextPayoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection === 'quote' ? false : prev.payoffMode);
+  const brand = $('pay-brand')?.value || prev.brand || payoffBrands[0];
+  chatSessionSlots[activeChatSlotIndex] = {
+    section: inChatTool ? currentSection : (prev.section || 'formatter'),
+    payoffMode: Boolean(nextPayoffMode),
+    brand,
+    payName: $('pay-name') ? $('pay-name').value : prev.payName,
+    payAmount: $('pay-amount') ? $('pay-amount').value : prev.payAmount,
+    payEpicAmount: $('pay-epicamount') ? $('pay-epicamount').value : prev.payEpicAmount,
+    payAuthDate: $('pay-authdate') ? $('pay-authdate').value : prev.payAuthDate,
+    payDate: $('pay-date') ? $('pay-date').value : prev.payDate,
+    manualPayDateSelected: Boolean(manualPayDateSelected),
+    payLastFour: $('pay-lastfour') ? $('pay-lastfour').value : prev.payLastFour,
+    payPhone: $('pay-phone') ? $('pay-phone').value : prev.payPhone,
+    payMethod: $('pay-method') ? $('pay-method').value : prev.payMethod,
+    payDisclosure: $('pay-disclosure') ? $('pay-disclosure').value : prev.payDisclosure,
+    payPending: $('pay-pending') ? $('pay-pending').value : prev.payPending,
+    payAuthEmail: $('pay-authemail') ? $('pay-authemail').value : prev.payAuthEmail,
+    payOrigInterest: $('pay-originterest') ? $('pay-originterest').value : prev.payOrigInterest,
+    payAdjustmentConfirmed: Boolean(payAdjustmentConfirmed),
+    payCurrentAdjustmentNotation: payCurrentAdjustmentNotation || '',
+    payAppliedManagedFee: payAppliedManagedFee || '',
+    payAdjManualState: payAdjManualState ?? null,
+    prevPayDiffNonZero: Boolean(prevPayDiffNonZero),
+    quoteAmount: $('quote-amount') ? $('quote-amount').value : prev.quoteAmount,
+    quoteDate: $('quote-date') ? $('quote-date').value : prev.quoteDate,
+    quoteDecision: $('quote-decision') ? $('quote-decision').value : prev.quoteDecision,
+    quotePending: $('quote-pending') ? $('quote-pending').value : prev.quotePending,
+    raw: $('raw') ? $('raw').value : prev.raw,
+    label: $('label') ? $('label').value : prev.label,
+    timestamps: $('timestamps') ? Boolean($('timestamps').checked) : Boolean(prev.timestamps),
+    system: $('system') ? Boolean($('system').checked) : Boolean(prev.system),
+    customer: $('customer') ? $('customer').value : prev.customer,
+    agent: $('agent') ? $('agent').value : prev.agent,
+    openingSpeaker: $('opening-speaker') ? $('opening-speaker').value : prev.openingSpeaker
+  };
+  persistChatSlots();
+}
+
+function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
+  if (!slot) return;
+  isRestoringChatSlot = true;
+  try {
+    const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
+    if ($('pay-brand')) $('pay-brand').value = activeBrand;
+    if ($('pay-phone')) {
+      $('pay-phone').value = slot.payPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    }
+    if ($('pay-name')) $('pay-name').value = slot.payName ?? '';
+    if ($('pay-amount')) $('pay-amount').value = slot.payAmount || '$';
+    if ($('pay-epicamount')) $('pay-epicamount').value = slot.payEpicAmount || '$';
+    if ($('pay-authdate')) $('pay-authdate').value = slot.payAuthDate || getUsBusinessToday();
+    if ($('pay-date')) $('pay-date').value = slot.payDate || getNextBusinessDay(getUsBusinessToday());
+    manualPayDateSelected = Boolean(slot.manualPayDateSelected);
+    if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
+    if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
+    if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure ?? '';
+    if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
+    if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail ?? '';
+    if ($('pay-originterest')) $('pay-originterest').value = slot.payOrigInterest || '$';
+
+    payAdjustmentConfirmed = Boolean(slot.payAdjustmentConfirmed);
+    payCurrentAdjustmentNotation = slot.payCurrentAdjustmentNotation || '';
+    payAppliedManagedFee = slot.payAppliedManagedFee || '';
+    payAdjManualState = slot.payAdjManualState ?? null;
+    prevPayDiffNonZero = Boolean(slot.prevPayDiffNonZero);
+
+    if ($('quote-amount')) $('quote-amount').value = slot.quoteAmount || '$';
+    if ($('quote-date')) $('quote-date').value = slot.quoteDate || getUsBusinessToday();
+    if ($('quote-decision')) $('quote-decision').value = slot.quoteDecision ?? '';
+    if ($('quote-pending')) $('quote-pending').value = slot.quotePending || 'NA';
+
+    if ($('raw')) $('raw').value = slot.raw ?? '';
+    if ($('label') && slot.label) $('label').value = slot.label;
+    if ($('timestamps')) $('timestamps').checked = Boolean(slot.timestamps);
+    if ($('system')) $('system').checked = slot.system !== undefined ? Boolean(slot.system) : true;
+    if ($('customer')) $('customer').value = slot.customer ?? '';
+    if ($('agent')) $('agent').value = slot.agent ?? '';
+    if ($('opening-speaker')) $('opening-speaker').value = slot.openingSpeaker ?? '';
+
+    if (typeof responseMode === 'function') responseMode(Boolean(slot.payoffMode));
+    if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
+      const targetSection = (slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'formatter';
+      showSection(targetSection);
+    }
+
+    syncBrandQuickRefStrips(activeBrand);
+    if (typeof update === 'function') update(false);
+    if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
+    if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
+    if (typeof updateResponses === 'function') updateResponses();
+  } finally {
+    isRestoringChatSlot = false;
+  }
+}
+
+function renderChatSessionTabs() {
+  const container = $('chat-session-tabs');
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  container.replaceChildren();
+
+  chatSessionSlots.forEach((slot, idx) => {
+    const isActive = idx === activeChatSlotIndex;
+    const populated = isChatSlotPopulated(slot);
+    const item = document.createElement('div');
+    item.className = `chat-slot-item${isActive ? ' active' : ''}${populated ? ' populated' : ''}`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-slot-btn';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.dataset.slotIndex = String(idx);
+
+    const dot = document.createElement('span');
+    dot.className = `chat-slot-dot slot-${idx + 1}`;
+    dot.setAttribute('aria-hidden', 'true');
+
+    const title = document.createElement('span');
+    title.className = 'chat-slot-title';
+    title.textContent = `Chat ${idx + 1}`;
+
+    const summary = document.createElement('span');
+    summary.className = 'chat-slot-summary';
+    summary.textContent = formatChatSlotSummary(slot);
+
+    btn.appendChild(dot);
+    btn.appendChild(title);
+    btn.appendChild(summary);
+    btn.addEventListener('click', () => switchChatSlot(idx));
+    item.appendChild(btn);
+
+    if (populated || isActive) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'chat-slot-reset';
+      resetBtn.title = `Clear Chat ${idx + 1}`;
+      resetBtn.setAttribute('aria-label', `Clear Chat ${idx + 1}`);
+      resetBtn.textContent = '\u00d7';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetChatSlot(idx);
+      });
+      item.appendChild(resetBtn);
+    }
+
+    container.appendChild(item);
+  });
+}
+
+function syncActiveChatSlotSummary() {
+  if (isRestoringChatSlot || !chatSlotsInitialized) return;
+  snapshotActiveChatSlot();
+  renderChatSessionTabs();
+}
+
+function switchChatSlot(index) {
+  if (index < 0 || index >= CHAT_SLOT_COUNT || index === activeChatSlotIndex) return;
+  snapshotActiveChatSlot();
+  activeChatSlotIndex = index;
+  loadChatSlotIntoDom(chatSessionSlots[activeChatSlotIndex], { switchSection: true });
+  persistChatSlots();
+  renderChatSessionTabs();
+}
+
+function resetChatSlot(index, { keepCurrentView = false } = {}) {
+  if (index < 0 || index >= CHAT_SLOT_COUNT) return;
+  const fresh = createEmptyChatSlot();
+  if (keepCurrentView && index === activeChatSlotIndex) {
+    fresh.section = (currentSection === 'quote' || currentSection === 'payoff') ? currentSection : 'formatter';
+    fresh.payoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection !== 'quote');
+  }
+  chatSessionSlots[index] = fresh;
+  if (index === activeChatSlotIndex) {
+    loadChatSlotIntoDom(fresh, { switchSection: !keepCurrentView });
+  }
+  persistChatSlots();
+  renderChatSessionTabs();
+}
+
+function restoreChatSlots() {
+  let hasSavedSlots = false;
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.getItem === 'function') {
+      const raw = sessionStorage.getItem(CHAT_SLOTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.slots) && parsed.slots.length === CHAT_SLOT_COUNT) {
+          chatSessionSlots = parsed.slots.map(s => ({ ...createEmptyChatSlot(), ...(s || {}) }));
+          const idx = Number(parsed.activeIndex);
+          activeChatSlotIndex = Number.isInteger(idx) && idx >= 0 && idx < CHAT_SLOT_COUNT ? idx : 0;
+          hasSavedSlots = true;
+        }
+      }
+    }
+  } catch { }
+  chatSlotsInitialized = true;
+  if (hasSavedSlots) {
+    loadChatSlotIntoDom(chatSessionSlots[activeChatSlotIndex], { switchSection: false });
+  } else {
+    snapshotActiveChatSlot();
+  }
+  renderChatSessionTabs();
+}
 
 // ─── PIF Quote to Pay Off Script Handoff Controller (Task 4) ─────────────────
 function proceedQuoteToPayoff() {
@@ -1250,30 +2212,7 @@ if ($('quote-to-notes')) $('quote-to-notes').onclick = () => {
 if ($('btn-proceed-payoff')) $('btn-proceed-payoff').onclick = proceedQuoteToPayoff;
 if ($('quote-decision')) $('quote-decision').addEventListener('change', updateResponses);
 if ($('response-clear')) $('response-clear').onclick = () => {
-  for (const id of ['pay-name', 'pay-lastfour']) {
-    if ($(id)) $(id).value = '';
-  }
-  for (const id of ['quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
-    if ($(id)) $(id).value = '$';
-  }
-  if ($('quote-decision')) $('quote-decision').value = '';
-  if ($('quote-pending')) $('quote-pending').value = 'NA';
-  for (const id of ['pay-method', 'pay-disclosure', 'pay-authemail']) {
-    if ($(id)) $(id).value = '';
-  }
-  payAdjustmentConfirmed = false;
-  payCurrentAdjustmentNotation = '';
-  payAppliedManagedFee = '';
-  payAdjManualState = null;
-  prevPayDiffNonZero = false;
-  if ($('pay-pending')) $('pay-pending').value = 'NA';
-  manualPayDateSelected = false;
-  const usToday = getUsBusinessToday();
-  if ($('quote-date')) $('quote-date').value = usToday;
-  if ($('pay-authdate')) $('pay-authdate').value = usToday;
-  if ($('pay-date')) $('pay-date').value = getNextBusinessDay(usToday);
-  updatePayDateWarning();
-  updateResponses();
+  resetChatSlot(activeChatSlotIndex, { keepCurrentView: true });
 };
 
 async function copyResponse(id, section) {
@@ -5356,9 +6295,11 @@ function showSection(section) {
   if (isHome || isBank) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
+    if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
   } else {
     if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone';
     if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat';
+    if ($('chat-session-bar')) $('chat-session-bar').hidden = currentDesk !== 'chat';
   }
 
   if (section === 'quote') {
@@ -5872,6 +6813,7 @@ updateCategoryChipCounts();
 
 // Restore Route on Init
 restoreRoute();
+restoreChatSlots();
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -5928,6 +6870,16 @@ if (typeof module !== 'undefined' && module.exports) {
     hasCurrencyDigits,
     syncRequiredFieldHighlights,
     renderBlockerBanner,
+    smoothCenterElement,
+    handleRequiredFieldCompletion,
+    parseEpicLoanSummary,
+    getBrandQuickRef,
+    syncBrandQuickRefStrips,
+    brandQuickRefData,
+    switchChatSlot,
+    resetChatSlot,
+    formatChatSlotSummary,
+    getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
 }
