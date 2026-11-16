@@ -2276,7 +2276,6 @@ function syncBrandQuickRefStrips(brand) {
       $('chat-brand-logo-badge').innerHTML = info.logoSvg || '';
     }
   }
-  renderBrandQuickRefStrip($('notes-brand-quickref'), activeBrand, { includeSelector: true });
 }
 
 function normalizeEpicDate(raw) {

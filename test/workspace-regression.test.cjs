@@ -774,29 +774,26 @@ test('parseEpicLoanSummary extracts labeled EpicLoan fields and leaves unmatched
   assert.equal(partial.processingDate, '');
 });
 
-test('Brand Quick-Ref Strip updates dynamically when selected brand changes and DOM IDs are unique', () => {
+test('Brand Quick-Ref Strips are removed from DOM while syncBrandQuickRefStrips updates brand state cleanly', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'chat-paste-epicloan', 'notes-paste-epicloan', 'epicloan-paste-modal',
-    'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast',
-    'notes-brand-quickref'
+    'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
   assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip is removed');
+  assert.equal((html.match(/id="notes-brand-quickref"/g) || []).length, 0, 'Phone Desk Quick-Ref Strip is removed');
 
   const els = {
     'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
-    'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
-    'notes-brand-quickref': { dataset: {}, textContent: '' }
+    'pay-phone': { value: '(844) 456-4686', addEventListener() { } }
   };
   const { api } = loadApp(els);
 
   api.syncBrandQuickRefStrips('Willow Lake Lending');
   assert.equal(els['pay-brand'].value, 'Willow Lake Lending');
   assert.equal(els['pay-phone'].value, '(855) 857-5253');
-  assert.equal(els['notes-brand-quickref'].dataset.brand, 'Willow Lake Lending');
-  assert.match(els['notes-brand-quickref'].textContent, /\(855\) 857-5253/);
 
   const ref = api.getBrandQuickRef('River Valley');
   assert.equal(ref.phone, '(833) 987-4837');
@@ -912,8 +909,7 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
     'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
     'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
     'payoff-brand-toolbar': makeStyleTarget(),
-    'chat-brand-logo-badge': makeStyleTarget(),
-    'notes-brand-quickref': makeStyleTarget()
+    'chat-brand-logo-badge': makeStyleTarget()
   };
 
   const { api } = loadApp(els);
@@ -944,7 +940,6 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-primary'), '#C61D4B');
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-secondary'), '#29172B');
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-text'), '#FFFFFF');
-  assert.equal(els['notes-brand-quickref'].style.getPropertyValue('--brand-primary'), '#C61D4B');
   assert.match(els['chat-brand-logo-badge'].innerHTML, /#C61D4B/);
 });
 
