@@ -2538,9 +2538,9 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payLastFour: '',
     payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
     payMethod: '',
-    payDisclosure: '',
+    payDisclosure: 'Y',
     payPending: 'NA',
-    payAuthEmail: '',
+    payAuthEmail: 'Y',
     payOrigInterest: '$',
     payAdjustmentConfirmed: false,
     payCurrentAdjustmentNotation: '',
@@ -2614,8 +2614,8 @@ function isChatSlotPopulated(slot) {
     hasCurrencyDigits(slot.quoteAmount) ||
     String(slot.payLastFour || '').trim() ||
     String(slot.payMethod || '').trim() ||
-    String(slot.payDisclosure || '').trim() ||
-    String(slot.payAuthEmail || '').trim() ||
+    (String(slot.payDisclosure || 'Y').trim() && String(slot.payDisclosure).trim() !== 'Y') ||
+    (String(slot.payAuthEmail || 'Y').trim() && String(slot.payAuthEmail).trim() !== 'Y') ||
     String(slot.quoteDecision || '').trim() ||
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
@@ -2669,8 +2669,8 @@ function formatChatSlotSummary(slot) {
     hasCurrencyDigits(slot.quoteAmount) ||
     String(slot.payLastFour || '').trim() ||
     String(slot.payMethod || '').trim() ||
-    String(slot.payDisclosure || '').trim() ||
-    String(slot.payAuthEmail || '').trim() ||
+    (String(slot.payDisclosure || 'Y').trim() && String(slot.payDisclosure).trim() !== 'Y') ||
+    (String(slot.payAuthEmail || 'Y').trim() && String(slot.payAuthEmail).trim() !== 'Y') ||
     String(slot.quoteDecision || '').trim() ||
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
@@ -2805,9 +2805,9 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     manualPayDateSelected = Boolean(slot.manualPayDateSelected);
     if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
     if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
-    if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure ?? '';
+    if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
     if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
-    if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail ?? '';
+    if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
     if ($('pay-originterest')) $('pay-originterest').value = slot.payOrigInterest || '$';
 
     payAdjustmentConfirmed = Boolean(slot.payAdjustmentConfirmed);
@@ -6837,18 +6837,20 @@ function renderBrandCards() {
     applyBrandThemeVars(card, info);
 
     card.innerHTML = `
-      <div class="brand-card-info">
-        <div class="brand-card-title-row">
-          <span class="brand-logo-wrap" style="width: 22px; height: 22px;" aria-hidden="true">${info.logoSvg}</span>
+      <div class="brand-card-header">
+        <span class="brand-logo" aria-hidden="true">${info.logoSvg}</span>
+        <div class="brand-card-heading">
           <h3>${brand}</h3>
           <span class="brand-card-badge">${getBrandInitials(brand)}</span>
         </div>
-        <div class="brand-card-phone">${phone}</div>
       </div>
-      <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-phone="${phone}" type="button" title="Copy ${brand} phone number">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-        <span>Copy</span>
-      </button>
+      <div class="brand-card-footer">
+        <div class="brand-card-phone">${phone}</div>
+        <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-phone="${phone}" type="button" title="Copy ${brand} phone number">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
     `;
     container.appendChild(card);
   });

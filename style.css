@@ -1675,8 +1675,20 @@ select.is-field-guided {
 
 .brand-directory-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .brand-directory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .brand-directory-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .brand-card {
@@ -1686,21 +1698,73 @@ select.is-field-guided {
   border-radius: var(--radius-md);
   padding: 14px 16px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
   gap: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-width: 0;
   transition: all var(--transition-fast);
 }
 
-.brand-card-title-row {
+.brand-card-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 10px;
+  min-width: 0;
 }
 
-.brand-card-title-row h3 {
+.brand-logo {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  max-width: 38px;
+  max-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.brand-logo svg,
+.brand-logo img,
+.brand-card .brand-logo-wrap svg {
+  width: 32px;
+  height: 32px;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.brand-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.brand-card-heading h3 {
+  font-size: 13px;
+  font-weight: 600;
   margin: 0;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.brand-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .brand-card-badge {
@@ -1713,6 +1777,7 @@ select.is-field-guided {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
+  flex-shrink: 0;
 }
 
 .brand-card:hover {
@@ -1721,17 +1786,13 @@ select.is-field-guided {
   background: var(--bg-card-hover);
 }
 
-.brand-card-info h3 {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 4px;
-  color: var(--text-primary);
-}
-
 .brand-card-phone {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==========================================================================

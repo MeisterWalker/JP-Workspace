@@ -226,30 +226,30 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
   }
-    assert.doesNotMatch(payoff, /id="pay-fees"/, 'Redundant manual #pay-fees input removed from Chat Desk');
-    assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
-    const pendingSelect = payoff.match(/<select[^>]*id="pay-pending"[\s\S]*?<\/select>/);
-    assert.ok(pendingSelect, 'pay-pending must be a <select> dropdown');
-    assert.match(pendingSelect[0], /<option value="NA" selected>NA \(Not Applicable\)<\/option>/, 'pending payment defaults to NA');
-    assert.match(pendingSelect[0], /<option value="Y">Y \(Yes\)<\/option>/);
-    assert.match(pendingSelect[0], /<option value="N">N \(No\)<\/option>/);
-    const leftPanel = payoff.slice(0, payoff.indexOf('class="staged-deck"'));
-    const rightPanel = payoff.slice(payoff.indexOf('class="staged-deck"'));
-    assert.doesNotMatch(leftPanel, /id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card moved out of left panel');
-    assert.match(rightPanel, /<details[^>]*id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card is a collapsible <details> in right column');
-    assert.ok(rightPanel.indexOf('id="pay-interest-adj-box"') < rightPanel.indexOf('id="question-prompt-text"'), 'Chat Desk Managed Fee card sits at the top of the right column');
-    for (const id of [
-      'pay-epicamount', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
-      'pay-interest-adj-box', 'pay-adj-interest-badge', 'pay-originterest', 'pay-adj-proc-diff',
-      'pay-adj-interest-val', 'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-label', 'pay-adj-red-guidance-box',
-      'pay-adj-guidance-amount-val', 'pay-copy-adj-fee-direct-btn', 'pay-copy-adj-direct-label',
-      'pay-adj-red-fee', 'pay-adj-red-diff', 'pay-adj-notation-box', 'pay-adj-notation-code',
-      'pay-adj-notation-status', 'pay-adj-apply-btn', 'pay-adj-apply-label', 'pay-copy-fee-notation',
-      'pay-copy-fee-label', 'pay-adj-clear-btn'
-    ]) {
-      assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
-    }
-  });
+  assert.doesNotMatch(payoff, /id="pay-fees"/, 'Redundant manual #pay-fees input removed from Chat Desk');
+  assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
+  const pendingSelect = payoff.match(/<select[^>]*id="pay-pending"[\s\S]*?<\/select>/);
+  assert.ok(pendingSelect, 'pay-pending must be a <select> dropdown');
+  assert.match(pendingSelect[0], /<option value="NA" selected>NA \(Not Applicable\)<\/option>/, 'pending payment defaults to NA');
+  assert.match(pendingSelect[0], /<option value="Y">Y \(Yes\)<\/option>/);
+  assert.match(pendingSelect[0], /<option value="N">N \(No\)<\/option>/);
+  const leftPanel = payoff.slice(0, payoff.indexOf('class="staged-deck"'));
+  const rightPanel = payoff.slice(payoff.indexOf('class="staged-deck"'));
+  assert.doesNotMatch(leftPanel, /id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card moved out of left panel');
+  assert.match(rightPanel, /<details[^>]*id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card is a collapsible <details> in right column');
+  assert.ok(rightPanel.indexOf('id="pay-interest-adj-box"') < rightPanel.indexOf('id="question-prompt-text"'), 'Chat Desk Managed Fee card sits at the top of the right column');
+  for (const id of [
+    'pay-epicamount', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
+    'pay-interest-adj-box', 'pay-adj-interest-badge', 'pay-originterest', 'pay-adj-proc-diff',
+    'pay-adj-interest-val', 'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-label', 'pay-adj-red-guidance-box',
+    'pay-adj-guidance-amount-val', 'pay-copy-adj-fee-direct-btn', 'pay-copy-adj-direct-label',
+    'pay-adj-red-fee', 'pay-adj-red-diff', 'pay-adj-notation-box', 'pay-adj-notation-code',
+    'pay-adj-notation-status', 'pay-adj-apply-btn', 'pay-adj-apply-label', 'pay-copy-fee-notation',
+    'pay-copy-fee-label', 'pay-adj-clear-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  }
+});
 test('Chat Desk fee calculator computes difference, applies to note, and resets on Clear Details', () => {
   const els = {};
   const makeEl = (id, value = '') => {
@@ -567,7 +567,7 @@ test('System-wide required-field highlighter and hard output gate block incomple
         contains: c => classes.has(c),
         toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
       },
-      addEventListener() {}, focus() {}, scrollIntoView() {},
+      addEventListener() { }, focus() { }, scrollIntoView() { },
       ...extra
     };
     return els[id];
@@ -821,6 +821,7 @@ test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only 
         toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
       },
       add() { },
+      focus() { },
       setAttribute() { },
       addEventListener() { },
       ...extra
@@ -970,6 +971,7 @@ test('formatNotationWithTitle prepends Subject Title once website-wide across Ph
         toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
       },
       add() { },
+      focus() { },
       setAttribute() { },
       addEventListener() { }
     };
@@ -1333,6 +1335,7 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
         toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
       },
       add() { },
+      focus() { },
       setAttribute() { },
       addEventListener() { }
     };
@@ -1401,6 +1404,80 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
   assert.equal(els['rescind-reason'].value, '');
   api.switchChatSlot(0);
   assert.equal(els['rescind-reason'].value, 'Changed mind');
+});
+
+test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) apply on load and reset in both Desks', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="pay-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="pay-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="pay-authemail"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="note-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="note-pendingnotify"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="note-authemail"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  for (const [id, val] of [
+    ['pay-brand', 'Minto Money'], ['pay-name', ''], ['pay-amount', '$'], ['pay-epicamount', '$'],
+    ['pay-originterest', '$'], ['pay-authdate', '2026-11-16'], ['pay-date', '2026-11-17'],
+    ['pay-lastfour', ''], ['pay-phone', '(844) 456-4686'], ['pay-method', ''],
+    ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['quote-amount', '$'], ['quote-date', '2026-11-16'], ['quote-decision', ''], ['quote-pending', 'NA'],
+    ['note-reqdate', '2026-11-16'], ['note-procdate', '2026-11-17'],
+    ['note-pifamount', '$'], ['note-epicamount', '$'], ['note-originterest', '$'],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y'],
+    ['payoff-notation-output', ''], ['payoff-notation-status', ''], ['copy-payoff-notation', ''],
+    ['note-output', ''], ['copy-note', ''], ['note-ready-status', ''], ['note-reset', ''], ['response-clear', '']
+  ]) makeEl(id, val);
+
+  const { context, api } = loadApp(els);
+  context.updateResponses();
+  assert.equal(els['pay-disclosure'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-authemail'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-name'].classList.contains('is-field-guided'), true);
+
+  // Switch to N, then Clear Details in Chat Desk -> restores Y / NA / Y
+  els['pay-disclosure'].value = 'N';
+  els['pay-pending'].value = 'Y';
+  els['pay-authemail'].value = 'N';
+  els['response-clear'].onclick();
+  assert.equal(els['pay-disclosure'].value, 'Y');
+  assert.equal(els['pay-pending'].value, 'NA');
+  assert.equal(els['pay-authemail'].value, 'Y');
+  assert.equal(els['pay-disclosure'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-authemail'].classList.contains('is-field-missing'), false);
+
+  // Switch to N in Phone Desk, then Reset Form -> restores Y / NA / Y
+  context.selectEpicNote('note-pay-in-full');
+  els['note-disclosure'].value = 'N';
+  els['note-pendingnotify'].value = 'Y';
+  els['note-authemail'].value = 'N';
+  els['note-reset'].onclick();
+  assert.equal(els['note-disclosure'].value, 'Y');
+  assert.equal(els['note-pendingnotify'].value, 'NA');
+  assert.equal(els['note-authemail'].value, 'Y');
+  assert.equal(api.getChatSessionState().slots[1].payDisclosure, 'Y');
+  assert.equal(api.getChatSessionState().slots[1].payPending, 'NA');
+  assert.equal(api.getChatSessionState().slots[1].payAuthEmail, 'Y');
 });
 
 test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
