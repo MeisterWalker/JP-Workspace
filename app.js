@@ -961,6 +961,7 @@ function responseMode(mode) {
   if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
   if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
   if ($('rescind-view')) $('rescind-view').hidden = true;
+  if ($('top-up-view')) $('top-up-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -985,13 +986,14 @@ const CHAT_CANNED_SCRIPTS = [
   { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
   { id: 'loan-transfers', label: 'Loan Transfers — Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
   { id: 'loan-originations', label: 'Loan Originations — Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
-  { id: 'rescind', label: 'Rescind Payment Disclosure — Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' }
+  { id: 'rescind', label: 'Rescind Payment Disclosure — Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
+  { id: 'top-up', label: "Top Up's — Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -1002,6 +1004,7 @@ function setChatActiveScript(scriptId) {
     if ($('pay-view')) $('pay-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
@@ -1011,6 +1014,7 @@ function setChatActiveScript(scriptId) {
     if ($('pay-view')) $('pay-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
@@ -1020,10 +1024,21 @@ function setChatActiveScript(scriptId) {
     if ($('pay-view')) $('pay-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = false;
     if (typeof updateRescind === 'function') updateRescind();
     globalThis.JPUsage?.setTool('rescind');
+  } else if (target === 'top-up') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = false;
+    if (typeof updateTopUp === 'function') updateTopUp();
+    globalThis.JPUsage?.setTool('top-up');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -1036,7 +1051,7 @@ function filterChatCannedScripts() {
   if ($('chat-canned-search-clear')) $('chat-canned-search-clear').hidden = !q;
 
   const filtered = CHAT_CANNED_SCRIPTS.filter(item => {
-    const catOk = activeChatCannedCat === 'all' || item.category === activeChatCannedCat;
+    const catOk = Boolean(q) || activeChatCannedCat === 'all' || item.category === activeChatCannedCat;
     if (!catOk) return false;
     if (!q) return true;
     return item.label.toLowerCase().includes(q) || item.keywords.includes(q);
@@ -1057,7 +1072,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'rescind' || /\brescind|\bcancel|\bcancellation/i.test(q)) {
+      if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
+        setChatActiveScript('top-up');
+      } else if (filtered[0].id === 'rescind' || /\brescind|\bcancel|\bcancellation/i.test(q)) {
         setChatActiveScript('rescind');
       } else if (filtered[0].id === 'loan-originations' || /\bloan\s*origination|\borigination\b|\bqualification\b|\baccepted\b/i.test(q)) {
         setChatActiveScript('loan-originations');
@@ -1068,6 +1085,8 @@ function filterChatCannedScripts() {
       } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
         responseMode('pay');
       }
+    } else if (activeChatCannedCat === 'top-up') {
+      setChatActiveScript('top-up');
     } else if (activeChatCannedCat === 'rescind') {
       setChatActiveScript('rescind');
     } else if (activeChatCannedCat === 'loan-originations') {
@@ -1902,6 +1921,175 @@ if ($('copy-rescind-script')) {
 if ($('copy-rescind-notation')) {
   $('copy-rescind-notation').onclick = () => copyNotationOutput('rescind-notation-output', 'copy-rescind-notation', 'Copy Notation', 'rescind');
 }
+
+// ─── Top Up's Script & EpicLoan Notation Controller ──────────────────────────
+let tuTotalOverridden = false;
+
+function makeTopUpPart1({
+  origPrincipal,
+  topUpAmount,
+  totalNewLoan,
+  regularPayment,
+  firstPayDate,
+  pifFirstDate,
+  apr,
+  termMonths
+}) {
+  const orig = responseAmount(origPrincipal);
+  const topUp = responseAmount(topUpAmount);
+  const total = responseAmount(totalNewLoan);
+  const reg = responseAmount(regularPayment);
+  const firstDate = responseDate(firstPayDate) ? formatDateMMDDYYYY(firstPayDate) : '';
+  const pif = responseAmount(pifFirstDate);
+  const aprVal = formatLoanTransferApr(apr);
+  const term = String(termMonths || '').trim();
+
+  if (!orig || !topUp || !total || !reg || !firstDate || !pif || !aprVal || !/^\d+$/.test(term) || Number(term) <= 0) {
+    return '';
+  }
+
+  return `I am required to verbally review the terms of your loan, and it is important that I have your full attention. Today we transferred the remaining principal balance of your previous loan in the amount of ${orig}, and you were approved for additional funds in the amount of ${topUp}. The total amount financed is ${total}. Your regular payment is ONLY ${reg}, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of ${firstDate} is ${pif}. Your APR is ${aprVal}%, and the term of the loan is ${term} months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?`;
+}
+
+function makeTopUpNotation({
+  termsRead,
+  eSigned,
+  followUpTime
+}) {
+  const terms = String(termsRead || '').trim();
+  const signed = String(eSigned || '').trim();
+  const fup = String(followUpTime || '').trim();
+
+  if (!terms || !signed || !fup) {
+    return '';
+  }
+
+  const body = [
+    'Customer Requested Additional Funds',
+    `Terms & Conditions Read: ${terms}`,
+    `E-Signed by Customer: ${signed}`,
+    `Follow up Time set to: ${fup}`
+  ].join('\n');
+
+  return formatNotationWithTitle('TOP UP - Agent Portal', body);
+}
+
+for (const id of ['tu-orig-principal', 'tu-topup-amount', 'tu-total-new-loan', 'tu-regular-payment', 'tu-pif-first-date']) {
+  attachCurrencyInput($(id));
+}
+
+function syncTopUpTotalNewLoan() {
+  if (tuTotalOverridden) return;
+  const totalEl = $('tu-total-new-loan');
+  if (!totalEl) return;
+  const origVal = $('tu-orig-principal')?.value;
+  const topUpVal = $('tu-topup-amount')?.value;
+  const origCents = hasCurrencyDigits(origVal) ? parseCents(origVal) : 0;
+  const topUpCents = hasCurrencyDigits(topUpVal) ? parseCents(topUpVal) : 0;
+  const sum = origCents + topUpCents;
+  totalEl.value = sum > 0 ? formatCurrency(sum) : '$';
+}
+
+function updateTopUp() {
+  syncTopUpTotalNewLoan();
+
+  const part1 = makeTopUpPart1({
+    origPrincipal: $('tu-orig-principal')?.value,
+    topUpAmount: $('tu-topup-amount')?.value,
+    totalNewLoan: $('tu-total-new-loan')?.value,
+    regularPayment: $('tu-regular-payment')?.value,
+    firstPayDate: $('tu-first-pay-date')?.value,
+    pifFirstDate: $('tu-pif-first-date')?.value,
+    apr: $('tu-apr')?.value,
+    termMonths: $('tu-term-months')?.value
+  });
+
+  const notation = makeTopUpNotation({
+    termsRead: $('tu-terms-read')?.value,
+    eSigned: $('tu-esigned')?.value,
+    followUpTime: $('tu-followup-time')?.value
+  });
+
+  if ($('tu-part1-text')) {
+    if (part1) {
+      $('tu-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('tu-part1-text').dataset) $('tu-part1-text').dataset.plainText = part1;
+    } else {
+      $('tu-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('tu-part1-text').dataset) delete $('tu-part1-text').dataset.plainText;
+    }
+  }
+  if ($('copy-tu-part1')) $('copy-tu-part1').disabled = !part1;
+
+  if ($('tu-notation-output')) $('tu-notation-output').value = notation;
+  if ($('copy-tu-notation')) $('copy-tu-notation').disabled = !notation;
+  if ($('tu-notation-status')) {
+    $('tu-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete Group B required fields on the left to generate the notation.';
+  }
+
+  const groupAFields = [
+    { el: $('tu-orig-principal'), label: 'Original Loan Principal Balance ($)', valid: Boolean(responseAmount($('tu-orig-principal')?.value)) },
+    { el: $('tu-topup-amount'), label: 'Additional Funds / Top-Up Amount ($)', valid: Boolean(responseAmount($('tu-topup-amount')?.value)) },
+    { el: $('tu-total-new-loan'), label: 'Total Amount of New Loan ($)', valid: Boolean(responseAmount($('tu-total-new-loan')?.value)) },
+    { el: $('tu-regular-payment'), label: 'Regular Payment Amount ($)', valid: Boolean(responseAmount($('tu-regular-payment')?.value)) },
+    { el: $('tu-first-pay-date'), label: 'First Payment Date', valid: Boolean(responseDate($('tu-first-pay-date')?.value)) },
+    { el: $('tu-pif-first-date'), label: 'PIF on First Payment Date ($)', valid: Boolean(responseAmount($('tu-pif-first-date')?.value)) },
+    { el: $('tu-apr'), label: 'APR (%)', valid: Boolean(formatLoanTransferApr($('tu-apr')?.value)) },
+    { el: $('tu-term-months'), label: 'Term of Loan (Months)', valid: /^\d+$/.test($('tu-term-months')?.value?.trim() || '') && Number($('tu-term-months')?.value) > 0 }
+  ];
+  const groupBFields = [
+    { el: $('tu-terms-read'), label: 'Terms & Conditions Read', valid: Boolean($('tu-terms-read')?.value) },
+    { el: $('tu-esigned'), label: 'E-Signed by Customer', valid: Boolean($('tu-esigned')?.value) },
+    { el: $('tu-followup-time'), label: 'Follow up Time set to', valid: Boolean($('tu-followup-time')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('top-up-view'), [...groupAFields, ...groupBFields]);
+  const groupAElSet = new Set(groupAFields.map(f => f.el));
+  renderBlockerBanner($('tu-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
+  renderBlockerBanner($('tu-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+if ($('tu-total-new-loan')) {
+  $('tu-total-new-loan').addEventListener('input', () => {
+    tuTotalOverridden = hasCurrencyDigits($('tu-total-new-loan')?.value);
+    updateTopUp();
+  });
+  $('tu-total-new-loan').addEventListener('change', updateTopUp);
+}
+
+for (const id of [
+  'tu-orig-principal', 'tu-topup-amount', 'tu-regular-payment',
+  'tu-first-pay-date', 'tu-pif-first-date', 'tu-apr', 'tu-term-months',
+  'tu-terms-read', 'tu-esigned', 'tu-followup-time'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateTopUp);
+    $(id).addEventListener('change', updateTopUp);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-tu-part1', 'tu-part1-text', 'Copy Part 1'],
+  ['copy-tu-part2', 'tu-part2-text', 'Copy Part 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-tu-notation')) {
+  $('copy-tu-notation').onclick = () => copyNotationOutput('tu-notation-output', 'copy-tu-notation', 'Copy Notation', 'top-up');
+}
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
@@ -2624,7 +2812,19 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     rescindReason: '',
     rescindFundingReceived: 'Y',
     rescindDisclosureRead: 'Y',
-    rescindAuthEmail: 'Y'
+    rescindAuthEmail: 'Y',
+    tuOrigPrincipal: '$',
+    tuTopUpAmount: '$',
+    tuTotalNewLoan: '$',
+    tuTotalOverridden: false,
+    tuRegularPayment: '$',
+    tuFirstPayDate: '',
+    tuPifFirstDate: '$',
+    tuApr: '',
+    tuTermMonths: '',
+    tuTermsRead: '',
+    tuESigned: '',
+    tuFollowUpTime: ''
   };
 }
 
@@ -2673,7 +2873,16 @@ function isChatSlotPopulated(slot) {
     slot.activeScript === 'rescind' ||
     String(slot.rescindName || '').trim() ||
     hasCurrencyDigits(slot.rescindAmount) ||
-    String(slot.rescindReason || '').trim()
+    String(slot.rescindReason || '').trim() ||
+    slot.activeScript === 'top-up' ||
+    hasCurrencyDigits(slot.tuOrigPrincipal) ||
+    hasCurrencyDigits(slot.tuTopUpAmount) ||
+    hasCurrencyDigits(slot.tuTotalNewLoan) ||
+    hasCurrencyDigits(slot.tuRegularPayment) ||
+    String(slot.tuFirstPayDate || '').trim() ||
+    hasCurrencyDigits(slot.tuPifFirstDate) ||
+    String(slot.tuApr || '').trim() ||
+    String(slot.tuTermMonths || '').trim()
   );
 }
 
@@ -2707,15 +2916,17 @@ function formatChatSlotSummary(slot) {
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'rescind'
-    ? 'Rescind'
-    : slot.activeScript === 'loan-originations'
-      ? 'Loan Origination'
-      : slot.activeScript === 'loan-transfers'
-        ? 'Loan Transfer'
-        : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-          ? 'Formatter'
-          : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'top-up'
+    ? "Top Up's"
+    : slot.activeScript === 'rescind'
+      ? 'Rescind'
+      : slot.activeScript === 'loan-originations'
+        ? 'Loan Origination'
+        : slot.activeScript === 'loan-transfers'
+          ? 'Loan Transfer'
+          : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+            ? 'Formatter'
+            : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -2810,7 +3021,19 @@ function snapshotActiveChatSlot() {
     rescindReason: $('rescind-reason') ? $('rescind-reason').value : prev.rescindReason,
     rescindFundingReceived: $('rescind-funding-received') ? $('rescind-funding-received').value : (prev.rescindFundingReceived || 'Y'),
     rescindDisclosureRead: $('rescind-disclosure-read') ? $('rescind-disclosure-read').value : (prev.rescindDisclosureRead || 'Y'),
-    rescindAuthEmail: $('rescind-auth-email') ? $('rescind-auth-email').value : (prev.rescindAuthEmail || 'Y')
+    rescindAuthEmail: $('rescind-auth-email') ? $('rescind-auth-email').value : (prev.rescindAuthEmail || 'Y'),
+    tuOrigPrincipal: $('tu-orig-principal') ? $('tu-orig-principal').value : prev.tuOrigPrincipal,
+    tuTopUpAmount: $('tu-topup-amount') ? $('tu-topup-amount').value : prev.tuTopUpAmount,
+    tuTotalNewLoan: $('tu-total-new-loan') ? $('tu-total-new-loan').value : prev.tuTotalNewLoan,
+    tuTotalOverridden: Boolean(tuTotalOverridden),
+    tuRegularPayment: $('tu-regular-payment') ? $('tu-regular-payment').value : prev.tuRegularPayment,
+    tuFirstPayDate: $('tu-first-pay-date') ? $('tu-first-pay-date').value : prev.tuFirstPayDate,
+    tuPifFirstDate: $('tu-pif-first-date') ? $('tu-pif-first-date').value : prev.tuPifFirstDate,
+    tuApr: $('tu-apr') ? $('tu-apr').value : prev.tuApr,
+    tuTermMonths: $('tu-term-months') ? $('tu-term-months').value : prev.tuTermMonths,
+    tuTermsRead: $('tu-terms-read') ? $('tu-terms-read').value : prev.tuTermsRead,
+    tuESigned: $('tu-esigned') ? $('tu-esigned').value : prev.tuESigned,
+    tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime
   };
   persistChatSlots();
 }
@@ -2899,7 +3122,20 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rescind-disclosure-read')) $('rescind-disclosure-read').value = slot.rescindDisclosureRead || 'Y';
     if ($('rescind-auth-email')) $('rescind-auth-email').value = slot.rescindAuthEmail || 'Y';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind') && typeof setChatActiveScript === 'function') {
+    tuTotalOverridden = Boolean(slot.tuTotalOverridden);
+    if ($('tu-orig-principal')) $('tu-orig-principal').value = slot.tuOrigPrincipal || '$';
+    if ($('tu-topup-amount')) $('tu-topup-amount').value = slot.tuTopUpAmount || '$';
+    if ($('tu-total-new-loan')) $('tu-total-new-loan').value = slot.tuTotalNewLoan || '$';
+    if ($('tu-regular-payment')) $('tu-regular-payment').value = slot.tuRegularPayment || '$';
+    if ($('tu-first-pay-date')) $('tu-first-pay-date').value = slot.tuFirstPayDate ?? '';
+    if ($('tu-pif-first-date')) $('tu-pif-first-date').value = slot.tuPifFirstDate || '$';
+    if ($('tu-apr')) $('tu-apr').value = slot.tuApr ?? '';
+    if ($('tu-term-months')) $('tu-term-months').value = slot.tuTermMonths ?? '';
+    if ($('tu-terms-read')) $('tu-terms-read').value = slot.tuTermsRead ?? '';
+    if ($('tu-esigned')) $('tu-esigned').value = slot.tuESigned ?? '';
+    if ($('tu-followup-time')) $('tu-followup-time').value = slot.tuFollowUpTime ?? '';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -2917,6 +3153,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
     if (typeof updateRescind === 'function') updateRescind();
+    if (typeof updateTopUp === 'function') updateTopUp();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -8091,11 +8328,15 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
       const inRescind = $('rescind-view') && !$('rescind-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inRescind) {
+      if (inTopUp) {
+        if (!$('copy-tu-notation')?.disabled) $('copy-tu-notation')?.click();
+        else if ($('tu-notation-status')) $('tu-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inRescind) {
         if (!$('copy-rescind-notation')?.disabled) $('copy-rescind-notation')?.click();
         else if ($('rescind-notation-status')) $('rescind-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inLoanOrigination) {
@@ -8258,6 +8499,9 @@ if (typeof module !== 'undefined' && module.exports) {
     makeRescindScript,
     makeRescindNotation,
     updateRescind,
+    makeTopUpPart1,
+    makeTopUpNotation,
+    updateTopUp,
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,

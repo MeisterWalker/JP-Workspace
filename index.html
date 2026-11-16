@@ -996,11 +996,12 @@
             </button>
           </div>
           <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
-            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (4)</button>
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (5)</button>
             <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-transfers" type="button">Loan Transfers (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-originations" type="button">Loan Originations (1)</button>
             <button class="notes-cat-chip" data-chat-cat="rescind" type="button">Rescind (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="top-up" type="button">Top Up's (1)</button>
           </div>
           <div class="notes-template-picker-row">
             <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
@@ -1009,6 +1010,7 @@
               <option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation</option>
               <option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation</option>
               <option value="rescind">Rescind Payment Disclosure — Script &amp; Notation</option>
+              <option value="top-up">Top Up's — Terms &amp; Conditions &amp; Notation</option>
             </select>
           </div>
         </div>
@@ -1826,6 +1828,130 @@
               <div id="rescind-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="rescind-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="RESCIND PROCESSED EpicLoan notation" placeholder="Enter Reason for Rescind on the left to unlock the RESCIND PROCESSED notation."></textarea>
               <div id="rescind-notation-status" class="field-hint-text" role="status">Enter Reason for Rescind on the left to unlock the notation.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2F: Top Up's — Terms & Conditions & EpicLoan Notation -->
+      <div id="top-up-view" class="prompter-grid" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Top Up's Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="lt-subsection-title">Group A &bull; Terms &amp; Conditions Script Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tu-orig-principal">Original Loan Principal Balance ($)</label>
+                <input id="tu-orig-principal" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="tu-topup-amount">Additional Funds / Top-Up Amount ($)</label>
+                <input id="tu-topup-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tu-total-new-loan">Total Amount of New Loan ($)</label>
+                <input id="tu-total-new-loan" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="tu-regular-payment">Regular Payment Amount ($)</label>
+                <input id="tu-regular-payment" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tu-first-pay-date">First Payment Date</label>
+                <input id="tu-first-pay-date" type="date">
+              </div>
+              <div class="form-group">
+                <label for="tu-pif-first-date">PIF on First Payment Date ($)</label>
+                <input id="tu-pif-first-date" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tu-apr">APR (%)</label>
+                <input id="tu-apr" type="text" inputmode="decimal" placeholder="e.g. 598.356" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="tu-term-months">Term of Loan (Months)</label>
+                <input id="tu-term-months" type="number" min="1" step="1" placeholder="e.g. 12" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="lt-subsection-title" style="margin-top: 14px;">Group B &bull; EpicLoan Notation Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tu-terms-read">Terms &amp; Conditions Read</label>
+                <select id="tu-terms-read">
+                  <option value="">Select Y/N</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="tu-esigned">E-Signed by Customer</label>
+                <select id="tu-esigned">
+                  <option value="">Select Y/N</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="tu-followup-time">Follow up Time set to</label>
+              <select id="tu-followup-time">
+                <option value="">Select follow-up time</option>
+                <option value="08:00PM">08:00PM</option>
+                <option value="10:00PM">10:00PM</option>
+                <option value="11:00PM">11:00PM</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompter-right-stack">
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 1 &bull; Terms &amp; Conditions - Top Up's (Part 1)</span>
+              <button id="copy-tu-part1" class="btn btn-sm btn-ghost" disabled type="button">Copy Part 1</button>
+            </div>
+            <div id="tu-part1-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+            <p class="stage-text" id="tu-part1-text" aria-live="polite">Complete Group A details on the left to generate the Terms &amp; Conditions Part 1 script.</p>
+          </div>
+
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 2 &bull; Terms &amp; Conditions - Top Up's (Part 2)</span>
+              <button id="copy-tu-part2" class="btn btn-sm btn-ghost" type="button">Copy Part 2</button>
+            </div>
+            <p class="stage-text" id="tu-part2-text">Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer. Do you have any questions on how this loan works?</p>
+          </div>
+
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>TOP UP - Agent Portal EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-tu-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="tu-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="tu-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="TOP UP - Agent Portal EpicLoan notation" placeholder="Complete Group B required fields on the left to generate the TOP UP - Agent Portal notation."></textarea>
+              <div id="tu-notation-status" class="field-hint-text" role="status">Complete Group B required fields on the left to generate the notation.</div>
             </div>
           </div>
         </div>

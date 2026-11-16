@@ -491,16 +491,18 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 4, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, and Rescind options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 5, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, and Top Up\'s options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure — Script &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(4\)</);
+  assert.match(cannedSelect[0], /<option value="top-up">Top Up's — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(5\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
   assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="top-up"[^>]*>Top Up's \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -1097,7 +1099,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(4\)</);
+  assert.match(html, />All \(5\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -1686,4 +1688,141 @@ test('Active Brand selector docks cleanly below Active Script and syncs across C
   assert.match(els['chat-brand-logo-badge'].innerHTML, /#C96928/);
   assert.equal(api.getChatSessionState().slots[0].brand, 'Three Sticks Lending');
   assert.equal(api.getChatSessionState().slots[0].brandTouched, true);
+});
+
+test("Top Up's Terms & Conditions script, auto-total calculation, gated notation, and 4-slot isolation work cleanly", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'top-up-view', 'tu-orig-principal', 'tu-topup-amount', 'tu-total-new-loan',
+    'tu-regular-payment', 'tu-first-pay-date', 'tu-pif-first-date', 'tu-apr',
+    'tu-term-months', 'tu-terms-read', 'tu-esigned', 'tu-followup-time',
+    'copy-tu-part1', 'tu-part1-blocker-banner', 'tu-part1-text',
+    'copy-tu-part2', 'tu-part2-text',
+    'copy-tu-notation', 'tu-notation-blocker-banner', 'tu-notation-output', 'tu-notation-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="tu-part2-text"[^>]*>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer\. Do you have any questions on how this loan works\?</);
+
+  const listeners = {};
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'INPUT') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, hidden: false, disabled: false, dataset: {}, textContent: '', innerHTML: '',
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener(name, fn) { (listeners[id] ||= {})[name] = fn; },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-search', '', 'INPUT');
+  makeNode('chat-canned-search-clear', '', 'BUTTON');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+  makeNode('tu-orig-principal', '$', 'INPUT');
+  makeNode('tu-topup-amount', '$', 'INPUT');
+  makeNode('tu-total-new-loan', '$', 'INPUT');
+  makeNode('tu-regular-payment', '$', 'INPUT');
+  makeNode('tu-first-pay-date', '', 'INPUT');
+  makeNode('tu-pif-first-date', '$', 'INPUT');
+  makeNode('tu-apr', '', 'INPUT');
+  makeNode('tu-term-months', '', 'INPUT');
+  makeNode('tu-terms-read', '', 'SELECT');
+  makeNode('tu-esigned', '', 'SELECT');
+  makeNode('tu-followup-time', '', 'SELECT');
+  makeNode('tu-part1-text', '', 'P');
+  makeNode('copy-tu-part1', '', 'BUTTON');
+  makeNode('tu-part1-blocker-banner', '', 'DIV');
+  makeNode('tu-notation-blocker-banner', '', 'DIV');
+  makeNode('tu-notation-output', '', 'TEXTAREA');
+  makeNode('copy-tu-notation', '', 'BUTTON');
+  makeNode('tu-notation-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'top-up'), true);
+
+  // Search keywords match and activate Top Up's
+  for (const term of ['top up', 'top-up', 'topup', 'additional funds']) {
+    api.setChatActiveScript('payoff-pif');
+    els['chat-canned-search'].value = term;
+    listeners['chat-canned-search'].input();
+    assert.equal(els['top-up-view'].hidden, false, `Search "${term}" should activate Top Up's`);
+  }
+
+  // Group A auto-calculation of Total Amount of New Loan
+  els['tu-orig-principal'].value = '$450.00';
+  els['tu-topup-amount'].value = '$300.00';
+  api.updateTopUp();
+  assert.equal(els['tu-total-new-loan'].value, '$750.00');
+  assert.equal(els['copy-tu-part1'].disabled, true);
+
+  // Complete remaining Group A fields
+  els['tu-regular-payment'].value = '$125.00';
+  els['tu-first-pay-date'].value = '2026-12-04';
+  els['tu-pif-first-date'].value = '$810.50';
+  els['tu-apr'].value = '598.356%';
+  els['tu-term-months'].value = '12';
+  api.updateTopUp();
+
+  assert.equal(els['copy-tu-part1'].disabled, false);
+  const expectedPart1 = "I am required to verbally review the terms of your loan, and it is important that I have your full attention. Today we transferred the remaining principal balance of your previous loan in the amount of $450.00, and you were approved for additional funds in the amount of $300.00. The total amount financed is $750.00. Your regular payment is ONLY $125.00, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of 12/04/2026 is $810.50. Your APR is 598.356%, and the term of the loan is 12 months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?";
+  assert.equal(els['tu-part1-text'].dataset.plainText, expectedPart1);
+  assert.match(els['tu-part1-text'].innerHTML, /<span class="script-apr-highlight">Your APR is 598\.356%<\/span>/);
+
+  // Manual override of Total Amount of New Loan is preserved across principal/top-up edits
+  els['tu-total-new-loan'].value = '$775.00';
+  listeners['tu-total-new-loan'].input();
+  els['tu-orig-principal'].value = '$460.00';
+  api.updateTopUp();
+  assert.equal(els['tu-total-new-loan'].value, '$775.00');
+
+  // Group B gates TOP UP - Agent Portal notation
+  assert.equal(els['copy-tu-notation'].disabled, true);
+  assert.equal(els['tu-terms-read'].classList.contains('is-field-guided'), true);
+
+  els['tu-terms-read'].value = 'Y';
+  els['tu-esigned'].value = 'N';
+  els['tu-followup-time'].value = '10:00PM';
+  api.updateTopUp();
+
+  assert.equal(els['copy-tu-notation'].disabled, false);
+  assert.deepEqual(els['tu-notation-output'].value.split('\n'), [
+    'TOP UP - Agent Portal',
+    'Customer Requested Additional Funds',
+    'Terms & Conditions Read: Y',
+    'E-Signed by Customer: N',
+    'Follow up Time set to: 10:00PM'
+  ]);
+
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 keeps Top Up's data
+  api.switchChatSlot(1);
+  assert.equal(els['tu-orig-principal'].value, '$');
+  assert.equal(els['tu-total-new-loan'].value, '$');
+  assert.equal(els['tu-followup-time'].value, '');
+
+  api.switchChatSlot(0);
+  assert.equal(els['top-up-view'].hidden, false);
+  assert.equal(els['tu-total-new-loan'].value, '$775.00');
+  assert.equal(els['tu-followup-time'].value, '10:00PM');
 });
