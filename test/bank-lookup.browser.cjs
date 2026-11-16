@@ -216,8 +216,8 @@ async function main() {
         await page.setViewport({ width: 1440, height: 1000 });
         await page.goto(origin + '/?theme=' + theme + '#pif-quote', { waitUntil: 'networkidle0' });
         assert.equal(await visible('#quote-view'), true);
-        assert.equal(await visible('#pitf-view'), false);
-        assert.equal((await page.$$eval('#payoff-mode-switcher button', els => els.map(el => el.textContent.trim()))).join('|'), 'PIF Quote|Pay in Full|Pay Off Script');
+        assert.equal(await visible('#pay-view'), false);
+        assert.equal((await page.$$eval('#payoff-mode-switcher button', els => els.map(el => el.textContent.trim()))).join('|'), 'PIF Quote|Pay Off Script');
         // Empty state must not fabricate a completed notation.
         assert.equal(await page.$eval('#quote-notation-output', el => el.value), '');
         assert.equal(await page.$eval('#copy-quote-notation', el => el.disabled), true);
@@ -258,59 +258,108 @@ async function main() {
       });
     }
 
-    await check('Pay in Full notation: template, live updates, Y/N output, validation, independent copy', async () => {
+    await check('Pay in Full notation: generated inside the Pay Off Script view from its own inputs', async () => {
       await page.setViewport({ width: 1440, height: 1000 });
-      await page.goto(origin + '/?theme=light#pif-quote', { waitUntil: 'networkidle0' });
-      await page.click('#pitf-tab');
-      assert.equal(await visible('#pitf-view'), true);
-      assert.equal(await visible('#quote-view'), false);
-      assert.equal((await page.$$eval('#payoff-mode-switcher button', els => els.filter(el => el.classList.contains('active')).map(el => el.id))).join('|'), 'pitf-tab');
-      assert.equal(await page.$eval('#pitf-notation-output', el => el.value), '');
-      assert.equal(await page.$eval('#copy-pitf-notation', el => el.disabled), true);
-      assert.equal(await page.$eval('#pitf-pending', el => el.value), 'NA');
-      await setInput('#pitf-reqdate', '2026-11-03');
-      await setInput('#pitf-procdate', '2026-11-04');
-      await setInput('#pitf-amount', '752.30');
-      await setSelect('#pitf-method', 'ACH');
-      await setSelect('#pitf-disclosure', 'Y');
-      await setInput('#pitf-fees', '$104.91 - $96.17= Y $8.74');
-      await setSelect('#pitf-authemail', 'Y');
-      await page.waitForFunction(expected => document.querySelector('#pitf-notation-output').value === expected, {}, pitfNote);
-      await shot('#pitf-view .card:last-child', 'pitf-notation-light.png');
-      // Changing Yes/No selections flips Y/N output only.
-      await setSelect('#pitf-disclosure', 'N');
-      await setSelect('#pitf-authemail', 'N');
-      await page.waitForFunction(() => /PAYMENT DISCLOSURE READ: N\n/.test(document.querySelector('#pitf-notation-output').value) && document.querySelector('#pitf-notation-output').value.endsWith('PAYMENT AUTHORIZATION EMAIL SENT: N'));
-      // Changing the amount and payment method flows through deterministically.
-      await setInput('#pitf-amount', '13.05');
-      await setSelect('#pitf-method', 'Debit Card');
-      await page.waitForFunction(() => document.querySelector('#pitf-notation-output').value.includes('PIF Amount: $13.05') && document.querySelector('#pitf-notation-output').value.includes('Payment Method: Debit Card'));
-      await setInput('#pitf-amount', '752.30');
-      await setSelect('#pitf-method', 'ACH');
-      await setSelect('#pitf-disclosure', 'Y');
-      await setSelect('#pitf-authemail', 'Y');
-      await page.waitForFunction(expected => document.querySelector('#pitf-notation-output').value === expected, {}, pitfNote);
-      // Copy Notation copies only the Pay in Full notation.
-      await page.click('#copy-pitf-notation');
-      await page.waitForFunction(() => document.querySelector('#copy-pitf-notation').textContent === 'Copied!');
+      await page.goto(origin + '/?theme=light#pay-off', { waitUntil: 'networkidle0' });
+      // The standalone Pay in Full tab is gone; the notation now lives in the Pay Off Script view.
+      assert.equal(await visible('#pay-view'), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#pitf-view') === null && document.querySelector('#pitf-tab') === null), true);
+      assert.equal((await page.$$eval('#payoff-mode-switcher button', els => els.map(el => el.textContent.trim()))).join('|'), 'PIF Quote|Pay Off Script');
+      assert.equal((await page.$$eval('#payoff-mode-switcher button', els => els.filter(el => el.classList.contains('active')).map(el => el.id))).join('|'), 'pay-tab');
+      assert.equal(await page.$eval('#payoff-notation-output', el => el.value), '');
+      assert.equal(await page.$eval('#copy-payoff-notation', el => el.disabled), true);
+      assert.equal(await page.$eval('#pay-pending', el => el.value), 'NA');
+      // Reused Pay Off Script inputs (amount, authorization date, ACH debit date) plus only the notation-specific fields.
+      await setInput('#pay-authdate', '2026-11-03');
+      await setInput('#pay-date', '2026-11-04');
+      await setInput('#pay-amount', '752.30');
+      await setSelect('#pay-method', 'ACH');
+      await setSelect('#pay-disclosure', 'Y');
+      await setInput('#pay-fees', '$104.91 - $96.17= Y $8.74');
+      await setSelect('#pay-authemail', 'Y');
+      await page.waitForFunction(expected => document.querySelector('#payoff-notation-output').value === expected, {}, pitfNote);
+      assert.equal(await page.$eval('#copy-payoff-notation', el => el.disabled), false);
+      await shot('#pay-view', 'payoff-notation-light.png');
+      // Changing the reused amount and dates updates the notation.
+      await setInput('#pay-amount', '13.05');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.includes('PIF Amount: $13.05'));
+      await setInput('#pay-amount', '752.30');
+      await setInput('#pay-authdate', '2026-11-02');
+      await setInput('#pay-date', '2026-11-05');
+      await page.waitForFunction(() => /Customer requested to Pay in Full on 11\/02\/2026\nPIF Processing Date: 11\/05\/2026/.test(document.querySelector('#payoff-notation-output').value));
+      await setInput('#pay-authdate', '2026-11-03');
+      await setInput('#pay-date', '2026-11-04');
+      // Method, disclosure, managed fees, and authorization email are reflected independently.
+      await setSelect('#pay-method', 'Debit Card');
+      await setSelect('#pay-disclosure', 'N');
+      await setSelect('#pay-authemail', 'N');
+      await page.waitForFunction(() => {
+        const value = document.querySelector('#payoff-notation-output').value;
+        return value.includes('Payment Method: Debit Card') && /PAYMENT DISCLOSURE READ: N\n/.test(value) && value.endsWith('PAYMENT AUTHORIZATION EMAIL SENT: N');
+      });
+      await setInput('#pay-fees', '$10.00 - $8.00= Y $2.00');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.includes('Managed Fee(s) (if applicable): $10.00 - $8.00= Y $2.00'));
+      // Pending payment flows through; empty and whitespace-only values fall back to NA.
+      await setInput('#pay-pending', 'Card ending 4242');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.endsWith('Notified Customer of Pending Payment (if applicable): Card ending 4242\nPAYMENT AUTHORIZATION EMAIL SENT: N'));
+      await setInput('#pay-pending', '');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.includes('Notified Customer of Pending Payment (if applicable): NA\nPAYMENT AUTHORIZATION EMAIL SENT: N'));
+      await setInput('#pay-pending', 'Card ending 4242');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.endsWith('Notified Customer of Pending Payment (if applicable): Card ending 4242\nPAYMENT AUTHORIZATION EMAIL SENT: N'));
+      await setInput('#pay-pending', '   ');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value.includes('Notified Customer of Pending Payment (if applicable): NA\nPAYMENT AUTHORIZATION EMAIL SENT: N'));
+      // Restore the canonical notation, then copy it independently of the script.
+      await setSelect('#pay-method', 'ACH');
+      await setSelect('#pay-disclosure', 'Y');
+      await setSelect('#pay-authemail', 'Y');
+      await setInput('#pay-fees', '$104.91 - $96.17= Y $8.74');
+      await page.waitForFunction(expected => document.querySelector('#payoff-notation-output').value === expected, {}, pitfNote);
+      await page.click('#copy-payoff-notation');
+      await page.waitForFunction(() => document.querySelector('#copy-payoff-notation').textContent === 'Copied!');
       assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), pitfNote);
-      // Required selections must exist; clearing one withdraws the notation.
-      await setSelect('#pitf-disclosure', '');
-      await page.waitForFunction(() => document.querySelector('#pitf-notation-output').value === '' && document.querySelector('#copy-pitf-notation').disabled === true);
-      assert.match(await text('#pitf-notation-status'), /payment disclosure read \(Yes or No\)/);
-      // Invalid amount and impossible date ordering are rejected explicitly.
-      await setSelect('#pitf-disclosure', 'Y');
-      await setInput('#pitf-amount', 'abc');
-      await page.waitForFunction(() => document.querySelector('#pitf-status').textContent.length > 0 && document.querySelector('#pitf-notation-output').value === '');
-      assert.match(await text('#pitf-notation-status'), /valid PIF amount/);
-      await setInput('#pitf-amount', '752.30');
-      await setInput('#pitf-procdate', '2026-10-01');
-      await page.waitForFunction(() => document.querySelector('#pitf-notation-output').value === '');
-      assert.match(await text('#pitf-notation-status'), /processing date on or after the requested date/);
+      // Copy Pay Off Script still copies only the customer-facing script.
+      await setInput('#pay-name', 'Jane Doe');
+      await setInput('#pay-lastfour', '4242');
+      await setSelect('#pay-brand', 'Minto Money');
+      await page.waitForFunction(() => !document.querySelector('#copy-payoff').disabled);
+      const script = await page.$eval('#pay-output', el => el.value);
+      assert.match(script, /^Alright, will you be using your checking account information on file to make the payment\?/);
+      assert.match(script, /You, Jane Doe, have agreed to make a payment to Minto Money in the amount of \$752\.30 on 11\/04\/26 via your bank account on file ending in 4242\. You are authorizing this transaction on 11\/03\/26\./);
+      assert.ok(script.endsWith(`contact our Customer Care Team at ${await page.$eval('#pay-phone', el => el.value)}.`));
+      assert.doesNotMatch(script, /PAY IN FULL/);
+      await page.click('#copy-payoff');
+      await page.waitForFunction(() => document.querySelector('#copy-payoff').textContent === 'Copied!');
+      assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), script);
+      assert.equal(await page.$eval('#payoff-notation-output', el => el.value), pitfNote);
+      // Clearing a required selection withdraws the notation.
+      await setSelect('#pay-disclosure', '');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value === '' && document.querySelector('#copy-payoff-notation').disabled === true);
+      assert.match(await text('#payoff-notation-status'), /payment disclosure read \(Yes or No\)/);
+      // Invalid amounts and impossible date ordering are rejected explicitly.
+      await setSelect('#pay-disclosure', 'Y');
+      await setInput('#pay-amount', 'abc');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value === '');
+      assert.match(await text('#payoff-notation-status'), /valid amount/);
+      await setInput('#pay-amount', '752.30');
+      await setInput('#pay-date', '2026-10-01');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value === '');
+      assert.match(await text('#payoff-notation-status'), /ACH debit date on or after the authorization date/);
+      await setInput('#pay-date', '2026-11-04');
+      await setInput('#pay-authdate', '');
+      await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value === '');
+      assert.match(await text('#payoff-notation-status'), /authorization date/);
+      // Clear Details resets the notation fields and the preview together.
+      await setInput('#pay-authdate', '2026-11-03');
+      await page.click('#response-clear');
+      await page.waitForFunction(() => {
+        const empty = id => document.querySelector(id).value === '';
+        return empty('#payoff-notation-output') && empty('#pay-method') && empty('#pay-disclosure') && empty('#pay-authemail') && empty('#pay-fees') && empty('#pay-amount')
+          && document.querySelector('#pay-pending').value === 'NA' && document.querySelector('#copy-payoff-notation').disabled === true;
+      });
       // Switching back to PIF Quote restores that workflow's state untouched.
       await page.click('#quote-tab');
       assert.equal(await visible('#quote-view'), true);
-      assert.equal(await visible('#pitf-view'), false);
+      assert.equal(await visible('#pay-view'), false);
     });
 
     await check('no external/bank requests or uncaught browser errors under production CSP', async () => {

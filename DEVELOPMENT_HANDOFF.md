@@ -19,14 +19,17 @@
 
 ## 2. Current Git State & Modified Files
 
-* **Active Git Repository**: `C:\Users\MintoPH15\Documents\JP-Workspace\JP-Workspace`
-* **Current Branch**: `redesign/raycast-desks` (branched from `main`)
-* **Latest Base Commit**: `a44bf33` (*chore: configure project development rules*)
+* **Active Git Repository**: `C:\Users\MintoPH15\Documents\JP-Workspace\JP-Workspace` (the outer `C:\Users\MintoPH15\Documents\JP-Workspace` folder has a broken/unborn HEAD — never run Git or edit files there)
+* **Current Branch**: `feature/chat-desk-pif-notation` (branched from `origin/main` at `9ea1323`)
+* **Current HEAD**: `49b0d59` (*Add Chat Desk EpicLoan notation generators and relocate Payroll Deposit Finder*)
 * **Remote Tracking**: `origin/main` (`https://github.com/MeisterWalker/JP-Workspace.git`)
-* **Working Tree State**: **3 modified files saved to disk (UNSTAGED)**:
-  - `app.js` (+1497 / -484 lines): Updated desk navigation, command palette controller, brand directory renderer, while preserving calculation logic.
-  - `index.html` (+748 / -38 lines): Raycast header, Phone Desk & Chat Desk sub-navs, command palette modal, bottom status bar, and backward-compatibility hooks.
-  - `style.css` (+1244 / -66 lines): Raycast tokens (obsidian/carbon dark, porcelain light, coral accent), segmented controls, command modal, split workbench.
+* **Working Tree State**: **5 modified files saved to disk (UNSTAGED, UNCOMMITTED)** on top of `49b0d59`:
+  - `app.js`: Pay Off Script PAY IN FULL notation generator (`updatePayoffNotation()`), two-mode `responseMode()`, `copyNotationOutput()`.
+  - `index.html`: Pay Off Script view (`#pay-view`) notation fields, preview, status line, and independent copy button; mode switcher reduced to two buttons.
+  - `test/workspace-regression.test.cjs`: Pay Off notation, mode switcher, duplicate-ID, and whitespace-to-`NA` assertions.
+  - `test/bank-lookup.browser.cjs`: Puppeteer coverage for the Pay Off Script notation workflow.
+  - `DEVELOPMENT_HANDOFF.md`: this document.
+* **Git Safety**: Do NOT commit, push, merge, deploy, reset, stash, or discard without explicit user approval.
 
 ---
 
@@ -37,7 +40,7 @@
 | **Phone Desk Notes & Interest Adjustment** | `IMPLEMENTED` / `VERIFIED` | Generates 9-line PAY IN FULL notation for EpicLoan with live integer cents difference calculator, automatic PIF interest adjustment assistant (`$104.91 - $96.17= Y $8.74`), explicit confirmation toggle, dedicated fee copy button, 1-click full note copy, and extensible template architecture. 100% verified with automated tests and headless Chrome screenshots. |
 | **Five9 Chat Formatter** | `IMPLEMENTED` / `VERIFIED` | Parsing algorithms preserved. Split workbench layout verified in browser. |
 | **PIF Quote** | `IMPLEMENTED` / `VERIFIED` | Date and currency calculation logic preserved. Embedded in dual-desk layout; verified in browser. |
-| **Canned Payoff Responses (Chat Desk)** | `IMPLEMENTED` / `VERIFIED` | Retained exclusively on Chat Desk for chat representatives. Authorization script calculation logic preserved internally. |
+| **Canned Payoff Responses (Chat Desk)** | `IMPLEMENTED` / `VERIFIED` | Retained exclusively on Chat Desk for chat representatives. Authorization script calculation logic preserved internally. Now also hosts the PAY IN FULL EpicLoan notation generator with its own independent copy button (see Section 15). |
 | **Brand Directory (8 lines)** | `IMPLEMENTED` / `VERIFIED` | Dynamic 8-card grid renderer; click-to-copy verified in browser. |
 | **Payroll Deposit Finder** | `IMPLEMENTED` / `VERIFIED` | DecisionLogic multiline parsing & paycheck averager preserved. Split workbench verified in browser. |
 | **Upstash Redis Analytics** | `IMPLEMENTED` / `PRESERVED` | Telemetry functions (`JPUsage`) preserved and wired to topbar & status bar; customer notation data strictly excluded from telemetry. |
@@ -582,10 +585,33 @@ Location: `C:\Users\MintoPH15\.gemini\antigravity\brain\13436070-4a0b-4461-b981-
 
 ---
 
-## 15. Known Remaining Items
+## 15. PAY IN FULL Notation Consolidated into Pay Off Script (COMPLETED, UNCOMMITTED)
+
+Branch `feature/chat-desk-pif-notation`, HEAD `49b0d59`.
+
+### 1. Feature Scope
+- **Single location**: The PAY IN FULL EpicLoan notation generator lives directly inside the Pay Off Script view (`#pay-view`). The standalone Pay in Full tab and its duplicate `pitf-*` inputs were removed.
+- **Mode switcher**: `#payoff-mode-switcher` now has exactly two modes: `PIF Quote | Pay Off Script` (`#quote-tab`, `#pay-tab`). `responseMode()` still accepts the legacy booleans (`false` = quote, `true` = pay).
+- **Reused Pay Off Script fields**: `#pay-authdate` (request date), `#pay-date` (processing date), `#pay-amount` (PIF amount). Notation-only fields added: `#pay-method`, `#pay-disclosure`, `#pay-fees`, `#pay-pending`, `#pay-authemail`. Each ID appears exactly once in `index.html`.
+- **Output format** (9 lines, from the shared `generatePifNote()` helper, which was not modified so Phone Desk callers are unaffected): `PAY IN FULL`, `Customer requested to Pay in Full on [date]`, `PIF Processing Date`, `PIF Amount`, `Payment Method`, `PAYMENT DISCLOSURE READ`, `Managed Fee(s) (if applicable)`, `Notified Customer of Pending Payment (if applicable)`, `PAYMENT AUTHORIZATION EMAIL SENT`.
+- **Pending payment normalization**: `updatePayoffNotation()` normalizes at the call site with `($('pay-pending')?.value || '').trim() || 'NA'`, so empty and whitespace-only `#pay-pending` values output `NA`. `#pay-pending` defaults to `NA` in the markup.
+- **Validation**: The notation is withdrawn (empty output, copy button disabled, status lists what is missing) when the amount is invalid, a date is missing/invalid, the method/disclosure/authorization-email selection is empty, or the ACH debit date is before the authorization date.
+- **Independent copy buttons**: `copy-payoff-notation` copies only the EpicLoan notation (`payoff-notation-output`); `copy-payoff` copies only the customer-facing Pay Off script (`pay-output`). Neither affects the other.
+- **Unchanged**: PIF Quote notation, Phone Desk PAY IN FULL (EPIC Notes), light/dark themes, and Raycast-inspired styling. No new dependencies; still zero build step.
+
+### 2. Verified Test Results
+- `node --test test/bank-lookup.test.cjs test/workspace-regression.test.cjs`: **52 / 52 passing**.
+- `node test/bank-lookup.browser.cjs` (Puppeteer, global install via `PUPPETEER_MODULE`): **19 / 19 checks passing, 0 failures**. (A first run hit a transient `Browser.grantPermissions` launch timeout before any app check; the retry passed.)
+
+### 3. Next Planned Phase (ON HOLD)
+- The hybrid public preview / synthetic interactive demo / admin-approved user account system remains documented and **on hold until the user explicitly starts it**. Do not begin this work unprompted.
+
+---
+
+## 16. Known Remaining Items
 
 | Item | Priority | Notes |
 | :--- | :---: | :--- |
-| **Commit & push all changes to `main`** | 🔴 High | Requires explicit user approval — do NOT auto-commit |
+| **Commit & push branch `feature/chat-desk-pif-notation` changes** | 🔴 High | 5 files uncommitted on top of `49b0d59`; requires explicit user approval — do NOT auto-commit |
 | **Vercel production deploy** | 🔴 High | Requires explicit user approval — do NOT auto-deploy |
 | `module.exports` CJS block at EOF of `app.js` | 🟢 Low | Harmless in browser (guarded by `typeof module !== 'undefined'`) |
