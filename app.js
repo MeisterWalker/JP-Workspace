@@ -960,6 +960,7 @@ function responseMode(mode) {
   const active = mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
   if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
   if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+  if ($('rescind-view')) $('rescind-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -983,13 +984,14 @@ if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 const CHAT_CANNED_SCRIPTS = [
   { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
   { id: 'loan-transfers', label: 'Loan Transfers — Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
-  { id: 'loan-originations', label: 'Loan Originations — Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' }
+  { id: 'loan-originations', label: 'Loan Originations — Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
+  { id: 'rescind', label: 'Rescind Payment Disclosure — Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = scriptId === 'loan-transfers' || scriptId === 'loan-originations' ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -999,6 +1001,7 @@ function setChatActiveScript(scriptId) {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
@@ -1007,10 +1010,20 @@ function setChatActiveScript(scriptId) {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
     globalThis.JPUsage?.setTool('loan-origination');
+  } else if (target === 'rescind') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = false;
+    if (typeof updateRescind === 'function') updateRescind();
+    globalThis.JPUsage?.setTool('rescind');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -1044,7 +1057,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'loan-originations' || /\bloan\s*origination|\borigination\b|\bqualification\b|\baccepted\b/i.test(q)) {
+      if (filtered[0].id === 'rescind' || /\brescind|\bcancel|\bcancellation/i.test(q)) {
+        setChatActiveScript('rescind');
+      } else if (filtered[0].id === 'loan-originations' || /\bloan\s*origination|\borigination\b|\bqualification\b|\baccepted\b/i.test(q)) {
         setChatActiveScript('loan-originations');
       } else if (filtered[0].id === 'loan-transfers' || /\bloan\s*transfer|\btransfer\b|\bstore\b|\bterms\b/i.test(q)) {
         setChatActiveScript('loan-transfers');
@@ -1053,6 +1068,8 @@ function filterChatCannedScripts() {
       } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
         responseMode('pay');
       }
+    } else if (activeChatCannedCat === 'rescind') {
+      setChatActiveScript('rescind');
     } else if (activeChatCannedCat === 'loan-originations') {
       setChatActiveScript('loan-originations');
     } else if (activeChatCannedCat === 'loan-transfers') {
@@ -1382,6 +1399,11 @@ if ($('copy-payoff-notation')) {
 }
 
 // ─── Loan Transfers Script & EpicLoan Notation Controller ───────────────────
+function formatStage1AprPreviewHtml(plainText) {
+  if (!plainText) return '';
+  return escapeHtml(plainText).replace(/(Your APR is [^%]+%)/, '<span class="script-apr-highlight">$1</span>');
+}
+
 function formatLoanTransferApr(val) {
   const cleaned = String(val ?? '').trim().replace(/%+$/, '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return '';
@@ -1509,7 +1531,13 @@ function updateLoanTransfer() {
   });
 
   if ($('lt-part1-text')) {
-    $('lt-part1-text').textContent = part1 || 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+    if (part1) {
+      $('lt-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('lt-part1-text').dataset) $('lt-part1-text').dataset.plainText = part1;
+    } else {
+      $('lt-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('lt-part1-text').dataset) delete $('lt-part1-text').dataset.plainText;
+    }
   }
   if ($('copy-lt-part1')) $('copy-lt-part1').disabled = !part1;
 
@@ -1568,7 +1596,8 @@ for (const [btnId, textId, defaultLabel] of [
 ]) {
   if ($(btnId)) {
     $(btnId).onclick = async () => {
-      const text = $(textId)?.textContent?.trim();
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       $(btnId).textContent = 'Copied!';
@@ -1654,7 +1683,13 @@ function updateLoanOrigination() {
   });
 
   if ($('lo-part1-text')) {
-    $('lo-part1-text').textContent = part1 || 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+    if (part1) {
+      $('lo-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('lo-part1-text').dataset) $('lo-part1-text').dataset.plainText = part1;
+    } else {
+      $('lo-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('lo-part1-text').dataset) delete $('lo-part1-text').dataset.plainText;
+    }
   }
   if ($('copy-lo-part1')) $('copy-lo-part1').disabled = !part1;
 
@@ -1707,7 +1742,8 @@ for (const [btnId, textId, defaultLabel] of [
 ]) {
   if ($(btnId)) {
     $(btnId).onclick = async () => {
-      const text = $(textId)?.textContent?.trim();
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       $(btnId).textContent = 'Copied!';
@@ -1717,6 +1753,154 @@ for (const [btnId, textId, defaultLabel] of [
 }
 if ($('copy-lo-notation')) {
   $('copy-lo-notation').onclick = () => copyNotationOutput('lo-notation-output', 'copy-lo-notation', 'Copy Notation', 'loan-origination');
+}
+
+// ─── Rescind Payment Disclosure Script & EpicLoan Notation Controller ────────
+function formatRescindCustomerName(salutation, name) {
+  const cleanName = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!cleanName) return '';
+  const cleanSal = String(salutation || '').trim();
+  return cleanSal ? `${cleanSal} ${cleanName}` : cleanName;
+}
+
+function makeRescindScript({
+  salutation = '',
+  customerName,
+  amount,
+  debitDate,
+  authDate,
+  dbaName,
+  dbaPhone
+}) {
+  const fullCustomer = formatRescindCustomerName(salutation, customerName);
+  const money = responseAmount(amount);
+  const debitFormatted = responseDate(debitDate) ? formatDateMMDDYYYY(debitDate) : '';
+  const authFormatted = responseDate(authDate) ? formatDateMMDDYYYY(authDate) : '';
+  const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
+  const phone = String(dbaPhone || '').trim() || defaultBrandPhones[dba] || '';
+
+  if (!fullCustomer || !money || !debitFormatted || !authFormatted) return '';
+
+  return [
+    `${fullCustomer}, You are within the cancellation period of your loan; no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
+    `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at ${phone}.`
+  ].join('\n\n');
+}
+
+function makeRescindNotation({
+  reason,
+  fundingReceived = 'Y',
+  disclosureRead = 'Y',
+  authEmailSent = 'Y'
+}) {
+  const cleanReason = String(reason || '').trim();
+  const funding = String(fundingReceived || '').trim();
+  const disc = String(disclosureRead || '').trim();
+  const email = String(authEmailSent || '').trim();
+  if (!cleanReason || !funding || !disc || !email) return '';
+
+  const body = [
+    'Customer Requested to Cancel Loan',
+    `Reason for Rescind (if able to obtain): ${cleanReason}`,
+    `Confirmed Funding was Received: ${funding}`,
+    `RESCIND DISCLOSURE READ: ${disc}`,
+    `PAYMENT AUTHORIZATION EMAIL SENT: ${email}`
+  ].join('\n');
+
+  return formatNotationWithTitle('RESCIND PROCESSED', body);
+}
+
+function initRescindDefaults() {
+  const usToday = getUsBusinessToday();
+  const nextBiz = getNextBusinessDay(usToday);
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+  const activePhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  if ($('rescind-auth-date') && !$('rescind-auth-date').value) $('rescind-auth-date').value = usToday;
+  if ($('rescind-debit-date') && !$('rescind-debit-date').value) $('rescind-debit-date').value = nextBiz;
+  if ($('rescind-dba') && !$('rescind-dba').value) $('rescind-dba').value = activeBrand;
+  if ($('rescind-phone') && !$('rescind-phone').value) $('rescind-phone').value = activePhone;
+  if ($('rescind-funding-received') && !$('rescind-funding-received').value) $('rescind-funding-received').value = 'Y';
+  if ($('rescind-disclosure-read') && !$('rescind-disclosure-read').value) $('rescind-disclosure-read').value = 'Y';
+  if ($('rescind-auth-email') && !$('rescind-auth-email').value) $('rescind-auth-email').value = 'Y';
+}
+initRescindDefaults();
+
+attachCurrencyInput($('rescind-amount'));
+
+function updateRescind() {
+  const script = makeRescindScript({
+    salutation: $('rescind-salutation')?.value,
+    customerName: $('rescind-name')?.value,
+    amount: $('rescind-amount')?.value,
+    debitDate: $('rescind-debit-date')?.value,
+    authDate: $('rescind-auth-date')?.value,
+    dbaName: $('rescind-dba')?.value,
+    dbaPhone: $('rescind-phone')?.value
+  });
+
+  const notation = makeRescindNotation({
+    reason: $('rescind-reason')?.value,
+    fundingReceived: $('rescind-funding-received')?.value || 'Y',
+    disclosureRead: $('rescind-disclosure-read')?.value || 'Y',
+    authEmailSent: $('rescind-auth-email')?.value || 'Y'
+  });
+
+  if ($('rescind-script-text')) {
+    $('rescind-script-text').textContent = script || 'Complete Customer Name, Principal Payment Amount, ACH Debit Date, and Authorization Date on the left to generate the Rescind Payment Disclosure.';
+  }
+  if ($('copy-rescind-script')) $('copy-rescind-script').disabled = !script;
+
+  if ($('rescind-notation-output')) $('rescind-notation-output').value = notation;
+  if ($('copy-rescind-notation')) $('copy-rescind-notation').disabled = !notation;
+  if ($('rescind-notation-status')) {
+    $('rescind-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Enter Reason for Rescind on the left to unlock the notation.';
+  }
+
+  const scriptFields = [
+    { el: $('rescind-name'), label: 'Customer Name', valid: Boolean($('rescind-name')?.value?.trim()) },
+    { el: $('rescind-amount'), label: 'Principal Payment Amount ($)', valid: Boolean(responseAmount($('rescind-amount')?.value)) },
+    { el: $('rescind-debit-date'), label: 'ACH Debit Date', valid: Boolean(responseDate($('rescind-debit-date')?.value)) },
+    { el: $('rescind-auth-date'), label: "Authorization Date (Today's Date)", valid: Boolean(responseDate($('rescind-auth-date')?.value)) }
+  ];
+  const notationFields = [
+    { el: $('rescind-reason'), label: 'Reason for Rescind (if able to obtain)', valid: Boolean($('rescind-reason')?.value?.trim()) },
+    { el: $('rescind-funding-received'), label: 'Confirmed Funding was Received', valid: Boolean($('rescind-funding-received')?.value) },
+    { el: $('rescind-disclosure-read'), label: 'RESCIND DISCLOSURE READ', valid: Boolean($('rescind-disclosure-read')?.value) },
+    { el: $('rescind-auth-email'), label: 'PAYMENT AUTHORIZATION EMAIL SENT', valid: Boolean($('rescind-auth-email')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('rescind-view'), [...scriptFields, ...notationFields]);
+  const scriptElSet = new Set(scriptFields.map(f => f.el));
+  renderBlockerBanner($('rescind-script-blocker-banner'), allMissing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('rescind-notation-blocker-banner'), allMissing.filter(m => !scriptElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'rescind-salutation', 'rescind-name', 'rescind-amount', 'rescind-debit-date',
+  'rescind-auth-date', 'rescind-dba', 'rescind-phone', 'rescind-reason',
+  'rescind-funding-received', 'rescind-disclosure-read', 'rescind-auth-email'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateRescind);
+    $(id).addEventListener('change', updateRescind);
+  }
+}
+
+if ($('copy-rescind-script')) {
+  $('copy-rescind-script').onclick = async () => {
+    const text = $('rescind-script-text')?.textContent?.trim();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    $('copy-rescind-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-rescind-script')) $('copy-rescind-script').textContent = 'Copy Disclosure'; }, 1600);
+  };
+}
+if ($('copy-rescind-notation')) {
+  $('copy-rescind-notation').onclick = () => copyNotationOutput('rescind-notation-output', 'copy-rescind-notation', 'Copy Notation', 'rescind');
 }
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
@@ -2052,6 +2236,10 @@ function syncBrandQuickRefStrips(brand) {
     if (typeof phoneNote === 'function') phoneNote();
     if (typeof updateResponses === 'function') updateResponses();
   }
+  const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
+  if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
+  if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
@@ -2324,14 +2512,14 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     }
   });
 }
-syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
-
 // ─── 4-Slot Multi-Customer Chat Desk Session Tabs ───────────────────────────
 const CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
 const CHAT_SLOT_COUNT = 4;
-let activeChatSlotIndex = 0;
-let isRestoringChatSlot = false;
-let chatSlotsInitialized = false;
+var activeChatSlotIndex = 0;
+var isRestoringChatSlot = false;
+var chatSlotsInitialized = false;
+
+syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
 
 function createEmptyChatSlot(today = getUsBusinessToday()) {
   const defaultBrand = payoffBrands[0];
@@ -2398,7 +2586,18 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     loAcceptedAmount: '$',
     loTermsRead: '',
     loESigned: '',
-    loFollowUpTime: ''
+    loFollowUpTime: '',
+    rescindSalutation: '',
+    rescindName: '',
+    rescindAmount: '$',
+    rescindDebitDate: getNextBusinessDay(today),
+    rescindAuthDate: today,
+    rescindDba: defaultBrand,
+    rescindPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    rescindReason: '',
+    rescindFundingReceived: 'Y',
+    rescindDisclosureRead: 'Y',
+    rescindAuthEmail: 'Y'
   };
 }
 
@@ -2443,7 +2642,11 @@ function isChatSlotPopulated(slot) {
     String(slot.loApr || '').trim() ||
     String(slot.loTermMonths || '').trim() ||
     hasCurrencyDigits(slot.loQualAmount) ||
-    hasCurrencyDigits(slot.loAcceptedAmount)
+    hasCurrencyDigits(slot.loAcceptedAmount) ||
+    slot.activeScript === 'rescind' ||
+    String(slot.rescindName || '').trim() ||
+    hasCurrencyDigits(slot.rescindAmount) ||
+    String(slot.rescindReason || '').trim()
   );
 }
 
@@ -2477,13 +2680,15 @@ function formatChatSlotSummary(slot) {
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'loan-originations'
-    ? 'Loan Origination'
-    : slot.activeScript === 'loan-transfers'
-      ? 'Loan Transfer'
-      : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-        ? 'Formatter'
-        : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'rescind'
+    ? 'Rescind'
+    : slot.activeScript === 'loan-originations'
+      ? 'Loan Origination'
+      : slot.activeScript === 'loan-transfers'
+        ? 'Loan Transfer'
+        : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+          ? 'Formatter'
+          : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -2567,7 +2772,18 @@ function snapshotActiveChatSlot() {
     loAcceptedAmount: $('lo-accepted-amount') ? $('lo-accepted-amount').value : prev.loAcceptedAmount,
     loTermsRead: $('lo-terms-read') ? $('lo-terms-read').value : prev.loTermsRead,
     loESigned: $('lo-esigned') ? $('lo-esigned').value : prev.loESigned,
-    loFollowUpTime: $('lo-followup-time') ? $('lo-followup-time').value : prev.loFollowUpTime
+    loFollowUpTime: $('lo-followup-time') ? $('lo-followup-time').value : prev.loFollowUpTime,
+    rescindSalutation: $('rescind-salutation') ? $('rescind-salutation').value : prev.rescindSalutation,
+    rescindName: $('rescind-name') ? $('rescind-name').value : prev.rescindName,
+    rescindAmount: $('rescind-amount') ? $('rescind-amount').value : prev.rescindAmount,
+    rescindDebitDate: $('rescind-debit-date') ? $('rescind-debit-date').value : prev.rescindDebitDate,
+    rescindAuthDate: $('rescind-auth-date') ? $('rescind-auth-date').value : prev.rescindAuthDate,
+    rescindDba: $('rescind-dba') ? $('rescind-dba').value : prev.rescindDba,
+    rescindPhone: $('rescind-phone') ? $('rescind-phone').value : prev.rescindPhone,
+    rescindReason: $('rescind-reason') ? $('rescind-reason').value : prev.rescindReason,
+    rescindFundingReceived: $('rescind-funding-received') ? $('rescind-funding-received').value : (prev.rescindFundingReceived || 'Y'),
+    rescindDisclosureRead: $('rescind-disclosure-read') ? $('rescind-disclosure-read').value : (prev.rescindDisclosureRead || 'Y'),
+    rescindAuthEmail: $('rescind-auth-email') ? $('rescind-auth-email').value : (prev.rescindAuthEmail || 'Y')
   };
   persistChatSlots();
 }
@@ -2644,7 +2860,19 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('lo-esigned')) $('lo-esigned').value = slot.loESigned ?? '';
     if ($('lo-followup-time')) $('lo-followup-time').value = slot.loFollowUpTime ?? '';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations') && typeof setChatActiveScript === 'function') {
+    if ($('rescind-salutation')) $('rescind-salutation').value = slot.rescindSalutation ?? '';
+    if ($('rescind-name')) $('rescind-name').value = slot.rescindName ?? '';
+    if ($('rescind-amount')) $('rescind-amount').value = slot.rescindAmount || '$';
+    if ($('rescind-debit-date')) $('rescind-debit-date').value = slot.rescindDebitDate || getNextBusinessDay(getUsBusinessToday());
+    if ($('rescind-auth-date')) $('rescind-auth-date').value = slot.rescindAuthDate || getUsBusinessToday();
+    if ($('rescind-dba')) $('rescind-dba').value = slot.rescindDba || activeBrand;
+    if ($('rescind-phone')) $('rescind-phone').value = slot.rescindPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('rescind-reason')) $('rescind-reason').value = slot.rescindReason ?? '';
+    if ($('rescind-funding-received')) $('rescind-funding-received').value = slot.rescindFundingReceived || 'Y';
+    if ($('rescind-disclosure-read')) $('rescind-disclosure-read').value = slot.rescindDisclosureRead || 'Y';
+    if ($('rescind-auth-email')) $('rescind-auth-email').value = slot.rescindAuthEmail || 'Y';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -2661,6 +2889,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateResponses === 'function') updateResponses();
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
+    if (typeof updateRescind === 'function') updateRescind();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -2738,7 +2967,7 @@ function renderChatSessionTabs() {
 }
 
 function syncActiveChatSlotSummary() {
-  if (isRestoringChatSlot || !chatSlotsInitialized) return;
+  if (!chatSlotsInitialized || isRestoringChatSlot) return;
   snapshotActiveChatSlot();
   renderChatSessionTabs();
 }
@@ -7411,10 +7640,14 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inRescind = $('rescind-view') && !$('rescind-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inLoanOrigination) {
+      if (inRescind) {
+        if (!$('copy-rescind-notation')?.disabled) $('copy-rescind-notation')?.click();
+        else if ($('rescind-notation-status')) $('rescind-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inLoanOrigination) {
         if (!$('copy-lo-notation')?.disabled) $('copy-lo-notation')?.click();
         else if ($('lo-notation-status')) $('lo-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inLoanTransfer) {
@@ -7570,6 +7803,10 @@ if (typeof module !== 'undefined' && module.exports) {
     makeLoanOriginationPart1,
     makeLoanOriginationNotation,
     updateLoanOrigination,
+    formatStage1AprPreviewHtml,
+    makeRescindScript,
+    makeRescindNotation,
+    updateRescind,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

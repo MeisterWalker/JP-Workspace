@@ -491,14 +491,16 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 3, 'Unified Payoff / PIF Scripts, Loan Transfers, and Loan Originations options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 4, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, and Rescind options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(3\)</);
+  assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure — Script &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(4\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -1098,7 +1100,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(3\)</);
+  assert.match(html, />All \(4\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -1302,6 +1304,103 @@ test('Unified Military/Bankruptcy/Debt field and Loan Originations workflow work
   api.switchChatSlot(0);
   assert.equal(els['lo-qual-amount'].value, '$1,200.00');
   assert.equal(els['lo-accepted-amount'].value, '$1,000.00');
+});
+
+test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work with 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  assert.match(style, /\.script-apr-highlight\s*\{/);
+  assert.match(style, /:root\[data-theme="dark"\] \.script-apr-highlight\s*\{/);
+
+  for (const id of [
+    'rescind-view', 'rescind-salutation', 'rescind-name', 'rescind-amount',
+    'rescind-debit-date', 'rescind-auth-date', 'rescind-dba', 'rescind-phone',
+    'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read', 'rescind-auth-email',
+    'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', innerHTML: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  for (const id of [
+    'pay-brand', 'pay-phone', 'quote-view', 'pay-view', 'loan-transfer-view', 'loan-origination-view', 'rescind-view',
+    'payoff-mode-switcher', 'lt-part1-text', 'lo-part1-text',
+    'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date', 'lo-apr', 'lo-term-months',
+    'rescind-salutation', 'rescind-name', 'rescind-amount', 'rescind-debit-date', 'rescind-auth-date',
+    'rescind-dba', 'rescind-phone', 'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read',
+    'rescind-auth-email', 'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation',
+    'rescind-notation-status'
+  ]) {
+    makeEl(id, id === 'pay-brand' ? 'Minto Money' : (/amount|payment|pif/.test(id) ? '$' : ''));
+  }
+
+  const { api } = loadApp(els);
+
+  // 1. APR preview wraps Your APR is ...% in .script-apr-highlight while keeping plain text
+  els['lo-amount-financed'].value = '$1,000.00';
+  els['lo-regular-payment'].value = '$200.00';
+  els['lo-first-pay-date'].value = '2026-12-04';
+  els['lo-pif-first-date'].value = '$1,100.00';
+  els['lo-apr'].value = '598.356%';
+  els['lo-term-months'].value = '12';
+  api.updateLoanOrigination();
+  assert.match(els['lo-part1-text'].innerHTML, /<span class="script-apr-highlight">Your APR is 598\.356%<\/span>/);
+  assert.doesNotMatch(els['lo-part1-text'].dataset.plainText, /<span/);
+
+  // 2. Rescind auto-populates DBA, phone, dates, and Y defaults; Reason is highlighted empty
+  api.setChatActiveScript('rescind');
+  assert.equal(els['rescind-view'].hidden, false);
+  assert.equal(els['rescind-dba'].value, 'Minto Money');
+  assert.equal(els['rescind-phone'].value, '(844) 456-4686');
+  assert.equal(els['rescind-funding-received'].value, 'Y');
+  assert.equal(els['rescind-disclosure-read'].value, 'Y');
+  assert.equal(els['rescind-auth-email'].value, 'Y');
+  assert.ok(els['rescind-auth-date'].value);
+  assert.ok(els['rescind-debit-date'].value);
+  assert.equal(els['rescind-reason'].classList.contains('is-field-missing'), true);
+  assert.equal(els['copy-rescind-notation'].disabled, true);
+
+  els['rescind-name'].value = 'Jane Doe';
+  els['rescind-amount'].value = '$500.00';
+  api.updateRescind();
+  assert.equal(els['rescind-reason'].classList.contains('is-field-guided'), true);
+  assert.equal(els['copy-rescind-script'].disabled, false);
+
+  // 3. Completing Reason unlocks RESCIND PROCESSED notation with title once on line 1
+  els['rescind-reason'].value = 'Changed mind';
+  api.updateRescind();
+  assert.equal(els['copy-rescind-notation'].disabled, false);
+  assert.deepEqual(els['rescind-notation-output'].value.split('\n'), [
+    'RESCIND PROCESSED',
+    'Customer Requested to Cancel Loan',
+    'Reason for Rescind (if able to obtain): Changed mind',
+    'Confirmed Funding was Received: Y',
+    'RESCIND DISCLOSURE READ: Y',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y'
+  ]);
+
+  // 4. 4-slot isolation keeps Chat 1 Rescind separate from Chat 2
+  api.switchChatSlot(1);
+  assert.equal(els['rescind-reason'].value, '');
+  api.switchChatSlot(0);
+  assert.equal(els['rescind-reason'].value, 'Changed mind');
 });
 
 test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
