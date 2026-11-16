@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -92,7 +92,7 @@
       </button>
     </div>
 
-    <!-- Chat Desk Subnav: Five9 Chat Formatter, Canned Payoff Responses, PIF Quote -->
+    <!-- Chat Desk Subnav: Five9 Chat Formatter, Script/Canned Response & Epic Notes -->
     <div class="subnav-tabs" id="subnav-chat">
       <button class="subnav-tab active" id="tab-chat-formatter" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -100,11 +100,7 @@
       </button>
       <button class="subnav-tab" id="tab-chat-payoff" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        <span>Canned Payoff Responses</span>
-      </button>
-      <button class="subnav-tab" id="tab-chat-quote" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
-        <span>PIF Quote</span>
+        <span>Script/Canned Response &amp; Epic Notes</span>
       </button>
     </div>
 
@@ -283,7 +279,7 @@
             </span>
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              <span>Canned Payoff Responses</span>
+              <span>Script/Canned Response &amp; Epic Notes</span>
             </span>
           </div>
           <button class="home-desk-btn" id="home-open-chat" type="button">
@@ -475,6 +471,7 @@
                 </button>
               </div>
             </div>
+            <div id="format-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
             <div class="pane-editor">
               <textarea id="output" aria-label="Formatted transcript" readonly spellcheck="false" hidden></textarea>
               <div class="empty-state" id="empty">
@@ -622,7 +619,7 @@
                     <span>Today's PIF Amount ($)</span>
                     <button id="note-use-quote" class="btn btn-sm btn-ghost" style="padding: 0 4px; font-size: 10px; color: var(--accent);" disabled type="button" title="Import amount from PIF Quote tool">Use PIF quote</button>
                   </label>
-                  <input id="note-pifamount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                  <input id="note-pifamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
                   <span class="field-hint-text">Quoted payoff figure</span>
                 </div>
                 <div class="form-group">
@@ -630,7 +627,7 @@
                     <span>EpicLoan Processing Amount ($)</span>
                     <span class="req-star">*</span>
                   </label>
-                  <input id="note-epicamount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                  <input id="note-epicamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
                   <span class="field-hint-text">Amount entered into EpicLoan</span>
                 </div>
               </div>
@@ -649,90 +646,6 @@
                   <span id="diff-calc-note" class="diff-calc-status">Amounts match</span>
                 </div>
                 <div id="note-interest-date-notice" class="note-interest-date-notice" hidden></div>
-              </div>
-
-              <!-- Automatic PIF Interest Adjustment Card (EpicLoan Managed Fee) -->
-              <div class="diff-calc-card interest-adj-card" id="interest-adj-box">
-                <div class="diff-calc-header">
-                  <div class="diff-calc-title">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v12"/><path d="M17 10h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H7"/></svg>
-                    <span>Interest Fee Adjustment (Managed Fee)</span>
-                  </div>
-                  <span class="diff-badge" id="adj-interest-badge">$0.00</span>
-                </div>
-
-                <div class="form-group" style="margin-top: 4px;">
-                  <label for="note-originterest">
-                    <span>Original EpicLoan Interest Fee ($)</span>
-                    <span class="field-hint-text">Current interest fee displayed in EpicLoan</span>
-                  </label>
-                  <input id="note-originterest" type="text" inputmode="decimal" placeholder="e.g. 104.91" autocomplete="off">
-                </div>
-
-                <div class="adj-results-grid">
-                  <div class="adj-result-item">
-                    <span class="adj-result-label">Waived Interest Difference:</span>
-                    <strong class="adj-result-val" id="adj-proc-diff">$0.00</strong>
-                  </div>
-                  <div class="adj-result-item">
-                    <span class="adj-result-label">Adjusted Interest Fee (Manage Payment):</span>
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <strong class="adj-result-val" id="adj-interest-val">$0.00</strong>
-                      <button id="copy-adj-fee-btn" class="btn btn-sm btn-ghost" type="button" title="Copy adjusted interest fee amount" style="padding: 2px 6px; font-size: 11px;" disabled>
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                        <span id="copy-adj-fee-label">Copy</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Prominent Adjusted Fee & Red EpicLoan Action Guidance -->
-                <div class="adj-red-guidance-box" id="adj-red-guidance-box" hidden>
-                  <div class="adj-guidance-amount-row">
-                    <div class="adj-guidance-amount-left">
-                      <span class="adj-guidance-amount-label">ADJUSTED INTEREST FEE:</span>
-                      <strong class="adj-guidance-amount-value" id="adj-guidance-amount-val">$0.00</strong>
-                    </div>
-                    <button id="copy-adj-fee-direct-btn" class="copy-adj-pill-btn" type="button" title="Copy adjusted fee amount">
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                      <span id="copy-adj-direct-label">Copy Adjusted Fee</span>
-                    </button>
-                  </div>
-                  <div class="adj-red-guidance-text">
-                    <div class="adj-red-guidance-heading">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                      <strong>EPICLOAN ACTION REQUIRED:</strong>
-                    </div>
-                    <p class="adj-red-guidance-msg">
-                      Review the <strong>Interest Fee</strong> row in Manage Payment. Enter the adjusted interest fee (<strong id="adj-red-fee">$0.00</strong>) in the <strong>Current</strong> field and select <strong>Amendment</strong> when applicable. The waived interest difference is <strong id="adj-red-diff">$0.00</strong>. Do not enter the difference as the adjusted fee.
-                    </p>
-                  </div>
-                </div>
-
-                <div class="adj-notation-box" id="adj-notation-box">
-                  <div class="adj-notation-preview">
-                    <span class="adj-notation-label">Managed Fee Notation:</span>
-                    <code id="adj-notation-code">—</code>
-                  </div>
-                  <div class="adj-notation-status" id="adj-notation-status" role="status">
-                    Enter original EpicLoan interest fee to calculate adjustment.
-                  </div>
-                </div>
-
-                <div class="adj-actions">
-                  <button id="adj-apply-btn" class="btn btn-sm btn-primary" disabled type="button" title="Confirm adjustment and populate Managed Fee(s) in notation">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                    <span id="adj-apply-label">Confirm & Apply to Note</span>
-                  </button>
-                  <button id="copy-fee-notation" class="btn btn-sm btn-ghost" disabled type="button" title="Copy only the Managed Fee notation string">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    <span id="copy-fee-label">Copy Fee Notation</span>
-                  </button>
-                  <button id="adj-clear-btn" class="btn btn-sm btn-ghost" type="button" title="Clear interest fee input and remove from note">
-                    <span>Clear Fee</span>
-                  </button>
-                </div>
-                <span class="field-hint-text" style="font-size: 9.5px; opacity: 0.8;">Calculation & notation assistance only. Verify all adjustments in EpicLoan according to company procedures.</span>
               </div>
 
               <!-- Payment Details Row -->
@@ -835,8 +748,98 @@
               <code id="note-output-subject">PAY IN FULL</code>
             </div>
 
+            <div id="note-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
             <div class="pane-editor">
               <textarea id="note-output" aria-label="Generated EpicLoan notation" readonly spellcheck="false" class="note-output-textarea"></textarea>
+            </div>
+
+            <!-- Automatic PIF Interest Adjustment Card (EpicLoan Managed Fee) -->
+            <div class="notes-right-adj-wrap" id="notes-right-adj-wrap">
+              <details class="diff-calc-card interest-adj-card interest-adj-collapsible" id="interest-adj-box">
+                <summary class="diff-calc-header interest-adj-summary">
+                  <div class="diff-calc-title">
+                    <svg class="adj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v12"/><path d="M17 10h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H7"/></svg>
+                    <span>Interest Fee Adjustment (Managed Fee)</span>
+                  </div>
+                  <span class="diff-badge" id="adj-interest-badge">$0.00</span>
+                </summary>
+
+                <div class="interest-adj-body">
+                  <div class="form-group">
+                    <label for="note-originterest">
+                      <span>Original EpicLoan Interest Fee ($)</span>
+                      <span class="field-hint-text">Current interest fee displayed in EpicLoan</span>
+                    </label>
+                    <input id="note-originterest" type="text" inputmode="decimal" value="$" placeholder="e.g. $104.91" autocomplete="off">
+                  </div>
+
+                  <div class="adj-results-grid">
+                    <div class="adj-result-item">
+                      <span class="adj-result-label">Waived Interest Difference:</span>
+                      <strong class="adj-result-val" id="adj-proc-diff">$0.00</strong>
+                    </div>
+                    <div class="adj-result-item">
+                      <span class="adj-result-label">Adjusted Interest Fee (Manage Payment):</span>
+                      <div style="display: flex; align-items: center; gap: 6px;">
+                        <strong class="adj-result-val" id="adj-interest-val">$0.00</strong>
+                        <button id="copy-adj-fee-btn" class="btn btn-sm btn-ghost" type="button" title="Copy adjusted interest fee amount" style="padding: 2px 6px; font-size: 11px;" disabled>
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                          <span id="copy-adj-fee-label">Copy</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Prominent Adjusted Fee & Red EpicLoan Action Guidance -->
+                  <div class="adj-red-guidance-box" id="adj-red-guidance-box" hidden>
+                    <div class="adj-guidance-amount-row">
+                      <div class="adj-guidance-amount-left">
+                        <span class="adj-guidance-amount-label">ADJUSTED INTEREST FEE:</span>
+                        <strong class="adj-guidance-amount-value" id="adj-guidance-amount-val">$0.00</strong>
+                      </div>
+                      <button id="copy-adj-fee-direct-btn" class="copy-adj-pill-btn" type="button" title="Copy adjusted fee amount">
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        <span id="copy-adj-direct-label">Copy Adjusted Fee</span>
+                      </button>
+                    </div>
+                    <div class="adj-red-guidance-text">
+                      <div class="adj-red-guidance-heading">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <strong>EPICLOAN ACTION REQUIRED:</strong>
+                      </div>
+                      <p class="adj-red-guidance-msg">
+                        Review the <strong>Interest Fee</strong> row in Manage Payment. Enter the adjusted interest fee (<strong id="adj-red-fee">$0.00</strong>) in the <strong>Current</strong> field and select <strong>Amendment</strong> when applicable. The waived interest difference is <strong id="adj-red-diff">$0.00</strong>. Do not enter the difference as the adjusted fee.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="adj-notation-box" id="adj-notation-box">
+                    <div class="adj-notation-preview">
+                      <span class="adj-notation-label">Managed Fee Notation:</span>
+                      <code id="adj-notation-code">—</code>
+                    </div>
+                    <div class="adj-notation-status" id="adj-notation-status" role="status">
+                      Enter original EpicLoan interest fee to calculate adjustment.
+                    </div>
+                  </div>
+
+                  <div class="adj-actions">
+                    <button id="adj-apply-btn" class="btn btn-sm btn-primary" disabled type="button" title="Confirm adjustment and populate Managed Fee(s) in notation">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span id="adj-apply-label">Confirm & Apply to Note</span>
+                    </button>
+                    <button id="copy-fee-notation" class="btn btn-sm btn-ghost" disabled type="button" title="Copy only the Managed Fee notation string">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span id="copy-fee-label">Copy Fee Notation</span>
+                    </button>
+                    <button id="adj-clear-btn" class="btn btn-sm btn-ghost" type="button" title="Clear interest fee input and remove from note">
+                      <span>Clear Fee</span>
+                    </button>
+                  </div>
+                  <span class="field-hint-text" style="font-size: 9.5px; opacity: 0.8;">Calculation & notation assistance only. Verify all adjustments in EpicLoan according to company procedures.</span>
+                </div>
+              </details>
             </div>
 
             <div class="pane-footer">
@@ -969,7 +972,33 @@
          VIEW 3: Payoff Responses & Phone Prompter (Dual Mode)
          ==================================================================== -->
     <section id="payoffview" class="workspace-panel" hidden aria-label="Payoff Responses and Scripts">
-      
+      <!-- Unified Canned Chat Search & Script Selector Header -->
+      <header class="workbench-header notes-header chat-canned-header" role="group" aria-label="Canned Chat Response Scripts">
+        <div class="notes-search-and-select">
+          <div class="notes-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="chat-canned-search" class="notes-search-input" placeholder="Search canned chat response scripts (e.g. PIF quote, payoff, debit, ACH)..." autocomplete="off" spellcheck="false">
+            <button id="chat-canned-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (1)</button>
+            <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (1)</button>
+          </div>
+          <div class="notes-template-picker-row">
+            <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
+            <select id="chat-canned-select" class="config-select notes-picker-select" aria-label="Select Canned Chat Script">
+              <option value="payoff-pif" selected>Payoff / PIF Scripts</option>
+            </select>
+          </div>
+        </div>
+        <div id="chat-canned-empty" class="chat-canned-empty" hidden>
+          <span>No matching canned scripts found.</span>
+          <button id="chat-canned-reset-btn" class="btn btn-sm btn-ghost" type="button">Clear Search</button>
+        </div>
+      </header>
+
       <!-- Payoff Top Toolbar -->
       <div class="workbench-header" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
         <div class="config-strip">
@@ -1001,7 +1030,7 @@
           <div class="card-body">
             <div class="form-group">
               <label for="quote-amount">Payoff Amount ($)</label>
-              <input id="quote-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off">
+              <input id="quote-amount" type="text" inputmode="decimal" value="$" placeholder="$1,265.18" autocomplete="off">
             </div>
             <div class="form-group">
               <label for="quote-date">Quote Effective Date</label>
@@ -1022,7 +1051,11 @@
                 <span>Pending Payment Information</span>
                 <span class="field-optional">Optional</span>
               </label>
-              <input id="quote-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
+              <select id="quote-pending" class="config-select">
+                <option value="NA" selected>NA (Not Applicable)</option>
+                <option value="Y">Y (Yes)</option>
+                <option value="N">N (No)</option>
+              </select>
               <span class="field-hint-text">Defaults to NA. Used for "Notified Customer of Pending Payment" in the EpicLoan notation.</span>
             </div>
             <div id="quote-status" class="field-hint-text" role="status">Enter the quote details.</div>
@@ -1046,7 +1079,8 @@
               </div>
             </div>
             <div class="card-body">
-              <textarea id="quote-output" readonly aria-label="PIF Quote response" style="min-height: 200px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; line-height: 1.8; resize: vertical;" placeholder="Enter an amount and select a date to generate the quote."></textarea>
+              <div id="quote-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="quote-output" readonly aria-label="PIF Quote response" class="quote-output-textarea" placeholder="Enter an amount and select a date to generate the quote."></textarea>
             </div>
           </div>
 
@@ -1061,6 +1095,7 @@
               </div>
             </div>
             <div class="card-body">
+              <div id="quote-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="quote-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="PIF Quote EpicLoan notation" placeholder="Enter the payoff amount, a valid quote date, and the customer decision to generate the EpicLoan notation."></textarea>
               <div id="quote-notation-status" class="field-hint-text" role="status">Enter the payoff amount, quote date, and customer decision to generate the notation.</div>
             </div>
@@ -1087,14 +1122,37 @@
             <div class="form-row">
               <div class="form-group">
                 <label for="pay-amount">
-                  <span>Amount ($)</span>
+                  <span>Today's PIF Amount ($)</span>
                   <button id="use-quote" class="btn btn-sm btn-ghost" style="padding: 0; font-size: 10px; color: var(--accent);" disabled type="button">Use quote</button>
                 </label>
-                <input id="pay-amount" type="text" inputmode="decimal" placeholder="1,265.18" autocomplete="off">
+                <input id="pay-amount" type="text" inputmode="decimal" value="$" placeholder="$1,265.18" autocomplete="off">
+                <span class="field-hint-text">Quoted payoff figure</span>
               </div>
               <div class="form-group">
-                <label for="pay-lastfour">Account Last 4</label>
-                <input id="pay-lastfour" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="off">
+                <label for="pay-epicamount">
+                  <span>EpicLoan Processing Amount ($)</span>
+                  <span class="field-optional">Optional</span>
+                </label>
+                <input id="pay-epicamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span class="field-hint-text">Amount entered into EpicLoan</span>
+              </div>
+            </div>
+
+            <!-- Difference Calculator Callout -->
+            <div class="diff-calc-card" id="pay-diff-calc-box">
+              <div class="diff-calc-header">
+                <div class="diff-calc-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+                  <span class="diff-calc-label">Processing Amount Difference</span>
+                </div>
+                <span class="diff-badge" id="pay-diff-badge">$0.00</span>
+              </div>
+              <div class="diff-calc-detail">
+                <span id="pay-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
+                <div class="diff-calc-actions">
+                  <span id="pay-diff-calc-note" class="diff-calc-status">Amounts match</span>
+                  <button id="pay-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
+                </div>
               </div>
             </div>
 
@@ -1112,10 +1170,16 @@
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="pay-phone">Customer Care Phone</label>
-              <input id="pay-phone" type="tel" placeholder="Brand phone number" autocomplete="off">
-              <span id="phone-note" class="field-hint-text" role="status"></span>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-lastfour">Account Last 4</label>
+                <input id="pay-lastfour" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="pay-phone">Customer Care Phone</label>
+                <input id="pay-phone" type="tel" placeholder="Brand phone number" autocomplete="off">
+                <span id="phone-note" class="field-hint-text" role="status"></span>
+              </div>
             </div>
 
             <div class="form-row">
@@ -1149,22 +1213,17 @@
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="pay-fees">
-                <span>Managed Fee(s) (if applicable)</span>
-                <span class="field-optional">Optional</span>
-              </label>
-              <input id="pay-fees" type="text" placeholder="e.g. $104.91 - $96.17= Y $8.74" autocomplete="off">
-              <span class="field-hint-text">Entered exactly as written. Never auto-calculated or auto-filled.</span>
-            </div>
-
             <div class="form-row">
               <div class="form-group">
                 <label for="pay-pending">
                   <span>Pending Payment Information</span>
                   <span class="field-optional">Optional</span>
                 </label>
-                <input id="pay-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
+                <select id="pay-pending" class="config-select">
+                  <option value="NA" selected>NA (Not Applicable)</option>
+                  <option value="Y">Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
                 <span class="field-hint-text">Defaults to NA.</span>
               </div>
               <div class="form-group">
@@ -1187,13 +1246,100 @@
 
         <!-- Prompter Deck (Raycast Staged Prompter) -->
         <div class="staged-deck">
+          <!-- Automatic PIF Interest Adjustment Card (EpicLoan Managed Fee) -->
+          <details class="diff-calc-card interest-adj-card interest-adj-collapsible" id="pay-interest-adj-box">
+            <summary class="diff-calc-header interest-adj-summary">
+              <div class="diff-calc-title">
+                <svg class="adj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v12"/><path d="M17 10h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H7"/></svg>
+                <span>Interest Fee Adjustment (Managed Fee)</span>
+              </div>
+              <span class="diff-badge" id="pay-adj-interest-badge">Optional • $0.00</span>
+            </summary>
+
+            <div class="interest-adj-body">
+              <div class="form-group">
+                <label for="pay-originterest">
+                  <span>Original EpicLoan Interest Fee ($)</span>
+                  <span class="field-hint-text">Current interest fee displayed in EpicLoan</span>
+                </label>
+                <input id="pay-originterest" type="text" inputmode="decimal" value="$" placeholder="e.g. $104.91" autocomplete="off">
+              </div>
+
+              <div class="adj-results-grid">
+                <div class="adj-result-item">
+                  <span class="adj-result-label">Waived Interest Difference:</span>
+                  <strong class="adj-result-val" id="pay-adj-proc-diff">$0.00</strong>
+                </div>
+                <div class="adj-result-item">
+                  <span class="adj-result-label">Adjusted Interest Fee (Manage Payment):</span>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <strong class="adj-result-val" id="pay-adj-interest-val">$0.00</strong>
+                    <button id="pay-copy-adj-fee-btn" class="btn btn-sm btn-ghost" type="button" title="Copy adjusted interest fee amount" style="padding: 2px 6px; font-size: 11px;" disabled>
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span id="pay-copy-adj-fee-label">Copy</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Prominent Adjusted Fee & Red EpicLoan Action Guidance -->
+              <div class="adj-red-guidance-box" id="pay-adj-red-guidance-box" hidden>
+                <div class="adj-guidance-amount-row">
+                  <div class="adj-guidance-amount-left">
+                    <span class="adj-guidance-amount-label">ADJUSTED INTEREST FEE:</span>
+                    <strong class="adj-guidance-amount-value" id="pay-adj-guidance-amount-val">$0.00</strong>
+                  </div>
+                  <button id="pay-copy-adj-fee-direct-btn" class="copy-adj-pill-btn" type="button" title="Copy adjusted fee amount">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    <span id="pay-copy-adj-direct-label">Copy Adjusted Fee</span>
+                  </button>
+                </div>
+                <div class="adj-red-guidance-text">
+                  <div class="adj-red-guidance-heading">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <strong>EPICLOAN ACTION REQUIRED:</strong>
+                  </div>
+                  <p class="adj-red-guidance-msg">
+                    Review the <strong>Interest Fee</strong> row in Manage Payment. Enter the adjusted interest fee (<strong id="pay-adj-red-fee">$0.00</strong>) in the <strong>Current</strong> field and select <strong>Amendment</strong> when applicable. The waived interest difference is <strong id="pay-adj-red-diff">$0.00</strong>. Do not enter the difference as the adjusted fee.
+                  </p>
+                </div>
+              </div>
+
+              <div class="adj-notation-box" id="pay-adj-notation-box">
+                <div class="adj-notation-preview">
+                  <span class="adj-notation-label">Managed Fee Notation:</span>
+                  <code id="pay-adj-notation-code">—</code>
+                </div>
+                <div class="adj-notation-status" id="pay-adj-notation-status" role="status">
+                  Enter original EpicLoan interest fee to calculate adjustment.
+                </div>
+              </div>
+
+              <div class="adj-actions">
+                <button id="pay-adj-apply-btn" class="btn btn-sm btn-primary" disabled type="button" title="Confirm adjustment and populate Managed Fee(s) in notation">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span id="pay-adj-apply-label">Confirm & Apply to Note</span>
+                </button>
+                <button id="pay-copy-fee-notation" class="btn btn-sm btn-ghost" disabled type="button" title="Copy only the Managed Fee notation string">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="pay-copy-fee-label">Copy Fee Notation</span>
+                </button>
+                <button id="pay-adj-clear-btn" class="btn btn-sm btn-ghost" type="button" title="Clear interest fee input and remove from note">
+                  <span>Clear Fee</span>
+                </button>
+              </div>
+              <span class="field-hint-text" style="font-size: 9.5px; opacity: 0.8;">Calculation & notation assistance only. Verify all adjustments in EpicLoan according to company procedures.</span>
+            </div>
+          </details>
+
           <!-- Stage 1 -->
           <div class="stage-card">
             <div class="stage-head">
               <span class="stage-pill">Stage 1 &bull; Payment Method</span>
               <button id="copy-question" class="btn btn-sm btn-ghost" disabled type="button">Copy Question</button>
             </div>
-            <p class="stage-text">Alright, will you be using your checking account information on file to make the payment?</p>
+            <p class="stage-text" id="question-prompt-text" aria-live="polite">Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?</p>
           </div>
 
           <!-- Stage 2 -->
@@ -1214,17 +1360,6 @@
             <p class="stage-text" id="followup-prompt-text">Please note that processing may take up to 3 business days...</p>
           </div>
 
-          <!-- Master Action & Raw Preview Area (Task 4 Redesigned) -->
-          <div class="card pay-output-card">
-            <div class="card-header">
-              <h2>Complete Combined Script</h2>
-              <button id="copy-payoff" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
-            </div>
-            <div class="pay-output-container">
-              <textarea id="pay-output" readonly aria-label="Pay Off response" class="pay-output-textarea" placeholder="Complete customer, payment, and brand details to generate the combined script."></textarea>
-            </div>
-          </div>
-
           <!-- Pay in Full EpicLoan notation, generated live from the Pay Off Script details -->
           <div class="card pay-output-card">
             <div class="card-header">
@@ -1232,6 +1367,7 @@
               <button id="copy-payoff-notation" class="btn btn-sm btn-primary" disabled type="button" title="Copy only the Pay in Full EpicLoan notation">Copy Notation</button>
             </div>
             <div class="card-body">
+              <div id="payoff-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="payoff-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Pay in Full EpicLoan notation" placeholder="Amount, authorization date, ACH debit date, payment method, disclosure, and authorization email sent are all taken from the details on the left."></textarea>
               <div id="payoff-notation-status" class="field-hint-text" role="status">Uses Authorization Date, ACH Debit Date, and Amount from the left, plus the required notation fields.</div>
             </div>
@@ -1328,6 +1464,7 @@
                 </button>
               </div>
             </div>
+            <div id="payroll-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
             <div class="pane-editor">
               <textarea id="payroll-output" aria-label="Four most recent matching deposits" readonly spellcheck="false" placeholder="Matching deposits and paycheck average will appear here.&#10;&#10;MM/DD/YYYY - $0.00"></textarea>
               <div id="payroll-status" class="field-hint-text" style="padding: 12px;" role="status">Paste transactions and enter a payroll keyword.</div>
@@ -1526,7 +1663,7 @@
         <button class="command-item" data-action="open-payoff" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
-            <span>Canned Payoff Responses</span>
+            <span>Script/Canned Response &amp; Epic Notes</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Chat Desk</span>
         </button>

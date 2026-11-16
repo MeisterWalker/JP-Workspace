@@ -4,6 +4,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
   
@@ -868,7 +869,8 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -879,6 +881,57 @@ svg {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-secondary);
+}
+
+.diff-calc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diff-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(210, 153, 34, 0.4);
+  background: rgba(210, 153, 34, 0.14);
+  color: var(--warning);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.diff-jump-btn[hidden] {
+  display: none;
+}
+
+.diff-jump-btn:hover {
+  background: rgba(210, 153, 34, 0.24);
+  border-color: var(--warning);
+}
+
+.diff-jump-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.interest-adj-collapsible.has-difference {
+  border-color: var(--warning);
+  box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.25);
+}
+
+.interest-adj-collapsible.has-difference .interest-adj-summary {
+  background: rgba(210, 153, 34, 0.08);
+}
+
+.interest-adj-collapsible.has-difference .diff-badge {
+  background: rgba(210, 153, 34, 0.16);
+  border-color: rgba(210, 153, 34, 0.45);
+  color: var(--warning);
 }
 
 /* Interest Adjustment Card (EpicLoan Managed Fees) */
@@ -1002,6 +1055,70 @@ svg {
   background: var(--bg-subtle);
 }
 
+.notes-output-pane.pif-mode .pane-editor {
+  flex: 0 0 auto;
+}
+
+.notes-output-pane.pif-mode .note-output-textarea {
+  height: auto;
+  min-height: 225px;
+  padding: 14px 18px;
+  line-height: 1.65;
+}
+
+.notes-right-adj-wrap {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.notes-right-adj-wrap[hidden] {
+  display: none;
+}
+
+.interest-adj-collapsible {
+  margin-top: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.interest-adj-summary {
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  border-radius: var(--radius-md);
+}
+
+.interest-adj-summary::-webkit-details-marker {
+  display: none;
+}
+
+.interest-adj-summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.adj-chevron {
+  width: 13px !important;
+  height: 13px !important;
+  color: var(--text-muted) !important;
+  transition: transform var(--transition-fast);
+}
+
+.interest-adj-collapsible[open] .adj-chevron {
+  transform: rotate(90deg);
+}
+
+.interest-adj-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+
 .note-output-textarea {
   width: 100%;
   height: 100%;
@@ -1091,9 +1208,17 @@ svg {
 
 .prompter-grid {
   display: grid;
-  grid-template-columns: minmax(360px, 420px) 1fr;
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.prompter-grid > *,
+.staged-deck,
+.prompter-stack,
+.form-group,
+.card {
+  min-width: 0;
 }
 
 /* Stacks preview cards inside a single prompter-grid column */
@@ -1105,9 +1230,29 @@ svg {
 }
 
 /* Read-only EpicLoan notation preview (PIF Quote / Pay in Full) */
+.quote-output-textarea {
+  width: 100%;
+  min-height: 98px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.quote-output-textarea:focus {
+  border-color: var(--border-focus);
+}
+
 .notation-output-textarea {
   width: 100%;
-  min-height: 240px;
+  min-height: 220px;
   padding: 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -1116,10 +1261,36 @@ svg {
   line-height: 1.8;
   color: var(--text-primary);
   background: var(--bg-input);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  overflow-x: hidden;
   resize: vertical;
   outline: none;
   transition: border-color var(--transition-fast);
+}
+
+.chat-canned-header {
+  border-radius: var(--radius-lg);
+  margin-bottom: 6px;
+}
+
+.chat-canned-empty {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chat-canned-empty[hidden] {
+  display: none;
 }
 
 .notation-output-textarea:focus {
@@ -1179,6 +1350,8 @@ svg {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .form-group input, .form-group select {
@@ -1198,10 +1371,175 @@ svg {
   border-color: var(--border-focus);
 }
 
+/* Native <select> & <option> opaque backgrounds so popups match active theme */
+select,
+select option,
+select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] select option,
+:root[data-theme="dark"] select optgroup {
+  background-color: #141821;
+  color: #f1f5f9;
+}
+
+/* System-Wide Required Field Highlighter & Guided Next Field */
+.is-field-missing {
+  border: 1.5px solid rgba(217, 119, 6, 0.5) !important;
+}
+
+input.is-field-missing,
+textarea.is-field-missing {
+  background-color: #fffdf5 !important;
+}
+
+select.is-field-missing {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.is-field-guided {
+  border: 2px solid #d97706 !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18) !important;
+}
+
+input.is-field-guided,
+textarea.is-field-guided {
+  background-color: #fffbeb !important;
+}
+
+select.is-field-guided {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme="dark"] .is-field-missing {
+  border: 1.5px solid rgba(245, 158, 11, 0.55) !important;
+}
+
+:root[data-theme="dark"] input.is-field-missing,
+:root[data-theme="dark"] textarea.is-field-missing {
+  background-color: #181510 !important;
+}
+
+:root[data-theme="dark"] select.is-field-missing {
+  background-color: #141821 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .is-field-guided {
+  border: 2px solid #f59e0b !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24) !important;
+}
+
+:root[data-theme="dark"] input.is-field-guided,
+:root[data-theme="dark"] textarea.is-field-guided {
+  background-color: #1e1b14 !important;
+}
+
+:root[data-theme="dark"] select.is-field-guided {
+  background-color: #141821 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Hard Output Gate Blocker Banner & Clickable Chips */
+.output-blocker-banner {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(210, 153, 34, 0.45);
+  background: rgba(210, 153, 34, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.output-blocker-banner[hidden] {
+  display: none;
+}
+
+.card-body > .output-blocker-banner,
+.pay-output-card > .output-blocker-banner {
+  margin: 0 0 10px;
+}
+
+.pay-output-card > .output-blocker-banner {
+  margin: 12px 16px 0;
+}
+
+:root[data-theme="dark"] .output-blocker-banner {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.blocker-banner-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warning);
+  line-height: 1.4;
+}
+
+.blocker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.blocker-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(210, 153, 34, 0.45);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.blocker-chip:hover {
+  border-color: var(--warning);
+  background: rgba(210, 153, 34, 0.14);
+}
+
+.blocker-chip:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+/* Side-by-side fields share row tracks (label / control / hint / extra) so every
+   input and select sits on the same top and bottom edge, even when one label wraps
+   to two lines or carries an inline action. Helper text stays directly under its
+   control. Falls back to the plain flex column where subgrid is unsupported. */
+@supports (grid-template-rows: subgrid) {
+  .form-row {
+    row-gap: 0;
+  }
+  .form-row > .form-group {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    row-gap: 0;
+    align-content: start;
+  }
+  .form-row > .form-group > :nth-child(n + 2) {
+    margin-top: 6px;
+  }
+  .form-row > .form-group > label {
+    align-items: flex-start;
+    gap: 8px;
+  }
 }
 
 .field-hint-text {
@@ -1535,7 +1873,12 @@ svg {
    Responsive Breakpoints
    ========================================================================== */
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+  .main-content {
+    padding: 14px;
+    overflow-x: hidden;
+  }
+
   .workbench-body {
     grid-template-columns: 1fr;
   }
@@ -1544,9 +1887,38 @@ svg {
     border-left: 0;
     border-top: 1px solid var(--border-subtle);
   }
+
+  .pane-toolbar {
+    height: auto;
+    min-height: 42px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pane-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .config-toggles {
+    padding-left: 0;
+    border-left: 0;
+    flex-wrap: wrap;
+  }
   
   .prompter-grid {
     grid-template-columns: 1fr;
+  }
+
+  .brand-sub {
+    display: none;
   }
   
   .command-trigger {
@@ -1558,14 +1930,10 @@ svg {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .topbar {
     padding: 0 10px;
     gap: 8px;
-  }
-  
-  .brand-sub {
-    display: none;
   }
   
   .desk-btn span {
@@ -1586,6 +1954,21 @@ svg {
   }
   
   .form-row {
+    grid-template-columns: 1fr;
+    row-gap: 12px;
+  }
+
+  /* Stacked on narrow screens: back to the plain flex column. */
+  .form-row > .form-group {
+    display: flex;
+    grid-row: auto;
+    row-gap: 6px;
+  }
+  .form-row > .form-group > :nth-child(n + 2) {
+    margin-top: 0;
+  }
+
+  .adj-results-grid {
     grid-template-columns: 1fr;
   }
   

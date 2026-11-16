@@ -7,21 +7,21 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
-function loadApp() {
+function loadApp(customEls = null) {
   const stored = {}, events = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
-  const themeButton = { setAttribute() {}, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
+  const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
   const context = {
     document: {
       documentElement: root,
-      getElementById: id => id === 'theme-toggle' ? themeButton : null,
-      querySelectorAll: () => [], querySelector: () => null, addEventListener() {}
+      getElementById: id => (customEls && customEls[id]) || (id === 'theme-toggle' ? themeButton : null),
+      querySelectorAll: () => [], querySelector: () => null, addEventListener() { }
     },
-    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() {} },
+    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() { } },
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => stored[key], setItem: (key, value) => { stored[key] = value; } },
     URLSearchParams, URL, Intl, Date,
-    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
     fetch() { throw Error('Regression harness must not make network requests'); },
     module: { exports: {} }
   };
@@ -38,6 +38,9 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
 test('theme controller toggles and persists both themes', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="light">/i, 'initial HTML defaults to light mode');
+
   const h = loadApp();
   assert.equal(h.root.dataset.theme, 'light');
   h.themeHandlers[0]();
@@ -46,6 +49,28 @@ test('theme controller toggles and persists both themes', () => {
   h.themeHandlers[0]();
   assert.equal(h.root.dataset.theme, 'light');
   assert.equal(h.stored['jp-workspace.theme.v1'], 'light');
+
+  // Even if OS prefers dark mode, unstored visitors still default to light mode.
+  const darkOsStored = {}, darkOsRoot = { dataset: {}, style: {} };
+  const darkOsCtx = {
+    document: { documentElement: darkOsRoot, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, addEventListener() { } },
+    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: true, addEventListener() { } }) },
+    location: { protocol: 'file:', hash: '', search: '' },
+    localStorage: { getItem: key => darkOsStored[key], setItem: (k, v) => { darkOsStored[k] = v; } },
+    URLSearchParams, URL, Intl, Date,
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
+    fetch() { throw Error('No network'); },
+    module: { exports: {} }
+  };
+  darkOsCtx.window.location = darkOsCtx.location;
+  vm.createContext(darkOsCtx); vm.runInContext(source, darkOsCtx);
+  assert.equal(darkOsRoot.dataset.theme, 'light', 'must default to light even when OS prefers dark');
+
+  // Saved dark preference in localStorage is respected.
+  darkOsStored['jp-workspace.theme.v1'] = 'dark';
+  const savedDarkCtx = { ...darkOsCtx, document: { ...darkOsCtx.document, documentElement: { dataset: {}, style: {} } }, module: { exports: {} } };
+  vm.createContext(savedDarkCtx); vm.runInContext(source, savedDarkCtx);
+  assert.equal(savedDarkCtx.document.documentElement.dataset.theme, 'dark', 'saved dark preference must be respected');
 });
 test('EPIC search prioritizes titles and isolates saved template values', () => {
   const { api } = loadApp();
@@ -138,9 +163,10 @@ test('mode switcher exposes the quote and pay-off workflows without losing legac
 test('updatePayoffNotation normalizes empty and whitespace-only pending payment to NA at the call site', () => {
   const { context } = loadApp();
   const els = {};
-  const field = (id, value) => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {} });
+  const field = (id, value) => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() { } });
   field('pay-authdate', '2026-11-03'); field('pay-date', '2026-11-04'); field('pay-amount', '752.30');
   field('pay-method', 'ACH'); field('pay-disclosure', 'Y'); field('pay-fees', '');
+  field('pay-method', 'ACH'); field('pay-disclosure', 'Y');
   field('pay-pending', 'NA'); field('pay-authemail', 'Y');
   field('payoff-notation-output', ''); field('copy-payoff-notation', ''); field('payoff-notation-status', '');
   context.document.getElementById = id => els[id] || null;
@@ -156,6 +182,26 @@ test('updatePayoffNotation normalizes empty and whitespace-only pending payment 
   const { api } = loadApp();
   assert.match(api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '1.00' }), /Pending Payment \(if applicable\): NA\n/);
 });
+test('Stage 1 payment method question includes Account Last 4 and matches the combined script', () => {
+  const { context } = loadApp();
+  const ph = 'Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?';
+  assert.equal(context.payoffQuestion(''), ph);
+  assert.equal(context.payoffQuestion(undefined), ph);
+  assert.equal(context.payoffQuestion('42'), ph);
+  assert.equal(context.payoffQuestion('42a4'), ph);
+  assert.equal(context.payoffQuestion(' 4242'), ph);
+  assert.equal(context.payoffQuestion('4242'), 'Alright, will you be using your checking account information on file ending in 4242 to make the payment?');
+  const base = { brand: vm.runInContext('payoffBrands[0]', context), name: 'Jane Doe', amount: '752.30', paymentDate: '2026-11-04', authorizationDate: '2026-11-03', phone: '8005551234' };
+  const script = context.makePayoff({ ...base, lastFour: '4242', today: '2026-11-03' });
+  assert.equal(script.question, context.payoffQuestion('4242'));
+  assert.ok(script.full.startsWith(script.question));
+  assert.match(script.consent, /on file ending in 4242\./, 'Stage 2 still uses the same digits');
+  assert.equal(context.makePayoff({ ...base, lastFour: '42', today: '2026-11-03' }), null);
+  assert.equal(context.makePayoff({ ...base, lastFour: '', today: '2026-11-03' }), null);
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.equal((html.match(/id="question-prompt-text"/g) || []).length, 1);
+  assert.ok(html.includes(ph), 'Stage 1 markup starts with the placeholder question');
+});
 test('Pay in Full notation is generated from the Pay Off Script view itself', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const payoff = html.slice(html.indexOf('id="pay-view"'), html.indexOf('id="brandsview"'));
@@ -170,12 +216,191 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   assert.match(payoff, /id="payoff-notation-output"/);
   assert.match(payoff, /id="copy-payoff-notation"/);
   assert.match(payoff, /id="payoff-notation-status"/);
+  assert.doesNotMatch(payoff, /id="pay-output"|id="copy-payoff"|Complete Combined Script/, 'Complete Combined Script removed from Pay Off Script view');
+  assert.match(payoff, /id="copy-question"/);
+  assert.match(payoff, /id="copy-consent"/);
+  assert.match(payoff, /id="copy-followup"/);
   // Only the fields with no Pay Off Script equivalent are added; the rest are reused.
-  for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-fees', 'pay-pending', 'pay-authemail']) {
+  for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
   }
-  assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
-  assert.match(payoff, /id="pay-pending"[^>]*value="NA"/, 'pending payment defaults to NA');
+    assert.doesNotMatch(payoff, /id="pay-fees"/, 'Redundant manual #pay-fees input removed from Chat Desk');
+    assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
+    const pendingSelect = payoff.match(/<select[^>]*id="pay-pending"[\s\S]*?<\/select>/);
+    assert.ok(pendingSelect, 'pay-pending must be a <select> dropdown');
+    assert.match(pendingSelect[0], /<option value="NA" selected>NA \(Not Applicable\)<\/option>/, 'pending payment defaults to NA');
+    assert.match(pendingSelect[0], /<option value="Y">Y \(Yes\)<\/option>/);
+    assert.match(pendingSelect[0], /<option value="N">N \(No\)<\/option>/);
+    const leftPanel = payoff.slice(0, payoff.indexOf('class="staged-deck"'));
+    const rightPanel = payoff.slice(payoff.indexOf('class="staged-deck"'));
+    assert.doesNotMatch(leftPanel, /id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card moved out of left panel');
+    assert.match(rightPanel, /<details[^>]*id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card is a collapsible <details> in right column');
+    assert.ok(rightPanel.indexOf('id="pay-interest-adj-box"') < rightPanel.indexOf('id="question-prompt-text"'), 'Chat Desk Managed Fee card sits at the top of the right column');
+    for (const id of [
+      'pay-epicamount', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
+      'pay-interest-adj-box', 'pay-adj-interest-badge', 'pay-originterest', 'pay-adj-proc-diff',
+      'pay-adj-interest-val', 'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-label', 'pay-adj-red-guidance-box',
+      'pay-adj-guidance-amount-val', 'pay-copy-adj-fee-direct-btn', 'pay-copy-adj-direct-label',
+      'pay-adj-red-fee', 'pay-adj-red-diff', 'pay-adj-notation-box', 'pay-adj-notation-code',
+      'pay-adj-notation-status', 'pay-adj-apply-btn', 'pay-adj-apply-label', 'pay-copy-fee-notation',
+      'pay-copy-fee-label', 'pay-adj-clear-btn'
+    ]) {
+      assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+    }
+  });
+test('Chat Desk fee calculator computes difference, applies to note, and resets on Clear Details', () => {
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    const listeners = {};
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+      focus() { },
+      trigger(ev) { (listeners[ev] || []).forEach(fn => fn({ target: els[id] })); }
+    };
+    return els[id];
+  };
+  for (const [id, val] of [
+    ['pay-authdate', '2026-11-03'], ['pay-date', '2026-11-04'], ['pay-amount', '752.30'],
+    ['pay-epicamount', '761.04'], ['pay-originterest', '104.91'], ['pay-method', 'ACH'],
+    ['pay-disclosure', 'Y'], ['pay-fees', ''], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['pay-name', 'Jane Doe'], ['pay-lastfour', '4242']
+  ]) makeEl(id, val);
+  for (const id of [
+    'pay-interest-adj-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
+    'pay-adj-proc-diff', 'pay-adj-interest-val', 'pay-adj-interest-badge',
+    'pay-adj-notation-code', 'pay-adj-notation-status', 'pay-adj-red-guidance-box',
+    'pay-adj-guidance-amount-val', 'pay-adj-red-fee', 'pay-adj-red-diff',
+    'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-direct-btn', 'pay-adj-apply-btn',
+    'pay-adj-apply-label', 'pay-copy-fee-notation', 'pay-adj-clear-btn',
+    'payoff-notation-output', 'copy-payoff-notation', 'payoff-notation-status',
+    'response-clear', 'question-prompt-text', 'consent-prompt-text', 'followup-prompt-text'
+  ]) makeEl(id, '');
+
+  const { context } = loadApp(els);
+  context.updatePayoffNotation();
+
+  assert.equal(els['pay-diff-badge'].textContent, '+$8.74');
+  assert.equal(els['pay-diff-calc-formula'].textContent, "EpicLoan ($761.04) − Today's PIF ($752.30)");
+  assert.equal(els['pay-diff-calc-note'].textContent, 'EpicLoan is $8.74 higher than PIF quote');
+  assert.equal(els['pay-adj-proc-diff'].textContent, '$8.74');
+  assert.equal(els['pay-adj-interest-val'].textContent, '$96.17');
+  assert.equal(els['pay-adj-notation-code'].textContent, '$104.91 - $96.17= Y $8.74');
+  assert.equal(els['pay-adj-apply-btn'].disabled, false);
+  assert.equal(els['pay-copy-fee-notation'].disabled, false);
+  assert.equal(els['pay-adj-red-guidance-box'].hidden, false);
+  assert.equal(els['pay-interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
+  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), true);
+  assert.equal(els['pay-adj-interest-badge'].textContent, 'Action Needed • $8.74');
+  assert.equal(els['pay-calc-fee-jump'].hidden, false);
+
+  // Clicking Calculate Fee jump opens/focuses Original EpicLoan Interest Fee
+  els['pay-calc-fee-jump'].onclick();
+  assert.equal(els['pay-interest-adj-box'].open, true);
+
+  // Pending Payment dropdown options Y, N, NA flow cleanly into notation.
+  for (const val of ['Y', 'N', 'NA']) {
+    els['pay-pending'].value = val;
+    context.updatePayoffNotation();
+    assert.match(els['payoff-notation-output'].value, new RegExp(`Notified Customer of Pending Payment \\(if applicable\\): ${val}\\n`));
+  }
+  els['pay-pending'].value = 'Y';
+
+  // Confirm & Apply to Note updates the Pay Off Script notation directly from calculator state.
+  els['pay-adj-apply-btn'].onclick();
+  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirmed (Applied)');
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
+
+  // Clear Fee clears #pay-originterest and removes the fee string from the notation preview immediately.
+  els['pay-adj-clear-btn'].onclick();
+  assert.equal(els['pay-originterest'].value, '$');
+  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirm & Apply to Note');
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \n/);
+
+  // Re-apply then Clear Details resets both calculator state and notation preview.
+  els['pay-originterest'].value = '$104.91';
+  context.updatePayoffNotation();
+  els['pay-adj-apply-btn'].onclick();
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
+  els['response-clear'].onclick();
+  assert.equal(els['pay-epicamount'].value, '$');
+  assert.equal(els['pay-originterest'].value, '$');
+  assert.equal(els['pay-diff-badge'].textContent, '$0.00');
+  assert.equal(els['pay-diff-calc-note'].textContent, 'Amounts match');
+  assert.equal(els['pay-adj-interest-val'].textContent, '$0.00');
+  assert.equal(els['pay-adj-apply-btn'].disabled, true);
+  assert.equal(els['pay-adj-red-guidance-box'].hidden, true);
+  assert.equal(els['pay-pending'].value, 'NA');
+  assert.equal(els['pay-interest-adj-box'].open, false);
+  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), false);
+  assert.equal(els['pay-adj-interest-badge'].textContent, 'Optional • $0.00');
+  assert.equal(els['pay-calc-fee-jump'].hidden, true);
+});
+test('Phone Desk Managed Fee card sits in right column and auto-expands on non-zero difference', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const leftCol = html.slice(html.indexOf('id="notes-pif-form"'), html.indexOf('id="notes-dynamic-form"'));
+  const rightCol = html.slice(html.indexOf('id="notes-output-pane"'), html.indexOf('id="faqview"'));
+  assert.doesNotMatch(leftCol, /id="interest-adj-box"/, 'Managed Fee card moved out of left column');
+  assert.match(rightCol, /<details[^>]*id="interest-adj-box"/, 'Managed Fee card is a collapsible <details> in right column');
+  assert.match(rightCol, /id="notes-right-adj-wrap"/);
+  for (const id of [
+    'notes-right-adj-wrap', 'interest-adj-box', 'note-originterest', 'adj-proc-diff',
+    'adj-interest-val', 'adj-interest-badge', 'copy-adj-fee-btn', 'copy-adj-fee-direct-btn',
+    'adj-red-guidance-box', 'adj-notation-code', 'adj-notation-status', 'adj-apply-btn',
+    'copy-fee-notation', 'adj-clear-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() { }, focus() { }
+    };
+    return els[id];
+  };
+  for (const [id, val] of [
+    ['note-reqdate', '2026-11-03'], ['note-procdate', '2026-11-04'],
+    ['note-pifamount', '752.30'], ['note-epicamount', '752.30'], ['note-originterest', ''],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y']
+  ]) makeEl(id, val);
+  for (const id of [
+    'interest-adj-box', 'diff-badge', 'diff-calc-formula', 'diff-calc-note',
+    'adj-proc-diff', 'adj-interest-val', 'adj-interest-badge', 'adj-notation-code',
+    'adj-red-guidance-box', 'adj-guidance-amount-val', 'adj-red-fee', 'adj-red-diff',
+    'copy-adj-fee-btn', 'copy-adj-fee-direct-btn', 'adj-notation-status',
+    'adj-apply-btn', 'adj-apply-label', 'copy-fee-notation', 'note-output',
+    'note-output-subject', 'note-line-count', 'note-procdate-warning', 'note-procdate-hint'
+  ]) makeEl(id, '');
+
+  const { context } = loadApp(els);
+  context.selectEpicNote('note-pay-in-full');
+  assert.equal(els['interest-adj-box'].open, false, 'Collapsed when amounts match ($0.00)');
+
+  els['note-epicamount'].value = '761.04';
+  context.updateNotes();
+  assert.equal(els['interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
+
+  els['note-epicamount'].value = '752.30';
+  context.updateNotes();
+  assert.equal(els['interest-adj-box'].open, false, 'Collapses again when difference returns to $0.00 with no fee entered');
 });
 test('business dates skip weekends, federal holidays, and handle leap day', () => {
   const { api } = loadApp();
@@ -219,7 +444,8 @@ test('payroll finder entry lives exclusively under the Phone Desk subnav', () =>
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
   assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
-  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
+  assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
   assert.match(command, /Phone Desk/);
   assert.doesNotMatch(command, /Chat Desk/);
@@ -250,4 +476,172 @@ test('Bank Lookup button text palettes exceed 4.5:1 contrast in both themes', ()
   assert.ok(contrast(token(light, 'accent-text'), token(light, 'accent-hover')) >= 4.5);
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent')) >= 4.5);
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent-hover')) >= 4.5);
+});
+test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping notation UI are wired', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const payoffSection = html.slice(html.indexOf('id="payoffview"'), html.indexOf('id="brandsview"'));
+
+  for (const id of ['chat-canned-search', 'chat-canned-search-clear', 'chat-canned-cats', 'chat-canned-select', 'chat-canned-empty', 'chat-canned-reset-btn']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.doesNotMatch(html, /Canned Payoff Responses/, 'Renamed everywhere to Script/Canned Response & Epic Notes');
+  assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
+  const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
+  assert.ok(cannedSelect);
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 1, 'Consolidated single unified Payoff / PIF Scripts option');
+  assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
+  assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
+  assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
+  assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
+  assert.match(style, /\.notation-output-textarea\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*break-word;[^}]*overflow-x:\s*hidden;/s);
+});
+test('All amount inputs default to $ and normalize/parse currency cleanly without double $$', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*value="\\$"`), `${id} must default to value="$"`);
+  }
+
+  const { api, context } = loadApp();
+  assert.equal(api.normalizeCurrencyInput(''), '$');
+  assert.equal(api.normalizeCurrencyInput('1200'), '$1200');
+  assert.equal(api.normalizeCurrencyInput('$1,200.50'), '$1,200.50');
+  assert.equal(api.normalizeCurrencyInput('$$1,200.50'), '$1,200.50');
+  assert.equal(api.formatCurrencyOnBlur('$'), '$');
+  assert.equal(api.formatCurrencyOnBlur('$1200'), '$1,200.00');
+  assert.equal(api.hasCurrencyDigits('$'), false);
+  assert.equal(api.hasCurrencyDigits('$1200'), true);
+  assert.equal(api.parseCents('$'), 0);
+  assert.equal(context.responseAmount('$'), '');
+  assert.equal(context.responseAmount('$1,200.50'), '$1,200.50');
+
+  const adjEmptyOrig = api.calculateInterestAdjustment('$752.30', '$761.04', '$');
+  assert.equal(adjEmptyOrig.hasInput, false);
+  assert.equal(adjEmptyOrig.valid, false);
+
+  const quoteOut = api.generatePifQuoteNote({ amount: '$1,200.50', date: '2026-11-16', decision: 'Accepted' });
+  assert.match(quoteOut, /Advised PIF amount is: \$1,200\.50 /);
+  assert.doesNotMatch(quoteOut, /\$\$/);
+
+  const pifOut = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '$1,200.50' });
+  assert.match(pifOut, /PIF Amount: \$1,200\.50\n/);
+  assert.doesNotMatch(pifOut, /\$\$/);
+
+  // Dynamic template placeholders with $XXX.XX are classified as currency
+  const dynFields = api.parseTemplatePlaceholders('Amount: (Insert Payment Amount $XXX.XX) vs (Insert Amounts of PIF $XXX.XX vs. SIF $XXX.XX)');
+  assert.equal(dynFields.find(f => f.raw === '(Insert Payment Amount $XXX.XX)')?.type, 'currency');
+  assert.equal(dynFields.find(f => f.raw === '(Insert Amounts of PIF $XXX.XX vs. SIF $XXX.XX)')?.type, 'text');
+});
+test('System-wide required-field highlighter and hard output gate block incomplete output and unlock when complete', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  for (const id of [
+    'format-blocker-banner', 'note-blocker-banner', 'quote-blocker-banner',
+    'quote-notation-blocker-banner', 'payoff-notation-blocker-banner',
+    'payroll-blocker-banner'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(style, /\.is-field-missing\s*\{/);
+  assert.match(style, /\.is-field-guided\s*\{/);
+  assert.match(style, /:root\[data-theme="dark"\] \.is-field-guided\s*\{/);
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() {}, focus() {}, scrollIntoView() {},
+      ...extra
+    };
+    return els[id];
+  };
+
+  // 1. syncRequiredFieldHighlights: lone "$" counts as empty; guided class advances in order
+  const f1 = makeEl('f1', '$', { inputMode: 'decimal' });
+  const f2 = makeEl('f2', '');
+  const { api, context } = loadApp(els);
+  let missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 2);
+  assert.equal(f1.classList.contains('is-field-missing'), true);
+  assert.equal(f1.classList.contains('is-field-guided'), true);
+  assert.equal(f2.classList.contains('is-field-missing'), true);
+  assert.equal(f2.classList.contains('is-field-guided'), false);
+
+  f1.value = '$100.00';
+  missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 1);
+  assert.equal(f1.classList.contains('is-field-missing'), false);
+  assert.equal(f1.classList.contains('is-field-guided'), false);
+  assert.equal(f2.classList.contains('is-field-guided'), true);
+
+  f2.value = 'Jane Doe';
+  missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 0);
+  assert.equal(f2.classList.contains('is-field-missing'), false);
+  assert.equal(f2.classList.contains('is-field-guided'), false);
+
+  // 2. Phone Desk PAY IN FULL hard gate: blocked when amounts are "$", unlocks when filled
+  for (const [id, val] of [
+    ['note-reqdate', '2026-11-03'], ['note-procdate', '2026-11-04'],
+    ['note-pifamount', '$', { inputMode: 'decimal' }], ['note-epicamount', '$', { inputMode: 'decimal' }],
+    ['note-originterest', '$', { inputMode: 'decimal' }],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y']
+  ]) makeEl(id, val);
+  for (const id of [
+    'note-output', 'copy-note', 'note-ready-status', 'note-blocker-banner',
+    'note-output-subject', 'note-line-count', 'interest-adj-box', 'diff-badge',
+    'diff-calc-formula', 'diff-calc-note', 'adj-proc-diff', 'adj-interest-val',
+    'adj-interest-badge', 'adj-notation-code', 'adj-red-guidance-box',
+    'adj-guidance-amount-val', 'adj-red-fee', 'adj-red-diff', 'copy-adj-fee-btn',
+    'copy-adj-fee-direct-btn', 'adj-notation-status', 'adj-apply-btn', 'adj-apply-label',
+    'copy-fee-notation', 'note-procdate-warning', 'note-procdate-hint'
+  ]) makeEl(id, '');
+
+  context.selectEpicNote('note-pay-in-full');
+  assert.equal(els['note-output'].value, '', 'Blocks incomplete PAY IN FULL notation');
+  assert.equal(els['copy-note'].disabled, true, 'Disables Copy Complete Note when incomplete');
+  assert.equal(els['note-blocker-banner'].hidden, false, 'Shows blocker banner when incomplete');
+  assert.equal(els['note-pifamount'].classList.contains('is-field-guided'), true);
+
+  els['note-pifamount'].value = '$752.30';
+  els['note-epicamount'].value = '$752.30';
+  context.updateNotes();
+  assert.match(els['note-output'].value, /^PAY IN FULL\n/);
+  assert.equal(els['copy-note'].disabled, false, 'Unlocks Copy Complete Note once required fields filled');
+  assert.equal(els['note-blocker-banner'].hidden, true, 'Hides blocker banner once complete');
+
+  // 3. Phone Desk dynamic EPIC Note hard gate: blocks until placeholder filled
+  const sampleNote = api.availableEpicNotes.find(n => n.id !== 'note-pay-in-full' && api.parseTemplatePlaceholders(n.body).length > 0);
+  const phList = api.parseTemplatePlaceholders(sampleNote.body);
+  phList.forEach((_, idx) => makeEl(`dyn-field-${idx}`, ''));
+  context.selectEpicNote(sampleNote.id);
+  context.updateDynamicNote(sampleNote);
+  assert.equal(els['note-output'].value, '', 'Blocks incomplete dynamic template notation');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-blocker-banner'].hidden, false);
+
+  phList.forEach(p => api.setTemplateValue(sampleNote.id, p.raw, p.type === 'currency' ? '$250.00' : '2026-11-16'));
+  context.updateDynamicNote(sampleNote);
+  assert.ok(els['note-output'].value.length > 0, 'Unlocks dynamic template notation when all placeholders filled');
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-blocker-banner'].hidden, true);
 });
