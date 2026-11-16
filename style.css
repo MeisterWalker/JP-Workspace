@@ -1801,6 +1801,32 @@ select.is-field-guided {
   color: var(--text-muted);
 }
 
+.brand-card-address {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-subtle);
+  background: var(--bg-primary);
+  min-width: 0;
+}
+
+.brand-address-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand-address-text {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
 .brand-card-badge {
   display: inline-flex;
   align-items: center;
@@ -4272,8 +4298,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .brand-logo-badge {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .brand-logo-wrap svg,
@@ -4477,11 +4503,25 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .chat-session-brand-picker {
   flex-shrink: 0;
-  padding: 4px 8px;
+  padding: 5px 10px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--brand-primary, var(--accent));
-  background: var(--bg-primary);
+  border: 1px solid var(--brand-primary, var(--border-subtle));
+  border-left: 4px solid var(--brand-primary, var(--accent));
+  background: color-mix(in srgb, var(--brand-primary, var(--accent)) 11%, var(--bg-primary));
+  gap: 8px;
+}
+
+:root[data-theme="dark"] .chat-session-brand-picker {
+  background: color-mix(in srgb, var(--brand-primary, var(--accent)) 16%, var(--bg-primary));
+}
+
+.active-brand-label {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.active-brand-select {
+  font-weight: 600;
 }
 
 .chat-session-bar[hidden] {

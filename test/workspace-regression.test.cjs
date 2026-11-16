@@ -1624,19 +1624,27 @@ test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Colle
   assert.match(mintoCard, /Customer Service[\s\S]*\(844\) 456-4686[\s\S]*data-dept="Customer Service"/);
   assert.match(mintoCard, /Fraud Dept[\s\S]*\(800\) 524-7582[\s\S]*data-dept="Fraud Dept"/);
   assert.match(mintoCard, /Collections[\s\S]*\(844\) 496-4686[\s\S]*data-dept="Collections"/);
+  assert.match(mintoCard, /MAILING ADDRESS[\s\S]*copy-brand-address-btn[\s\S]*Minto Financial d\/b\/a Minto Money\nPO Box 58112\nMinto, AK 99758/);
+
+  assert.match(cards[1].innerHTML, /MAILING ADDRESS[\s\S]*Tolovana Financial dba Birch Lending\nPO Box 58020\nMinto, Alaska 99758/);
+  assert.match(cards[2].innerHTML, /MAILING ADDRESS[\s\S]*AFS CS dba Three Sticks Lending\n27565 Research Park Drive, Suite #2\nMission, SD 57555/);
+  assert.match(cards[3].innerHTML, /MAILING ADDRESS[\s\S]*Willow Lake Lending\n27565 Research Park Drive, Suite #9\nMission, SD 57555/);
+  assert.match(cards[4].innerHTML, /MAILING ADDRESS[\s\S]*Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070/);
+  assert.match(cards[5].innerHTML, /MAILING ADDRESS[\s\S]*Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070/);
+
   const riseUpCard = cards[6].innerHTML;
-  assert.doesNotMatch(riseUpCard, /Fraud Dept|Collections/);
+  assert.doesNotMatch(riseUpCard, /Fraud Dept|Collections|MAILING ADDRESS/);
   assert.ok(api2);
 });
 
-test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
+test('Active Brand selector docks cleanly below Active Script and syncs across Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const sessionBarSlice = html.slice(html.indexOf('id="chat-session-bar"'), html.indexOf('id="formatview"'));
   assert.match(sessionBarSlice, /id="chat-session-tabs"/);
-  assert.match(sessionBarSlice, /id="chat-session-brand-row"/);
-  assert.match(sessionBarSlice, /id="pay-brand"/);
-  assert.match(sessionBarSlice, /id="chat-brand-logo-badge"/);
-  assert.doesNotMatch(sessionBarSlice, /id="chat-brand-quickref"/);
+  assert.doesNotMatch(sessionBarSlice, /id="pay-brand"/);
+
+  const dockedSlice = html.slice(html.indexOf('id="chat-canned-select"'), html.indexOf('id="quote-view"'));
+  assert.match(dockedSlice, /id="payoff-brand-toolbar"[\s\S]*id="chat-session-brand-row"[\s\S]*id="chat-brand-logo-badge"[\s\S]*id="pay-brand"/);
   assert.equal((html.match(/id="pay-brand"/g) || []).length, 1, 'Only one unified pay-brand selector');
   assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip removed');
 

@@ -116,13 +116,6 @@
   <!-- Chat Desk 4-Slot Multi-Customer Session Bar -->
   <div id="chat-session-bar" class="chat-session-bar" hidden>
     <div class="chat-session-tabs" id="chat-session-tabs" role="tablist" aria-label="Chat Desk Customer Sessions"></div>
-    <div id="chat-session-brand-row" class="chat-session-brand-row">
-      <label class="config-item chat-session-brand-picker">
-        <span>Active Brand:</span>
-        <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
-        <select id="pay-brand" class="config-select" aria-label="Active Chat Session Brand"></select>
-      </label>
-    </div>
   </div>
 
   <!-- Legacy hidden anchors for backward compatibility with existing tests & scripts -->
@@ -1028,9 +1021,16 @@
         </div>
       </header>
 
-      <!-- Payoff Top Toolbar -->
-      <div id="payoff-brand-toolbar" class="workbench-header" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
+      <!-- Payoff Top Toolbar (Docked Active Brand + Mode Switcher) -->
+      <div id="payoff-brand-toolbar" class="workbench-header docked-brand-toolbar" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
         <div class="config-strip">
+          <div id="chat-session-brand-row" class="chat-session-brand-row">
+            <label class="config-item chat-session-brand-picker">
+              <span class="active-brand-label">Active Brand:</span>
+              <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
+              <select id="pay-brand" class="config-select active-brand-select" aria-label="Active Chat Session Brand"></select>
+            </label>
+          </div>
           <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
             <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
             <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
