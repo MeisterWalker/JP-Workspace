@@ -882,3 +882,137 @@ test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only 
   assert.equal(api.getChatSessionState().slots[1].brand, 'Birch Lending');
   assert.equal(api.getChatSessionState().slots[1].quoteAmount, '$1,120.00');
 });
+
+test('All 8 brands define exact hex color tokens, SVG logo files, and update active brand CSS variables', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['payoff-brand-toolbar', 'chat-brand-logo-badge']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const makeStyleTarget = () => {
+    const props = {};
+    return {
+      dataset: {},
+      innerHTML: '',
+      textContent: '',
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      }
+    };
+  };
+
+  const els = {
+    'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
+    'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
+    'payoff-brand-toolbar': makeStyleTarget(),
+    'chat-brand-logo-badge': makeStyleTarget(),
+    'chat-brand-quickref': makeStyleTarget(),
+    'notes-brand-quickref': makeStyleTarget()
+  };
+
+  const { api } = loadApp(els);
+
+  const expectedColors = {
+    'Minto Money': ['#7CE878', '#1B9CFC', '#1A1A1A'],
+    'Birch Lending': ['#0D422C', '#166544', '#FFFFFF'],
+    'Three Sticks Lending': ['#C96928', '#1A1A1A', '#FFFFFF'],
+    'Willow Lake Lending': ['#1E6B7B', '#489FB5', '#FFFFFF'],
+    'Deer Creek Lending': ['#F2545B', '#F78852', '#FFFFFF'],
+    'Desert Ridge Lending': ['#C61D4B', '#29172B', '#FFFFFF'],
+    'Rise Up Lending': ['#0E3D46', '#BE6223', '#FFFFFF'],
+    'River Valley': ['#2C3947', '#687786', '#FFFFFF']
+  };
+
+  for (const [brand, [primary, secondary, textOnPrimary]] of Object.entries(expectedColors)) {
+    const info = api.getBrandQuickRef(brand);
+    assert.equal(info.primaryColor, primary);
+    assert.equal(info.secondaryColor, secondary);
+    assert.equal(info.textOnPrimary, textOnPrimary);
+    assert.match(info.logoSvg, /<svg\b/);
+    const svgPath = path.resolve(__dirname, '..', info.logoPath);
+    assert.equal(fs.existsSync(svgPath), true, `${info.logoPath} must exist on disk`);
+    assert.match(fs.readFileSync(svgPath, 'utf8'), /<svg\b/);
+  }
+
+  api.syncBrandQuickRefStrips('Desert Ridge Lending');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-primary'), '#C61D4B');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-secondary'), '#29172B');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-text'), '#FFFFFF');
+  assert.equal(els['chat-brand-quickref'].style.getPropertyValue('--brand-primary'), '#C61D4B');
+  assert.equal(els['notes-brand-quickref'].style.getPropertyValue('--brand-primary'), '#C61D4B');
+  assert.match(els['chat-brand-logo-badge'].innerHTML, /#C61D4B/);
+});
+
+test('Complete Verification template omits redundant Take-Home placeholder while preserving Net Pay Amount', () => {
+  const { api } = loadApp();
+  const note = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  assert.ok(note, 'VERIFICATION QUESTIONS COMPLETE template must exist');
+  assert.doesNotMatch(note.body, /Take-Home/i);
+  const placeholders = api.parseTemplatePlaceholders(note.body);
+  assert.equal(placeholders.some(p => /take-home/i.test(p.raw) || /take-home/i.test(p.label)), false);
+  assert.equal(placeholders.some(p => /Insert Net Pay Amount/i.test(p.raw)), true);
+});
+
+test('formatNotationWithTitle prepends Subject Title once website-wide across Phone Desk and Chat Desk', () => {
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+  for (const id of ['note-output', 'copy-note', 'note-ready-status', 'note-output-subject', 'note-line-count', 'note-blocker-banner']) {
+    makeEl(id, '');
+  }
+
+  const { context, api } = loadApp(els);
+
+  // 1. Helper prepends when missing and avoids duplicating when line 1 matches (case-insensitive)
+  assert.equal(
+    api.formatNotationWithTitle('VERIFICATION QUESTIONS COMPLETE', 'VBT: Y\nOnline Banking: Y'),
+    'VERIFICATION QUESTIONS COMPLETE\nVBT: Y\nOnline Banking: Y'
+  );
+  assert.equal(
+    api.formatNotationWithTitle('PAY IN FULL', 'pay in full\nPIF Amount: $500.00'),
+    'pay in full\nPIF Amount: $500.00'
+  );
+  assert.equal(api.formatNotationWithTitle('ANY TITLE', '   '), '');
+
+  // 2. Phone Desk dynamic template includes Subject Title on line 1
+  const verNote = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  const phs = api.parseTemplatePlaceholders(verNote.body);
+  phs.forEach((p, idx) => {
+    makeEl(`dyn-field-${idx}`, '');
+    const val = p.type === 'currency' ? '$1,000.00' : p.type === 'date' ? '11/20/26' : 'Y';
+    api.setTemplateValue(verNote.id, p.raw, val);
+  });
+  context.updateDynamicNote(verNote);
+  assert.equal(els['note-output'].value.split('\n')[0], 'VERIFICATION QUESTIONS COMPLETE');
+  assert.equal(els['note-output'].value.split('\n')[1].startsWith('VBT:'), true);
+
+  // 3. Chat Desk PIF Quote & PAY IN FULL notations keep Subject Title once on line 1
+  const quoteText = api.formatNotationWithTitle(
+    'PIF QUOTE (PENDING AND EXISTING LOANS)',
+    api.generatePifQuoteNote({ amount: '$640.00', date: '2026-11-16', decision: 'Accepted' })
+  );
+  assert.equal(quoteText.split('\n')[0], 'PIF QUOTE (PENDING AND EXISTING LOANS)');
+  assert.notEqual(quoteText.split('\n')[1], 'PIF QUOTE (PENDING AND EXISTING LOANS)');
+
+  const pifText = api.formatNotationWithTitle(
+    'PAY IN FULL',
+    api.generatePifNote({ requestDate: '2026-11-16', processDate: '2026-11-17', pifAmount: '$640.00' })
+  );
+  assert.equal(pifText.split('\n')[0], 'PAY IN FULL');
+  assert.notEqual(pifText.split('\n')[1], 'PAY IN FULL');
+});

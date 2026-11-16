@@ -888,12 +888,13 @@ function updateResponses() {
     }
   }
 
-  const quoteNotation = generatePifQuoteNote({
+  const rawQuoteNotation = generatePifQuoteNote({
     amount,
     date,
     decision: decisionVal,
     pendingNotify: $('quote-pending')?.value
   });
+  const quoteNotation = formatNotationWithTitle('PIF QUOTE (PENDING AND EXISTING LOANS)', rawQuoteNotation);
   if ($('quote-notation-output')) $('quote-notation-output').value = quoteNotation;
   if ($('copy-quote-notation')) $('copy-quote-notation').disabled = !quoteNotation;
   if ($('quote-notation-status')) {
@@ -1263,7 +1264,7 @@ function updatePayoffNotation() {
   if (authEmail !== 'Y' && authEmail !== 'N') missing.push('payment authorization email sent (Yes or No)');
   if (reqValid && procValid && reqDate > procDate) missing.push('ACH debit date on or after the authorization date');
 
-  const notation = missing.length ? '' : generatePifNote({
+  const rawNotation = missing.length ? '' : generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
     pifAmount: amount,
@@ -1273,6 +1274,7 @@ function updatePayoffNotation() {
     pendingNotify: ($('pay-pending')?.value || '').trim() || 'NA',
     authEmailSent: authEmail
   });
+  const notation = formatNotationWithTitle('PAY IN FULL', rawNotation);
 
   if ($('payoff-notation-output')) $('payoff-notation-output').value = notation;
   if ($('copy-payoff-notation')) $('copy-payoff-notation').disabled = !notation;
@@ -1434,41 +1436,81 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
 // ─── Brand Quick-Ref Strip & EpicLoan Paste-and-Parse ───────────────────────
 const brandQuickRefData = {
   'Minto Money': {
+    primaryColor: '#7CE878',
+    secondaryColor: '#1B9CFC',
+    textOnPrimary: '#1A1A1A',
+    logoPath: 'assets/brands/minto-money.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25V9.5L11.5 18L16 12.5" stroke="#7CE878" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 18L16 12.5L20.5 18" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12.5L20.5 18L28 9.5V25" stroke="#1B9CFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="7.2" r="2.2" fill="#FACC15"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Verify 4-digit account mask and read ACH/Debit payoff disclosure verbatim before submitting PIF. Same-day debit posts immediately; ACH clears next business day.'
   },
   'Birch Lending': {
+    primaryColor: '#0D422C',
+    secondaryColor: '#166544',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/birch-lending.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 5h10.5c3.6 0 6 2 6 5.2 0 2.1-1.2 3.8-3.1 4.5 2.4.7 3.9 2.6 3.9 5.1 0 3.5-2.7 5.7-6.8 5.7H7V5z" fill="#0D422C"/><rect x="10.5" y="7" width="2.4" height="16.5" fill="#FFFFFF"/><rect x="16.2" y="7" width="2.2" height="16.5" fill="#FFFFFF"/><path d="M10.5 10h2.4M10.5 15h2.4M10.5 20h2.4M16.2 12h2.2M16.2 18h2.2" stroke="#1A1A1A" stroke-width="1.3"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm customer authorization date and processing date match EpicLoan payoff quote. Use Interest Fee Adjustment calculator if EpicLoan processing amount differs.'
   },
   'Three Sticks Lending': {
+    primaryColor: '#C96928',
+    secondaryColor: '#1A1A1A',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/three-sticks.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><line x1="2.5" y1="24.5" x2="8.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><line x1="23.5" y1="24.5" x2="29.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><path d="M13 6L23 24.5H9L19 6" stroke="#C96928" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.5L13 24.5h6L16 14.5z" fill="#1A1A1A"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Always verify pending ACH payments before quoting final PIF balance; mark Pending Payment Notification as NA when no pending draft exists.'
   },
   'Willow Lake Lending': {
+    primaryColor: '#1E6B7B',
+    secondaryColor: '#489FB5',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/willow-lake.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#1E6B7B" stroke="#489FB5" stroke-width="1.5"/><path d="M16 7.5c-4.8 0-8.2 3.4-8.2 7.8 0 1.4.4 2.7 1 3.7M16 7.5c4.8 0 8.2 3.4 8.2 7.8 0 1.4-.4 2.7-1 3.7M12.2 10.5c-1.3 2-1.8 4.8-1.5 7.5M19.8 10.5c1.3 2 1.8 4.8 1.5 7.5" stroke="#A7F3D0" stroke-width="1.6" stroke-linecap="round"/><path d="M16 12v9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M7.5 23.2c2.5 1 5.5 1 8.5 0 3-1 6-1 8.5 0" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Ensure customer care routing line (855) 857-5253 is included in Chat Desk follow-up script and verify verbal/written consent.'
   },
   'Deer Creek Lending': {
+    primaryColor: '#F2545B',
+    secondaryColor: '#F78852',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/deer-creek.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="15.5" r="10.5" fill="#F2545B"/><path d="M12.5 25v-5.5l-1.5-3 2.5-1.5 1-3.5-2.5-3M16 11.5l1.5 3.5 2.5 1.5-1.5 3V25M17.5 11.5l2.5-3M14.5 11.5l-1-2.5M18.5 11.5l1-2.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm payoff effective date against business-day calendar (skips weekends and federal holidays) and document Managed Fee variance when applicable.'
   },
   'Desert Ridge Lending': {
+    primaryColor: '#C61D4B',
+    secondaryColor: '#29172B',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/desert-ridge.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="13.5" r="7.5" fill="#C61D4B"/><path d="M4 25.5L11.5 15.5L16.5 21L21.5 13.5L28 25.5H4Z" fill="#29172B"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm 4-digit bank/card ending digits, read payoff authorization script, and send payment authorization email immediately after submission.'
   },
   'Rise Up Lending': {
+    primaryColor: '#0E3D46',
+    secondaryColor: '#BE6223',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/rise-up.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.5V8M10.5 6.5L12.5 9M21.5 6.5L19.5 9M7.5 10.5L10.5 11.5" stroke="#BE6223" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="12" r="2.1" fill="#BE6223"/><rect x="14.3" y="15.5" width="3.4" height="10" rx="1.5" fill="#0E3D46"/><path d="M5 25.5V16h4.2c1.8 0 3 1 3 2.6 0 1.4-.9 2.3-2.3 2.5l2.6 4.4M20.5 16v6.2c0 2 1.3 3.3 3.2 3.3s3.2-1.3 3.2-3.3V16" stroke="#0E3D46" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Double-check quote expiration date on PIF Quotes and confirm customer decision before pasting EpicLoan notation.'
   },
   'River Valley': {
+    primaryColor: '#2C3947',
+    secondaryColor: '#687786',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/river-valley.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2C3947" stroke="#687786" stroke-width="1.5"/><path d="M18.5 5.5c-5 2.5-7 6-2.5 9.5s2.5 7-4 11.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/></svg>',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Verify servicing line (833) 987-4837, confirm account last 4, and document all 9 lines of PAY IN FULL notation in EpicLoan.'
@@ -1477,25 +1519,45 @@ const brandQuickRefData = {
 
 function getBrandQuickRef(brand) {
   const activeBrand = payoffBrands.includes(brand) ? brand : payoffBrands[0];
-  const meta = brandQuickRefData[activeBrand] || {
-    cutoff: 'ACH Next Biz Day (4:00 PM CT)',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Verify customer care routing line, account last 4, and business-day processing date before submitting payoff.'
-  };
+  const meta = brandQuickRefData[activeBrand] || brandQuickRefData[payoffBrands[0]];
   const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
   return {
     brand: activeBrand,
     phone,
+    primaryColor: meta.primaryColor,
+    secondaryColor: meta.secondaryColor,
+    textOnPrimary: meta.textOnPrimary,
+    logoPath: meta.logoPath,
+    logoSvg: meta.logoSvg,
     cutoff: meta.cutoff,
     hours: meta.hours,
     note: meta.note
   };
 }
 
+function applyBrandThemeVars(el, info) {
+  if (!el || !info || !el.style || typeof el.style.setProperty !== 'function') return;
+  el.style.setProperty('--brand-primary', info.primaryColor);
+  el.style.setProperty('--brand-secondary', info.secondaryColor);
+  el.style.setProperty('--brand-text', info.textOnPrimary);
+}
+
+function createBrandLogoNode(info, size = 16) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const wrap = document.createElement('span');
+  wrap.className = 'brand-logo-wrap';
+  wrap.style.width = `${size}px`;
+  wrap.style.height = `${size}px`;
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.innerHTML = info?.logoSvg || '';
+  return wrap;
+}
+
 function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false } = {}) {
   if (!containerEl) return;
   const info = getBrandQuickRef(brand);
   containerEl.dataset.brand = info.brand;
+  applyBrandThemeVars(containerEl, info);
 
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
     containerEl.textContent = `${info.brand} | ${info.phone} | ${info.cutoff} | ${info.hours} | ${info.note}`;
@@ -1511,6 +1573,8 @@ function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false 
   if (includeSelector) {
     const label = document.createElement('label');
     label.className = 'quickref-brand-picker';
+    const logoNode = createBrandLogoNode(info, 16);
+    if (logoNode) label.appendChild(logoNode);
     const select = document.createElement('select');
     select.id = 'notes-brand-select';
     select.className = 'config-select quickref-brand-select';
@@ -1530,7 +1594,11 @@ function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false 
   } else {
     const brandBadge = document.createElement('span');
     brandBadge.className = 'quickref-brand-badge';
-    brandBadge.textContent = info.brand;
+    const logoNode = createBrandLogoNode(info, 15);
+    if (logoNode) brandBadge.appendChild(logoNode);
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = info.brand;
+    brandBadge.appendChild(nameSpan);
     row.appendChild(brandBadge);
   }
 
@@ -1589,11 +1657,19 @@ function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false 
 
 function syncBrandQuickRefStrips(brand) {
   const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
+  const info = getBrandQuickRef(activeBrand);
   if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
     $('pay-brand').value = activeBrand;
     if ($('pay-phone')) $('pay-phone').value = brandPhones[activeBrand] || defaultBrandPhones[activeBrand] || '';
     if (typeof phoneNote === 'function') phoneNote();
     if (typeof updateResponses === 'function') updateResponses();
+  }
+  applyBrandThemeVars($('payoff-brand-toolbar'), info);
+  if ($('chat-brand-logo-badge')) {
+    if ($('chat-brand-logo-badge').dataset) $('chat-brand-logo-badge').dataset.brand = info.brand;
+    if (typeof $('chat-brand-logo-badge').innerHTML !== 'undefined') {
+      $('chat-brand-logo-badge').innerHTML = info.logoSvg || '';
+    }
   }
   renderBrandQuickRefStrip($('chat-brand-quickref'), activeBrand, { includeSelector: false });
   renderBrandQuickRefStrip($('notes-brand-quickref'), activeBrand, { includeSelector: true });
@@ -2065,8 +2141,13 @@ function renderChatSessionTabs() {
   chatSessionSlots.forEach((slot, idx) => {
     const isActive = idx === activeChatSlotIndex;
     const populated = isChatSlotPopulated(slot);
+    const brandInfo = getBrandQuickRef(slot.brand);
     const item = document.createElement('div');
     item.className = `chat-slot-item${isActive ? ' active' : ''}${populated ? ' populated' : ''}`;
+    if (populated || isActive) {
+      applyBrandThemeVars(item, brandInfo);
+      item.dataset.brand = brandInfo.brand;
+    }
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2075,9 +2156,15 @@ function renderChatSessionTabs() {
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     btn.dataset.slotIndex = String(idx);
 
-    const dot = document.createElement('span');
-    dot.className = `chat-slot-dot slot-${idx + 1}`;
-    dot.setAttribute('aria-hidden', 'true');
+    if (populated || isActive) {
+      const logoNode = createBrandLogoNode(brandInfo, 14);
+      if (logoNode) btn.appendChild(logoNode);
+    } else {
+      const dot = document.createElement('span');
+      dot.className = `chat-slot-dot slot-${idx + 1}`;
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+    }
 
     const title = document.createElement('span');
     title.className = 'chat-slot-title';
@@ -2087,8 +2174,13 @@ function renderChatSessionTabs() {
     summary.className = 'chat-slot-summary';
     summary.textContent = formatChatSlotSummary(slot);
 
-    btn.appendChild(dot);
     btn.appendChild(title);
+    if (populated) {
+      const brandPill = document.createElement('span');
+      brandPill.className = 'chat-slot-brand-pill';
+      brandPill.textContent = getBrandInitials(brandInfo.brand);
+      btn.appendChild(brandPill);
+    }
     btn.appendChild(summary);
     btn.addEventListener('click', () => switchChatSlot(idx));
     item.appendChild(btn);
@@ -3393,7 +3485,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/store-cards",
     "kbText": "https://operations.helpdocsonline.com/stores",
     "instructions": "",
-    "body": "VBT: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDirect Deposits: (Y/N)\nOnline Banking: (Y/N)\nEmployer: (Insert Employer Name)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nAmount of Net (Take-Home) Pay each Pay Check: (Insert Net Pay Amount $XXX.XX)",
+    "body": "VBT: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDirect Deposits: (Y/N)\nOnline Banking: (Y/N)\nEmployer: (Insert Employer Name)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nAmount of Net Pay each Pay Check: (Insert Net Pay Amount $XXX.XX)",
     "aliases": [
       "full verification",
       "vbt",
@@ -3928,6 +4020,15 @@ function formatCurrency(cents) {
  * Returns '' when any required value is invalid so no misleading notation is produced.
  * Mirrors the approved EPIC Notes template "PIF QUOTE (PENDING AND EXISTING LOANS)".
  */
+function formatNotationWithTitle(subjectTitle, bodyText) {
+  const title = String(subjectTitle ?? '').trim();
+  const body = String(bodyText ?? '').trim();
+  if (!title || !body) return body;
+  const firstLine = body.split(/\r?\n/)[0].trim();
+  if (firstLine.toLowerCase() === title.toLowerCase()) return body;
+  return `${title}\n${body}`;
+}
+
 function generatePifQuoteNote({ amount, date, decision, pendingNotify = 'NA' }) {
   const money = responseAmount(amount);
   const quoteDate = responseDate(date) ? formatDateMMDDYYYY(date) : '';
@@ -4883,7 +4984,8 @@ function updateDynamicNote(note) {
   const blocked = missing.length > 0;
   renderBlockerBanner($('note-blocker-banner'), missing);
 
-  if ($('note-output')) $('note-output').value = blocked ? '' : text;
+  const formattedText = blocked ? '' : formatNotationWithTitle(note.title, text);
+  if ($('note-output')) $('note-output').value = formattedText;
   if ($('copy-note')) $('copy-note').disabled = blocked;
   if ($('note-ready-status')) {
     $('note-ready-status').textContent = blocked ? 'Incomplete Required Fields' : 'Ready to Paste';
@@ -4891,7 +4993,7 @@ function updateDynamicNote(note) {
   }
   if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
   if ($('note-line-count')) {
-    const lines = !blocked && text ? text.split('\n').length : 0;
+    const lines = formattedText ? formattedText.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
 }
@@ -5379,7 +5481,7 @@ function updateNotes() {
   renderBlockerBanner($('note-blocker-banner'), pifMissing);
 
   const managedFees = $('note-managedfees')?.value || '';
-  const notation = pifBlocked ? '' : generatePifNote({
+  const notation = pifBlocked ? '' : formatNotationWithTitle('PAY IN FULL', generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
     pifAmount,
@@ -5388,7 +5490,7 @@ function updateNotes() {
     managedFees,
     pendingNotify,
     authEmailSent: authEmail
-  });
+  }));
 
   if ($('note-output')) $('note-output').value = notation;
   if ($('copy-note')) $('copy-note').disabled = pifBlocked || !notation;
@@ -5936,12 +6038,18 @@ function renderBrandCards() {
 
   payoffBrands.forEach(brand => {
     const phone = brandPhones[brand] || defaultBrandPhones[brand];
+    const info = getBrandQuickRef(brand);
     const card = document.createElement('div');
     card.className = 'brand-card';
+    applyBrandThemeVars(card, info);
 
     card.innerHTML = `
       <div class="brand-card-info">
-        <h3>${brand}</h3>
+        <div class="brand-card-title-row">
+          <span class="brand-logo-wrap" style="width: 22px; height: 22px;" aria-hidden="true">${info.logoSvg}</span>
+          <h3>${brand}</h3>
+          <span class="brand-card-badge">${getBrandInitials(brand)}</span>
+        </div>
         <div class="brand-card-phone">${phone}</div>
       </div>
       <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-phone="${phone}" type="button" title="Copy ${brand} phone number">
@@ -6879,6 +6987,7 @@ if (typeof module !== 'undefined' && module.exports) {
     switchChatSlot,
     resetChatSlot,
     formatChatSlotSummary,
+    formatNotationWithTitle,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
