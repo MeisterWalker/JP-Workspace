@@ -958,6 +958,8 @@ function updateResponses() {
 function responseMode(mode) {
   // Accepts 'quote' | 'pay', plus the legacy booleans (false = quote, true = pay).
   const active = mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
+  if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+  if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
   for (const [id, name] of [['quote-tab', 'quote'], ['pay-tab', 'pay']]) {
@@ -970,6 +972,7 @@ function responseMode(mode) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === 'payoff-pif');
     if (hasOpt) $('chat-canned-select').value = 'payoff-pif';
   }
+  activeChatScriptId = 'payoff-pif';
   globalThis.JPUsage?.setTool(active === 'quote' ? 'pif-quote' : 'pay-off');
 }
 
@@ -977,9 +980,32 @@ if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
-  { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' }
+  { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
+  { id: 'loan-transfers', label: 'Loan Transfers — Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' }
 ];
 let activeChatCannedCat = 'payoff-pif';
+let activeChatScriptId = 'payoff-pif';
+
+function setChatActiveScript(scriptId) {
+  const target = scriptId === 'loan-transfers' ? 'loan-transfers' : 'payoff-pif';
+  activeChatScriptId = target;
+  if ($('chat-canned-select')) {
+    const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
+    if (hasOpt) $('chat-canned-select').value = target;
+  }
+  if (target === 'loan-transfers') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
+    if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
+    globalThis.JPUsage?.setTool('loan-transfer');
+  } else {
+    const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
+    responseMode(activeMode);
+  }
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
 
 function filterChatCannedScripts() {
   const q = ($('chat-canned-search')?.value || '').toLowerCase().trim();
@@ -1005,11 +1031,19 @@ function filterChatCannedScripts() {
   }
 
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
-  if (q && filtered.length > 0) {
-    if (/\bquote\b/i.test(q) || /\bpif\b/i.test(q)) {
-      responseMode(/\bpayoff\b|\bpay\s*off\b/i.test(q) ? 'pay' : 'quote');
-    } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
-      responseMode('pay');
+  if (filtered.length > 0) {
+    if (q) {
+      if (filtered[0].id === 'loan-transfers' || /\bloan\s*transfer|\btransfer\b|\bstore\b|\bterms\b/i.test(q)) {
+        setChatActiveScript('loan-transfers');
+      } else if (/\bquote\b/i.test(q) || /\bpif\b/i.test(q)) {
+        responseMode(/\bpayoff\b|\bpay\s*off\b/i.test(q) ? 'pay' : 'quote');
+      } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
+        responseMode('pay');
+      }
+    } else if (activeChatCannedCat === 'loan-transfers') {
+      setChatActiveScript('loan-transfers');
+    } else if (activeChatCannedCat === 'payoff-pif') {
+      setChatActiveScript('payoff-pif');
     }
   }
 }
@@ -1030,10 +1064,7 @@ if ($('chat-canned-search-clear')) $('chat-canned-search-clear').onclick = reset
 if ($('chat-canned-reset-btn')) $('chat-canned-reset-btn').onclick = resetChatCannedSearch;
 if ($('chat-canned-select')) {
   $('chat-canned-select').addEventListener('change', e => {
-    if (e.target.value === 'payoff-pif') {
-      const activeMode = $('quote-tab')?.classList.contains('active') ? 'quote' : 'pay';
-      responseMode(activeMode);
-    }
+    setChatActiveScript(e.target.value);
   });
 }
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
@@ -1333,6 +1364,207 @@ if ($('copy-quote-notation')) {
 }
 if ($('copy-payoff-notation')) {
   $('copy-payoff-notation').onclick = () => copyNotationOutput('payoff-notation-output', 'copy-payoff-notation', 'Copy Notation', 'pay-off');
+}
+
+// ─── Loan Transfers Script & EpicLoan Notation Controller ───────────────────
+function formatLoanTransferApr(val) {
+  const cleaned = String(val ?? '').trim().replace(/%+$/, '').trim();
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return '';
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num > 0 ? cleaned : '';
+}
+
+function makeLoanTransferPart1({
+  updateReason,
+  remainingPayments,
+  amountFinanced,
+  regularPayment,
+  firstPayDate,
+  pifFirstDate,
+  apr,
+  termMonths
+}) {
+  const reason = String(updateReason || '').trim();
+  const rem = String(remainingPayments || '').trim();
+  const financed = responseAmount(amountFinanced);
+  const reg = responseAmount(regularPayment);
+  const firstDate = responseDate(firstPayDate) ? formatDateMMDDYYYY(firstPayDate) : '';
+  const pif = responseAmount(pifFirstDate);
+  const aprVal = formatLoanTransferApr(apr);
+  const term = String(termMonths || '').trim();
+
+  if (!reason || !/^\d+$/.test(rem) || Number(rem) <= 0 || !financed || !reg || !firstDate || !pif || !aprVal || !/^\d+$/.test(term) || Number(term) <= 0) {
+    return '';
+  }
+
+  return `I am required to verbally review the terms of your loan and it is important that I have your full attention. Today we updated your ${reason} per your request. We are now issuing you a new loan for the current outstanding principal and the remaining number of payments of ${rem} installments. The amount financed is ${financed}. Your regular payment is ONLY ${reg}, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of ${firstDate} is ${pif}. Your APR is ${aprVal}%, and the term of the loan is ${term} months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?`;
+}
+
+function makeLoanTransferNotation({
+  vbt = 'NA',
+  notMilitary,
+  notBankruptcy,
+  notDebtConsol,
+  origStore,
+  transferStore,
+  transferReason,
+  correctPayDates = 'NA',
+  verifiedBanking = 'NA',
+  termsRead,
+  eSigned,
+  followUpTime
+}) {
+  const oStore = String(origStore || '').trim();
+  const tStore = String(transferStore || '').trim();
+  const reason = String(transferReason || '').trim();
+  const mil = String(notMilitary || '').trim();
+  const bk = String(notBankruptcy || '').trim();
+  const dc = String(notDebtConsol || '').trim();
+  const terms = String(termsRead || '').trim();
+  const signed = String(eSigned || '').trim();
+  const fup = String(followUpTime || '').trim();
+
+  if (!oStore || !tStore || !reason || !mil || !bk || !dc || !terms || !signed || !fup) {
+    return '';
+  }
+
+  const body = [
+    `VBT (if applicable): ${vbt || 'NA'}`,
+    `Verified not Military (if applicable): ${mil}`,
+    `Verified not in Bankruptcy (if applicable): ${bk}`,
+    `Verified not in Debt Consolidation (if applicable): ${dc}`,
+    `Original Store #: ${oStore}`,
+    `Transfer Store #: ${tStore}`,
+    `Reason for Loan Transfer: ${reason}`,
+    `Verified Correct Pay Dates (if applicable): ${correctPayDates || 'NA'}`,
+    `Verified Banking ABA / Account Numbers (if applicable): ${verifiedBanking || 'NA'}`,
+    `Terms & Conditions Read: ${terms}`,
+    `E-Signed by Customer: ${signed}`,
+    `Follow up Time Set To: ${fup}`
+  ].join('\n');
+
+  return formatNotationWithTitle('LOAN TRANSFER', body);
+}
+
+function populateLoanTransferStores() {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  for (const id of ['lt-orig-store', 'lt-transfer-store']) {
+    const sel = $(id);
+    if (!sel || typeof sel.appendChild !== 'function') continue;
+    if (sel.options && sel.options.length > 1) continue;
+    for (let i = 1; i <= 74; i += 1) {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = String(i);
+      sel.appendChild(opt);
+    }
+  }
+}
+populateLoanTransferStores();
+
+for (const id of ['lt-amount-financed', 'lt-regular-payment', 'lt-pif-first-date']) {
+  attachCurrencyInput($(id));
+}
+
+function updateLoanTransfer() {
+  const part1 = makeLoanTransferPart1({
+    updateReason: $('lt-update-reason')?.value,
+    remainingPayments: $('lt-remaining-payments')?.value,
+    amountFinanced: $('lt-amount-financed')?.value,
+    regularPayment: $('lt-regular-payment')?.value,
+    firstPayDate: $('lt-first-pay-date')?.value,
+    pifFirstDate: $('lt-pif-first-date')?.value,
+    apr: $('lt-apr')?.value,
+    termMonths: $('lt-term-months')?.value
+  });
+
+  const notation = makeLoanTransferNotation({
+    vbt: $('lt-vbt')?.value || 'NA',
+    notMilitary: $('lt-not-military')?.value,
+    notBankruptcy: $('lt-not-bankruptcy')?.value,
+    notDebtConsol: $('lt-not-debt-consol')?.value,
+    origStore: $('lt-orig-store')?.value,
+    transferStore: $('lt-transfer-store')?.value,
+    transferReason: $('lt-transfer-reason')?.value,
+    correctPayDates: $('lt-correct-paydates')?.value || 'NA',
+    verifiedBanking: $('lt-verified-banking')?.value || 'NA',
+    termsRead: $('lt-terms-read')?.value,
+    eSigned: $('lt-esigned')?.value,
+    followUpTime: $('lt-followup-time')?.value
+  });
+
+  if ($('lt-part1-text')) {
+    $('lt-part1-text').textContent = part1 || 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+  }
+  if ($('copy-lt-part1')) $('copy-lt-part1').disabled = !part1;
+
+  if ($('lt-notation-output')) $('lt-notation-output').value = notation;
+  if ($('copy-lt-notation')) $('copy-lt-notation').disabled = !notation;
+  if ($('lt-notation-status')) {
+    $('lt-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete Group B required fields on the left to generate the notation.';
+  }
+
+  const groupAFields = [
+    { el: $('lt-update-reason'), label: 'Update Reason', valid: Boolean($('lt-update-reason')?.value) },
+    { el: $('lt-remaining-payments'), label: '# of Remaining Payments', valid: /^\d+$/.test($('lt-remaining-payments')?.value?.trim() || '') && Number($('lt-remaining-payments')?.value) > 0 },
+    { el: $('lt-amount-financed'), label: 'Amount Financed ($)', valid: Boolean(responseAmount($('lt-amount-financed')?.value)) },
+    { el: $('lt-regular-payment'), label: 'Regular Payment Amount ($)', valid: Boolean(responseAmount($('lt-regular-payment')?.value)) },
+    { el: $('lt-first-pay-date'), label: 'First Payment Date', valid: Boolean(responseDate($('lt-first-pay-date')?.value)) },
+    { el: $('lt-pif-first-date'), label: 'PIF on First Payment Date ($)', valid: Boolean(responseAmount($('lt-pif-first-date')?.value)) },
+    { el: $('lt-apr'), label: 'APR (%)', valid: Boolean(formatLoanTransferApr($('lt-apr')?.value)) },
+    { el: $('lt-term-months'), label: 'Term of Loan (Months)', valid: /^\d+$/.test($('lt-term-months')?.value?.trim() || '') && Number($('lt-term-months')?.value) > 0 }
+  ];
+  const groupBFields = [
+    { el: $('lt-orig-store'), label: 'Original Store #', valid: Boolean($('lt-orig-store')?.value) },
+    { el: $('lt-transfer-store'), label: 'Transfer Store #', valid: Boolean($('lt-transfer-store')?.value) },
+    { el: $('lt-transfer-reason'), label: 'Reason for Loan Transfer', valid: Boolean($('lt-transfer-reason')?.value?.trim()) },
+    { el: $('lt-not-military'), label: 'Verified not Military', valid: Boolean($('lt-not-military')?.value) },
+    { el: $('lt-not-bankruptcy'), label: 'Verified not in Bankruptcy', valid: Boolean($('lt-not-bankruptcy')?.value) },
+    { el: $('lt-not-debt-consol'), label: 'Verified not in Debt Consolidation', valid: Boolean($('lt-not-debt-consol')?.value) },
+    { el: $('lt-terms-read'), label: 'Terms & Conditions Read', valid: Boolean($('lt-terms-read')?.value) },
+    { el: $('lt-esigned'), label: 'E-Signed by Customer', valid: Boolean($('lt-esigned')?.value) },
+    { el: $('lt-followup-time'), label: 'Follow up Time Set To', valid: Boolean($('lt-followup-time')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('loan-transfer-view'), [...groupAFields, ...groupBFields]);
+  const groupAElSet = new Set(groupAFields.map(f => f.el));
+  renderBlockerBanner($('lt-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
+  renderBlockerBanner($('lt-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'lt-update-reason', 'lt-remaining-payments', 'lt-amount-financed', 'lt-regular-payment',
+  'lt-first-pay-date', 'lt-pif-first-date', 'lt-apr', 'lt-term-months',
+  'lt-orig-store', 'lt-transfer-store', 'lt-transfer-reason', 'lt-vbt',
+  'lt-not-military', 'lt-not-bankruptcy', 'lt-not-debt-consol',
+  'lt-correct-paydates', 'lt-verified-banking', 'lt-terms-read', 'lt-esigned', 'lt-followup-time'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateLoanTransfer);
+    $(id).addEventListener('change', updateLoanTransfer);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-lt-part1', 'lt-part1-text', 'Copy Part 1'],
+  ['copy-lt-part2', 'lt-part2-text', 'Copy Part 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const text = $(textId)?.textContent?.trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-lt-notation')) {
+  $('copy-lt-notation').onclick = () => copyNotationOutput('lt-notation-output', 'copy-lt-notation', 'Copy Notation', 'loan-transfer');
 }
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
@@ -1669,13 +1901,13 @@ function syncBrandQuickRefStrips(brand) {
     if (typeof updateResponses === 'function') updateResponses();
   }
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
+  applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
     if ($('chat-brand-logo-badge').dataset) $('chat-brand-logo-badge').dataset.brand = info.brand;
     if (typeof $('chat-brand-logo-badge').innerHTML !== 'undefined') {
       $('chat-brand-logo-badge').innerHTML = info.logoSvg || '';
     }
   }
-  renderBrandQuickRefStrip($('chat-brand-quickref'), activeBrand, { includeSelector: false });
   renderBrandQuickRefStrip($('notes-brand-quickref'), activeBrand, { includeSelector: true });
 }
 
@@ -1953,6 +2185,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
   const defaultBrand = payoffBrands[0];
   return {
     section: 'formatter',
+    activeScript: 'payoff-pif',
     payoffMode: true,
     brand: defaultBrand,
     brandTouched: false,
@@ -1984,7 +2217,27 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     system: true,
     customer: '',
     agent: '',
-    openingSpeaker: ''
+    openingSpeaker: '',
+    ltUpdateReason: '',
+    ltRemainingPayments: '',
+    ltAmountFinanced: '$',
+    ltRegularPayment: '$',
+    ltFirstPayDate: '',
+    ltPifFirstDate: '$',
+    ltApr: '',
+    ltTermMonths: '',
+    ltOrigStore: '',
+    ltTransferStore: '',
+    ltTransferReason: '',
+    ltVbt: 'NA',
+    ltNotMilitary: '',
+    ltNotBankruptcy: '',
+    ltNotDebtConsol: '',
+    ltCorrectPayDates: 'NA',
+    ltVerifiedBanking: 'NA',
+    ltTermsRead: '',
+    ltESigned: '',
+    ltFollowUpTime: ''
   };
 }
 
@@ -2007,7 +2260,19 @@ function isChatSlotPopulated(slot) {
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
     Boolean(slot.payAdjustmentConfirmed) ||
-    String(slot.raw || '').trim()
+    String(slot.raw || '').trim() ||
+    slot.activeScript === 'loan-transfers' ||
+    String(slot.ltUpdateReason || '').trim() ||
+    String(slot.ltRemainingPayments || '').trim() ||
+    hasCurrencyDigits(slot.ltAmountFinanced) ||
+    hasCurrencyDigits(slot.ltRegularPayment) ||
+    String(slot.ltFirstPayDate || '').trim() ||
+    hasCurrencyDigits(slot.ltPifFirstDate) ||
+    String(slot.ltApr || '').trim() ||
+    String(slot.ltTermMonths || '').trim() ||
+    String(slot.ltOrigStore || '').trim() ||
+    String(slot.ltTransferStore || '').trim() ||
+    String(slot.ltTransferReason || '').trim()
   );
 }
 
@@ -2041,9 +2306,11 @@ function formatChatSlotSummary(slot) {
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-    ? 'Formatter'
-    : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'loan-transfers'
+    ? 'Loan Transfer'
+    : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+      ? 'Formatter'
+      : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -2066,6 +2333,7 @@ function snapshotActiveChatSlot() {
   const brand = $('pay-brand')?.value || prev.brand || payoffBrands[0];
   chatSessionSlots[activeChatSlotIndex] = {
     section: inChatTool ? currentSection : (prev.section || 'formatter'),
+    activeScript: activeChatScriptId || prev.activeScript || 'payoff-pif',
     payoffMode: Boolean(nextPayoffMode),
     brand,
     brandTouched: Boolean(prev.brandTouched || (brand !== prev.brand && chatSlotsInitialized)),
@@ -2097,7 +2365,27 @@ function snapshotActiveChatSlot() {
     system: $('system') ? Boolean($('system').checked) : Boolean(prev.system),
     customer: $('customer') ? $('customer').value : prev.customer,
     agent: $('agent') ? $('agent').value : prev.agent,
-    openingSpeaker: $('opening-speaker') ? $('opening-speaker').value : prev.openingSpeaker
+    openingSpeaker: $('opening-speaker') ? $('opening-speaker').value : prev.openingSpeaker,
+    ltUpdateReason: $('lt-update-reason') ? $('lt-update-reason').value : prev.ltUpdateReason,
+    ltRemainingPayments: $('lt-remaining-payments') ? $('lt-remaining-payments').value : prev.ltRemainingPayments,
+    ltAmountFinanced: $('lt-amount-financed') ? $('lt-amount-financed').value : prev.ltAmountFinanced,
+    ltRegularPayment: $('lt-regular-payment') ? $('lt-regular-payment').value : prev.ltRegularPayment,
+    ltFirstPayDate: $('lt-first-pay-date') ? $('lt-first-pay-date').value : prev.ltFirstPayDate,
+    ltPifFirstDate: $('lt-pif-first-date') ? $('lt-pif-first-date').value : prev.ltPifFirstDate,
+    ltApr: $('lt-apr') ? $('lt-apr').value : prev.ltApr,
+    ltTermMonths: $('lt-term-months') ? $('lt-term-months').value : prev.ltTermMonths,
+    ltOrigStore: $('lt-orig-store') ? $('lt-orig-store').value : prev.ltOrigStore,
+    ltTransferStore: $('lt-transfer-store') ? $('lt-transfer-store').value : prev.ltTransferStore,
+    ltTransferReason: $('lt-transfer-reason') ? $('lt-transfer-reason').value : prev.ltTransferReason,
+    ltVbt: $('lt-vbt') ? $('lt-vbt').value : (prev.ltVbt || 'NA'),
+    ltNotMilitary: $('lt-not-military') ? $('lt-not-military').value : prev.ltNotMilitary,
+    ltNotBankruptcy: $('lt-not-bankruptcy') ? $('lt-not-bankruptcy').value : prev.ltNotBankruptcy,
+    ltNotDebtConsol: $('lt-not-debt-consol') ? $('lt-not-debt-consol').value : prev.ltNotDebtConsol,
+    ltCorrectPayDates: $('lt-correct-paydates') ? $('lt-correct-paydates').value : (prev.ltCorrectPayDates || 'NA'),
+    ltVerifiedBanking: $('lt-verified-banking') ? $('lt-verified-banking').value : (prev.ltVerifiedBanking || 'NA'),
+    ltTermsRead: $('lt-terms-read') ? $('lt-terms-read').value : prev.ltTermsRead,
+    ltESigned: $('lt-esigned') ? $('lt-esigned').value : prev.ltESigned,
+    ltFollowUpTime: $('lt-followup-time') ? $('lt-followup-time').value : prev.ltFollowUpTime
   };
   persistChatSlots();
 }
@@ -2143,7 +2431,32 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('agent')) $('agent').value = slot.agent ?? '';
     if ($('opening-speaker')) $('opening-speaker').value = slot.openingSpeaker ?? '';
 
-    if (typeof responseMode === 'function') responseMode(Boolean(slot.payoffMode));
+    if ($('lt-update-reason')) $('lt-update-reason').value = slot.ltUpdateReason ?? '';
+    if ($('lt-remaining-payments')) $('lt-remaining-payments').value = slot.ltRemainingPayments ?? '';
+    if ($('lt-amount-financed')) $('lt-amount-financed').value = slot.ltAmountFinanced || '$';
+    if ($('lt-regular-payment')) $('lt-regular-payment').value = slot.ltRegularPayment || '$';
+    if ($('lt-first-pay-date')) $('lt-first-pay-date').value = slot.ltFirstPayDate ?? '';
+    if ($('lt-pif-first-date')) $('lt-pif-first-date').value = slot.ltPifFirstDate || '$';
+    if ($('lt-apr')) $('lt-apr').value = slot.ltApr ?? '';
+    if ($('lt-term-months')) $('lt-term-months').value = slot.ltTermMonths ?? '';
+    if ($('lt-orig-store')) $('lt-orig-store').value = slot.ltOrigStore ?? '';
+    if ($('lt-transfer-store')) $('lt-transfer-store').value = slot.ltTransferStore ?? '';
+    if ($('lt-transfer-reason')) $('lt-transfer-reason').value = slot.ltTransferReason ?? '';
+    if ($('lt-vbt')) $('lt-vbt').value = slot.ltVbt || 'NA';
+    if ($('lt-not-military')) $('lt-not-military').value = slot.ltNotMilitary ?? '';
+    if ($('lt-not-bankruptcy')) $('lt-not-bankruptcy').value = slot.ltNotBankruptcy ?? '';
+    if ($('lt-not-debt-consol')) $('lt-not-debt-consol').value = slot.ltNotDebtConsol ?? '';
+    if ($('lt-correct-paydates')) $('lt-correct-paydates').value = slot.ltCorrectPayDates || 'NA';
+    if ($('lt-verified-banking')) $('lt-verified-banking').value = slot.ltVerifiedBanking || 'NA';
+    if ($('lt-terms-read')) $('lt-terms-read').value = slot.ltTermsRead ?? '';
+    if ($('lt-esigned')) $('lt-esigned').value = slot.ltESigned ?? '';
+    if ($('lt-followup-time')) $('lt-followup-time').value = slot.ltFollowUpTime ?? '';
+
+    if (slot.activeScript === 'loan-transfers' && typeof setChatActiveScript === 'function') {
+      setChatActiveScript('loan-transfers');
+    } else if (typeof responseMode === 'function') {
+      responseMode(Boolean(slot.payoffMode));
+    }
     if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
       const targetSection = (slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'formatter';
       showSection(targetSection);
@@ -2154,6 +2467,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
     if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
     if (typeof updateResponses === 'function') updateResponses();
+    if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -6874,8 +7188,12 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inQuote) {
+      if (inLoanTransfer) {
+        if (!$('copy-lt-notation')?.disabled) $('copy-lt-notation')?.click();
+        else if ($('lt-notation-status')) $('lt-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inQuote) {
         if (!$('copy-quote')?.disabled) $('copy-quote')?.click();
         else if ($('quote-status')) $('quote-status').textContent = 'Complete required fields before copying quote.';
       } else {
@@ -7015,6 +7333,13 @@ if (typeof module !== 'undefined' && module.exports) {
     resetChatSlot,
     formatChatSlotSummary,
     formatNotationWithTitle,
+    CHAT_CANNED_SCRIPTS,
+    setChatActiveScript,
+    formatLoanTransferApr,
+    makeLoanTransferPart1,
+    makeLoanTransferNotation,
+    populateLoanTransferStores,
+    updateLoanTransfer,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

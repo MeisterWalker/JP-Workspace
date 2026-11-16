@@ -491,10 +491,12 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 1, 'Consolidated single unified Payoff / PIF Scripts option');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 2, 'Unified Payoff / PIF Scripts and Loan Transfers options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(1\)</);
+  assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(2\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -773,15 +775,15 @@ test('Brand Quick-Ref Strip updates dynamically when selected brand changes and 
   for (const id of [
     'chat-paste-epicloan', 'notes-paste-epicloan', 'epicloan-paste-modal',
     'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast',
-    'chat-brand-quickref', 'notes-brand-quickref'
+    'notes-brand-quickref'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
+  assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip is removed');
 
   const els = {
     'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
     'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
-    'chat-brand-quickref': { dataset: {}, textContent: '' },
     'notes-brand-quickref': { dataset: {}, textContent: '' }
   };
   const { api } = loadApp(els);
@@ -789,9 +791,8 @@ test('Brand Quick-Ref Strip updates dynamically when selected brand changes and 
   api.syncBrandQuickRefStrips('Willow Lake Lending');
   assert.equal(els['pay-brand'].value, 'Willow Lake Lending');
   assert.equal(els['pay-phone'].value, '(855) 857-5253');
-  assert.equal(els['chat-brand-quickref'].dataset.brand, 'Willow Lake Lending');
   assert.equal(els['notes-brand-quickref'].dataset.brand, 'Willow Lake Lending');
-  assert.match(els['chat-brand-quickref'].textContent, /\(855\) 857-5253/);
+  assert.match(els['notes-brand-quickref'].textContent, /\(855\) 857-5253/);
 
   const ref = api.getBrandQuickRef('River Valley');
   assert.equal(ref.phone, '(833) 987-4837');
@@ -907,7 +908,6 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
     'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
     'payoff-brand-toolbar': makeStyleTarget(),
     'chat-brand-logo-badge': makeStyleTarget(),
-    'chat-brand-quickref': makeStyleTarget(),
     'notes-brand-quickref': makeStyleTarget()
   };
 
@@ -939,7 +939,6 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-primary'), '#C61D4B');
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-secondary'), '#29172B');
   assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-text'), '#FFFFFF');
-  assert.equal(els['chat-brand-quickref'].style.getPropertyValue('--brand-primary'), '#C61D4B');
   assert.equal(els['notes-brand-quickref'].style.getPropertyValue('--brand-primary'), '#C61D4B');
   assert.match(els['chat-brand-logo-badge'].innerHTML, /#C61D4B/);
 });
@@ -1093,4 +1092,164 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
   assert.equal(api.getChatSessionState().slots[1].brandTouched, false);
   assert.equal(els['chat-session-tabs'].children[1].children[0].children[2].textContent, 'Empty');
   if (origDocCreate) context.document.createElement = origDocCreate;
+});
+
+test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, />All \(2\)</);
+  assert.match(html, />Loan Transfers \(1\)</);
+  for (const id of [
+    'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
+    'lt-amount-financed', 'lt-regular-payment', 'lt-first-pay-date', 'lt-pif-first-date',
+    'lt-apr', 'lt-term-months', 'lt-orig-store', 'lt-transfer-store', 'lt-transfer-reason',
+    'lt-vbt', 'lt-not-military', 'lt-not-bankruptcy', 'lt-not-debt-consol',
+    'lt-correct-paydates', 'lt-verified-banking', 'lt-terms-read', 'lt-esigned',
+    'lt-followup-time', 'lt-part1-text', 'lt-part2-text', 'lt-notation-output',
+    'copy-lt-part1', 'copy-lt-part2', 'copy-lt-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    const options = [];
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      options,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      appendChild(opt) { options.push(opt); return opt; },
+      setAttribute() { },
+      addEventListener() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  for (const id of ['quote-view', 'pay-view', 'payoff-mode-switcher', 'loan-transfer-view', 'lt-orig-store', 'lt-transfer-store']) {
+    makeEl(id, '');
+  }
+  els['lt-orig-store'].options.push({ value: '', textContent: 'Select store #' });
+  els['lt-transfer-store'].options.push({ value: '', textContent: 'Select store #' });
+
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeEl('', '', { tagName: tag.toUpperCase() });
+  api.populateLoanTransferStores();
+
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'loan-transfers'), true);
+  assert.equal(els['lt-orig-store'].options.length, 75, 'Original Store # populated 1..74 plus default');
+  assert.equal(els['lt-transfer-store'].options.length, 75, 'Transfer Store # populated 1..74 plus default');
+
+  api.setChatActiveScript('loan-transfers');
+  assert.equal(els['loan-transfer-view'].hidden, false);
+  assert.equal(els['quote-view'].hidden, true);
+  assert.equal(els['pay-view'].hidden, true);
+  assert.equal(els['payoff-mode-switcher'].hidden, true);
+
+  // Incomplete Group A returns empty Part 1
+  assert.equal(api.makeLoanTransferPart1({ updateReason: 'Loan Terms' }), '');
+
+  const part1 = api.makeLoanTransferPart1({
+    updateReason: 'Pay dates',
+    remainingPayments: '6',
+    amountFinanced: '$1,200.00',
+    regularPayment: '$240.00',
+    firstPayDate: '2026-12-04',
+    pifFirstDate: '$1,310.50',
+    apr: '598.356%',
+    termMonths: '12'
+  });
+  assert.match(part1, /Today we updated your Pay dates per your request\./);
+  assert.match(part1, /6 installments/);
+  assert.match(part1, /amount financed is \$1,200\.00/);
+  assert.match(part1, /ONLY \$240\.00/);
+  assert.match(part1, /first payment date of 12\/04\/2026 is \$1,310\.50/);
+  assert.match(part1, /Your APR is 598\.356%, and the term of the loan is 12 months\./);
+
+  // Incomplete Group B returns empty notation
+  assert.equal(api.makeLoanTransferNotation({ origStore: '12' }), '');
+
+  const notation = api.makeLoanTransferNotation({
+    vbt: 'NA',
+    notMilitary: 'Y',
+    notBankruptcy: 'Y',
+    notDebtConsol: 'Y',
+    origStore: '12',
+    transferStore: '45',
+    transferReason: 'Lost her job',
+    correctPayDates: 'Y',
+    verifiedBanking: 'NA',
+    termsRead: 'Y',
+    eSigned: 'Y',
+    followUpTime: '08:00PM'
+  });
+  const lines = notation.split('\n');
+  assert.equal(lines[0], 'LOAN TRANSFER');
+  assert.notEqual(lines[1], 'LOAN TRANSFER');
+  assert.equal(lines.length, 13);
+  assert.match(notation, /Original Store #: 12/);
+  assert.match(notation, /Transfer Store #: 45/);
+  assert.match(notation, /Reason for Loan Transfer: Lost her job/);
+  assert.match(notation, /Follow up Time Set To: 08:00PM/);
+});
+
+test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const sessionBarSlice = html.slice(html.indexOf('id="chat-session-bar"'), html.indexOf('id="formatview"'));
+  assert.match(sessionBarSlice, /id="chat-session-tabs"/);
+  assert.match(sessionBarSlice, /id="chat-session-brand-row"/);
+  assert.match(sessionBarSlice, /id="pay-brand"/);
+  assert.match(sessionBarSlice, /id="chat-brand-logo-badge"/);
+  assert.doesNotMatch(sessionBarSlice, /id="chat-brand-quickref"/);
+  assert.equal((html.match(/id="pay-brand"/g) || []).length, 1, 'Only one unified pay-brand selector');
+  assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip removed');
+
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, value = '', tagName = 'DIV') => {
+    const props = {};
+    const children = [];
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, children, dataset: {}, textContent: '', innerHTML: '', className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      },
+      setAttribute() { },
+      appendChild(c) { children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; children.push(...ns); },
+      addEventListener(name, fn) { (listeners[id] ||= {})[name] = fn; },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('chat-session-tabs', '');
+  makeNode('chat-session-brand-row', '');
+  makeNode('chat-brand-logo-badge', '');
+
+  const { api } = loadApp(els);
+
+  els['pay-brand'].value = 'Three Sticks Lending';
+  listeners['pay-brand'].change();
+
+  assert.equal(els['pay-phone'].value, '(844) 328-1024');
+  assert.equal(els['chat-session-brand-row'].style.getPropertyValue('--brand-primary'), '#C96928');
+  assert.match(els['chat-brand-logo-badge'].innerHTML, /#C96928/);
+  assert.equal(api.getChatSessionState().slots[0].brand, 'Three Sticks Lending');
+  assert.equal(api.getChatSessionState().slots[0].brandTouched, true);
 });

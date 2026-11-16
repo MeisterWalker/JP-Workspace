@@ -110,8 +110,15 @@
   </nav>
 
   <!-- Chat Desk 4-Slot Multi-Customer Session Bar -->
-  <div id="chat-session-bar" class="chat-session-bar" role="tablist" aria-label="Chat Desk Customer Sessions" hidden>
-    <div class="chat-session-tabs" id="chat-session-tabs"></div>
+  <div id="chat-session-bar" class="chat-session-bar" hidden>
+    <div class="chat-session-tabs" id="chat-session-tabs" role="tablist" aria-label="Chat Desk Customer Sessions"></div>
+    <div id="chat-session-brand-row" class="chat-session-brand-row">
+      <label class="config-item chat-session-brand-picker">
+        <span>Active Brand:</span>
+        <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
+        <select id="pay-brand" class="config-select" aria-label="Active Chat Session Brand"></select>
+      </label>
+    </div>
   </div>
 
   <!-- Legacy hidden anchors for backward compatibility with existing tests & scripts -->
@@ -995,13 +1002,15 @@
             </button>
           </div>
           <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
-            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (2)</button>
             <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="loan-transfers" type="button">Loan Transfers (1)</button>
           </div>
           <div class="notes-template-picker-row">
             <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
             <select id="chat-canned-select" class="config-select notes-picker-select" aria-label="Select Canned Chat Script">
               <option value="payoff-pif" selected>Payoff / PIF Scripts</option>
+              <option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation</option>
             </select>
           </div>
         </div>
@@ -1014,11 +1023,6 @@
       <!-- Payoff Top Toolbar -->
       <div id="payoff-brand-toolbar" class="workbench-header" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
         <div class="config-strip">
-          <label class="config-item">
-            <span>Brand:</span>
-            <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
-            <select id="pay-brand" class="config-select"></select>
-          </label>
           <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
             <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
             <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
@@ -1035,9 +1039,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Chat Desk Brand Quick-Ref Strip -->
-      <div id="chat-brand-quickref" class="brand-quickref-strip" aria-label="Chat Desk Brand Quick Reference"></div>
 
       <!-- VIEW 2A: PIF Quote View -->
       <div id="quote-view" class="prompter-grid" hidden>
@@ -1392,6 +1393,215 @@
               <div id="payoff-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="payoff-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Pay in Full EpicLoan notation" placeholder="Amount, authorization date, ACH debit date, payment method, disclosure, and authorization email sent are all taken from the details on the left."></textarea>
               <div id="payoff-notation-status" class="field-hint-text" role="status">Uses Authorization Date, ACH Debit Date, and Amount from the left, plus the required notation fields.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2C: Loan Transfers — Terms & Conditions & EpicLoan Notation -->
+      <div id="loan-transfer-view" class="prompter-grid" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Loan Transfer Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="lt-subsection-title">Group A &bull; Terms &amp; Conditions Script Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-update-reason">Update Reason</label>
+                <select id="lt-update-reason">
+                  <option value="">Select reason</option>
+                  <option value="Loan Terms">Loan Terms</option>
+                  <option value="Pay dates">Pay dates</option>
+                  <option value="Banking Information">Banking Information</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-remaining-payments"># of Remaining Payments</label>
+                <input id="lt-remaining-payments" type="number" min="1" step="1" placeholder="e.g. 6" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-amount-financed">Amount Financed ($)</label>
+                <input id="lt-amount-financed" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="lt-regular-payment">Regular Payment Amount ($)</label>
+                <input id="lt-regular-payment" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-first-pay-date">First Payment Date</label>
+                <input id="lt-first-pay-date" type="date">
+              </div>
+              <div class="form-group">
+                <label for="lt-pif-first-date">PIF on First Payment Date ($)</label>
+                <input id="lt-pif-first-date" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-apr">APR (%)</label>
+                <input id="lt-apr" type="text" inputmode="decimal" placeholder="e.g. 598.356" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="lt-term-months">Term of Loan (Months)</label>
+                <input id="lt-term-months" type="number" min="1" step="1" placeholder="e.g. 12" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="lt-subsection-title" style="margin-top: 14px;">Group B &bull; EpicLoan Notation Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-orig-store">Original Store #</label>
+                <select id="lt-orig-store">
+                  <option value="">Select store #</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-transfer-store">Transfer Store #</label>
+                <select id="lt-transfer-store">
+                  <option value="">Select store #</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="lt-transfer-reason">Reason for Loan Transfer</label>
+              <input id="lt-transfer-reason" type="text" placeholder="e.g. Lost her job" autocomplete="off">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-vbt">VBT (if applicable)</label>
+                <select id="lt-vbt">
+                  <option value="NA" selected>NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-not-military">Verified not Military (if applicable)</label>
+                <select id="lt-not-military">
+                  <option value="">Select Y/N/NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                  <option value="NA">NA</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-not-bankruptcy">Verified not in Bankruptcy (if applicable)</label>
+                <select id="lt-not-bankruptcy">
+                  <option value="">Select Y/N/NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                  <option value="NA">NA</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-not-debt-consol">Verified not in Debt Consolidation (if applicable)</label>
+                <select id="lt-not-debt-consol">
+                  <option value="">Select Y/N/NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                  <option value="NA">NA</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-correct-paydates">Verified Correct Pay Dates (if applicable)</label>
+                <select id="lt-correct-paydates">
+                  <option value="NA" selected>NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-verified-banking">Verified Banking ABA / Account Numbers (if applicable)</label>
+                <select id="lt-verified-banking">
+                  <option value="NA" selected>NA</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lt-terms-read">Terms &amp; Conditions Read</label>
+                <select id="lt-terms-read">
+                  <option value="">Select Y/N</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="lt-esigned">E-Signed by Customer</label>
+                <select id="lt-esigned">
+                  <option value="">Select Y/N</option>
+                  <option value="Y">Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="lt-followup-time">Follow up Time Set To</label>
+              <select id="lt-followup-time">
+                <option value="">Select follow-up time</option>
+                <option value="08:00PM">08:00PM</option>
+                <option value="10:00PM">10:00PM</option>
+                <option value="11:00PM">11:00PM</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompter-right-stack">
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 1 &bull; Terms &amp; Conditions - Loan Transfers (Part 1)</span>
+              <button id="copy-lt-part1" class="btn btn-sm btn-ghost" disabled type="button">Copy Part 1</button>
+            </div>
+            <div id="lt-part1-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+            <p class="stage-text" id="lt-part1-text" aria-live="polite">Complete Group A details on the left to generate the Terms &amp; Conditions Part 1 script.</p>
+          </div>
+
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 2 &bull; Terms &amp; Conditions - Loan Transfers (Part 2)</span>
+              <button id="copy-lt-part2" class="btn btn-sm btn-ghost" type="button">Copy Part 2</button>
+            </div>
+            <p class="stage-text" id="lt-part2-text">Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer. Do you have any questions on how this loan works?</p>
+          </div>
+
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>LOAN TRANSFER EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-lt-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="lt-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="lt-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="LOAN TRANSFER EpicLoan notation" placeholder="Complete Group B required fields on the left to generate the LOAN TRANSFER notation."></textarea>
+              <div id="lt-notation-status" class="field-hint-text" role="status">Complete Group B required fields on the left to generate the notation.</div>
             </div>
           </div>
         </div>
