@@ -2779,7 +2779,7 @@ mark.search-highlight {
   flex-wrap: wrap;
 }
 
-.notes-cat-chip, .faq-filter-chip {
+.notes-cat-chip, .faq-filter-chip, .dir-pill {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
@@ -2792,13 +2792,13 @@ mark.search-highlight {
   transition: all var(--transition-fast);
 }
 
-.notes-cat-chip:hover, .faq-filter-chip:hover {
+.notes-cat-chip:hover, .faq-filter-chip:hover, .dir-pill:hover {
   background: var(--bg-active);
   color: var(--text-primary);
   border-color: var(--border-default);
 }
 
-.notes-cat-chip.active, .faq-filter-chip.active {
+.notes-cat-chip.active, .faq-filter-chip.active, .dir-pill.active {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);

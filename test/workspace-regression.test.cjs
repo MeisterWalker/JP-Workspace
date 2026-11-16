@@ -1555,6 +1555,38 @@ test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work
   assert.equal(els['bank-dir-grid'].children.length, 1);
   const copyBtn = els['bank-dir-grid'].children[0].children[1].children[1];
   assert.equal(copyBtn.textContent, 'Copy');
+
+  // 5. Category pills have distinct data-category labels/counts and are never overwritten by Phone Desk All (49)
+  assert.match(html, /class="dir-pill active" data-category="all"[^>]*>All \(183\)</);
+  assert.match(html, /class="dir-pill" data-category="Major National & Mega Banks"[^>]*>Major National &amp; Mega \(8\)</);
+  assert.match(html, /class="dir-pill" data-category="Online, Fintech & Specialty Banks"[^>]*>Online &amp; Fintech \(18\)</);
+  assert.match(html, /class="dir-pill" data-category="Regional & Mid-Size Banks"[^>]*>Regional &amp; Mid-Size \(59\)</);
+  assert.match(html, /class="dir-pill" data-category="Credit Unions"[^>]*>Credit Unions \(98\)</);
+
+  const dirPills = [
+    { dataset: { category: 'all' }, textContent: '' },
+    { dataset: { category: 'Major National & Mega Banks' }, textContent: '' },
+    { dataset: { category: 'Online, Fintech & Specialty Banks' }, textContent: '' },
+    { dataset: { category: 'Regional & Mid-Size Banks' }, textContent: '' },
+    { dataset: { category: 'Credit Unions' }, textContent: '' }
+  ];
+  const phonePills = [{ dataset: { cat: 'all' }, textContent: '' }];
+  const origQSA = context.document.querySelectorAll;
+  context.document.querySelectorAll = (sel) => {
+    if (sel === '#view-bank-directory #bank-dir-cats .dir-pill') return dirPills;
+    if (sel === '#notesview .notes-cat-chip') return phonePills;
+    return [];
+  };
+  api.updateCategoryChipCounts();
+  api.updateBankDirectoryPillCounts();
+  assert.equal(phonePills[0].textContent, 'All (49)');
+  assert.equal(dirPills.map(p => p.textContent).join(' | '), 'All (183) | Major National & Mega (8) | Online & Fintech (18) | Regional & Mid-Size (59) | Credit Unions (98)');
+  assert.equal(api.filterBankCsDirectory({ category: 'Major National & Mega Banks' }).length, 8);
+  assert.equal(api.filterBankCsDirectory({ category: 'Online, Fintech & Specialty Banks' }).length, 18);
+  assert.equal(api.filterBankCsDirectory({ category: 'Regional & Mid-Size Banks' }).length, 59);
+  assert.equal(api.filterBankCsDirectory({ category: 'Credit Unions' }).length, 98);
+  assert.equal(api.filterBankCsDirectory({ category: 'all' }).length, 183);
+  context.document.querySelectorAll = origQSA;
 });
 
 test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Collections numbers with Copy buttons', () => {

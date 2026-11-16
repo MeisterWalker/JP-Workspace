@@ -5925,7 +5925,7 @@ function returnToNotesBrowse() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
-  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
   filterEpicNotes();
@@ -5937,7 +5937,7 @@ function clearNotesSearch() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
-  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
   filterEpicNotes();
@@ -6046,9 +6046,9 @@ if ($('notes-browse-clear-btn')) {
 }
 
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-  document.querySelectorAll('.notes-cat-chip').forEach(chip => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(chip => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('.notes-cat-chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       activeNotesCategory = chip.dataset.cat || 'all';
       filterEpicNotes();
@@ -7116,12 +7116,52 @@ const US_BANK_CS_DIRECTORY = [
 let activeBankDirCategory = 'all';
 let activeBankDirRegion = 'all';
 
+const BANK_DIR_CATEGORY_MAP = {
+  all: 'all',
+  major: 'major',
+  'Major National & Mega Banks': 'major',
+  online: 'online',
+  'Online, Fintech & Specialty Banks': 'online',
+  regional: 'regional',
+  'Regional & Mid-Size Banks': 'regional',
+  'credit-unions': 'credit-unions',
+  'Credit Unions': 'credit-unions'
+};
+
+const BANK_DIR_PILL_LABELS = {
+  all: 'All',
+  'Major National & Mega Banks': 'Major National & Mega',
+  'Online, Fintech & Specialty Banks': 'Online & Fintech',
+  'Regional & Mid-Size Banks': 'Regional & Mid-Size',
+  'Credit Unions': 'Credit Unions'
+};
+
+function normalizeBankDirCategory(category) {
+  return BANK_DIR_CATEGORY_MAP[category] || 'all';
+}
+
+function updateBankDirectoryPillCounts() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const pills = document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill');
+  if (!pills || pills.length === 0) return;
+  pills.forEach(pill => {
+    const rawCat = pill.dataset?.category || 'all';
+    const normCat = normalizeBankDirCategory(rawCat);
+    const count = normCat === 'all'
+      ? US_BANK_CS_DIRECTORY.length
+      : US_BANK_CS_DIRECTORY.filter(item => item.category === normCat).length;
+    const baseLabel = BANK_DIR_PILL_LABELS[rawCat] || rawCat;
+    pill.textContent = `${baseLabel} (${count})`;
+  });
+}
+
 function filterBankCsDirectory({ query = '', category = activeBankDirCategory, region = activeBankDirRegion } = {}) {
+  const normCategory = normalizeBankDirCategory(category);
   const q = String(query || '').toLowerCase().trim();
   const qDigits = q.replace(/\D/g, '');
   return US_BANK_CS_DIRECTORY.filter(item => {
-    if (category !== 'all' && item.category !== category) return false;
-    if (category === 'credit-unions' && region !== 'all' && item.region !== region) return false;
+    if (normCategory !== 'all' && item.category !== normCategory) return false;
+    if (normCategory === 'credit-unions' && region !== 'all' && item.region !== region) return false;
     if (!q) return true;
     const haystack = `${item.name} ${item.categoryLabel} ${item.region} ${item.phone}`.toLowerCase();
     if (haystack.includes(q)) return true;
@@ -7137,11 +7177,13 @@ function renderBankCsDirectory() {
   const searchEl = $('bank-dir-search');
   const clearBtn = $('bank-dir-search-clear');
 
+  const normCategory = normalizeBankDirCategory(activeBankDirCategory);
   const query = searchEl?.value || '';
   if (clearBtn) clearBtn.hidden = !query.trim();
-  if (subregionsEl) subregionsEl.hidden = activeBankDirCategory !== 'credit-unions';
+  if (subregionsEl) subregionsEl.hidden = normCategory !== 'credit-unions';
 
-  const matches = filterBankCsDirectory({ query, category: activeBankDirCategory, region: activeBankDirRegion });
+  updateBankDirectoryPillCounts();
+  const matches = filterBankCsDirectory({ query, category: normCategory, region: activeBankDirRegion });
   if (countEl) countEl.textContent = `Showing ${matches.length} of ${US_BANK_CS_DIRECTORY.length} institutions`;
   if (emptyEl) emptyEl.hidden = matches.length > 0;
   if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
@@ -7199,24 +7241,24 @@ if ($('bank-dir-reset-btn')) {
     if ($('bank-dir-search')) $('bank-dir-search').value = '';
     activeBankDirCategory = 'all';
     activeBankDirRegion = 'all';
-    document.querySelectorAll?.('#bank-dir-cats .notes-cat-chip').forEach(c => c.classList.toggle('active', c.dataset.bankCat === 'all'));
-    document.querySelectorAll?.('#bank-dir-cu-regions .notes-cat-chip').forEach(c => c.classList.toggle('active', c.dataset.cuRegion === 'all'));
+    document.querySelectorAll?.('#view-bank-directory #bank-dir-cats .dir-pill').forEach(c => c.classList.toggle('active', c.dataset.category === 'all'));
+    document.querySelectorAll?.('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(c => c.classList.toggle('active', c.dataset.cuRegion === 'all'));
     renderBankCsDirectory();
   };
 }
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-  document.querySelectorAll('#bank-dir-cats .notes-cat-chip').forEach(chip => {
+  document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill').forEach(chip => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('#bank-dir-cats .notes-cat-chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
-      activeBankDirCategory = chip.dataset.bankCat || 'all';
-      if (activeBankDirCategory !== 'credit-unions') activeBankDirRegion = 'all';
+      activeBankDirCategory = chip.dataset.category || 'all';
+      if (normalizeBankDirCategory(activeBankDirCategory) !== 'credit-unions') activeBankDirRegion = 'all';
       renderBankCsDirectory();
     });
   });
-  document.querySelectorAll('#bank-dir-cu-regions .notes-cat-chip').forEach(chip => {
+  document.querySelectorAll('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(chip => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('#bank-dir-cu-regions .notes-cat-chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       activeBankDirRegion = chip.dataset.cuRegion || 'all';
       renderBankCsDirectory();
@@ -8064,7 +8106,7 @@ if (typeof window !== 'undefined') {
 // Update Category Chip Counts dynamically
 function updateCategoryChipCounts() {
   if (typeof document === 'undefined' || !document.querySelectorAll) return;
-  const chips = document.querySelectorAll('.notes-cat-chip');
+  const chips = document.querySelectorAll('#notesview .notes-cat-chip');
   if (!chips || chips.length === 0) return;
 
   const total = availableEpicNotes.length;
@@ -8175,6 +8217,7 @@ if (typeof module !== 'undefined' && module.exports) {
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,
+    updateBankDirectoryPillCounts,
     renderBrandCards,
     routeTo,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
