@@ -123,18 +123,59 @@ test('Pay in Full notation preserves entered method, disclosure, fees, and autho
   assert.match(no, /PAYMENT DISCLOSURE READ: N/);
   assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
 });
-test('mode switcher exposes three distinct payoff workflows without losing legacy booleans', () => {
+test('mode switcher exposes the quote and pay-off workflows without losing legacy booleans', () => {
   const { api, context } = loadApp();
   const calls = [];
   vm.runInContext('globalThis.__tools = []; globalThis.JPUsage.setTool = name => globalThis.__tools.push(name);', context);
   context.responseMode('quote');
-  context.responseMode('pitf');
   context.responseMode('pay');
   context.responseMode(false);
   context.responseMode(true);
-  assert.deepEqual([...context.__tools], ['pif-quote', 'pay-off', 'pay-off', 'pif-quote', 'pay-off']);
+  assert.deepEqual([...context.__tools], ['pif-quote', 'pay-off', 'pif-quote', 'pay-off']);
   assert.equal(typeof api.responseMode, 'function');
-  assert.equal(typeof api.updatePitfNotation, 'function');
+  assert.equal(typeof api.updatePayoffNotation, 'function');
+});
+test('updatePayoffNotation normalizes empty and whitespace-only pending payment to NA at the call site', () => {
+  const { context } = loadApp();
+  const els = {};
+  const field = (id, value) => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {} });
+  field('pay-authdate', '2026-11-03'); field('pay-date', '2026-11-04'); field('pay-amount', '752.30');
+  field('pay-method', 'ACH'); field('pay-disclosure', 'Y'); field('pay-fees', '');
+  field('pay-pending', 'NA'); field('pay-authemail', 'Y');
+  field('payoff-notation-output', ''); field('copy-payoff-notation', ''); field('payoff-notation-status', '');
+  context.document.getElementById = id => els[id] || null;
+  const pendingLine = () => els['payoff-notation-output'].value.split('\n')[7];
+  for (const [input, expected] of [['', 'NA'], ['   ', 'NA'], ['\t \n', 'NA'], ['NA', 'NA'], ['Card ending 4242', 'Card ending 4242'], ['  Card ending 4242  ', 'Card ending 4242']]) {
+    els['pay-pending'].value = input;
+    context.updatePayoffNotation();
+    assert.equal(pendingLine(), `Notified Customer of Pending Payment (if applicable): ${expected}`, JSON.stringify(input));
+    assert.equal(els['payoff-notation-output'].value.split('\n').length, 9);
+    assert.equal(els['copy-payoff-notation'].disabled, false);
+  }
+  // The shared helper itself is unchanged: it does not trim or default on its own for whitespace.
+  const { api } = loadApp();
+  assert.match(api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '1.00' }), /Pending Payment \(if applicable\): NA\n/);
+});
+test('Pay in Full notation is generated from the Pay Off Script view itself', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const payoff = html.slice(html.indexOf('id="pay-view"'), html.indexOf('id="brandsview"'));
+  // The standalone Pay in Full tab and its duplicate inputs are gone.
+  assert.doesNotMatch(html, /pitf-/);
+  assert.equal((html.match(/id="payoff-mode-switcher"/g) || []).length, 1);
+  const switcher = html.slice(html.indexOf('id="payoff-mode-switcher"'), html.indexOf('id="response-clear"'));
+  assert.equal((switcher.match(/class="desk-btn(?=\s|")/g) || []).length, 2);
+  assert.match(switcher, /id="quote-tab"/);
+  assert.match(switcher, /id="pay-tab"/);
+  // The notation preview lives inside the Pay Off Script view with its own copy button.
+  assert.match(payoff, /id="payoff-notation-output"/);
+  assert.match(payoff, /id="copy-payoff-notation"/);
+  assert.match(payoff, /id="payoff-notation-status"/);
+  // Only the fields with no Pay Off Script equivalent are added; the rest are reused.
+  for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-fees', 'pay-pending', 'pay-authemail']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  }
+  assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
+  assert.match(payoff, /id="pay-pending"[^>]*value="NA"/, 'pending payment defaults to NA');
 });
 test('business dates skip weekends, federal holidays, and handle leap day', () => {
   const { api } = loadApp();

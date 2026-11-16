@@ -594,15 +594,16 @@ function updateResponses() {
   if ($('pay-status')) {
     $('pay-status').textContent = generatedPayoff ? 'Script ready. Check details before reciting/sending.' : 'Missing: ' + missing.join(', ') + '.';
   }
+
+  updatePayoffNotation();
 }
 
 function responseMode(mode) {
-  // Accepts 'quote' | 'pitf' | 'pay', plus the legacy booleans (false = quote, true = pay).
-  const active = mode === 'pitf' || mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
+  // Accepts 'quote' | 'pay', plus the legacy booleans (false = quote, true = pay).
+  const active = mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
-  if ($('pitf-view')) $('pitf-view').hidden = active !== 'pitf';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
-  for (const [id, name] of [['quote-tab', 'quote'], ['pitf-tab', 'pitf'], ['pay-tab', 'pay']]) {
+  for (const [id, name] of [['quote-tab', 'quote'], ['pay-tab', 'pay']]) {
     if ($(id)) {
       $(id).classList.toggle('active', active === name);
       $(id).setAttribute('aria-pressed', String(active === name));
@@ -612,33 +613,34 @@ function responseMode(mode) {
 }
 
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
-if ($('pitf-tab')) $('pitf-tab').onclick = () => { responseMode('pitf'); updatePitfNotation(); };
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 for (const id of ['quote-amount', 'quote-date', 'quote-decision', 'quote-pending', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
   if ($(id)) $(id).addEventListener('input', updateResponses);
 }
 
-// --- Pay in Full EpicLoan notation controller (separate state from PIF Quote) ---
-function updatePitfNotation() {
-  const reqDate = $('pitf-reqdate')?.value;
-  const procDate = $('pitf-procdate')?.value;
-  const amount = $('pitf-amount')?.value;
-  const method = $('pitf-method')?.value || '';
-  const disclosure = $('pitf-disclosure')?.value || '';
-  const authEmail = $('pitf-authemail')?.value || '';
+// --- Pay in Full EpicLoan notation, generated live from the Pay Off Script inputs ---
+// Reuses the Pay Off Script amount, authorization date, and ACH debit date; only the
+// notation fields that have no Pay Off Script equivalent are collected separately.
+function updatePayoffNotation() {
+  const reqDate = $('pay-authdate')?.value;
+  const procDate = $('pay-date')?.value;
+  const amount = $('pay-amount')?.value;
+  const method = $('pay-method')?.value || '';
+  const disclosure = $('pay-disclosure')?.value || '';
+  const authEmail = $('pay-authemail')?.value || '';
 
-  const reqFormatted = formatDateMMDDYYYY(reqDate);
-  const procFormatted = formatDateMMDDYYYY(procDate);
+  const reqValid = !!responseDate(reqDate);
+  const procValid = !!responseDate(procDate);
 
   const missing = [];
-  if (!reqFormatted) missing.push('customer requested date');
-  if (!procFormatted) missing.push('PIF processing date');
-  if (!responseAmount(amount)) missing.push('valid PIF amount');
+  if (!reqValid) missing.push('authorization date');
+  if (!procValid) missing.push('ACH debit date');
+  if (!responseAmount(amount)) missing.push('valid amount');
   if (!method) missing.push('payment method');
   if (disclosure !== 'Y' && disclosure !== 'N') missing.push('payment disclosure read (Yes or No)');
   if (authEmail !== 'Y' && authEmail !== 'N') missing.push('payment authorization email sent (Yes or No)');
-  if (reqFormatted && procFormatted && reqDate > procDate) missing.push('processing date on or after the requested date');
+  if (reqValid && procValid && reqDate > procDate) missing.push('ACH debit date on or after the authorization date');
 
   const notation = missing.length ? '' : generatePifNote({
     requestDate: reqDate,
@@ -646,20 +648,17 @@ function updatePitfNotation() {
     pifAmount: amount,
     paymentMethod: method,
     disclosureRead: disclosure,
-    managedFees: $('pitf-fees')?.value || '',
-    pendingNotify: $('pitf-pending')?.value,
+    managedFees: $('pay-fees')?.value || '',
+    pendingNotify: ($('pay-pending')?.value || '').trim() || 'NA',
     authEmailSent: authEmail
   });
 
-  if ($('pitf-notation-output')) $('pitf-notation-output').value = notation;
-  if ($('copy-pitf-notation')) $('copy-pitf-notation').disabled = !notation;
-  if ($('pitf-notation-status')) {
-    $('pitf-notation-status').textContent = notation
+  if ($('payoff-notation-output')) $('payoff-notation-output').value = notation;
+  if ($('copy-payoff-notation')) $('copy-payoff-notation').disabled = !notation;
+  if ($('payoff-notation-status')) {
+    $('payoff-notation-status').textContent = notation
       ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
       : 'Notation not generated. Still needed: ' + missing.join(', ') + '.';
-  }
-  if ($('pitf-status')) {
-    $('pitf-status').textContent = notation ? 'Complete. Review the notation before pasting.' : 'Complete the Pay in Full details.';
   }
 }
 
@@ -686,13 +685,13 @@ async function copyNotationOutput(outputId, buttonId, label, tool) {
 if ($('copy-quote-notation')) {
   $('copy-quote-notation').onclick = () => copyNotationOutput('quote-notation-output', 'copy-quote-notation', 'Copy Notation', 'pif-quote');
 }
-if ($('copy-pitf-notation')) {
-  $('copy-pitf-notation').onclick = () => copyNotationOutput('pitf-notation-output', 'copy-pitf-notation', 'Copy Notation', 'pay-off');
+if ($('copy-payoff-notation')) {
+  $('copy-payoff-notation').onclick = () => copyNotationOutput('payoff-notation-output', 'copy-payoff-notation', 'Copy Notation', 'pay-off');
 }
-for (const id of ['pitf-reqdate', 'pitf-procdate', 'pitf-amount', 'pitf-method', 'pitf-disclosure', 'pitf-fees', 'pitf-pending', 'pitf-authemail']) {
+for (const id of ['pay-method', 'pay-disclosure', 'pay-fees', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
-    $(id).addEventListener('input', updatePitfNotation);
-    $(id).addEventListener('change', updatePitfNotation);
+    $(id).addEventListener('input', updatePayoffNotation);
+    $(id).addEventListener('change', updatePayoffNotation);
   }
 }
 
@@ -772,10 +771,10 @@ if ($('response-clear')) $('response-clear').onclick = () => {
     if ($(id)) $(id).value = '';
   }
   if ($('quote-pending')) $('quote-pending').value = 'NA';
-  for (const id of ['pitf-reqdate', 'pitf-procdate', 'pitf-amount', 'pitf-fees', 'pitf-method', 'pitf-disclosure', 'pitf-authemail']) {
+  for (const id of ['pay-method', 'pay-disclosure', 'pay-fees', 'pay-authemail']) {
     if ($(id)) $(id).value = '';
   }
-  if ($('pitf-pending')) $('pitf-pending').value = 'NA';
+  if ($('pay-pending')) $('pay-pending').value = 'NA';
   manualPayDateSelected = false;
   const usToday = getUsBusinessToday();
   if ($('quote-date')) $('quote-date').value = usToday;
@@ -783,7 +782,6 @@ if ($('response-clear')) $('response-clear').onclick = () => {
   if ($('pay-date')) $('pay-date').value = getNextBusinessDay(usToday);
   updatePayDateWarning();
   updateResponses();
-  updatePitfNotation();
 };
 
 async function copyResponse(id, section) {
@@ -4821,7 +4819,7 @@ function showSection(section) {
   }
 
   // Sync Presence
-  const presenceKey = isFormatter ? 'chat-formatter' : isPayroll ? 'payroll-deposits' : isPayoff ? ($('pay-view')?.hidden ? ($('pitf-view')?.hidden === false ? 'pay-off' : 'pif-quote') : 'pay-off') : null;
+  const presenceKey = isFormatter ? 'chat-formatter' : isPayroll ? 'payroll-deposits' : isPayoff ? ($('pay-view')?.hidden ? 'pif-quote' : 'pay-off') : null;
   globalThis.JPUsage?.setTool(presenceKey);
 }
 
@@ -5212,9 +5210,6 @@ window.addEventListener('keydown', e => {
     } else if (currentSection === 'formatter' && !$('copy')?.disabled) {
       e.preventDefault();
       $('copy').click();
-    } else if ((currentSection === 'payoff') && !$('pitf-view')?.hidden && !$('copy-pitf-notation')?.disabled) {
-      e.preventDefault();
-      $('copy-pitf-notation').click();
     } else if ((currentSection === 'payoff') && !$('copy-payoff')?.disabled) {
       e.preventDefault();
       $('copy-payoff').click();
@@ -5297,7 +5292,7 @@ if (typeof module !== 'undefined' && module.exports) {
     generatePifNote,
     generatePifQuoteNote,
     responseMode,
-    updatePitfNotation,
+    updatePayoffNotation,
     calculateInterestAdjustment,
     formatCurrency,
     parseCents,

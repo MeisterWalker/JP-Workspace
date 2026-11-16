@@ -979,7 +979,6 @@
           </label>
           <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
             <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
-            <button id="pitf-tab" class="desk-btn" type="button" aria-pressed="false">Pay in Full</button>
             <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
           </div>
         </div>
@@ -1069,125 +1068,6 @@
         </div>
       </div>
 
-      <!-- VIEW 2A-2: Pay in Full EpicLoan Notation (separate workflow from PIF Quote) -->
-      <div id="pitf-view" class="prompter-grid" hidden>
-        <div class="card">
-          <div class="card-header">
-            <h2>
-              <span class="pane-badge">01</span>
-              <span>Pay in Full Parameters</span>
-            </h2>
-          </div>
-          <div class="card-body">
-            <div class="form-row">
-              <div class="form-group">
-                <label for="pitf-reqdate">
-                  <span>Customer Requested Date</span>
-                  <span class="req-star">*</span>
-                </label>
-                <input id="pitf-reqdate" type="date">
-                <span class="field-hint-text">Date the customer requested Pay in Full</span>
-              </div>
-              <div class="form-group">
-                <label for="pitf-procdate">
-                  <span>PIF Processing Date</span>
-                  <span class="req-star">*</span>
-                </label>
-                <input id="pitf-procdate" type="date">
-                <span class="field-hint-text">Date the payment is processed</span>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="pitf-amount">
-                <span>PIF Amount ($)</span>
-                <span class="req-star">*</span>
-              </label>
-              <input id="pitf-amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
-              <span class="field-hint-text">Shown in the notation with two decimal places</span>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="pitf-method">
-                  <span>Payment Method</span>
-                  <span class="req-star">*</span>
-                </label>
-                <select id="pitf-method" class="config-select">
-                  <option value="">Select payment method</option>
-                  <option value="ACH">ACH</option>
-                  <option value="Debit Card">Debit Card</option>
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Direct Deposit">Direct Deposit</option>
-                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
-                  <option value="MoneyGram">MoneyGram</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="pitf-disclosure">
-                  <span>Payment Disclosure Read</span>
-                  <span class="req-star">*</span>
-                </label>
-                <select id="pitf-disclosure" class="config-select">
-                  <option value="">Select Yes or No</option>
-                  <option value="Y">Y (Yes)</option>
-                  <option value="N">N (No)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="pitf-fees">
-                <span>Managed Fee(s) (if applicable)</span>
-                <span class="field-optional">Optional</span>
-              </label>
-              <input id="pitf-fees" type="text" placeholder="e.g. $104.91 - $96.17= Y $8.74" autocomplete="off">
-              <span class="field-hint-text">Entered exactly as written. Never auto-calculated or auto-filled.</span>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="pitf-pending">
-                  <span>Pending Payment Information</span>
-                  <span class="field-optional">Optional</span>
-                </label>
-                <input id="pitf-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
-                <span class="field-hint-text">Defaults to NA</span>
-              </div>
-              <div class="form-group">
-                <label for="pitf-authemail">
-                  <span>Payment Authorization Email Sent</span>
-                  <span class="req-star">*</span>
-                </label>
-                <select id="pitf-authemail" class="config-select">
-                  <option value="">Select Yes or No</option>
-                  <option value="Y">Y (Yes)</option>
-                  <option value="N">N (No)</option>
-                </select>
-              </div>
-            </div>
-
-            <div id="pitf-status" class="field-hint-text" role="status">Complete the Pay in Full details.</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h2>
-              <span class="pane-badge">02</span>
-              <span>Pay in Full EpicLoan Notation</span>
-            </h2>
-            <div class="pane-actions">
-              <button id="copy-pitf-notation" class="btn btn-sm btn-primary" disabled type="button" title="Copy only the Pay in Full EpicLoan notation">Copy Notation</button>
-            </div>
-          </div>
-          <div class="card-body">
-            <textarea id="pitf-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Pay in Full EpicLoan notation" placeholder="Complete the customer requested date, processing date, PIF amount, payment method, disclosure, and authorization email fields to generate the notation."></textarea>
-            <div id="pitf-notation-status" class="field-hint-text" role="status">Complete the required fields to generate the notation.</div>
-          </div>
-        </div>
-      </div>
-
       <!-- VIEW 2B: Pay Off Staged Prompter & Authorization (Phone / Chat) -->
       <div id="pay-view" class="prompter-grid">
         <!-- Input Form Parameters -->
@@ -1238,6 +1118,69 @@
               <span id="phone-note" class="field-hint-text" role="status"></span>
             </div>
 
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pay-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+                <span class="field-hint-text">Notation only. Not used by the script above.</span>
+              </div>
+              <div class="form-group">
+                <label for="pay-disclosure">
+                  <span>Payment Disclosure Read</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pay-disclosure" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y">Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="pay-fees">
+                <span>Managed Fee(s) (if applicable)</span>
+                <span class="field-optional">Optional</span>
+              </label>
+              <input id="pay-fees" type="text" placeholder="e.g. $104.91 - $96.17= Y $8.74" autocomplete="off">
+              <span class="field-hint-text">Entered exactly as written. Never auto-calculated or auto-filled.</span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-pending">
+                  <span>Pending Payment Information</span>
+                  <span class="field-optional">Optional</span>
+                </label>
+                <input id="pay-pending" type="text" value="NA" placeholder="NA" autocomplete="off">
+                <span class="field-hint-text">Defaults to NA.</span>
+              </div>
+              <div class="form-group">
+                <label for="pay-authemail">
+                  <span>Payment Authorization Email Sent</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pay-authemail" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y">Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+            </div>
+
             <div id="pay-status" class="field-hint-text" role="status">Complete the Pay Off details.</div>
           </div>
         </div>
@@ -1279,6 +1222,18 @@
             </div>
             <div class="pay-output-container">
               <textarea id="pay-output" readonly aria-label="Pay Off response" class="pay-output-textarea" placeholder="Complete customer, payment, and brand details to generate the combined script."></textarea>
+            </div>
+          </div>
+
+          <!-- Pay in Full EpicLoan notation, generated live from the Pay Off Script details -->
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>Pay in Full EpicLoan Notation</h2>
+              <button id="copy-payoff-notation" class="btn btn-sm btn-primary" disabled type="button" title="Copy only the Pay in Full EpicLoan notation">Copy Notation</button>
+            </div>
+            <div class="card-body">
+              <textarea id="payoff-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Pay in Full EpicLoan notation" placeholder="Amount, authorization date, ACH debit date, payment method, disclosure, and authorization email sent are all taken from the details on the left."></textarea>
+              <div id="payoff-notation-status" class="field-hint-text" role="status">Uses Authorization Date, ACH Debit Date, and Amount from the left, plus the required notation fields.</div>
             </div>
           </div>
         </div>
