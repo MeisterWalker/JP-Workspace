@@ -491,12 +491,14 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 2, 'Unified Payoff / PIF Scripts and Loan Transfers options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 3, 'Unified Payoff / PIF Scripts, Loan Transfers, and Loan Originations options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(2\)</);
+  assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(3\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -1096,13 +1098,13 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(2\)</);
+  assert.match(html, />All \(3\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
     'lt-amount-financed', 'lt-regular-payment', 'lt-first-pay-date', 'lt-pif-first-date',
     'lt-apr', 'lt-term-months', 'lt-orig-store', 'lt-transfer-store', 'lt-transfer-reason',
-    'lt-vbt', 'lt-not-military', 'lt-not-bankruptcy', 'lt-not-debt-consol',
+    'lt-vbt', 'lt-mil-bk-debt',
     'lt-correct-paydates', 'lt-verified-banking', 'lt-terms-read', 'lt-esigned',
     'lt-followup-time', 'lt-part1-text', 'lt-part2-text', 'lt-notation-output',
     'copy-lt-part1', 'copy-lt-part2', 'copy-lt-notation'
@@ -1176,9 +1178,7 @@ test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate
 
   const notation = api.makeLoanTransferNotation({
     vbt: 'NA',
-    notMilitary: 'Y',
-    notBankruptcy: 'Y',
-    notDebtConsol: 'Y',
+    milBkDebt: 'Y',
     origStore: '12',
     transferStore: '45',
     transferReason: 'Lost her job',
@@ -1192,10 +1192,116 @@ test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate
   assert.equal(lines[0], 'LOAN TRANSFER');
   assert.notEqual(lines[1], 'LOAN TRANSFER');
   assert.equal(lines.length, 13);
+  assert.match(notation, /Verified not Military \(if applicable\): Y/);
+  assert.match(notation, /Verified not in Bankruptcy \(if applicable\): Y/);
+  assert.match(notation, /Verified not in Debt Consolidation \(if applicable\): Y/);
   assert.match(notation, /Original Store #: 12/);
   assert.match(notation, /Transfer Store #: 45/);
   assert.match(notation, /Reason for Loan Transfer: Lost her job/);
   assert.match(notation, /Follow up Time Set To: 08:00PM/);
+});
+
+test('Unified Military/Bankruptcy/Debt field and Loan Originations workflow work across Phone & Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'loan-origination-view', 'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date',
+    'lo-pif-first-date', 'lo-apr', 'lo-term-months', 'lo-qual-amount', 'lo-accepted-amount',
+    'lo-terms-read', 'lo-esigned', 'lo-followup-time', 'lo-part1-text', 'lo-part2-text',
+    'lo-notation-output', 'copy-lo-part1', 'copy-lo-part2', 'copy-lo-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="lo-followup-time"[\s\S]*value="08:00PM"[\s\S]*value="10:00PM"[\s\S]*value="11:00PM"/);
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+  for (const id of [
+    'quote-view', 'pay-view', 'loan-transfer-view', 'loan-origination-view', 'payoff-mode-switcher',
+    'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date',
+    'lo-apr', 'lo-term-months', 'lo-qual-amount', 'lo-accepted-amount',
+    'lo-terms-read', 'lo-esigned', 'lo-followup-time', 'lo-part1-text', 'lo-notation-output',
+    'copy-lo-part1', 'copy-lo-notation', 'lo-notation-status'
+  ]) {
+    makeEl(id, id.startsWith('lo-') && /amount|payment|pif/.test(id) ? '$' : '');
+  }
+
+  const { api } = loadApp(els);
+
+  // 1. Unified Y/N/NA outputs all 3 lines identically in Chat Desk & Phone Desk
+  for (const val of ['Y', 'N', 'NA']) {
+    const ltOut = api.makeLoanTransferNotation({
+      milBkDebt: val, origStore: '5', transferStore: '9', transferReason: 'Pay date change',
+      termsRead: 'Y', eSigned: 'Y', followUpTime: '10:00PM'
+    });
+    assert.match(ltOut, new RegExp(`Verified not Military \\(if applicable\\): ${val}`));
+    assert.match(ltOut, new RegExp(`Verified not in Bankruptcy \\(if applicable\\): ${val}`));
+    assert.match(ltOut, new RegExp(`Verified not in Debt Consolidation \\(if applicable\\): ${val}`));
+  }
+
+  const phoneVerNote = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  const phs = api.parseTemplatePlaceholders(phoneVerNote.body);
+  assert.equal(phs.some(p => p.type === 'ynna' && p.raw === '(Y/N/NA)'), true);
+
+  // 2. Loan Originations script & gated LOAN ORIGINATION notation + 4-slot isolation
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'loan-originations'), true);
+  api.setChatActiveScript('loan-originations');
+  assert.equal(els['loan-origination-view'].hidden, false);
+  assert.equal(els['loan-transfer-view'].hidden, true);
+  assert.equal(api.makeLoanOriginationPart1({ amountFinanced: '$1,200.00' }), '');
+  assert.equal(api.makeLoanOriginationNotation({ qualAmount: '$1,200.00' }), '');
+
+  const loPart1 = api.makeLoanOriginationPart1({
+    amountFinanced: '$1,200.00',
+    regularPayment: '$240.00',
+    firstPayDate: '2026-12-04',
+    pifFirstDate: '$1,310.50',
+    apr: '598.356%',
+    termMonths: '12'
+  });
+  assert.match(loPart1, /The amount financed is \$1,200\.00\./);
+  assert.match(loPart1, /Your regular payment is ONLY \$240\.00/);
+  assert.match(loPart1, /first payment date of 12\/04\/2026 is \$1,310\.50\./);
+  assert.match(loPart1, /Your APR is 598\.356%, and the term of the loan is 12 months\./);
+
+  const loNotation = api.makeLoanOriginationNotation({
+    qualAmount: '$1,200.00',
+    acceptedAmount: '$1,000.00',
+    termsRead: 'Y',
+    eSigned: 'Y',
+    followUpTime: '11:00PM'
+  });
+  assert.deepEqual(loNotation.split('\n'), [
+    'LOAN ORIGINATION',
+    'Qualification Amount: $1,200.00',
+    'Accepted Amount: $1,000.00',
+    'Terms & Conditions Read: Y',
+    'E-Signed by Customer: Y',
+    'Follow up Time Set to: 11:00PM'
+  ]);
+
+  // 4-slot isolation: Chat 1 Loan Originations stays separate from Chat 2
+  els['lo-qual-amount'].value = '$1,200.00';
+  els['lo-accepted-amount'].value = '$1,000.00';
+  api.updateLoanOrigination();
+  api.switchChatSlot(1);
+  assert.equal(els['lo-qual-amount'].value, '$');
+  api.switchChatSlot(0);
+  assert.equal(els['lo-qual-amount'].value, '$1,200.00');
+  assert.equal(els['lo-accepted-amount'].value, '$1,000.00');
 });
 
 test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
