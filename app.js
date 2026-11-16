@@ -2013,6 +2013,8 @@ const brandQuickRefData = {
     textOnPrimary: '#1A1A1A',
     logoPath: 'assets/brands/minto-money.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25V9.5L11.5 18L16 12.5" stroke="#7CE878" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 18L16 12.5L20.5 18" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12.5L20.5 18L28 9.5V25" stroke="#1B9CFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="7.2" r="2.2" fill="#FACC15"/></svg>',
+    fraudPhone: '(800) 524-7582',
+    collectionsPhone: '(844) 496-4686',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Verify 4-digit account mask and read ACH/Debit payoff disclosure verbatim before submitting PIF. Same-day debit posts immediately; ACH clears next business day.'
@@ -2023,6 +2025,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/birch-lending.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 5h10.5c3.6 0 6 2 6 5.2 0 2.1-1.2 3.8-3.1 4.5 2.4.7 3.9 2.6 3.9 5.1 0 3.5-2.7 5.7-6.8 5.7H7V5z" fill="#0D422C"/><rect x="10.5" y="7" width="2.4" height="16.5" fill="#FFFFFF"/><rect x="16.2" y="7" width="2.2" height="16.5" fill="#FFFFFF"/><path d="M10.5 10h2.4M10.5 15h2.4M10.5 20h2.4M16.2 12h2.2M16.2 18h2.2" stroke="#1A1A1A" stroke-width="1.3"/></svg>',
+    fraudPhone: '(800) 485-5795',
+    collectionsPhone: '(877) 652-4724',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm customer authorization date and processing date match EpicLoan payoff quote. Use Interest Fee Adjustment calculator if EpicLoan processing amount differs.'
@@ -2033,6 +2037,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/three-sticks.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><line x1="2.5" y1="24.5" x2="8.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><line x1="23.5" y1="24.5" x2="29.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><path d="M13 6L23 24.5H9L19 6" stroke="#C96928" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.5L13 24.5h6L16 14.5z" fill="#1A1A1A"/></svg>',
+    fraudPhone: '(844) 335-0534',
+    collectionsPhone: '(877) 498-1024',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Always verify pending ACH payments before quoting final PIF balance; mark Pending Payment Notification as NA when no pending draft exists.'
@@ -2043,6 +2049,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/willow-lake.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#1E6B7B" stroke="#489FB5" stroke-width="1.5"/><path d="M16 7.5c-4.8 0-8.2 3.4-8.2 7.8 0 1.4.4 2.7 1 3.7M16 7.5c4.8 0 8.2 3.4 8.2 7.8 0 1.4-.4 2.7-1 3.7M12.2 10.5c-1.3 2-1.8 4.8-1.5 7.5M19.8 10.5c1.3 2 1.8 4.8 1.5 7.5" stroke="#A7F3D0" stroke-width="1.6" stroke-linecap="round"/><path d="M16 12v9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M7.5 23.2c2.5 1 5.5 1 8.5 0 3-1 6-1 8.5 0" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    fraudPhone: '(844) 828-5253',
+    collectionsPhone: '(877) 886-5253',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Ensure customer care routing line (855) 857-5253 is included in Chat Desk follow-up script and verify verbal/written consent.'
@@ -2053,6 +2061,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/deer-creek.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="15.5" r="10.5" fill="#F2545B"/><path d="M12.5 25v-5.5l-1.5-3 2.5-1.5 1-3.5-2.5-3M16 11.5l1.5 3.5 2.5 1.5-1.5 3V25M17.5 11.5l2.5-3M14.5 11.5l-1-2.5M18.5 11.5l1-2.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    fraudPhone: '(877) 604-3337',
+    collectionsPhone: '(877) 655-3337',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm payoff effective date against business-day calendar (skips weekends and federal holidays) and document Managed Fee variance when applicable.'
@@ -2063,6 +2073,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/desert-ridge.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="13.5" r="7.5" fill="#C61D4B"/><path d="M4 25.5L11.5 15.5L16.5 21L21.5 13.5L28 25.5H4Z" fill="#29172B"/></svg>',
+    fraudPhone: '(866) 701-3778',
+    collectionsPhone: '(844) 618-3778',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Confirm 4-digit bank/card ending digits, read payoff authorization script, and send payment authorization email immediately after submission.'
@@ -2073,6 +2085,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/rise-up.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.5V8M10.5 6.5L12.5 9M21.5 6.5L19.5 9M7.5 10.5L10.5 11.5" stroke="#BE6223" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="12" r="2.1" fill="#BE6223"/><rect x="14.3" y="15.5" width="3.4" height="10" rx="1.5" fill="#0E3D46"/><path d="M5 25.5V16h4.2c1.8 0 3 1 3 2.6 0 1.4-.9 2.3-2.3 2.5l2.6 4.4M20.5 16v6.2c0 2 1.3 3.3 3.2 3.3s3.2-1.3 3.2-3.3V16" stroke="#0E3D46" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    fraudPhone: '',
+    collectionsPhone: '',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Double-check quote expiration date on PIF Quotes and confirm customer decision before pasting EpicLoan notation.'
@@ -2083,6 +2097,8 @@ const brandQuickRefData = {
     textOnPrimary: '#FFFFFF',
     logoPath: 'assets/brands/river-valley.svg',
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2C3947" stroke="#687786" stroke-width="1.5"/><path d="M18.5 5.5c-5 2.5-7 6-2.5 9.5s2.5 7-4 11.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/></svg>',
+    fraudPhone: '',
+    collectionsPhone: '',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
     note: 'Verify servicing line (833) 987-4837, confirm account last 4, and document all 9 lines of PAY IN FULL notation in EpicLoan.'
@@ -2096,6 +2112,9 @@ function getBrandQuickRef(brand) {
   return {
     brand: activeBrand,
     phone,
+    customerCarePhone: phone,
+    fraudPhone: meta.fraudPhone || '',
+    collectionsPhone: meta.collectionsPhone || '',
     primaryColor: meta.primaryColor,
     secondaryColor: meta.secondaryColor,
     textOnPrimary: meta.textOnPrimary,
@@ -6826,7 +6845,7 @@ renderFaqList();
 // --- 7. BRAND DIRECTORY RENDERING & 1-CLICK COPY ---
 function renderBrandCards() {
   const container = $('brand-cards-container');
-  if (!container) return;
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   container.replaceChildren();
 
   payoffBrands.forEach(brand => {
@@ -6836,6 +6855,25 @@ function renderBrandCards() {
     card.className = 'brand-card';
     applyBrandThemeVars(card, info);
 
+    const routingRows = [
+      { dept: 'Customer Service', number: phone },
+      ...(info.fraudPhone ? [{ dept: 'Fraud Dept', number: info.fraudPhone }] : []),
+      ...(info.collectionsPhone ? [{ dept: 'Collections', number: info.collectionsPhone }] : [])
+    ];
+
+    const rowsHtml = routingRows.map(r => `
+      <div class="brand-routing-row">
+        <div class="brand-routing-meta">
+          <span class="brand-routing-label">${r.dept}</span>
+          <span class="brand-card-phone">${r.number}</span>
+        </div>
+        <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-dept="${r.dept}" data-phone="${r.number}" type="button" title="Copy ${brand} ${r.dept} number">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+    `).join('');
+
     card.innerHTML = `
       <div class="brand-card-header">
         <span class="brand-logo" aria-hidden="true">${info.logoSvg}</span>
@@ -6844,13 +6882,7 @@ function renderBrandCards() {
           <span class="brand-card-badge">${getBrandInitials(brand)}</span>
         </div>
       </div>
-      <div class="brand-card-footer">
-        <div class="brand-card-phone">${phone}</div>
-        <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-phone="${phone}" type="button" title="Copy ${brand} phone number">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-          <span>Copy</span>
-        </button>
-      </div>
+      <div class="brand-routing-rows">${rowsHtml}</div>
     `;
     container.appendChild(card);
   });
@@ -6859,6 +6891,7 @@ function renderBrandCards() {
     btn.addEventListener('click', async () => {
       const phone = btn.dataset.phone;
       const brand = btn.dataset.brand;
+      const dept = btn.dataset.dept || 'Customer Service';
       try {
         await navigator.clipboard.writeText(phone);
       } catch {
@@ -6870,7 +6903,10 @@ function renderBrandCards() {
         span.textContent = 'Copied!';
         setTimeout(() => { span.textContent = orig; }, 1800);
       }
-      if ($('pay-brand')) {
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Copied ${brand} ${dept}: ${phone}`);
+      }
+      if (dept === 'Customer Service' && $('pay-brand')) {
         $('pay-brand').value = brand;
         $('pay-phone').value = phone;
         updateResponses();
@@ -6879,6 +6915,315 @@ function renderBrandCards() {
   });
 }
 renderBrandCards();
+
+// --- 7B. U.S. BANK & CREDIT UNION CUSTOMER SERVICE DIRECTORY ---
+const US_BANK_CS_DIRECTORY = [
+  // Major National & Mega Banks (8)
+  ['Bank of America', '1-800-432-1000', 'major', 'Major National & Mega', ''],
+  ['Capital One', '1-877-383-4802', 'major', 'Major National & Mega', ''],
+  ['Chase', '1-800-935-9935', 'major', 'Major National & Mega', ''],
+  ['Citibank', '1-800-374-9700', 'major', 'Major National & Mega', ''],
+  ['PNC Bank', '1-888-762-2265', 'major', 'Major National & Mega', ''],
+  ['Truist', '1-844-487-8478', 'major', 'Major National & Mega', ''],
+  ['U.S. Bank', '1-800-872-2657', 'major', 'Major National & Mega', ''],
+  ['Wells Fargo', '1-800-869-3557', 'major', 'Major National & Mega', ''],
+  // Online, Fintech & Specialty Banks (18)
+  ['Ally Bank', '1-877-247-2559', 'online', 'Online & Fintech', ''],
+  ['American Express National Bank', '1-800-528-4800', 'online', 'Online & Fintech', ''],
+  ['Axos Bank', '1-888-502-2967', 'online', 'Online & Fintech', ''],
+  ['Barclays US', '1-866-928-8598', 'online', 'Online & Fintech', ''],
+  ['Betterment', '1-718-400-6898', 'online', 'Online & Fintech', ''],
+  ['Chime', '1-844-244-6363', 'online', 'Online & Fintech', ''],
+  ['Current', '1-888-851-1172', 'online', 'Online & Fintech', ''],
+  ['Discover Bank', '1-800-347-2683', 'online', 'Online & Fintech', ''],
+  ['LendingClub Bank', '1-800-242-0272', 'online', 'Online & Fintech', ''],
+  ['Marcus by Goldman Sachs', '1-855-730-7283', 'online', 'Online & Fintech', ''],
+  ['Monzo US', '1-844-922-2656', 'online', 'Online & Fintech', ''],
+  ['Revolut US', '1-844-744-3512', 'online', 'Online & Fintech', ''],
+  ['SoFi', '1-855-456-7634', 'online', 'Online & Fintech', ''],
+  ['Synchrony Bank', '1-844-344-5696', 'online', 'Online & Fintech', ''],
+  ['Upgrade', '1-844-319-3909', 'online', 'Online & Fintech', ''],
+  ['USAA', '1-800-531-8722', 'online', 'Online & Fintech', ''],
+  ['Varo Bank', '1-877-377-8276', 'online', 'Online & Fintech', ''],
+  ['Wealthfront', '1-844-995-8437', 'online', 'Online & Fintech', ''],
+  // Regional & Mid-Size Banks (59)
+  ['Arvest Bank', '1-866-952-9523', 'regional', 'Regional & Mid-Size', ''],
+  ['Associated Bank', '1-800-236-8866', 'regional', 'Regional & Mid-Size', ''],
+  ['BancFirst', '1-877-226-2351', 'regional', 'Regional & Mid-Size', ''],
+  ['Bank of Hawaii', '1-888-643-3888', 'regional', 'Regional & Mid-Size', ''],
+  ['Bank of the West (BMO)', '1-888-340-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Banner Bank', '1-800-272-9933', 'regional', 'Regional & Mid-Size', ''],
+  ['BOK Financial', '1-844-517-3308', 'regional', 'Regional & Mid-Size', ''],
+  ['Busey Bank', '1-800-672-8739', 'regional', 'Regional & Mid-Size', ''],
+  ['Cadence Bank', '1-800-525-9623', 'regional', 'Regional & Mid-Size', ''],
+  ['Cathay Bank', '1-800-922-8429', 'regional', 'Regional & Mid-Size', ''],
+  ['Citizens Bank', '1-800-922-9999', 'regional', 'Regional & Mid-Size', ''],
+  ['City National Bank', '1-800-773-7100', 'regional', 'Regional & Mid-Size', ''],
+  ['Comerica Bank', '1-800-266-3742', 'regional', 'Regional & Mid-Size', ''],
+  ['Commerce Bank', '1-800-453-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Cullen/Frost Bankers (Frost)', '1-800-513-7678', 'regional', 'Regional & Mid-Size', ''],
+  ['East West Bank', '1-888-895-5650', 'regional', 'Regional & Mid-Size', ''],
+  ["F.N.B. Corporation (First Nat'l)", '1-800-555-5455', 'regional', 'Regional & Mid-Size', ''],
+  ['Fifth Third Bank', '1-800-972-3030', 'regional', 'Regional & Mid-Size', ''],
+  ['First Citizens Bank', '1-888-323-4732', 'regional', 'Regional & Mid-Size', ''],
+  ['First Financial Bank', '1-877-322-9530', 'regional', 'Regional & Mid-Size', ''],
+  ['First Hawaiian Bank', '1-888-844-4444', 'regional', 'Regional & Mid-Size', ''],
+  ['First Horizon Bank', '1-800-382-5465', 'regional', 'Regional & Mid-Size', ''],
+  ['First Interstate Bank', '1-855-342-3400', 'regional', 'Regional & Mid-Size', ''],
+  ['Flagstar Bank', '1-888-248-6423', 'regional', 'Regional & Mid-Size', ''],
+  ['Fulton Bank', '1-800-385-8664', 'regional', 'Regional & Mid-Size', ''],
+  ['Glacier Bank', '1-800-735-4371', 'regional', 'Regional & Mid-Size', ''],
+  ['Hancock Whitney', '1-800-448-8812', 'regional', 'Regional & Mid-Size', ''],
+  ['Hope Credit Union / Bank', '1-866-321-4673', 'regional', 'Regional & Mid-Size', ''],
+  ['Huntington National Bank', '1-800-480-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Independent Bank', '1-800-355-0641', 'regional', 'Regional & Mid-Size', ''],
+  ['KeyBank', '1-800-539-2968', 'regional', 'Regional & Mid-Size', ''],
+  ['M&T Bank', '1-800-724-2440', 'regional', 'Regional & Mid-Size', ''],
+  ['MidFirst Bank', '1-888-643-3477', 'regional', 'Regional & Mid-Size', ''],
+  ['Old National Bank', '1-800-731-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Pacific Premier Bank', '1-855-343-4070', 'regional', 'Regional & Mid-Size', ''],
+  ['Pinnacle Financial Partners', '1-800-264-3613', 'regional', 'Regional & Mid-Size', ''],
+  ['Popular Bank', '1-800-377-0800', 'regional', 'Regional & Mid-Size', ''],
+  ['Prosperity Bank', '1-800-531-1401', 'regional', 'Regional & Mid-Size', ''],
+  ['Raymond James Bank', '1-800-718-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Regions Bank', '1-800-734-4667', 'regional', 'Regional & Mid-Size', ''],
+  ['Renasant Bank', '1-877-367-5371', 'regional', 'Regional & Mid-Size', ''],
+  ['Santander Bank', '1-877-768-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Simmons Bank', '1-866-246-2400', 'regional', 'Regional & Mid-Size', ''],
+  ['SouthState Bank', '1-800-277-2175', 'regional', 'Regional & Mid-Size', ''],
+  ['Stifel Bank', '1-866-303-8003', 'regional', 'Regional & Mid-Size', ''],
+  ['Synovus', '1-888-796-6887', 'regional', 'Regional & Mid-Size', ''],
+  ['TD Bank', '1-888-751-9000', 'regional', 'Regional & Mid-Size', ''],
+  ['Texas Capital Bank', '1-800-839-2801', 'regional', 'Regional & Mid-Size', ''],
+  ['TowneBank', '1-844-638-6714', 'regional', 'Regional & Mid-Size', ''],
+  ['Trustmark', '1-800-243-2524', 'regional', 'Regional & Mid-Size', ''],
+  ['Umpqua Bank', '1-866-486-7782', 'regional', 'Regional & Mid-Size', ''],
+  ['United Bank', '1-800-327-9862', 'regional', 'Regional & Mid-Size', ''],
+  ['United Community Bank', '1-800-822-2651', 'regional', 'Regional & Mid-Size', ''],
+  ['Valley National Bank', '1-800-522-4100', 'regional', 'Regional & Mid-Size', ''],
+  ['WaFd Bank (Washington Federal)', '1-800-324-9375', 'regional', 'Regional & Mid-Size', ''],
+  ['Webster Bank', '1-800-325-2424', 'regional', 'Regional & Mid-Size', ''],
+  ['Western Alliance Bank', '1-888-271-0610', 'regional', 'Regional & Mid-Size', ''],
+  ['Wintrust Financial', '1-844-937-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Zions Bank', '1-800-974-8800', 'regional', 'Regional & Mid-Size', ''],
+  // Credit Unions - National / Mega
+  ['Alliant Credit Union', '1-800-328-1935', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['BECU (Boeing Employees)', '1-800-233-2328', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Digital Federal Credit Union', '1-800-328-8797', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['First Tech Federal Credit Union', '1-855-855-8805', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Global Credit Union', '1-800-525-9094', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Navy Federal Credit Union', '1-888-842-6328', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['PenFed (Pentagon Federal)', '1-877-856-9690', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Service Credit Union', '1-800-936-7730', 'credit-unions', 'Credit Union', 'National / Mega'],
+  // Credit Unions - West Coast & Pacific
+  ['America First Credit Union (UT)', '1-800-999-3961', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Columbia Credit Union (WA)', '1-800-699-4009', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Fidelity AMC (CA)', '1-800-343-3548', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Golden 1 Credit Union (CA)', '1-877-465-3361', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Idaho Central Credit Union (ID)', '1-800-456-5067', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Kinecta Federal CU (CA)', '1-800-854-9846', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Logix Federal Credit Union (CA)', '1-800-328-5328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Mountain America CU (UT)', '1-800-748-4302', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Numerica Credit Union (WA)', '1-800-422-5852', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['OnPoint Community CU (OR)', '1-800-527-3932', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Patelco Credit Union (CA)', '1-800-358-8228', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Redwood Credit Union (CA)', '1-800-479-7928', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Rogue Credit Union (OR)', '1-800-856-7328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['San Diego County CU (CA)', '1-877-732-2848', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['SchoolsFirst Federal CU (CA)', '1-800-462-8328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Sound Credit Union (WA)', '1-800-562-8130', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Star One Credit Union (CA)', '1-866-543-5202', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Travis Credit Union (CA)', '1-800-877-8328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['WSECU (WA)', '1-800-562-0800', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  // Credit Unions - Southwest & Rockies
+  ['Arizona Financial CU (AZ)', '1-602-683-1000', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Bellco Credit Union (CO)', '1-800-235-5261', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Canvas Credit Union (CO)', '1-800-444-4816', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Desert Financial CU (AZ)', '1-800-456-9171', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Elevations Credit Union (CO)', '1-800-429-7626', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Ent Credit Union (CO)', '1-800-525-9623', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Nusenda Credit Union (NM)', '1-800-347-2838', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['One Nevada Credit Union (NV)', '1-800-388-3000', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Sandia Laboratory FCU (NM)', '1-800-288-1159', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Vantage West Credit Union (AZ)', '1-800-888-7882', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  // Credit Unions - Texas & South Central
+  ['A+ Federal Credit Union (TX)', '1-800-252-8148', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['BancVue (Kasasa) (TX)', '1-800-527-2723', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['CommunityAmerica CU (KS/MO)', '1-800-892-7957', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Credit Union of Texas (TX)', '1-800-314-3828', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['First Community CU (TX)', '1-800-762-7419', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Randolph-Brooks (RBFCU) (TX)', '1-800-580-3300', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Security Service Federal CU (TX)', '1-800-527-7328', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Texas Trust Credit Union (TX)', '1-800-527-3600', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Tinker Federal Credit Union (OK)', '1-800-325-8228', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['TTCU Federal Credit Union (OK)', '1-800-234-8828', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['University Federal CU (TX)', '1-800-252-8311', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  // Credit Unions - Midwest
+  ['Affinity Plus Federal CU (MN)', '1-800-322-7228', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['BCU (Baxter Credit Union) (IL)', '1-800-388-7000', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Centra Credit Union (IN)', '1-800-232-3642', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Community First CU (WI)', '1-800-564-1588', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Connexus Credit Union (WI)', '1-800-845-5025', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Corporate Central CU (WI)', '1-800-242-4747', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Credit Union 1 (IL)', '1-800-252-6950', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Everwise Credit Union (IN)', '1-800-552-4745', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['FORUM Credit Union (IN)', '1-800-382-5414', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['GreenState Credit Union (IA)', '1-800-397-3790', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Honor Credit Union (MI)', '1-800-442-2800', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Lake Michigan CU (MI)', '1-800-242-9790', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Landmark Credit Union (WI)', '1-800-871-2110', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Macomb Schools & Govt CU (MI)', '1-866-674-2848', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Michigan State Univ. FCU (MI)', '1-800-678-4968', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Royal Credit Union (WI)', '1-800-341-9911', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Summit Credit Union (WI)', '1-800-236-5560', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Veridian Credit Union (IA)', '1-800-235-3228', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Wings Financial Credit Union (MN)', '1-800-692-2274', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Wright-Patt Credit Union (OH)', '1-800-762-0047', 'credit-unions', 'Credit Union', 'Midwest'],
+  // Credit Unions - Southeast
+  ['Achieva Credit Union (FL)', '1-800-593-2274', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Atlanta Postal Credit Union (GA)', '1-800-849-8431', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['AvMed (FL)', '1-800-882-8633', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Delta Community CU (GA)', '1-800-544-3328', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Founders Federal CU (SC)', '1-800-845-1614', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Grow Financial Federal CU (FL)', '1-800-839-6328', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Knoxville TVA Employees CU (TN)', '1-800-467-5427', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['MidFlorida Credit Union (FL)', '1-866-913-3733', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Redstone Federal CU (AL)', '1-800-234-1234', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Robins Financial CU (GA)', '1-800-241-2405', 'credit-unions', 'Credit Union', 'Southeast'],
+  ["SECU (State Employees' of NC)", '1-888-732-8562', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['South Carolina Federal CU (SC)', '1-800-845-0432', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Space Coast Credit Union (FL)', '1-800-447-7228', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Suncoast Credit Union (FL)', '1-800-999-5887', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Truliant Federal CU (NC)', '1-800-822-0382', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['VyStar Credit Union (FL)', '1-800-445-6289', 'credit-unions', 'Credit Union', 'Southeast'],
+  // Credit Unions - Northeast & Mid-Atlantic
+  ['Affinity Federal CU (NJ)', '1-800-325-0808', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Bethpage Federal Credit Union (NY)', '1-800-628-7070', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Broadview Federal CU (NY)', '1-800-727-3328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Chartway Federal CU (VA)', '1-800-678-8765', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Citadel Credit Union (PA)', '1-800-666-0191', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['ESL Federal Credit Union (NY)', '1-800-848-2265', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['First Commonwealth FCU (PA)', '1-888-822-3228', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Freedom First Credit Union (VA)', '1-866-389-0244', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Hudson Valley Credit Union (NY)', '1-800-468-3076', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Members 1st Federal CU (PA)', '1-800-283-2328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['PSECU (PA)', '1-800-237-7328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Teachers Federal CU (NY)', '1-800-341-4333', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Tower Federal Credit Union (MD)', '1-866-568-6937', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Visions Federal Credit Union (NY)', '1-800-242-2120', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic']
+].map(([name, phone, category, categoryLabel, region]) => ({ name, phone, category, categoryLabel, region }));
+
+let activeBankDirCategory = 'all';
+let activeBankDirRegion = 'all';
+
+function filterBankCsDirectory({ query = '', category = activeBankDirCategory, region = activeBankDirRegion } = {}) {
+  const q = String(query || '').toLowerCase().trim();
+  const qDigits = q.replace(/\D/g, '');
+  return US_BANK_CS_DIRECTORY.filter(item => {
+    if (category !== 'all' && item.category !== category) return false;
+    if (category === 'credit-unions' && region !== 'all' && item.region !== region) return false;
+    if (!q) return true;
+    const haystack = `${item.name} ${item.categoryLabel} ${item.region} ${item.phone}`.toLowerCase();
+    if (haystack.includes(q)) return true;
+    return Boolean(qDigits && item.phone.replace(/\D/g, '').includes(qDigits));
+  });
+}
+
+function renderBankCsDirectory() {
+  const grid = $('bank-dir-grid');
+  const countEl = $('bank-dir-count');
+  const emptyEl = $('bank-dir-empty');
+  const subregionsEl = $('bank-dir-cu-regions');
+  const searchEl = $('bank-dir-search');
+  const clearBtn = $('bank-dir-search-clear');
+
+  const query = searchEl?.value || '';
+  if (clearBtn) clearBtn.hidden = !query.trim();
+  if (subregionsEl) subregionsEl.hidden = activeBankDirCategory !== 'credit-unions';
+
+  const matches = filterBankCsDirectory({ query, category: activeBankDirCategory, region: activeBankDirRegion });
+  if (countEl) countEl.textContent = `Showing ${matches.length} of ${US_BANK_CS_DIRECTORY.length} institutions`;
+  if (emptyEl) emptyEl.hidden = matches.length > 0;
+  if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+
+  grid.replaceChildren();
+  for (const item of matches) {
+    const card = document.createElement('div');
+    card.className = 'bank-cs-card';
+
+    const top = document.createElement('div');
+    top.className = 'bank-cs-card-top';
+    const title = document.createElement('h3');
+    title.className = 'bank-cs-card-name';
+    title.textContent = item.name;
+    const badge = document.createElement('span');
+    badge.className = 'bank-cs-badge';
+    badge.textContent = item.region ? `${item.categoryLabel} \u2022 ${item.region}` : item.categoryLabel;
+    top.appendChild(title);
+    top.appendChild(badge);
+
+    const bottom = document.createElement('div');
+    bottom.className = 'bank-cs-card-bottom';
+    const phoneEl = document.createElement('span');
+    phoneEl.className = 'bank-cs-phone';
+    phoneEl.textContent = item.phone;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sm btn-ghost bank-cs-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.title = `Copy ${item.name} customer service number`;
+    copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(item.phone); } catch { }
+      copyBtn.textContent = 'Copied!';
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied ${item.name}: ${item.phone}`);
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+    });
+    bottom.appendChild(phoneEl);
+    bottom.appendChild(copyBtn);
+
+    card.appendChild(top);
+    card.appendChild(bottom);
+    grid.appendChild(card);
+  }
+}
+
+if ($('bank-dir-search')) $('bank-dir-search').addEventListener('input', renderBankCsDirectory);
+if ($('bank-dir-search-clear')) {
+  $('bank-dir-search-clear').onclick = () => {
+    if ($('bank-dir-search')) $('bank-dir-search').value = '';
+    renderBankCsDirectory();
+  };
+}
+if ($('bank-dir-reset-btn')) {
+  $('bank-dir-reset-btn').onclick = () => {
+    if ($('bank-dir-search')) $('bank-dir-search').value = '';
+    activeBankDirCategory = 'all';
+    activeBankDirRegion = 'all';
+    document.querySelectorAll?.('#bank-dir-cats .notes-cat-chip').forEach(c => c.classList.toggle('active', c.dataset.bankCat === 'all'));
+    document.querySelectorAll?.('#bank-dir-cu-regions .notes-cat-chip').forEach(c => c.classList.toggle('active', c.dataset.cuRegion === 'all'));
+    renderBankCsDirectory();
+  };
+}
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#bank-dir-cats .notes-cat-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#bank-dir-cats .notes-cat-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeBankDirCategory = chip.dataset.bankCat || 'all';
+      if (activeBankDirCategory !== 'credit-unions') activeBankDirRegion = 'all';
+      renderBankCsDirectory();
+    });
+  });
+  document.querySelectorAll('#bank-dir-cu-regions .notes-cat-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#bank-dir-cu-regions .notes-cat-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeBankDirRegion = chip.dataset.cuRegion || 'all';
+      renderBankCsDirectory();
+    });
+  });
+}
+renderBankCsDirectory();
 
 // --- 8. PAYROLL DEPOSIT FINDER VIEW CONTROLLER ---
 let payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
@@ -7175,6 +7520,7 @@ function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
   const isBank = section === 'bank';
+  const isBankDir = section === 'bank-directory';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
   const isFormatter = section === 'formatter';
@@ -7186,6 +7532,7 @@ function showSection(section) {
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
   if ($('bankview')) $('bankview').hidden = !isBank;
+  if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
@@ -7195,7 +7542,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isBank) {
+  if (isHome || isBank || isBankDir) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -7231,6 +7578,7 @@ function showSection(section) {
   const toolTitles = {
     home: 'Overview',
     bank: 'Bank Lookup (mock)',
+    'bank-directory': 'Bank Customer Service Directory',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
     formatter: 'Five9 Chat Formatter',
@@ -7254,8 +7602,13 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-bank-btn').classList.toggle('active', section === 'bank');
     $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'bank') {
+  if ($('desk-bank-dir-btn')) {
+    $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
+    $('desk-bank-dir-btn').setAttribute('aria-pressed', section === 'bank-directory' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'bank' || section === 'bank-directory') {
     const isHome = section === 'home';
+    const isBankDir = section === 'bank-directory';
     currentSection = section;
     showSection(section);
 
@@ -7271,11 +7624,17 @@ function routeTo(desk, section, pushHash = true) {
       $('desk-chat-btn').classList.remove('active');
       $('desk-chat-btn').setAttribute('aria-pressed', 'false');
     }
-    if ($('desk-mode-label')) $('desk-mode-label').textContent = isHome ? 'Overview \u2022 Introduction & Story' : 'Bank Lookup \u2022 Mock historical data';
-    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : 'Bank Lookup';
-    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : 'Mock historical data';
+    if ($('desk-mode-label')) {
+      $('desk-mode-label').textContent = isHome
+        ? 'Overview \u2022 Introduction & Story'
+        : isBankDir
+          ? 'Bank Directory \u2022 Bank Customer Service Directory'
+          : 'Bank Lookup \u2022 Mock historical data';
+    }
+    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
 
-    const hash = isHome ? '#home' : '#bank-lookup';
+    const hash = isHome ? '#home' : isBankDir ? '#bank-directory' : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -7311,6 +7670,8 @@ function restoreRoute() {
   const hash = globalThis.location?.hash || '';
   if (hash === '#bank-lookup') {
     routeTo(currentDesk, 'bank', false);
+  } else if (hash === '#bank-directory') {
+    routeTo(currentDesk, 'bank-directory', false);
   } else if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
     routeTo(currentDesk, 'home', false);
     if (hash === '#why-built') {
@@ -7347,6 +7708,7 @@ window.addEventListener('hashchange', restoreRoute);
 
 // Desk Switcher Clicks
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
+if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'formatter');
@@ -7579,6 +7941,7 @@ function executeCommand(action) {
 
   switch (action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
+    case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'formatter'); break;
@@ -7809,6 +8172,11 @@ if (typeof module !== 'undefined' && module.exports) {
     makeRescindScript,
     makeRescindNotation,
     updateRescind,
+    US_BANK_CS_DIRECTORY,
+    filterBankCsDirectory,
+    renderBankCsDirectory,
+    renderBrandCards,
+    routeTo,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

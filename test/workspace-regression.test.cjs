@@ -1480,6 +1480,123 @@ test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) appl
   assert.equal(api.getChatSessionState().slots[1].payAuthEmail, 'Y');
 });
 
+test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="desk-bank-btn"[\s\S]*?<\/button>\s*<button id="desk-bank-dir-btn"[\s\S]*?<span>Bank Directory<\/span>/);
+  assert.match(html, /id="view-bank-directory"[\s\S]*?Bank Customer Service Directory[\s\S]*?As of November 16, 2026/);
+  assert.match(html, /data-action="open-bank-directory"/);
+  for (const id of [
+    'desk-bank-dir-btn', 'view-bank-directory', 'bank-dir-title',
+    'bank-dir-count', 'bank-dir-search', 'bank-dir-search-clear',
+    'bank-dir-cats', 'bank-dir-cu-regions', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-reset-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const children = [];
+    const classes = new Set();
+    const attrs = {};
+    els[id] = {
+      id, tagName, value: '', textContent: '', hidden: false, children, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; children.push(...ns); },
+      addEventListener() { },
+      focus() { },
+      add() { }
+    };
+    return els[id];
+  };
+  for (const id of [
+    'desk-bank-dir-btn', 'desk-bank-btn', 'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn',
+    'homeview', 'bankview', 'view-bank-directory', 'desk-mode-label', 'status-current-desk', 'status-current-tool',
+    'bank-dir-search', 'bank-dir-search-clear', 'bank-dir-count', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-cu-regions'
+  ]) makeNode(id);
+
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeNode('', tag.toUpperCase());
+
+  // 1. Routing to Bank Directory updates view, active tab, and breadcrumbs
+  api.routeTo('chat', 'bank-directory', false);
+  assert.equal(els['view-bank-directory'].hidden, false);
+  assert.equal(els['bankview'].hidden, true);
+  assert.equal(els['desk-bank-dir-btn'].classList.contains('active'), true);
+  assert.equal(els['status-current-desk'].textContent, 'Bank Directory');
+  assert.equal(els['status-current-tool'].textContent, 'Bank Customer Service Directory');
+
+  // 2. Dataset covers all 4 categories + 7 Credit Union regions
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'major').length, 8);
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'online').length, 18);
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'regional').length, 59);
+  const cuRegions = new Set(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'credit-unions').map(i => i.region));
+  assert.equal(cuRegions.size, 7);
+
+  // 3. Filtering by search query, category, and Credit Union region
+  const navyMatches = api.filterBankCsDirectory({ query: 'Navy Federal', category: 'all', region: 'all' });
+  assert.equal(navyMatches.length, 1);
+  assert.equal(navyMatches[0].phone, '1-888-842-6328');
+
+  const midwestMatches = api.filterBankCsDirectory({ query: '', category: 'credit-unions', region: 'Midwest' });
+  assert.equal(midwestMatches.length, 20);
+
+  // 4. Rendering builds cards with 1-click Copy buttons
+  els['bank-dir-search'].value = 'Chase';
+  api.renderBankCsDirectory();
+  assert.equal(els['bank-dir-count'].textContent, `Showing 1 of ${api.US_BANK_CS_DIRECTORY.length} institutions`);
+  assert.equal(els['bank-dir-grid'].children.length, 1);
+  const copyBtn = els['bank-dir-grid'].children[0].children[1].children[1];
+  assert.equal(copyBtn.textContent, 'Copy');
+});
+
+test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Collections numbers with Copy buttons', () => {
+  const { api } = loadApp();
+  const expected = {
+    'Minto Money': ['(844) 456-4686', '(800) 524-7582', '(844) 496-4686'],
+    'Birch Lending': ['(833) 742-4724', '(800) 485-5795', '(877) 652-4724'],
+    'Three Sticks Lending': ['(844) 328-1024', '(844) 335-0534', '(877) 498-1024'],
+    'Willow Lake Lending': ['(855) 857-5253', '(844) 828-5253', '(877) 886-5253'],
+    'Deer Creek Lending': ['(877) 522-3337', '(877) 604-3337', '(877) 655-3337'],
+    'Desert Ridge Lending': ['(877) 380-3778', '(866) 701-3778', '(844) 618-3778'],
+    'Rise Up Lending': ['(855) 609-7473', '', ''],
+    'River Valley': ['(833) 987-4837', '', '']
+  };
+
+  for (const [brand, [cs, fraud, col]] of Object.entries(expected)) {
+    const info = api.getBrandQuickRef(brand);
+    assert.equal(info.phone, cs);
+    assert.equal(info.fraudPhone, fraud);
+    assert.equal(info.collectionsPhone, col);
+  }
+
+  // Verify renderBrandCards HTML output includes Fraud Dept and Collections Copy buttons
+  const cards = [];
+  const container = {
+    replaceChildren() { cards.length = 0; },
+    appendChild(c) { cards.push(c); },
+    querySelectorAll() { return []; }
+  };
+  const { context, api: api2 } = loadApp({ 'brand-cards-container': container });
+  context.document.createElement = () => ({ className: '', style: { setProperty() { } }, innerHTML: '' });
+  api2.renderBrandCards();
+  assert.equal(cards.length, 8);
+  const mintoCard = cards[0].innerHTML;
+  assert.match(mintoCard, /Customer Service[\s\S]*\(844\) 456-4686[\s\S]*data-dept="Customer Service"/);
+  assert.match(mintoCard, /Fraud Dept[\s\S]*\(800\) 524-7582[\s\S]*data-dept="Fraud Dept"/);
+  assert.match(mintoCard, /Collections[\s\S]*\(844\) 496-4686[\s\S]*data-dept="Collections"/);
+  const riseUpCard = cards[6].innerHTML;
+  assert.doesNotMatch(riseUpCard, /Fraud Dept|Collections/);
+  assert.ok(api2);
+});
+
 test('Shared Brand selector and Quick-Ref bar sit directly under Chat 1-4 and sync across Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const sessionBarSlice = html.slice(html.indexOf('id="chat-session-bar"'), html.indexOf('id="formatview"'));

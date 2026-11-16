@@ -43,6 +43,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
           <span>Bank Lookup</span>
         </button>
+        <button id="desk-bank-dir-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Directory" title="Bank Customer Service Directory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Bank Directory</span>
+        </button>
       </nav>
     </div>
 
@@ -2053,6 +2057,57 @@
       </div>
       <p class="bank-footnote">Demo only. Searches stay in this browser tab and are not saved. An authenticated banking service is not connected.</p>
     </section>
+
+    <!-- ====================================================================
+         VIEW 6: Bank Customer Service Directory (Top-Level)
+         ==================================================================== -->
+    <section id="view-bank-directory" class="workspace-panel bank-dir-panel" aria-labelledby="bank-dir-title" hidden>
+      <div class="workbench-card bank-cs-workbench">
+        <header class="bank-cs-header">
+          <div class="bank-cs-title-block">
+            <h2 id="bank-dir-title">Bank Customer Service Directory</h2>
+            <p class="bank-dir-subtitle">U.S. Banking &amp; Credit Union Customer Service Hotlines (As of November 16, 2026)</p>
+          </div>
+          <div class="bank-cs-count" id="bank-dir-count" aria-live="polite">Showing 0 of 0 institutions</div>
+        </header>
+
+        <div class="bank-cs-controls">
+          <div class="notes-search-box bank-cs-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="bank-dir-search" class="notes-search-input" placeholder="Search by bank name, state, region, or phone..." autocomplete="off" spellcheck="false">
+            <button id="bank-dir-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" aria-label="Clear search" hidden>&times;</button>
+          </div>
+
+          <div class="notes-cat-chips" id="bank-dir-cats" role="tablist" aria-label="Bank Directory Categories">
+            <button class="notes-cat-chip active" data-bank-cat="all" type="button">All</button>
+            <button class="notes-cat-chip" data-bank-cat="major" type="button">Major National &amp; Mega</button>
+            <button class="notes-cat-chip" data-bank-cat="online" type="button">Online &amp; Fintech</button>
+            <button class="notes-cat-chip" data-bank-cat="regional" type="button">Regional &amp; Mid-Size</button>
+            <button class="notes-cat-chip" data-bank-cat="credit-unions" type="button">Credit Unions</button>
+          </div>
+
+          <div class="notes-cat-chips bank-cs-subregions" id="bank-dir-cu-regions" role="tablist" aria-label="Credit Union Regions" hidden>
+            <button class="notes-cat-chip active" data-cu-region="all" type="button">All Regions</button>
+            <button class="notes-cat-chip" data-cu-region="National / Mega" type="button">National / Mega</button>
+            <button class="notes-cat-chip" data-cu-region="West Coast & Pacific" type="button">West Coast &amp; Pacific</button>
+            <button class="notes-cat-chip" data-cu-region="Southwest & Rockies" type="button">Southwest &amp; Rockies</button>
+            <button class="notes-cat-chip" data-cu-region="Texas & South Central" type="button">Texas &amp; South Central</button>
+            <button class="notes-cat-chip" data-cu-region="Midwest" type="button">Midwest</button>
+            <button class="notes-cat-chip" data-cu-region="Southeast" type="button">Southeast</button>
+            <button class="notes-cat-chip" data-cu-region="Northeast & Mid-Atlantic" type="button">Northeast &amp; Mid-Atlantic</button>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <div id="bank-dir-grid" class="bank-cs-grid"></div>
+          <div id="bank-dir-empty" class="notes-browse-empty" hidden>
+            <h4>No matching banks or credit unions found</h4>
+            <p>Try searching a different bank name, state abbreviation, region, or phone number.</p>
+            <button id="bank-dir-reset-btn" class="btn btn-sm btn-ghost" type="button">Reset Filters</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ====================================================================
@@ -2092,6 +2147,9 @@
 
         <button class="command-item" data-action="open-bank" type="button" role="option">
           <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg><span>Bank Lookup · Mock historical data</span></div>
+        </button>
+        <button class="command-item" data-action="open-bank-directory" type="button" role="option">
+          <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Bank Directory · Bank Customer Service Directory</span></div>
         </button>
         <div class="command-group-title">Tools</div>
         <button class="command-item" data-action="open-notes" role="option">
