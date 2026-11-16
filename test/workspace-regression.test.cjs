@@ -1016,3 +1016,81 @@ test('formatNotationWithTitle prepends Subject Title once website-wide across Ph
   assert.equal(pifText.split('\n')[0], 'PAY IN FULL');
   assert.notEqual(pifText.split('\n')[1], 'PAY IN FULL');
 });
+
+test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border, and brand tag before customer details', () => {
+  const els = {};
+  const listeners = {};
+  const makeMockNode = (tagName = 'DIV') => {
+    const children = [];
+    const attrs = {};
+    const props = {};
+    const classes = new Set();
+    const node = {
+      tagName,
+      children,
+      dataset: {},
+      className: '',
+      textContent: '',
+      innerHTML: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(child) { children.push(child); return child; },
+      replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+      addEventListener(name, fn) { (listeners[node.id || tagName] ||= {})[name] = fn; },
+      add() { }
+    };
+    return node;
+  };
+
+  for (const id of ['pay-brand', 'pay-phone', 'chat-session-tabs']) {
+    els[id] = makeMockNode(id === 'pay-brand' ? 'SELECT' : 'DIV');
+    els[id].id = id;
+  }
+  els['pay-brand'].value = 'Minto Money';
+
+  const origDocCreate = global.document?.createElement;
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeMockNode(tag.toUpperCase());
+
+  // Switch to Chat 2 and change brand to Birch Lending with no customer details
+  api.switchChatSlot(1);
+  els['pay-brand'].value = 'Birch Lending';
+  listeners['pay-brand'].change();
+
+  const slot2 = api.getChatSessionState().slots[1];
+  assert.equal(slot2.brand, 'Birch Lending');
+  assert.equal(slot2.brandTouched, true);
+  assert.equal(api.formatChatSlotSummary(slot2), 'Birch Lending');
+
+  // Switch back to Chat 1: Chat 2 tab must still display Birch Lending logo, pill, and #0D422C
+  api.switchChatSlot(0);
+  const tab2Item = els['chat-session-tabs'].children[1];
+  assert.match(tab2Item.className, /brand-assigned/);
+  assert.equal(tab2Item.dataset.brand, 'Birch Lending');
+  assert.equal(tab2Item.style.getPropertyValue('--brand-primary'), '#0D422C');
+  const tab2Btn = tab2Item.children[0];
+  assert.match(tab2Btn.children[0].innerHTML, /#0D422C/, 'Chat 2 tab renders Birch Lending SVG logo');
+  assert.equal(tab2Btn.children[2].textContent, 'BL');
+  assert.equal(tab2Btn.children[3].textContent, 'Birch Lending');
+
+  // Untouched Chat 3 remains clean default dot + Empty
+  const tab3Item = els['chat-session-tabs'].children[2];
+  assert.doesNotMatch(tab3Item.className, /brand-assigned/);
+  assert.equal(tab3Item.children[0].children[2].textContent, 'Empty');
+
+  // Resetting Chat 2 clears its brand stamp back to Empty
+  api.resetChatSlot(1);
+  assert.equal(api.getChatSessionState().slots[1].brandTouched, false);
+  assert.equal(els['chat-session-tabs'].children[1].children[0].children[2].textContent, 'Empty');
+  if (origDocCreate) context.document.createElement = origDocCreate;
+});

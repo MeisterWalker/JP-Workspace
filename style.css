@@ -4391,8 +4391,14 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .chat-slot-item.populated,
+.chat-slot-item.brand-assigned,
 .chat-slot-item.active {
   border-left: 3px solid var(--brand-primary, var(--accent));
+}
+
+.chat-slot-item.brand-assigned:not(.active) {
+  border-color: var(--brand-primary, var(--border-subtle));
+  background: color-mix(in srgb, var(--brand-primary, transparent) 8%, var(--bg-primary));
 }
 
 .chat-slot-item.active {

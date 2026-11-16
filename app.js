@@ -1417,9 +1417,13 @@ if ($('pay-date')) {
 }
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
   if ($('pay-phone')) $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
+  if (!isRestoringChatSlot && chatSlotsInitialized && chatSessionSlots[activeChatSlotIndex]) {
+    chatSessionSlots[activeChatSlotIndex].brandTouched = true;
+  }
   phoneNote();
   updateResponses();
   syncBrandQuickRefStrips($('pay-brand').value);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 });
 if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   const phone = $('pay-phone').value.trim();
@@ -1951,6 +1955,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     section: 'formatter',
     payoffMode: true,
     brand: defaultBrand,
+    brandTouched: false,
     payName: '',
     payAmount: '$',
     payEpicAmount: '$',
@@ -1988,6 +1993,7 @@ let chatSessionSlots = Array.from({ length: CHAT_SLOT_COUNT }, () => createEmpty
 function isChatSlotPopulated(slot) {
   if (!slot) return false;
   return Boolean(
+    slot.brandTouched ||
     String(slot.payName || '').trim() ||
     hasCurrencyDigits(slot.payAmount) ||
     hasCurrencyDigits(slot.payEpicAmount) ||
@@ -2016,6 +2022,25 @@ function getBrandInitials(brand) {
 function formatChatSlotSummary(slot) {
   if (!slot || !isChatSlotPopulated(slot)) return 'Empty';
   const initials = getBrandInitials(slot.brand);
+  const hasDetails = Boolean(
+    String(slot.payName || '').trim() ||
+    hasCurrencyDigits(slot.payAmount) ||
+    hasCurrencyDigits(slot.payEpicAmount) ||
+    hasCurrencyDigits(slot.payOrigInterest) ||
+    hasCurrencyDigits(slot.quoteAmount) ||
+    String(slot.payLastFour || '').trim() ||
+    String(slot.payMethod || '').trim() ||
+    String(slot.payDisclosure || '').trim() ||
+    String(slot.payAuthEmail || '').trim() ||
+    String(slot.quoteDecision || '').trim() ||
+    (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
+    (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
+    Boolean(slot.payAdjustmentConfirmed) ||
+    String(slot.raw || '').trim()
+  );
+  if (!hasDetails && slot.brandTouched) {
+    return slot.brand || payoffBrands[0];
+  }
   const modeLabel = (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
     ? 'Formatter'
     : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
@@ -2043,6 +2068,7 @@ function snapshotActiveChatSlot() {
     section: inChatTool ? currentSection : (prev.section || 'formatter'),
     payoffMode: Boolean(nextPayoffMode),
     brand,
+    brandTouched: Boolean(prev.brandTouched || (brand !== prev.brand && chatSlotsInitialized)),
     payName: $('pay-name') ? $('pay-name').value : prev.payName,
     payAmount: $('pay-amount') ? $('pay-amount').value : prev.payAmount,
     payEpicAmount: $('pay-epicamount') ? $('pay-epicamount').value : prev.payEpicAmount,
@@ -2141,10 +2167,11 @@ function renderChatSessionTabs() {
   chatSessionSlots.forEach((slot, idx) => {
     const isActive = idx === activeChatSlotIndex;
     const populated = isChatSlotPopulated(slot);
+    const hasBrandStamp = Boolean(slot.brandTouched || populated || isActive);
     const brandInfo = getBrandQuickRef(slot.brand);
     const item = document.createElement('div');
-    item.className = `chat-slot-item${isActive ? ' active' : ''}${populated ? ' populated' : ''}`;
-    if (populated || isActive) {
+    item.className = `chat-slot-item${isActive ? ' active' : ''}${populated ? ' populated' : ''}${slot.brandTouched ? ' brand-assigned' : ''}`;
+    if (hasBrandStamp) {
       applyBrandThemeVars(item, brandInfo);
       item.dataset.brand = brandInfo.brand;
     }
@@ -2156,8 +2183,8 @@ function renderChatSessionTabs() {
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     btn.dataset.slotIndex = String(idx);
 
-    if (populated || isActive) {
-      const logoNode = createBrandLogoNode(brandInfo, 14);
+    if (hasBrandStamp) {
+      const logoNode = createBrandLogoNode(brandInfo, 16);
       if (logoNode) btn.appendChild(logoNode);
     } else {
       const dot = document.createElement('span');
