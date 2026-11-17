@@ -354,6 +354,17 @@ function formatCurrencyOnBlur(value) {
   return normalized;
 }
 
+function normalizeManagedFeeInput(value) {
+  const stripped = String(value ?? '').trim().replace(/^\$\s*/, '');
+  if (/^n\/?a$/i.test(stripped)) return 'NA';
+  return normalizeCurrencyInput(value);
+}
+
+function isValidManagedFeeValue(value) {
+  const normalized = normalizeManagedFeeInput(value);
+  return normalized === 'NA' || hasCurrencyDigits(normalized);
+}
+
 function attachCurrencyInput(input) {
   if (!input || input.dataset?.currencyAttached === 'true') return;
   if (input.dataset) input.dataset.currencyAttached = 'true';
@@ -6557,25 +6568,83 @@ function renderDynamicForm(note) {
       hint.textContent = val ? `Selected: ${val}` : 'Customer decision (Accepted enables PAY IN FULL transfer)';
       group.appendChild(hint);
     } else {
+      const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
       const input = document.createElement('input');
       input.id = fieldId;
       input.type = p.type === 'date' ? 'date' : 'text';
-      if (p.type === 'currency') {
-        input.inputMode = 'decimal';
-        input.value = val ? normalizeCurrencyInput(val) : '$';
-        input.placeholder = '$0.00';
-        attachCurrencyInput(input);
-      } else {
-        input.value = val;
-        input.placeholder = `Enter ${p.label.toLowerCase()}`;
-      }
       input.autocomplete = 'off';
-      input.addEventListener('input', e => {
-        setTemplateValue(note.id, p.raw, e.target.value);
-        updateDynamicNote(note);
-        if (isPifQuote) syncProceedButtonState(note);
-      });
-      group.appendChild(input);
+
+      if (isManagedFee) {
+        input.inputMode = 'text';
+        input.value = val ? normalizeManagedFeeInput(val) : '$';
+        input.placeholder = '$0.00 or NA';
+        group.appendChild(input);
+
+        const quickRow = document.createElement('div');
+        quickRow.className = 'managed-fee-quick-row';
+        quickRow.setAttribute('role', 'group');
+        quickRow.setAttribute('aria-label', `${p.label} quick options`);
+
+        const naBtn = document.createElement('button');
+        naBtn.type = 'button';
+        naBtn.id = `${fieldId}-na-btn`;
+        naBtn.className = 'btn btn-sm btn-ghost managed-fee-quick-btn';
+        naBtn.textContent = 'NA';
+
+        const syncNaBtn = () => {
+          const isNa = normalizeManagedFeeInput(input.value) === 'NA';
+          naBtn.classList.toggle('active', isNa);
+          naBtn.setAttribute('aria-pressed', String(isNa));
+        };
+        syncNaBtn();
+
+        naBtn.onclick = () => {
+          const nextVal = normalizeManagedFeeInput(input.value) === 'NA' ? '$' : 'NA';
+          input.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        };
+
+        input.addEventListener('focus', () => {
+          if (!input.value) input.value = '$';
+        });
+        input.addEventListener('input', e => {
+          const nextVal = normalizeManagedFeeInput(e.target.value);
+          if (e.target.value !== nextVal) e.target.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        });
+        input.addEventListener('blur', () => {
+          const nextVal = normalizeManagedFeeInput(input.value) === 'NA'
+            ? 'NA'
+            : formatCurrencyOnBlur(input.value);
+          if (input.value !== nextVal) input.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        });
+
+        quickRow.appendChild(naBtn);
+        group.appendChild(quickRow);
+      } else {
+        if (p.type === 'currency') {
+          input.inputMode = 'decimal';
+          input.value = val ? normalizeCurrencyInput(val) : '$';
+          input.placeholder = '$0.00';
+          attachCurrencyInput(input);
+        } else {
+          input.value = val;
+          input.placeholder = `Enter ${p.label.toLowerCase()}`;
+        }
+        input.addEventListener('input', e => {
+          setTemplateValue(note.id, p.raw, e.target.value);
+          updateDynamicNote(note);
+          if (isPifQuote) syncProceedButtonState(note);
+        });
+        group.appendChild(input);
+      }
     }
 
     container.appendChild(group);
@@ -6615,9 +6684,13 @@ function updateDynamicNote(note) {
   placeholders.forEach((p, idx) => {
     const val = getTemplateValue(note.id, p.raw);
     const strVal = String(val ?? '').trim();
-    const isValid = p.type === 'currency' ? hasCurrencyDigits(strVal) : Boolean(strVal);
+    const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
+    const isValid = isManagedFee
+      ? isValidManagedFeeValue(strVal)
+      : (p.type === 'currency' ? hasCurrencyDigits(strVal) : Boolean(strVal));
     if (isValid) {
-      text = text.replaceAll(p.raw, val);
+      const resolvedVal = isManagedFee && normalizeManagedFeeInput(strVal) === 'NA' ? 'NA' : val;
+      text = text.replaceAll(p.raw, resolvedVal);
     }
     const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
     fields.push({
@@ -7133,6 +7206,12 @@ function updateNotes() {
   renderBlockerBanner($('note-blocker-banner'), pifMissing);
 
   const managedFees = $('note-managedfees')?.value || '';
+  const noAmendmentsBtn = $('note-managedfees-no-amendments');
+  if (noAmendmentsBtn) {
+    const isNoAmendments = managedFees.trim() === 'No amendments were necessary';
+    noAmendmentsBtn.classList?.toggle('active', isNoAmendments);
+    noAmendmentsBtn.setAttribute?.('aria-pressed', String(isNoAmendments));
+  }
   const notation = pifBlocked ? '' : formatNotationWithTitle('PAY IN FULL', generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
@@ -7179,6 +7258,18 @@ for (const id of [
       updateNotes();
     });
   }
+}
+
+if ($('note-managedfees-no-amendments')) {
+  $('note-managedfees-no-amendments').onclick = () => {
+    const input = $('note-managedfees');
+    if (!input) return;
+    const targetText = 'No amendments were necessary';
+    input.value = input.value.trim() === targetText ? '' : targetText;
+    adjustmentConfirmed = false;
+    if (input.dataset) delete input.dataset.autoPopulated;
+    updateNotes();
+  };
 }
 
 // Confirm & Apply Adjustment Button
@@ -9737,6 +9828,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTemplatePlaceholders,
     generatePifNote,
     generatePifQuoteNote,
+    normalizeManagedFeeInput,
+    isValidManagedFeeValue,
     responseMode,
     updatePayoffNotation,
     payoffQuestion,

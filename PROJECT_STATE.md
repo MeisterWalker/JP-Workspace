@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `feature/chat-skip-payment` (**92/92** unit tests passing; branched from `main`).
+Last verified: `2026-11-17` on `feature/chat-skip-payment` (**93/93** unit tests passing; branched from `main`).
 
 ---
 
@@ -50,7 +50,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript (zero frameworks, zero bundlers, zero run
 node -c app.js
 node --test
 ```
-(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **92 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
+(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **93 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
 
 ---
 
@@ -117,7 +117,8 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 ## 6. Completed Milestones & Next Steps
 
 - **Completed & Verified on `feature/chat-skip-payment`**:
-  - Added Chat Desk `Skip Payment - Courtesy Script & Notation` (`#skip-payment-view`, `skip-payment`) generating both the customer courtesy script (`makeSkipPaymentScript()`) and `SKIP PAYMENT` EpicLoan notation (`makeSkipPaymentNotation()`), with Quick Filters (`All (7)`), brand phone auto-sync (`#sp-phone`), blocker banners, and 4-slot session isolation (`92/92` passing unit tests).
+  - Added Phone Desk EPIC Notes Managed Fee quick options: dynamic `(Insert Amount of Fees Managed $XXX.XX)` inputs (such as `RESCHEDULE PAYMENT`) now normalize `NA` without forcing `$NA` and provide a quick `NA` toggle button alongside dollar formatting; Phone Desk `PAY IN FULL` `#note-managedfees` keeps free-text input plus a quick `No amendments were necessary` toggle button (`#note-managedfees-no-amendments`).
+  - Added Chat Desk `Skip Payment - Courtesy Script & Notation` (`#skip-payment-view`, `skip-payment`) generating both the customer courtesy script (`makeSkipPaymentScript()`) and `SKIP PAYMENT` EpicLoan notation (`makeSkipPaymentNotation()`), with Quick Filters (`All (7)`), brand phone auto-sync (`#sp-phone`), blocker banners, and 4-slot session isolation (`93/93` passing unit tests).
 
 - **Completed & Verified on `main` (`bc383cd`)**:
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.

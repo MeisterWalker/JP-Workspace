@@ -3084,3 +3084,132 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   assert.equal(els['sp-final-amount'].value, '$1235');
   assert.equal(els['sp-next-amount'].value, '$89.66');
 });
+
+test('Phone Desk RESCHEDULE PAYMENT Managed Fees supports NA without $ prefix and PAY IN FULL Managed Fees supports No amendments were necessary quick option plus free typing', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="note-managedfees-no-amendments"[^>]*>No amendments were necessary<\/button>/);
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) { (listeners[node.id] ||= {})[name] = fn; },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+  makeNode('note-reqdate', 'INPUT', { value: '2026-11-17' });
+  makeNode('note-procdate', 'INPUT', { value: '2026-11-18' });
+  makeNode('note-pifamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-epicamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-originterest', 'INPUT', { value: '$' });
+  makeNode('note-paymethod', 'SELECT', { value: 'ACH' });
+  makeNode('note-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('note-pendingnotify', 'SELECT', { value: 'NA' });
+  makeNode('note-authemail', 'SELECT', { value: 'Y' });
+  makeNode('note-managedfees', 'INPUT', { value: '' });
+  makeNode('note-managedfees-no-amendments', 'BUTTON');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // Helper checks: $NA/na -> NA without $ prefix
+  assert.equal(h.api.normalizeManagedFeeInput('$NA'), 'NA');
+  assert.equal(h.api.normalizeManagedFeeInput('na'), 'NA');
+  assert.equal(h.api.normalizeManagedFeeInput('n/a'), 'NA');
+  assert.equal(h.api.normalizeManagedFeeInput('25.50'), '$25.50');
+  assert.equal(h.api.isValidManagedFeeValue('NA'), true);
+  assert.equal(h.api.isValidManagedFeeValue('$'), false);
+
+  // 1. RESCHEDULE PAYMENT Managed Fee(s) supports quick NA button & typing NA cleanly without $NA
+  h.api.selectEpicNote('note-reschedule-payment');
+  assert.ok(els['dyn-field-4'], 'Fees Managed input rendered for RESCHEDULE PAYMENT');
+  assert.ok(els['dyn-field-4-na-btn'], 'NA quick button rendered below Fees Managed input');
+  assert.equal(els['dyn-field-4'].placeholder, '$0.00 or NA');
+
+  els['dyn-field-0'].value = '2026-11-02';
+  listeners['dyn-field-0'].input({ target: els['dyn-field-0'] });
+  els['dyn-field-1'].value = '2026-11-11';
+  listeners['dyn-field-1'].input({ target: els['dyn-field-1'] });
+  els['dyn-field-2'].value = '2026-11-18';
+  listeners['dyn-field-2'].input({ target: els['dyn-field-2'] });
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  ynGroups.forEach(group => group.children[0].onclick());
+
+  els['dyn-field-4-na-btn'].onclick();
+  assert.equal(els['dyn-field-4'].value, 'NA');
+  assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'true');
+  assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): NA\n/);
+  assert.doesNotMatch(els['note-output'].value, /\$NA/);
+
+  // Typing numeric dollar value still formats normally without $NA
+  els['dyn-field-4'].value = '45';
+  listeners['dyn-field-4'].input({ target: els['dyn-field-4'] });
+  listeners['dyn-field-4'].blur();
+  assert.equal(els['dyn-field-4'].value, '$45.00');
+  assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'false');
+  assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): \$45\.00\n/);
+
+  // Typing $NA normalizes to NA immediately
+  els['dyn-field-4'].value = '$NA';
+  listeners['dyn-field-4'].input({ target: els['dyn-field-4'] });
+  assert.equal(els['dyn-field-4'].value, 'NA');
+  assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): NA\n/);
+
+  // 2. PAY IN FULL Managed Fee(s) quick-click + free typing
+  h.api.selectEpicNote('note-pay-in-full');
+  els['note-managedfees-no-amendments'].onclick();
+  assert.equal(els['note-managedfees'].value, 'No amendments were necessary');
+  assert.equal(els['note-managedfees-no-amendments'].getAttribute('aria-pressed'), 'true');
+  assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): No amendments were necessary\n/);
+
+  // Clicking quick button again toggles back to empty; user can also type freely
+  els['note-managedfees-no-amendments'].onclick();
+  assert.equal(els['note-managedfees'].value, '');
+  assert.equal(els['note-managedfees-no-amendments'].getAttribute('aria-pressed'), 'false');
+
+  els['note-managedfees'].value = 'Custom amendment note $10.00';
+  h.context.updateNotes();
+  assert.equal(els['note-managedfees-no-amendments'].getAttribute('aria-pressed'), 'false');
+  assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): Custom amendment note \$10\.00\n/);
+});

@@ -4054,6 +4054,35 @@ mark.search-highlight {
   color: var(--text-primary);
 }
 
+.managed-fee-quick-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.managed-fee-quick-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+
+.managed-fee-quick-btn:hover {
+  border-color: var(--border-line);
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+}
+
+.managed-fee-quick-btn.active {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 
 /* Dynamic Select Input Styling */
 select.dynamic-select {
