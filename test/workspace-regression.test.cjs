@@ -42,8 +42,8 @@ function loadApp(customEls = null, initialStorage = null) {
 
 test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   const { api } = loadApp();
-  assert.equal(api.epicNotesData.length, 62);
-  assert.equal(api.availableEpicNotes.length, 49);
+  assert.equal(api.epicNotesData.length, 63);
+  assert.equal(api.availableEpicNotes.length, 50);
   assert.equal(api.customerFaqsData.length, 23);
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
@@ -1671,7 +1671,7 @@ test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work
   };
   api.updateCategoryChipCounts();
   api.updateBankDirectoryPillCounts();
-  assert.equal(phonePills[0].textContent, 'All (49)');
+  assert.equal(phonePills[0].textContent, 'All (50)');
   assert.equal(dirPills.map(p => p.textContent).join(' | '), 'All (183) | Major National & Mega (8) | Online & Fintech (18) | Regional & Mid-Size (59) | Credit Unions (98)');
   assert.equal(api.filterBankCsDirectory({ category: 'Major National & Mega Banks' }).length, 8);
   assert.equal(api.filterBankCsDirectory({ category: 'Online, Fintech & Specialty Banks' }).length, 18);
@@ -2310,8 +2310,8 @@ test('EPIC Notes browse view spans full workbench width, exposes Quick Launch pi
   els['notes-template-select'] = makeSimpleEl();
 
   api.showNotesBrowseView(api.availableEpicNotes);
-  assert.equal(els['notes-browse-count'].textContent, '49 templates');
-  assert.equal(cards.length, 49);
+  assert.equal(els['notes-browse-count'].textContent, '50 templates');
+  assert.equal(cards.length, 50);
 
   api.showNotesBrowseView([api.availableEpicNotes[0]]);
   assert.equal(els['notes-browse-count'].textContent, '1 template');
@@ -3504,4 +3504,124 @@ test('Skip Payment auto-calculates Final Payment Amount from Last Regular Paymen
   assert.match(els['skip-note-calc-summary'].textContent, /Auto-sum: Last Reg \(\$1,110\.34\) \+ Next Scheduled \(\$89\.66\) = \$1,200\.00/);
   assert.match(els['note-output'].value, /^SKIP PAYMENT\nCustomer Requested to Skip Payment Date of: 11\/02\/26\./);
   assert.match(els['note-output'].value, /03\/26\/27 for the amount of \$1,200\.00/);
+});
+
+test('Phone Desk ADDITIONAL NOTES under Others category renders 9 checklist options with Payroll and Sup inputs and outputs only checked lines', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /data-cat="Others"[^>]*>Others \(1\)<\/button>/);
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-instruction-card', 'DIV', { hidden: true });
+  makeNode('note-instruction-text', 'SPAN');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  const addNote = h.api.availableEpicNotes.find(n => n.id === 'note-additional-notes');
+  assert.ok(addNote, 'note-additional-notes exists in availableEpicNotes');
+  assert.equal(addNote.category, 'Others');
+  assert.equal(addNote.title, 'ADDITIONAL NOTES');
+  assert.equal(addNote.checklistItems.length, 9);
+
+  // Blocked initially until at least one checkbox is selected
+  h.api.selectEpicNote('note-additional-notes');
+  assert.equal(els['note-output'].value, '');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-blocker-banner'].hidden, false);
+
+  // Check plain checklist items
+  els['addnote-check-0'].checked = true;
+  fire(els['addnote-check-0'], 'change');
+  els['addnote-check-4'].checked = true;
+  fire(els['addnote-check-4'], 'change');
+  els['addnote-check-6'].checked = true;
+  fire(els['addnote-check-6'], 'change');
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'ADDITIONAL NOTES',
+    "VQ'S & VBT done by the prev representative",
+    'Routing # verified through google.com',
+    'Bank is a joint account'
+  ].join('\n'));
+
+  // Checking Payroll Name without entering a name blocks output until entered
+  els['addnote-check-7'].checked = true;
+  fire(els['addnote-check-7'], 'change');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-output'].value, '');
+
+  els['addnote-input-7'].value = 'ACME PAYROLL';
+  fire(els['addnote-input-7'], 'input');
+
+  // Typing in 1 DD approved by Sup auto-checks its checkbox and appends to output
+  els['addnote-input-8'].value = 'Supervisor Jane';
+  fire(els['addnote-input-8'], 'input');
+  assert.equal(els['addnote-check-8'].checked, true);
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'ADDITIONAL NOTES',
+    "VQ'S & VBT done by the prev representative",
+    'Routing # verified through google.com',
+    'Bank is a joint account',
+    "Cx's payroll name is: ACME PAYROLL",
+    '1 DD approved by Sup: Supervisor Jane'
+  ].join('\n'));
 });
