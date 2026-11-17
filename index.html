@@ -150,24 +150,41 @@
         <span id="top-online-count">- Online</span>
       </button>
 
-      <div class="palette-picker" role="group" aria-label="Workspace color theme">
-        <span class="palette-picker-dot" id="palette-swatch" aria-hidden="true"></span>
-        <select id="palette-select" class="config-select palette-picker-select" aria-label="Select workspace color theme" title="Choose workspace color theme (5 presets)">
-          <option value="default" selected>Coral &amp; Slate</option>
-          <option value="pink">Rose Quartz (Pink)</option>
-          <option value="ocean">Ocean Sapphire</option>
-          <option value="emerald">Emerald Sage</option>
-          <option value="violet">Royal Amethyst</option>
-        </select>
-      </div>
+      <div class="customize-menu" id="customize-menu">
+        <button id="customize-toggle" class="customize-toggle-btn" type="button" aria-expanded="false" aria-controls="customize-popover" aria-label="Customize color theme and font" title="Customize color theme and font">
+          <span class="palette-picker-dot" id="palette-swatch" aria-hidden="true"></span>
+          <span class="font-picker-icon" aria-hidden="true">Aa</span>
+          <span class="customize-toggle-label">Style</span>
+          <svg class="customize-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
 
-      <div class="font-picker" role="group" aria-label="Workspace font">
-        <span class="font-picker-icon" aria-hidden="true">Aa</span>
-        <select id="font-select" class="config-select font-picker-select" aria-label="Select workspace font" title="Choose workspace font (3 presets)">
-          <option value="default" selected>Default Sans</option>
-          <option value="serif">Editorial Serif</option>
-          <option value="mono">Developer Mono</option>
-        </select>
+        <div class="customize-popover" id="customize-popover" role="group" aria-label="Workspace appearance settings" hidden>
+          <div class="customize-section">
+            <label class="customize-label" for="palette-select">Color Theme</label>
+            <div class="palette-picker" role="group" aria-label="Workspace color theme">
+              <span class="palette-picker-dot" aria-hidden="true"></span>
+              <select id="palette-select" class="config-select palette-picker-select" aria-label="Select workspace color theme" title="Choose workspace color theme (5 presets)">
+                <option value="default" selected>Coral &amp; Slate</option>
+                <option value="pink">Rose Quartz (Pink)</option>
+                <option value="ocean">Ocean Sapphire</option>
+                <option value="emerald">Emerald Sage</option>
+                <option value="violet">Royal Amethyst</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="customize-section">
+            <label class="customize-label" for="font-select">Font Style</label>
+            <div class="font-picker" role="group" aria-label="Workspace font">
+              <span class="font-picker-icon" aria-hidden="true">Aa</span>
+              <select id="font-select" class="config-select font-picker-select" aria-label="Select workspace font" title="Choose workspace font (3 presets)">
+                <option value="default" selected>Default Sans</option>
+                <option value="arial">Arial</option>
+                <option value="times">Times New Roman</option>
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
 
       <button id="theme-toggle" class="theme-toggle-btn" type="button" aria-label="Toggle dark/light mode" title="Toggle theme">

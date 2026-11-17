@@ -56,12 +56,12 @@
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, -apple-system, sans-serif;
 }
 
-:root[data-font="serif"] {
-  --font-sans: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, Cambria, serif;
+:root[data-font="arial"] {
+  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
 }
 
-:root[data-font="mono"] {
-  --font-sans: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+:root[data-font="times"] {
+  --font-sans: "Times New Roman", Times, Georgia, serif;
 }
 
 :root[data-theme="dark"] {
@@ -520,13 +520,16 @@ svg {
 
 /* Command Bar Center Trigger */
 .command-trigger {
-  flex: 1;
+  flex: 1 1 160px;
+  min-width: 0;
   max-width: 480px;
   height: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 10px;
+  overflow: hidden;
   background: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -545,6 +548,15 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.command-trigger-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .command-trigger-left svg {
@@ -557,6 +569,8 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 500;
@@ -633,11 +647,89 @@ svg {
 :root:not([data-theme="dark"]) .theme-icon-sun { display: none; }
 :root:not([data-theme="dark"]) .theme-icon-moon { display: block; }
 
-.palette-picker,
-.font-picker {
+.customize-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.customize-toggle-btn {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.customize-toggle-btn:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-line);
+}
+
+.customize-toggle-btn[aria-expanded="true"] {
+  border-color: var(--border-focus);
+  background: var(--bg-surface);
+}
+
+.customize-chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.customize-toggle-btn[aria-expanded="true"] .customize-chevron {
+  transform: rotate(180deg);
+}
+
+.customize-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  width: 224px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.customize-popover[hidden] {
+  display: none !important;
+}
+
+.customize-section {
+  display: flex;
+  flex-direction: column;
   gap: 5px;
+}
+
+.customize-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.palette-picker,
+.font-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   height: 32px;
   padding: 0 8px;
   border-radius: var(--radius-md);
@@ -667,8 +759,11 @@ svg {
   flex-shrink: 0;
 }
 
-.palette-picker-select,
-.font-picker-select {
+.palette-picker .palette-picker-select,
+.font-picker .font-picker-select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   padding: 0 2px 0 0;
   border: none;
@@ -680,8 +775,8 @@ svg {
   cursor: pointer;
 }
 
-.palette-picker-select:focus,
-.font-picker-select:focus {
+.palette-picker .palette-picker-select:focus,
+.font-picker .font-picker-select:focus {
   outline: none;
 }
 
@@ -2534,18 +2629,12 @@ select.is-field-guided {
     display: none;
   }
 
-  .font-picker-icon {
+  .customize-toggle-label {
     display: none;
   }
 
-  .palette-picker,
-  .font-picker {
-    padding: 0 6px;
-  }
-
-  .palette-picker-select,
-  .font-picker-select {
-    max-width: 96px;
+  .customize-popover {
+    width: min(224px, calc(100vw - 24px));
   }
   
   .subnav {

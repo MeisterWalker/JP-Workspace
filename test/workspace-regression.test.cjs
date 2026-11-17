@@ -2664,16 +2664,21 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
 
+  assert.match(html, /id="customize-toggle"[^>]*class="customize-toggle-btn"/);
+  assert.match(html, /class="customize-popover"[^>]*id="customize-popover"[^>]*hidden/);
   assert.match(html, /id="font-select"[^>]*class="config-select font-picker-select"/);
   assert.match(html, /<option value="default" selected>Default Sans<\/option>/);
-  assert.match(html, /<option value="serif">Editorial Serif<\/option>/);
-  assert.match(html, /<option value="mono">Developer Mono<\/option>/);
+  assert.match(html, /<option value="arial">Arial<\/option>/);
+  assert.match(html, /<option value="times">Times New Roman<\/option>/);
+  assert.doesNotMatch(html, /Developer Mono/);
 
   assert.match(css, /:root\[data-font="default"\]\s*\{[\s\S]*?--font-sans:/);
-  assert.match(css, /:root\[data-font="serif"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?serif/);
-  assert.match(css, /:root\[data-font="mono"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?monospace/);
+  assert.match(css, /:root\[data-font="arial"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Arial/);
+  assert.match(css, /:root\[data-font="times"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Times New Roman/);
 
   const fontHandlers = [];
+  const toggleHandlers = [];
+  const toggleAttrs = {};
   const attrs = {};
   const fontSelect = {
     value: 'default',
@@ -2681,25 +2686,42 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
     setAttribute(k, v) { attrs[k] = v; },
     addEventListener(name, fn) { if (name === 'change') fontHandlers.push(fn); }
   };
+  const customizeToggle = {
+    setAttribute(k, v) { toggleAttrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'click') toggleHandlers.push(fn); }
+  };
+  const customizePopover = { hidden: true };
 
-  const h = loadApp({ 'font-select': fontSelect });
-  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'serif', 'mono']);
+  const h = loadApp({
+    'font-select': fontSelect,
+    'customize-toggle': customizeToggle,
+    'customize-popover': customizePopover
+  });
+  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'arial', 'times']);
   assert.equal(h.root.dataset.font, 'default');
   assert.equal(h.api.getWorkspaceFont(), 'default');
   assert.equal(fontSelect.value, 'default');
   assert.equal(fontHandlers.length, 1);
+  assert.equal(toggleHandlers.length, 1);
 
-  fontSelect.value = 'serif';
+  toggleHandlers[0]({ stopPropagation() { } });
+  assert.equal(customizePopover.hidden, false);
+  assert.equal(toggleAttrs['aria-expanded'], 'true');
+  toggleHandlers[0]({ stopPropagation() { } });
+  assert.equal(customizePopover.hidden, true);
+  assert.equal(toggleAttrs['aria-expanded'], 'false');
+
+  fontSelect.value = 'arial';
   fontHandlers[0]({ target: fontSelect });
-  assert.equal(h.root.dataset.font, 'serif');
-  assert.equal(h.api.getWorkspaceFont(), 'serif');
-  assert.equal(h.stored['jp-workspace.font.v1'], 'serif');
-  assert.match(attrs['aria-label'], /Editorial Serif/);
+  assert.equal(h.root.dataset.font, 'arial');
+  assert.equal(h.api.getWorkspaceFont(), 'arial');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'arial');
+  assert.match(attrs['aria-label'], /Arial/);
 
-  assert.equal(h.api.setWorkspaceFont('mono'), 'mono');
-  assert.equal(h.root.dataset.font, 'mono');
-  assert.equal(fontSelect.value, 'mono');
-  assert.equal(h.stored['jp-workspace.font.v1'], 'mono');
+  assert.equal(h.api.setWorkspaceFont('times'), 'times');
+  assert.equal(h.root.dataset.font, 'times');
+  assert.equal(fontSelect.value, 'times');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'times');
 
   assert.equal(h.api.setWorkspaceFont('unknown-font'), 'default');
   assert.equal(h.root.dataset.font, 'default');
@@ -2707,14 +2729,14 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
   assert.equal(h.stored['jp-workspace.font.v1'], 'default');
 
   const restoredSelect = { value: 'default', title: '', setAttribute() { }, addEventListener() { } };
-  const restored = loadApp({ 'font-select': restoredSelect }, { 'jp-workspace.font.v1': 'serif' });
-  assert.equal(restored.root.dataset.font, 'serif');
-  assert.equal(restoredSelect.value, 'serif');
-  assert.equal(restored.api.getWorkspaceFont(), 'serif');
+  const restored = loadApp({ 'font-select': restoredSelect }, { 'jp-workspace.font.v1': 'arial' });
+  assert.equal(restored.root.dataset.font, 'arial');
+  assert.equal(restoredSelect.value, 'arial');
+  assert.equal(restored.api.getWorkspaceFont(), 'arial');
 
-  restored.events.storage({ key: 'jp-workspace.font.v1', newValue: 'mono' });
-  assert.equal(restored.root.dataset.font, 'mono');
-  assert.equal(restoredSelect.value, 'mono');
+  restored.events.storage({ key: 'jp-workspace.font.v1', newValue: 'times' });
+  assert.equal(restored.root.dataset.font, 'times');
+  assert.equal(restoredSelect.value, 'times');
 });
 
 test('Color palette switcher defaults to Coral & Slate, switches across Pink and complementary themes, meets WCAG AA contrast, and persists in localStorage', () => {

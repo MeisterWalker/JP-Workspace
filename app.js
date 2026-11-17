@@ -50,15 +50,16 @@
 
 // --- 1B. FONT CONTROLLER & PERSISTENCE ---
 const FONT_STORAGE_KEY = 'jp-workspace.font.v1';
-const WORKSPACE_FONTS = ['default', 'serif', 'mono'];
+const WORKSPACE_FONTS = ['default', 'arial', 'times'];
 const WORKSPACE_FONT_LABELS = {
   default: 'Default Sans',
-  serif: 'Editorial Serif',
-  mono: 'Developer Mono'
+  arial: 'Arial',
+  times: 'Times New Roman'
 };
 
 function normalizeWorkspaceFont(fontId) {
   const normalized = String(fontId || '').trim().toLowerCase();
+  if (normalized === 'serif') return 'times';
   return WORKSPACE_FONTS.includes(normalized) ? normalized : 'default';
 }
 
@@ -188,6 +189,32 @@ function getWorkspacePalette() {
     window.addEventListener('storage', event => {
       if (event && event.key === PALETTE_STORAGE_KEY) {
         applyWorkspacePalette(event.newValue || 'default');
+      }
+    });
+  }
+
+  const customizeMenu = document.getElementById('customize-menu');
+  const customizeToggle = document.getElementById('customize-toggle');
+  const customizePopover = document.getElementById('customize-popover');
+  function setCustomizeOpen(open) {
+    if (!customizeToggle || !customizePopover) return;
+    customizePopover.hidden = !open;
+    customizeToggle.setAttribute?.('aria-expanded', String(Boolean(open)));
+  }
+  if (customizeToggle && customizePopover && typeof customizeToggle.addEventListener === 'function') {
+    customizeToggle.addEventListener('click', event => {
+      event?.stopPropagation?.();
+      setCustomizeOpen(customizePopover.hidden);
+    });
+    document.addEventListener?.('click', event => {
+      if (!customizePopover.hidden && customizeMenu && (!event?.target || !customizeMenu.contains?.(event.target))) {
+        setCustomizeOpen(false);
+      }
+    });
+    document.addEventListener?.('keydown', event => {
+      if (event?.key === 'Escape' && !customizePopover.hidden) {
+        setCustomizeOpen(false);
+        customizeToggle.focus?.();
       }
     });
   }
