@@ -7,8 +7,8 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
-function loadApp(customEls = null) {
-  const stored = {}, events = {}, root = { dataset: {}, style: {} };
+function loadApp(customEls = null, initialStorage = null) {
+  const stored = initialStorage ? { ...initialStorage } : {}, events = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
   const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
   const context = {
@@ -2627,4 +2627,61 @@ test('Open Graph and Twitter Card social preview meta tags and 1200x630 og-image
   const ogSvg = fs.readFileSync(path.resolve(__dirname, '../og-image.svg'), 'utf8');
   assert.match(ogSvg, /viewBox="0 0 1200 630"/);
   assert.doesNotMatch(ogSvg, /\u2014/);
+});
+
+test('Font switcher defaults to Default Sans, switches between all 3 ready fonts, and persists in localStorage', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  assert.match(html, /id="font-select"[^>]*class="config-select font-picker-select"/);
+  assert.match(html, /<option value="default" selected>Default Sans<\/option>/);
+  assert.match(html, /<option value="serif">Editorial Serif<\/option>/);
+  assert.match(html, /<option value="mono">Developer Mono<\/option>/);
+
+  assert.match(css, /:root\[data-font="default"\]\s*\{[\s\S]*?--font-sans:/);
+  assert.match(css, /:root\[data-font="serif"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?serif/);
+  assert.match(css, /:root\[data-font="mono"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?monospace/);
+
+  const fontHandlers = [];
+  const attrs = {};
+  const fontSelect = {
+    value: 'default',
+    title: '',
+    setAttribute(k, v) { attrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'change') fontHandlers.push(fn); }
+  };
+
+  const h = loadApp({ 'font-select': fontSelect });
+  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'serif', 'mono']);
+  assert.equal(h.root.dataset.font, 'default');
+  assert.equal(h.api.getWorkspaceFont(), 'default');
+  assert.equal(fontSelect.value, 'default');
+  assert.equal(fontHandlers.length, 1);
+
+  fontSelect.value = 'serif';
+  fontHandlers[0]({ target: fontSelect });
+  assert.equal(h.root.dataset.font, 'serif');
+  assert.equal(h.api.getWorkspaceFont(), 'serif');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'serif');
+  assert.match(attrs['aria-label'], /Editorial Serif/);
+
+  assert.equal(h.api.setWorkspaceFont('mono'), 'mono');
+  assert.equal(h.root.dataset.font, 'mono');
+  assert.equal(fontSelect.value, 'mono');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'mono');
+
+  assert.equal(h.api.setWorkspaceFont('unknown-font'), 'default');
+  assert.equal(h.root.dataset.font, 'default');
+  assert.equal(fontSelect.value, 'default');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'default');
+
+  const restoredSelect = { value: 'default', title: '', setAttribute() { }, addEventListener() { } };
+  const restored = loadApp({ 'font-select': restoredSelect }, { 'jp-workspace.font.v1': 'serif' });
+  assert.equal(restored.root.dataset.font, 'serif');
+  assert.equal(restoredSelect.value, 'serif');
+  assert.equal(restored.api.getWorkspaceFont(), 'serif');
+
+  restored.events.storage({ key: 'jp-workspace.font.v1', newValue: 'mono' });
+  assert.equal(restored.root.dataset.font, 'mono');
+  assert.equal(restoredSelect.value, 'mono');
 });

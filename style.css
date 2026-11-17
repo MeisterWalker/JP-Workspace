@@ -52,6 +52,18 @@
   --statusbar-height: 32px;
 }
 
+:root[data-font="default"] {
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, -apple-system, sans-serif;
+}
+
+:root[data-font="serif"] {
+  --font-sans: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, Cambria, serif;
+}
+
+:root[data-font="mono"] {
+  --font-sans: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   
@@ -419,6 +431,58 @@ svg {
 :root[data-theme="dark"] .theme-icon-moon { display: none; }
 :root:not([data-theme="dark"]) .theme-icon-sun { display: none; }
 :root:not([data-theme="dark"]) .theme-icon-moon { display: block; }
+
+.font-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.font-picker:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-line);
+}
+
+.font-picker:focus-within {
+  border-color: var(--border-focus);
+}
+
+.font-picker-icon {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.font-picker-select {
+  height: 100%;
+  padding: 0 2px 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.font-picker-select:focus {
+  outline: none;
+}
+
+.font-picker-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
 
 /* ==========================================================================
    Sub-Navigation / Workspace Header
@@ -2252,6 +2316,18 @@ select.is-field-guided {
   
   .desk-btn span {
     display: none;
+  }
+
+  .font-picker-icon {
+    display: none;
+  }
+
+  .font-picker {
+    padding: 0 6px;
+  }
+
+  .font-picker-select {
+    max-width: 104px;
   }
   
   .subnav {

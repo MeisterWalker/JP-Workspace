@@ -48,6 +48,75 @@
   }
 })();
 
+// --- 1B. FONT CONTROLLER & PERSISTENCE ---
+const FONT_STORAGE_KEY = 'jp-workspace.font.v1';
+const WORKSPACE_FONTS = ['default', 'serif', 'mono'];
+const WORKSPACE_FONT_LABELS = {
+  default: 'Default Sans',
+  serif: 'Editorial Serif',
+  mono: 'Developer Mono'
+};
+
+function normalizeWorkspaceFont(fontId) {
+  const normalized = String(fontId || '').trim().toLowerCase();
+  return WORKSPACE_FONTS.includes(normalized) ? normalized : 'default';
+}
+
+function applyWorkspaceFont(fontId) {
+  const normalized = normalizeWorkspaceFont(fontId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.font = normalized;
+  }
+  const select = document.getElementById('font-select');
+  if (select) {
+    select.value = normalized;
+    const label = WORKSPACE_FONT_LABELS[normalized] || WORKSPACE_FONT_LABELS.default;
+    select.title = `Workspace font: ${label}`;
+    if (typeof select.setAttribute === 'function') {
+      select.setAttribute('aria-label', `Select workspace font (current: ${label})`);
+    }
+  }
+  return normalized;
+}
+
+function setWorkspaceFont(fontId) {
+  const applied = applyWorkspaceFont(fontId);
+  try {
+    localStorage.setItem(FONT_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspaceFont() {
+  const root = document.documentElement;
+  return normalizeWorkspaceFont(root && root.dataset ? root.dataset.font : 'default');
+}
+
+(() => {
+  let savedFont = 'default';
+  try {
+    const stored = localStorage.getItem(FONT_STORAGE_KEY);
+    if (stored) savedFont = normalizeWorkspaceFont(stored);
+  } catch { }
+  applyWorkspaceFont(savedFont);
+
+  const select = document.getElementById('font-select');
+  if (select && typeof select.addEventListener === 'function') {
+    select.addEventListener('change', event => {
+      const targetValue = event && event.target ? event.target.value : select.value;
+      setWorkspaceFont(targetValue);
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === FONT_STORAGE_KEY) {
+        applyWorkspaceFont(event.newValue || 'default');
+      }
+    });
+  }
+})();
+
 // --- 2. FIVE9 CHAT TRANSCRIPT PARSER & FORMATTER ---
 function parseTranscript(raw) {
   const entries = [], names = [];
@@ -9258,6 +9327,9 @@ if (typeof module !== 'undefined' && module.exports) {
     setStoryCompareMode,
     runWorkspaceBootSequence,
     dismissWorkspaceBootScreen,
+    WORKSPACE_FONTS,
+    setWorkspaceFont,
+    getWorkspaceFont,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
