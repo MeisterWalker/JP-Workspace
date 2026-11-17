@@ -2607,3 +2607,24 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   assert.equal(els['story-compare-after'].getAttribute('aria-pressed'), 'true');
   assert.match(els['story-compare-list'].children[0].textContent, /1 browser tab/);
 });
+
+test('Open Graph and Twitter Card social preview meta tags and 1200x630 og-image.png are valid', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /<link rel="canonical" href="https:\/\/jp-workspace\.vercel\.app\/">/);
+  assert.match(html, /<meta property="og:title" content="JP Workspace \| Agent Workstation">/);
+  assert.match(html, /<meta property="og:description" content="JP Workspace by John Paul Lacaron\./);
+  assert.match(html, /<meta property="og:image" content="https:\/\/jp-workspace\.vercel\.app\/og-image\.png">/);
+  assert.match(html, /<meta property="og:image:width" content="1200">/);
+  assert.match(html, /<meta property="og:image:height" content="630">/);
+  assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(html, /<meta name="twitter:image" content="https:\/\/jp-workspace\.vercel\.app\/og-image\.png">/);
+
+  const ogPng = fs.readFileSync(path.resolve(__dirname, '../og-image.png'));
+  assert.equal(ogPng.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'og-image.png must have valid PNG signature');
+  assert.equal(ogPng.readUInt32BE(16), 1200, 'og-image.png width must be 1200px');
+  assert.equal(ogPng.readUInt32BE(20), 630, 'og-image.png height must be 630px');
+
+  const ogSvg = fs.readFileSync(path.resolve(__dirname, '../og-image.svg'), 'utf8');
+  assert.match(ogSvg, /viewBox="0 0 1200 630"/);
+  assert.doesNotMatch(ogSvg, /\u2014/);
+});

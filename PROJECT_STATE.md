@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (merged from `feature/fix-boot-screen-flash`; **87/87** unit tests passing, deployed to Vercel Production).
+Last verified: `2026-11-17` on `main` (merged from `feature/social-og-image`; **88/88** unit tests passing, deployed to Vercel Production).
 
 ---
 
@@ -8,7 +8,7 @@ Last verified: `2026-11-17` on `main` (merged from `feature/fix-boot-screen-flas
 
 - **Single Source of Truth**: `main` is the unified source of truth, containing all features merged from `feature/chat-desk-pif-notation` (`b44bb5e`) plus the revised Chat Desk Pay Off Script wording (`6ae7d83`), and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM `api/usage.mjs`).
 - **Git Snapshot**:
-  - `main` == `origin/main` (includes merged `feature/fix-boot-screen-flash` and `9c5e826`), clean and synced.
+  - `main` == `origin/main` (includes merged `feature/social-og-image` and `6790202`), clean and synced.
   - Active feature branch: none (all changes merged into `main`).
   - `git log -n 3` (main):
     - `7e28a20` - `updated project md`
@@ -50,7 +50,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript (zero frameworks, zero bundlers, zero run
 node -c app.js
 node --test
 ```
-(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **87 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
+(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **88 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
 
 ---
 
@@ -120,7 +120,9 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.
   - Chat Desk Pay Off Script Stage 2 (Verbal Consent) and Stage 3 (Follow-up & Contact) updated exclusively for Chat Desk while preserving Phone Desk scripts.
   - All 5 Chat Desk canned script workflows (`Payoff / PIF`, `Loan Transfers`, `Loan Originations`, `Rescind`, `Top Up's`), 4-slot Chat Sessions, docked Active Brand styling + SVG badges, Bank Lookup, Bank Directory, and Phone Desk Brand Directory verified with **75/75** passing tests (`node --test`).
-- **Completed & Merged from `feature/fix-boot-screen-flash` into `main`**:
+- **Completed & Merged from `feature/social-og-image` into `main`**:
+  - Added official `1200x630` social share image (`og-image.svg` + rendered `og-image.png`) and Open Graph / Twitter Card meta tags (`og:image`, `og:title`, `og:description`, `twitter:card=summary_large_image`) in `index.html` with regression verification (**88/88** unit tests passing).
+- **Completed & Merged from `feature/fix-boot-screen-flash` into `main` (`6790202`)**:
   - Eliminated Frame 0 homepage flash before `#workspace-boot-screen` renders by removing initial `hidden` from `#workspace-boot-screen` in `index.html`, and replaced inline `style="width: 25%"` on `#boot-progress-fill` with CSP-compliant `data-stage="0..3"` CSS rules (`style.css` + `app.js`).
 - **Completed & Merged from `feature/chat-follow-up-ui-polish` into `main` (`9c5e826`)**:
   - Polished Chat Desk `Follow Up Times / Numbers` (`#follow-up-view`) UI/UX: replaced the native `<datalist id="fu-numbers-list">` input with clean `<select class="config-select dynamic-select">` dropdowns for both `#fu-time` and `#fu-numbers` (inline `*` required stars inside labels), styled `.form-group textarea` (`#fu-details`) to match design tokens, and kept `Optional` label/hint parity.

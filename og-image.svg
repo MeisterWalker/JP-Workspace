@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b0c10"/>
+      <stop offset="55%" stop-color="#11131a"/>
+      <stop offset="100%" stop-color="#0d1017"/>
+    </linearGradient>
+    <radialGradient id="og-glow-top" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 120) rotate(25) scale(560 340)">
+      <stop offset="0%" stop-color="#f05638" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#f05638" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#f05638" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="og-glow-right" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1020 500) scale(420 300)">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="og-logo-grad" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6a4b"/>
+      <stop offset="100%" stop-color="#d43518"/>
+    </linearGradient>
+    <linearGradient id="og-logo-shine" x1="48" y1="4" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="og-grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Canvas & Ambient Grid -->
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+  <rect width="1200" height="630" fill="url(#og-grid)"/>
+  <rect width="1200" height="630" fill="url(#og-glow-top)"/>
+  <rect width="1200" height="630" fill="url(#og-glow-right)"/>
+
+  <!-- Subtle Outer Workstation Frame -->
+  <rect x="28" y="28" width="1144" height="574" rx="22" stroke="#232834" stroke-width="1.5" fill="none"/>
+
+  <!-- Topbar Strip inside Card -->
+  <g transform="translate(80, 74)">
+    <!-- Official Sleek JP Monogram Emblem -->
+    <g>
+      <rect width="92" height="92" rx="24" fill="url(#og-logo-grad)" stroke="rgba(255,255,255,0.24)" stroke-width="1.5"/>
+      <rect x="2" y="2" width="88" height="44" rx="22" fill="url(#og-logo-shine)"/>
+      <path d="M37 29.5V54.2C37 59.8 32.9 63.8 27.3 63.8C23.8 63.8 21.1 62 19.8 59.1" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M49.8 63.8V29.5H61.8C68.2 29.5 72.5 33.7 72.5 39.8C72.5 45.8 68.2 50 61.8 50H49.8" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="69.6" cy="61.8" r="5" fill="#ffe4dc"/>
+    </g>
+
+    <!-- Author Pill beside Emblem -->
+    <g transform="translate(116, 16)">
+      <rect width="276" height="32" rx="16" fill="rgba(240,86,56,0.14)" stroke="rgba(240,86,56,0.36)" stroke-width="1"/>
+      <circle cx="18" cy="16" r="4" fill="#ff6a4b"/>
+      <text x="32" y="21" fill="#ff8970" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">BUILT BY JOHN PAUL LACARON</text>
+      <text x="2" y="64" fill="#9ca3af" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="17" font-weight="500">Phone Desk &amp; Chat Desk Utility Suite</text>
+    </g>
+  </g>
+
+  <!-- Main Brand Wordmark & Value Prop -->
+  <g transform="translate(80, 224)">
+    <text x="0" y="54" fill="#f8fafc" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.6">JP Workspace</text>
+    <text x="0" y="106" fill="#e2e8f0" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="27" font-weight="500">Practical tools for every Phone &amp; Chat agent.</text>
+    <text x="0" y="148" fill="#94a3b8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20">Spend less time switching tabs and more time helping the customer.</text>
+  </g>
+
+  <!-- Capability Chips Row -->
+  <g transform="translate(80, 422)" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="600">
+    <rect x="0" y="0" width="154" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="20" y="24" fill="#e2e8f0">62 EPIC Notes</text>
+
+    <rect x="168" y="0" width="144" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="188" y="24" fill="#e2e8f0">23 Live FAQs</text>
+
+    <rect x="326" y="0" width="188" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="346" y="24" fill="#e2e8f0">4-Slot Five9 Chat</text>
+
+    <rect x="0" y="52" width="174" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="20" y="76" fill="#e2e8f0">8 Tribal Brands</text>
+
+    <rect x="188" y="52" width="198" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="208" y="76" fill="#e2e8f0">Payroll &amp; PIF Calc</text>
+
+    <rect x="400" y="52" width="172" height="38" rx="9" fill="#171a22" stroke="#282d3a"/>
+    <text x="420" y="76" fill="#e2e8f0">183 U.S. Banks</text>
+  </g>
+
+  <!-- Bottom Privacy / URL Anchor -->
+  <g transform="translate(80, 560)">
+    <circle cx="8" cy="-4" r="5" fill="#10b981"/>
+    <text x="22" y="1" fill="#94a3b8" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="16" font-weight="600">jp-workspace.vercel.app</text>
+    <text x="275" y="1" fill="#64748b" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16">|  100% Client-Side Privacy</text>
+  </g>
+
+  <!-- Right Live Workstation Showcase Mock -->
+  <g transform="translate(722, 86)">
+    <rect width="398" height="458" rx="16" fill="#141720" stroke="#2a303f" stroke-width="1.5"/>
+
+    <!-- Window Chrome -->
+    <rect width="398" height="48" rx="16" fill="#191d27"/>
+    <rect y="32" width="398" height="16" fill="#191d27"/>
+    <line x1="0" y1="48" x2="398" y2="48" stroke="#252a38"/>
+    <circle cx="24" cy="24" r="5" fill="#ef4444" fill-opacity="0.85"/>
+    <circle cx="42" cy="24" r="5" fill="#f59e0b" fill-opacity="0.85"/>
+    <circle cx="60" cy="24" r="5" fill="#10b981" fill-opacity="0.85"/>
+    <text x="86" y="29" fill="#cbd5e1" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="12" font-weight="600">AGENT WORKSTATION</text>
+    <rect x="298" y="13" width="82" height="22" rx="6" fill="rgba(240,86,56,0.16)" stroke="rgba(240,86,56,0.4)"/>
+    <text x="313" y="28" fill="#ff795e" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="11" font-weight="700">READY</text>
+
+    <!-- Mock Block 1: Five9 Formatted Chat -->
+    <rect x="22" y="70" width="354" height="148" rx="10" fill="#0e1016" stroke="#232836"/>
+    <text x="38" y="96" fill="#ff795e" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="12" font-weight="700">FIVE9 CHAT FORMATTER</text>
+    <text x="38" y="126" fill="#f1f5f9" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13"><tspan fill="#ff795e" font-weight="700">Customer:</tspan> Can you check my payoff?</text>
+    <text x="38" y="152" fill="#cbd5e1" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13"><tspan fill="#38bdf8" font-weight="700">Advice:</tspan> Today's PIF is $1,265.18.</text>
+    <text x="38" y="178" fill="#94a3b8" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13"><tspan fill="#10b981" font-weight="700">System:</tspan> Chat terminated by agent</text>
+
+    <!-- Mock Block 2: PIF & Notation Card -->
+    <rect x="22" y="236" width="354" height="142" rx="10" fill="#0e1016" stroke="#232836"/>
+    <text x="38" y="262" fill="#38bdf8" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="12" font-weight="700">EPICLOAN NOTATION OUTPUT</text>
+    <text x="38" y="292" fill="#e2e8f0" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13">PAY IN FULL | PIF Amount: $1,265.18</text>
+    <text x="38" y="318" fill="#cbd5e1" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13">Payment Disclosure: Y | Pending: NA</text>
+    <text x="38" y="344" fill="#10b981" font-family="ui-monospace, Cascadia Code, Consolas, monospace" font-size="13">Difference: $0.00 | Gate Passed</text>
+
+    <!-- Card Action Bar -->
+    <rect x="22" y="396" width="218" height="40" rx="8" fill="url(#og-logo-grad)"/>
+    <text x="58" y="421" fill="#ffffff" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="700">Copy Ready Notation</text>
+
+    <rect x="252" y="396" width="124" height="40" rx="8" fill="#1c202c" stroke="#2e3445"/>
+    <text x="281" y="421" fill="#cbd5e1" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13.5" font-weight="600">Ctrl + K</text>
+  </g>
+</svg>
