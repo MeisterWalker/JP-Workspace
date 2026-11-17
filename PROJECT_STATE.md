@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `feature/chat-skip-payment` (**93/93** unit tests passing; branched from `main`).
+Last verified: `2026-11-17` on `main` (**95/95** unit tests passing; merged from `feature/chat-skip-payment`).
 
 ---
 
@@ -116,9 +116,11 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 
 ## 6. Completed Milestones & Next Steps
 
-- **Completed & Verified on `feature/chat-skip-payment`**:
-  - Added Phone Desk EPIC Notes Managed Fee quick options: dynamic `(Insert Amount of Fees Managed $XXX.XX)` inputs (such as `RESCHEDULE PAYMENT`) now normalize `NA` without forcing `$NA` and provide a quick `NA` toggle button alongside dollar formatting; Phone Desk `PAY IN FULL` `#note-managedfees` keeps free-text input plus a quick `No amendments were necessary` toggle button (`#note-managedfees-no-amendments`).
-  - Added Chat Desk `Skip Payment - Courtesy Script & Notation` (`#skip-payment-view`, `skip-payment`) generating both the customer courtesy script (`makeSkipPaymentScript()`) and `SKIP PAYMENT` EpicLoan notation (`makeSkipPaymentNotation()`), with Quick Filters (`All (7)`), brand phone auto-sync (`#sp-phone`), blocker banners, and 4-slot session isolation (`93/93` passing unit tests).
+- **Completed & Merged from `feature/chat-skip-payment` into `main`**:
+  - Added Chat Desk `Skip Payment - Courtesy Script & Notation` (`#skip-payment-view`, `skip-payment`) generating both the customer courtesy script (`makeSkipPaymentScript()`) and `SKIP PAYMENT` EpicLoan notation (`makeSkipPaymentNotation()`), with Quick Filters (`All (7)`), brand phone auto-sync (`#sp-phone`), blocker banners, and 4-slot session isolation.
+  - Added Phone Desk EPIC Notes Managed Fee quick options: dynamic `(Insert Amount of Fees Managed $XXX.XX)` inputs (such as `RESCHEDULE PAYMENT`) normalize `NA` without forcing `$NA` and provide a quick `NA` toggle button alongside dollar formatting; Phone Desk `PAY IN FULL` `#note-managedfees` keeps free-text input plus a quick `No amendments were necessary` toggle button (`#note-managedfees-no-amendments`).
+  - Standardized all notation date outputs across Phone Desk and Chat Desk (`updateDynamicNote`, `formatNoteDate`, `generatePifQuoteNote`, `formatSkipPaymentDate`) to `MM/DD/YY` with calendar and leap-year validation.
+  - Added auto-calculation and instructions for Skip Payment **Final Payment Amount ($)** (`calculateSkipFinalPayment`, `syncSkipPaymentFinalAmount`) on both Chat Desk (`#sp-last-reg-amount` + `#sp-next-amount` -> `#sp-final-amount` with 4-slot isolation) and Phone Desk `note-skip-payment` (`#skip-note-last-reg` + `#skip-note-next-amt` -> `Total of Final Payment ($XXX.XX)`) (**95/95** passing unit tests).
 
 - **Completed & Verified on `main` (`bc383cd`)**:
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.
