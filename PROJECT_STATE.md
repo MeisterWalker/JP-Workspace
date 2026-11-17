@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (merged from `feature/social-og-image`; **88/88** unit tests passing, deployed to Vercel Production).
+Last verified: `2026-11-17` on `feature/font-switcher` (**91/91** unit tests passing; branched from `main`).
 
 ---
 
@@ -8,8 +8,8 @@ Last verified: `2026-11-17` on `main` (merged from `feature/social-og-image`; **
 
 - **Single Source of Truth**: `main` is the unified source of truth, containing all features merged from `feature/chat-desk-pif-notation` (`b44bb5e`) plus the revised Chat Desk Pay Off Script wording (`6ae7d83`), and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM `api/usage.mjs`).
 - **Git Snapshot**:
-  - `main` == `origin/main` (includes merged `feature/social-og-image` and `6790202`), clean and synced.
-  - Active feature branch: none (all changes merged into `main`).
+  - `main` == `origin/main` (`755168f`, includes merged `feature/social-og-image` and `6790202`).
+  - Active feature branch: `feature/font-switcher` (adds compact Style popover with `Default Sans` / `Arial` / `Times New Roman` fonts, 5 whole-workspace color themes including Rose Quartz Pink, and Five9 Worksheet Steps 2 to 5).
   - `git log -n 3` (main):
     - `7e28a20` - `updated project md`
     - `bc383cd` - `Merge feature/chat-desk-pif-notation into main with updated Chat Desk PIF script`
@@ -50,7 +50,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript (zero frameworks, zero bundlers, zero run
 node -c app.js
 node --test
 ```
-(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **88 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
+(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **91 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
 
 ---
 
@@ -120,6 +120,9 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.
   - Chat Desk Pay Off Script Stage 2 (Verbal Consent) and Stage 3 (Follow-up & Contact) updated exclusively for Chat Desk while preserving Phone Desk scripts.
   - All 5 Chat Desk canned script workflows (`Payoff / PIF`, `Loan Transfers`, `Loan Originations`, `Rescind`, `Top Up's`), 4-slot Chat Sessions, docked Active Brand styling + SVG badges, Bank Lookup, Bank Directory, and Phone Desk Brand Directory verified with **75/75** passing tests (`node --test`).
+- **Completed & Verified on `feature/font-switcher`**:
+  - Extended Phone Desk Five9 Worksheet (`#worksheetview`) with Steps 2 to 5 (`(2/108) Verification by Text` with 15 manual-verification stores and `(Mr/Mrs Customers Name)`, `(3/108) Initial Loan Verification Questions`, `(4/108) Bank Account Verification` with `(Bank Name)`, and `(5/108) Direct Deposits` with Papercheck note), step tab navigation (`#ws-step-tabs`), forward/back navigation (`stepBackWorksheet()`), and `91/91` passing unit tests.
+  - Grouped the topbar 5-palette color theme switcher (`#palette-select`: `Coral & Slate`, `Rose Quartz (Pink)`, `Ocean Sapphire`, `Emerald Sage`, `Royal Amethyst`) and 3-font switcher (`#font-select`: `Default Sans`, `Arial`, `Times New Roman`) into a compact Style popover menu (`#customize-toggle` / `#customize-popover`) in `.topbar-right` beside `#theme-toggle`, fixed single-line ellipsis truncation on `.command-trigger`, preserved WCAG AA contrast across light/dark modes, and persisted both in `localStorage` (`jp-workspace.palette.v1`, `jp-workspace.font.v1`).
 - **Completed & Merged from `feature/social-og-image` into `main`**:
   - Added official `1200x630` social share image (`og-image.svg` + rendered `og-image.png`) and Open Graph / Twitter Card meta tags (`og:image`, `og:title`, `og:description`, `twitter:card=summary_large_image`) in `index.html` with regression verification (**88/88** unit tests passing).
 - **Completed & Merged from `feature/fix-boot-screen-flash` into `main` (`6790202`)**:
@@ -130,7 +133,7 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 - **Completed & Merged from `feature/phone-desk-five9-worksheet` into `main` (`1e720d9`)**:
   - Phone Desk Five9 Worksheet step 1 (`Customer Greeting`) with Inbound default + Outbound toggle, Chat Desk `Follow Up Times / Numbers` notation (`#follow-up-view`) with `Enter More Details` field box, Phone Desk EPIC Notes full-width browse layout + Quick Launch pills (`#notes-quick-picks`, `#notes-browse-count`), Chat Desk defaulting to `Script/Canned Response & Epic Notes` (`#payoffview`) on switch, unified compact command headers with collapsible `Quick Filters` across both Chat Desk and Phone Desk (`#notesview`, `#faqview`) + docked `.subnav-meta` presence indicator (`#tool-activity`), added Phone Desk Customer FAQs (`faq-installment-loan`, `faq-verify`, `faq-already-approved`, `faq-storing-customer-info`, and `faq-qualifications`, 23 total), and em-dash (`\u2014`) removal across website source files and docs with a regression test guard (86/86 unit tests passing).
 - **Next Steps**:
-  - Capture remaining Five9 worksheet steps (2–107 and the 10 disposition branches) and add them as data entries.
+  - Capture remaining Five9 worksheet steps (6-108 and disposition branches) and add them as data entries.
   - Visually verify `#five9-worksheet` in light/dark at 1440/390/320 widths, then commit and merge into an up-to-date `main` (with user approval).
   - Delete stale local/remote feature branch (`feature/chat-desk-pif-notation`) if no longer needed, and verify Vercel Production deployment status (`Ready`) on `https://jp-workspace.vercel.app`.
   - Use fresh `feature/<descriptive-name>` branches off `origin/main` for all future enhancements.

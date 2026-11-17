@@ -48,6 +48,178 @@
   }
 })();
 
+// --- 1B. FONT CONTROLLER & PERSISTENCE ---
+const FONT_STORAGE_KEY = 'jp-workspace.font.v1';
+const WORKSPACE_FONTS = ['default', 'arial', 'times'];
+const WORKSPACE_FONT_LABELS = {
+  default: 'Default Sans',
+  arial: 'Arial',
+  times: 'Times New Roman'
+};
+
+function normalizeWorkspaceFont(fontId) {
+  const normalized = String(fontId || '').trim().toLowerCase();
+  if (normalized === 'serif') return 'times';
+  return WORKSPACE_FONTS.includes(normalized) ? normalized : 'default';
+}
+
+function applyWorkspaceFont(fontId) {
+  const normalized = normalizeWorkspaceFont(fontId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.font = normalized;
+  }
+  const select = document.getElementById('font-select');
+  if (select) {
+    select.value = normalized;
+    const label = WORKSPACE_FONT_LABELS[normalized] || WORKSPACE_FONT_LABELS.default;
+    select.title = `Workspace font: ${label}`;
+    if (typeof select.setAttribute === 'function') {
+      select.setAttribute('aria-label', `Select workspace font (current: ${label})`);
+    }
+  }
+  return normalized;
+}
+
+function setWorkspaceFont(fontId) {
+  const applied = applyWorkspaceFont(fontId);
+  try {
+    localStorage.setItem(FONT_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspaceFont() {
+  const root = document.documentElement;
+  return normalizeWorkspaceFont(root && root.dataset ? root.dataset.font : 'default');
+}
+
+(() => {
+  let savedFont = 'default';
+  try {
+    const stored = localStorage.getItem(FONT_STORAGE_KEY);
+    if (stored) savedFont = normalizeWorkspaceFont(stored);
+  } catch { }
+  applyWorkspaceFont(savedFont);
+
+  const select = document.getElementById('font-select');
+  if (select && typeof select.addEventListener === 'function') {
+    select.addEventListener('change', event => {
+      const targetValue = event && event.target ? event.target.value : select.value;
+      setWorkspaceFont(targetValue);
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === FONT_STORAGE_KEY) {
+        applyWorkspaceFont(event.newValue || 'default');
+      }
+    });
+  }
+})();
+
+// --- 1C. COLOR PALETTE CONTROLLER & PERSISTENCE ---
+const PALETTE_STORAGE_KEY = 'jp-workspace.palette.v1';
+const WORKSPACE_PALETTES = ['default', 'pink', 'ocean', 'emerald', 'violet'];
+const WORKSPACE_PALETTE_LABELS = {
+  default: 'Coral & Slate',
+  pink: 'Rose Quartz (Pink)',
+  ocean: 'Ocean Sapphire',
+  emerald: 'Emerald Sage',
+  violet: 'Royal Amethyst'
+};
+
+function normalizeWorkspacePalette(paletteId) {
+  const normalized = String(paletteId || '').trim().toLowerCase();
+  return WORKSPACE_PALETTES.includes(normalized) ? normalized : 'default';
+}
+
+function applyWorkspacePalette(paletteId) {
+  const normalized = normalizeWorkspacePalette(paletteId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.palette = normalized;
+  }
+  const select = document.getElementById('palette-select');
+  if (select) {
+    select.value = normalized;
+    const label = WORKSPACE_PALETTE_LABELS[normalized] || WORKSPACE_PALETTE_LABELS.default;
+    select.title = `Workspace color theme: ${label}`;
+    if (typeof select.setAttribute === 'function') {
+      select.setAttribute('aria-label', `Select workspace color theme (current: ${label})`);
+    }
+  }
+  return normalized;
+}
+
+function setWorkspacePalette(paletteId) {
+  const applied = applyWorkspacePalette(paletteId);
+  try {
+    localStorage.setItem(PALETTE_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspacePalette() {
+  const root = document.documentElement;
+  return normalizeWorkspacePalette(root && root.dataset ? root.dataset.palette : 'default');
+}
+
+(() => {
+  let savedPalette = 'default';
+  try {
+    const urlPalette = new URLSearchParams(window.location?.search || '').get('palette');
+    if (urlPalette) {
+      savedPalette = normalizeWorkspacePalette(urlPalette);
+    } else {
+      const stored = localStorage.getItem(PALETTE_STORAGE_KEY);
+      if (stored) savedPalette = normalizeWorkspacePalette(stored);
+    }
+  } catch { }
+  applyWorkspacePalette(savedPalette);
+
+  const select = document.getElementById('palette-select');
+  if (select && typeof select.addEventListener === 'function') {
+    select.addEventListener('change', event => {
+      const targetValue = event && event.target ? event.target.value : select.value;
+      setWorkspacePalette(targetValue);
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === PALETTE_STORAGE_KEY) {
+        applyWorkspacePalette(event.newValue || 'default');
+      }
+    });
+  }
+
+  const customizeMenu = document.getElementById('customize-menu');
+  const customizeToggle = document.getElementById('customize-toggle');
+  const customizePopover = document.getElementById('customize-popover');
+  function setCustomizeOpen(open) {
+    if (!customizeToggle || !customizePopover) return;
+    customizePopover.hidden = !open;
+    customizeToggle.setAttribute?.('aria-expanded', String(Boolean(open)));
+  }
+  if (customizeToggle && customizePopover && typeof customizeToggle.addEventListener === 'function') {
+    customizeToggle.addEventListener('click', event => {
+      event?.stopPropagation?.();
+      setCustomizeOpen(customizePopover.hidden);
+    });
+    document.addEventListener?.('click', event => {
+      if (!customizePopover.hidden && customizeMenu && (!event?.target || !customizeMenu.contains?.(event.target))) {
+        setCustomizeOpen(false);
+      }
+    });
+    document.addEventListener?.('keydown', event => {
+      if (event?.key === 'Escape' && !customizePopover.hidden) {
+        setCustomizeOpen(false);
+        customizeToggle.focus?.();
+      }
+    });
+  }
+})();
+
 // --- 2. FIVE9 CHAT TRANSCRIPT PARSER & FORMATTER ---
 function parseTranscript(raw) {
   const entries = [], names = [];
@@ -8007,10 +8179,77 @@ const FIVE9_WORKSHEET_ACTIONS = Object.freeze([
   { id: 'voicemail', label: 'Voicemail' },
   { id: 'wire-transfer', label: 'Wire Transfer' }
 ].map(Object.freeze));
+const FIVE9_WORKSHEET_STEPS = Object.freeze([
+  {
+    step: 1,
+    counter: '(1/107)',
+    title: 'Customer Greeting',
+    radioName: 'ws-action',
+    radioIdPrefix: 'ws-action-',
+    actions: FIVE9_WORKSHEET_ACTIONS
+  },
+  {
+    step: 2,
+    counter: '(2/108)',
+    title: 'Verification by Text',
+    radioName: 'ws-step2-action',
+    radioIdPrefix: 'ws-step2-action-',
+    actions: Object.freeze([
+      { id: 'next', label: 'Continue to Initial Loan Verification Questions' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 3,
+    counter: '(3/108)',
+    title: 'Initial Loan Verification Questions',
+    radioName: 'ws-step3-action',
+    radioIdPrefix: 'ws-step3-action-',
+    actions: Object.freeze([
+      { id: 'yes-q1-military', label: 'If "YES" to Question 1 (military status)' },
+      { id: 'yes-q2-q3', label: 'If "YES" to Questions 2 or 3' },
+      { id: 'no-to-all', label: 'If "NO" to ALL' },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'customer-faqs', label: 'Customer FAQs' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 4,
+    counter: '(4/108)',
+    title: 'Bank Account Verification',
+    radioName: 'ws-step4-action',
+    radioIdPrefix: 'ws-step4-action-',
+    actions: Object.freeze([
+      { id: 'account-correct', label: 'Account is Correct - Continue' },
+      { id: 'account-incorrect', label: 'Account is Incorrect' },
+      { id: 'no-account', label: 'No Account' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 5,
+    counter: '(5/108)',
+    title: 'Direct Deposits',
+    radioName: 'ws-step5-action',
+    radioIdPrefix: 'ws-step5-action-',
+    actions: Object.freeze([
+      { id: 'dd-yes', label: 'Yes' },
+      { id: 'dd-no', label: 'No' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'store-40-lv', label: 'Store 40 - Light Verify Process' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  }
+].map(Object.freeze));
 const FIVE9_WS_AGENT_KEY = 'jp_workspace_five9_ws_agent_v1';
 const FIVE9_WS_DISCLOSURE = 'please be advised that this call may be monitored or recorded for training purposes.';
 const FIVE9_WS_VERIFY_IDS = ['ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn'];
 let worksheetMode = 'inbound';
+let worksheetStep = 1;
 
 function getWorksheetMode() {
   return worksheetMode;
@@ -8022,9 +8261,46 @@ function setWorksheetMode(mode) {
   return worksheetMode;
 }
 
+function getWorksheetStepConfig(stepNumber = worksheetStep) {
+  return FIVE9_WORKSHEET_STEPS.find(s => s.step === stepNumber) || FIVE9_WORKSHEET_STEPS[0];
+}
+
+function getWorksheetStep() {
+  return worksheetStep;
+}
+
+function setWorksheetStep(stepNumber) {
+  const num = Number(stepNumber);
+  worksheetStep = FIVE9_WORKSHEET_STEPS.some(s => s.step === num) ? num : 1;
+  updateFive9Worksheet();
+  return worksheetStep;
+}
+
+function stepBackWorksheet() {
+  if (worksheetStep <= 1) {
+    updateFive9Worksheet();
+    return worksheetStep;
+  }
+  const nextStep = worksheetStep - 1;
+  setWorksheetStep(nextStep);
+  const cfg = getWorksheetStepConfig(nextStep);
+  setWorksheetStatus(`Returned to ${cfg.counter} ${cfg.title}.`);
+  return nextStep;
+}
+
 function worksheetValue(value, placeholder) {
   const v = String(value ?? '').trim();
   return v ? { text: v, missing: false } : { text: placeholder, missing: true };
+}
+
+function makeWorksheetVbtConfirmHtml({ firstName } = {}) {
+  const r = worksheetValue(firstName, '(Mr/Mrs Customers Name)');
+  return `\u201CThank you for confirming the pin number <strong class="ws-var${r.missing ? ' ws-var--missing' : ''}">${escapeHtml(r.text)}</strong>\u201D`;
+}
+
+function makeWorksheetBankVerifyHtml({ bankName } = {}) {
+  const r = worksheetValue(bankName, '(Bank Name)');
+  return `\u201CI show that your account is with <strong class="ws-var${r.missing ? ' ws-var--missing' : ''}">${escapeHtml(r.text)}</strong>, is this correct?\u201D`;
 }
 
 function makeWorksheetGreeting({ mode = worksheetMode, agentName, company, firstName } = {}) {
@@ -8058,13 +8334,17 @@ function getWorksheetValues() {
     mode: worksheetMode,
     agentName: $('ws-agent-name')?.value || '',
     company: $('ws-brand')?.value || '',
-    firstName: $('ws-first-name')?.value || ''
+    firstName: $('ws-first-name')?.value || '',
+    bankName: $('ws-bank-name')?.value || ''
   };
 }
 
-function getCheckedWorksheetAction() {
-  const checked = document.querySelector?.('input[name="ws-action"]:checked');
-  return checked ? checked.value : '';
+function getCheckedWorksheetAction(stepNumber = worksheetStep) {
+  const cfg = getWorksheetStepConfig(stepNumber);
+  const checked = document.querySelector?.(`input[name="${cfg.radioName}"]:checked`);
+  if (checked && cfg.actions.some(a => a.id === checked.value)) return checked.value;
+  const matched = cfg.actions.find(a => $(`${cfg.radioIdPrefix}${a.id}`)?.checked);
+  return matched ? matched.id : '';
 }
 
 function setWorksheetStatus(message) {
@@ -8074,6 +8354,7 @@ function setWorksheetStatus(message) {
 
 function updateFive9Worksheet() {
   const isInbound = worksheetMode !== 'outbound';
+  const cfg = getWorksheetStepConfig(worksheetStep);
   if ($('ws-mode-inbound')) {
     $('ws-mode-inbound').classList.toggle('active', isInbound);
     $('ws-mode-inbound').setAttribute('aria-pressed', isInbound ? 'true' : 'false');
@@ -8082,7 +8363,22 @@ function updateFive9Worksheet() {
     $('ws-mode-outbound').classList.toggle('active', !isInbound);
     $('ws-mode-outbound').setAttribute('aria-pressed', !isInbound ? 'true' : 'false');
   }
-  if ($('ws-first-name-field')) $('ws-first-name-field').hidden = isInbound;
+  if ($('ws-first-name-field')) $('ws-first-name-field').hidden = !((worksheetStep === 1 && !isInbound) || worksheetStep === 2);
+  if ($('ws-bank-name-field')) $('ws-bank-name-field').hidden = worksheetStep !== 4;
+  if ($('ws-step-counter')) $('ws-step-counter').textContent = cfg.counter;
+  if ($('ws-step-title')) $('ws-step-title').textContent = cfg.title;
+
+  FIVE9_WORKSHEET_STEPS.forEach(s => {
+    const active = s.step === worksheetStep;
+    const panel = $(`ws-step-${s.step}-panel`);
+    if (panel) panel.hidden = !active;
+    const tab = $(`ws-step-tab-${s.step}`);
+    if (tab) {
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+  });
+
   if ($('ws-cue')) $('ws-cue').textContent = isInbound ? '(wait for customer concerns)' : 'Once customer is on the line:';
   if ($('ws-outbound-rapport')) $('ws-outbound-rapport').hidden = isInbound;
   if ($('ws-verify-legend')) {
@@ -8093,35 +8389,65 @@ function updateFive9Worksheet() {
 
   const values = getWorksheetValues();
   if ($('ws-greeting-line')) $('ws-greeting-line').innerHTML = makeWorksheetGreetingHtml(values);
+  if ($('ws-vbt-confirm-line')) $('ws-vbt-confirm-line').innerHTML = makeWorksheetVbtConfirmHtml(values);
+  if ($('ws-bank-verify-line')) $('ws-bank-verify-line').innerHTML = makeWorksheetBankVerifyHtml(values);
   const verified = FIVE9_WS_VERIFY_IDS.filter(id => $(id)?.checked).length;
   if ($('ws-verify-progress')) {
     $('ws-verify-progress').textContent = `${verified}/${FIVE9_WS_VERIFY_IDS.length} verified`;
   }
-  if ($('ws-next')) $('ws-next').disabled = !getCheckedWorksheetAction();
+  if ($('ws-back')) $('ws-back').disabled = worksheetStep <= 1;
+  if ($('ws-next')) $('ws-next').disabled = !getCheckedWorksheetAction(worksheetStep);
   if ($('ws-agent-name')) {
     try { localStorage.setItem(FIVE9_WS_AGENT_KEY, values.agentName.trim()); } catch { }
   }
-  return { ...values, verified };
+  return { ...values, verified, step: worksheetStep };
 }
 
 function handleWorksheetAction(id) {
-  const action = FIVE9_WORKSHEET_ACTIONS.find(a => a.id === id);
+  const cfg = getWorksheetStepConfig(worksheetStep);
+  const action = cfg.actions.find(a => a.id === id);
   if (!action) return setWorksheetStatus('Choose a next action first.');
   if (id === 'customer-faqs') {
     setWorksheetStatus('Opened Customer FAQs.');
     routeTo('phone', 'faqs');
     return 'Opened Customer FAQs.';
   }
-  if (id === 'next') return setWorksheetStatus('Step 2 script not captured yet.');
+  if (id === 'close') {
+    resetFive9Worksheet();
+    return setWorksheetStatus('Worksheet closed and reset.');
+  }
+  if (worksheetStep === 1 && id === 'next') {
+    if (!getCheckedWorksheetAction(2) && $('ws-step2-action-next')) {
+      $('ws-step2-action-next').checked = true;
+    }
+    setWorksheetStep(2);
+    return setWorksheetStatus('Advanced to (2/108) Verification by Text.');
+  }
+  if (worksheetStep === 2 && id === 'next') {
+    setWorksheetStep(3);
+    return setWorksheetStatus('Advanced to (3/108) Initial Loan Verification Questions.');
+  }
+  if (worksheetStep === 3 && id === 'no-to-all') {
+    setWorksheetStep(4);
+    return setWorksheetStatus('Advanced to (4/108) Bank Account Verification.');
+  }
+  if (worksheetStep === 4 && id === 'account-correct') {
+    setWorksheetStep(5);
+    return setWorksheetStatus('Advanced to (5/108) Direct Deposits.');
+  }
   return setWorksheetStatus(`"${action.label}" step script not captured yet.`);
 }
 
 function resetFive9Worksheet() {
+  worksheetStep = 1;
   if ($('ws-first-name')) $('ws-first-name').value = '';
+  if ($('ws-bank-name')) $('ws-bank-name').value = '';
   FIVE9_WS_VERIFY_IDS.forEach(id => { if ($(id)) $(id).checked = false; });
-  FIVE9_WORKSHEET_ACTIONS.forEach(a => {
-    const radio = $(`ws-action-${a.id}`);
-    if (radio) radio.checked = false;
+  FIVE9_WORKSHEET_STEPS.forEach(s => {
+    s.actions.forEach(a => {
+      const radio = $(`${s.radioIdPrefix}${a.id}`);
+      if (radio) radio.checked = false;
+    });
   });
   updateFive9Worksheet();
   if ($('ws-next')) $('ws-next').disabled = true;
@@ -8138,17 +8464,26 @@ function initFive9Worksheet() {
     try { agentInput.value = localStorage.getItem(FIVE9_WS_AGENT_KEY) || ''; } catch { }
   }
 
-  ['ws-agent-name', 'ws-first-name'].forEach(id => $(id)?.addEventListener?.('input', updateFive9Worksheet));
+  ['ws-agent-name', 'ws-first-name', 'ws-bank-name'].forEach(id => $(id)?.addEventListener?.('input', updateFive9Worksheet));
   ['ws-brand', ...FIVE9_WS_VERIFY_IDS].forEach(id => $(id)?.addEventListener?.('change', updateFive9Worksheet));
-  FIVE9_WORKSHEET_ACTIONS.forEach(a => {
-    $(`ws-action-${a.id}`)?.addEventListener?.('change', () => {
-      setWorksheetStatus('');
-      updateFive9Worksheet();
+  FIVE9_WORKSHEET_STEPS.forEach(s => {
+    if ($(`ws-step-tab-${s.step}`)) {
+      $(`ws-step-tab-${s.step}`).onclick = () => {
+        setWorksheetStep(s.step);
+        setWorksheetStatus('');
+      };
+    }
+    s.actions.forEach(a => {
+      $(`${s.radioIdPrefix}${a.id}`)?.addEventListener?.('change', () => {
+        setWorksheetStatus('');
+        updateFive9Worksheet();
+      });
     });
   });
 
   if ($('ws-mode-inbound')) $('ws-mode-inbound').onclick = () => setWorksheetMode('inbound');
   if ($('ws-mode-outbound')) $('ws-mode-outbound').onclick = () => setWorksheetMode('outbound');
+  if ($('ws-back')) $('ws-back').onclick = () => stepBackWorksheet();
   if ($('ws-next')) $('ws-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
   if ($('ws-finish')) $('ws-finish').onclick = () => resetFive9Worksheet();
   if ($('ws-copy-greeting')) {
@@ -9244,10 +9579,16 @@ if (typeof module !== 'undefined' && module.exports) {
     showSection,
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,
+    FIVE9_WORKSHEET_STEPS,
     getWorksheetMode,
     setWorksheetMode,
+    getWorksheetStep,
+    setWorksheetStep,
+    stepBackWorksheet,
     makeWorksheetGreeting,
     makeWorksheetGreetingHtml,
+    makeWorksheetVbtConfirmHtml,
+    makeWorksheetBankVerifyHtml,
     updateFive9Worksheet,
     handleWorksheetAction,
     resetFive9Worksheet,
@@ -9258,6 +9599,12 @@ if (typeof module !== 'undefined' && module.exports) {
     setStoryCompareMode,
     runWorkspaceBootSequence,
     dismissWorkspaceBootScreen,
+    WORKSPACE_FONTS,
+    setWorkspaceFont,
+    getWorkspaceFont,
+    WORKSPACE_PALETTES,
+    setWorkspacePalette,
+    getWorkspacePalette,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

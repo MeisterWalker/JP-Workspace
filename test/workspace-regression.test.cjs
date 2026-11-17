@@ -7,8 +7,8 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
-function loadApp(customEls = null) {
-  const stored = {}, events = {}, root = { dataset: {}, style: {} };
+function loadApp(customEls = null, initialStorage = null) {
+  const stored = initialStorage ? { ...initialStorage } : {}, events = {}, windowListeners = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
   const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
   const context = {
@@ -17,7 +17,16 @@ function loadApp(customEls = null) {
       getElementById: id => (customEls && customEls[id]) || (id === 'theme-toggle' ? themeButton : null),
       querySelectorAll: () => [], querySelector: () => null, addEventListener() { }
     },
-    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() { } },
+    window: {
+      addEventListener(name, fn) {
+        if (!windowListeners[name]) {
+          windowListeners[name] = [];
+          events[name] = ev => windowListeners[name].forEach(handler => handler(ev));
+        }
+        windowListeners[name].push(fn);
+      },
+      scrollTo() { }
+    },
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => stored[key], setItem: (key, value) => { stored[key] = value; } },
     URLSearchParams, URL, Intl, Date,
@@ -1935,20 +1944,41 @@ function loadWorksheetHarness() {
     'brandsview', 'payrollview', 'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
     'tab-phone-notes', 'tab-phone-faqs', 'tab-phone-brands', 'tab-phone-payroll', 'tab-phone-worksheet',
     'tab-chat-formatter', 'tab-chat-payoff', 'desk-phone-btn', 'desk-chat-btn', 'desk-home-btn',
-    'ws-mode-inbound', 'ws-mode-outbound', 'ws-first-name-field', 'ws-cue', 'ws-outbound-rapport', 'ws-verify-legend',
-    'ws-agent-name', 'ws-first-name', 'ws-greeting-line', 'ws-verify-progress', 'ws-next', 'ws-back', 'ws-finish',
-    'ws-status', 'ws-copy-greeting', 'ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn'
+    'ws-mode-inbound', 'ws-mode-outbound', 'ws-first-name-field', 'ws-bank-name-field', 'ws-cue', 'ws-outbound-rapport',
+    'ws-verify-legend', 'ws-agent-name', 'ws-first-name', 'ws-bank-name', 'ws-greeting-line', 'ws-vbt-confirm-line',
+    'ws-bank-verify-line', 'ws-verify-progress', 'ws-step-counter', 'ws-step-title', 'ws-next', 'ws-back', 'ws-finish',
+    'ws-status', 'ws-copy-greeting', 'ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn',
+    'ws-step-1-panel', 'ws-step-2-panel', 'ws-step-3-panel', 'ws-step-4-panel', 'ws-step-5-panel',
+    'ws-step-tab-1', 'ws-step-tab-2', 'ws-step-tab-3', 'ws-step-tab-4', 'ws-step-tab-5'
   ];
   const els = {};
   ids.forEach(id => { els[id] = makeWsEl(); });
   els['ws-brand'] = makeWsEl({ options: [], add(o) { this.options.push(o); if (!this.value) this.value = o.value; } });
-  const radios = ['next', 'no-ssn', 'customer-faqs', 'fast-forward', 'supervisor-request', 'tc-loan-origination',
-    'tc-loan-transfers', 'tc-top-ups', 'tc-auto-fund', 'voicemail', 'wire-transfer']
-    .map(v => { const r = makeWsEl({ value: v }); els[`ws-action-${v}`] = r; return r; });
+  const stepRadioGroups = {
+    'ws-action': ['next', 'no-ssn', 'customer-faqs', 'fast-forward', 'supervisor-request', 'tc-loan-origination',
+      'tc-loan-transfers', 'tc-top-ups', 'tc-auto-fund', 'voicemail', 'wire-transfer'],
+    'ws-step2-action': ['next', 'customer-faqs', 'fast-forward'],
+    'ws-step3-action': ['yes-q1-military', 'yes-q2-q3', 'no-to-all', 'fast-forward', 'customer-faqs'],
+    'ws-step4-action': ['account-correct', 'account-incorrect', 'no-account', 'customer-faqs', 'fast-forward', 'close'],
+    'ws-step5-action': ['dd-yes', 'dd-no', 'customer-faqs', 'fast-forward', 'store-40-lv', 'close']
+  };
+  const allGroupRadios = {};
+  for (const [groupName, vals] of Object.entries(stepRadioGroups)) {
+    allGroupRadios[groupName] = vals.map(v => {
+      const r = makeWsEl({ value: v });
+      els[`${groupName}-${v}`] = r;
+      return r;
+    });
+  }
+  const radios = allGroupRadios['ws-action'];
   const h = loadApp(els);
   h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
-  h.context.document.querySelector = sel => (sel.includes(':checked') ? radios.find(r => r.checked) || null : null);
-  return { ...h, els, radios };
+  h.context.document.querySelector = sel => {
+    const m = sel.match(/input\[name="([^"]+)"\]:checked/);
+    if (m && allGroupRadios[m[1]]) return allGroupRadios[m[1]].find(r => r.checked) || null;
+    return sel.includes(':checked') ? radios.find(r => r.checked) || null : null;
+  };
+  return { ...h, els, radios, allGroupRadios };
 }
 
 test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outbound toggle, and no PII inputs', () => {
@@ -2051,7 +2081,8 @@ test('Five9 Worksheet Next is gated on a disposition and routes Customer FAQs to
   assert.equal(els['ws-next'].disabled, false);
   els['ws-next'].onclick();
   assert.equal(els['ws-status'].textContent, '"Wire Transfer" step script not captured yet.');
-  assert.equal(api.handleWorksheetAction('next'), 'Step 2 script not captured yet.');
+  assert.equal(api.handleWorksheetAction('next'), 'Advanced to (2/108) Verification by Text.');
+  assert.equal(api.getWorksheetStep(), 2);
   assert.equal(api.handleWorksheetAction('bogus'), 'Choose a next action first.');
 
   api.handleWorksheetAction('customer-faqs');
@@ -2627,4 +2658,292 @@ test('Open Graph and Twitter Card social preview meta tags and 1200x630 og-image
   const ogSvg = fs.readFileSync(path.resolve(__dirname, '../og-image.svg'), 'utf8');
   assert.match(ogSvg, /viewBox="0 0 1200 630"/);
   assert.doesNotMatch(ogSvg, /\u2014/);
+});
+
+test('Font switcher defaults to Default Sans, switches between all 3 ready fonts, and persists in localStorage', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  assert.match(html, /id="customize-toggle"[^>]*class="customize-toggle-btn"/);
+  assert.match(html, /class="customize-popover"[^>]*id="customize-popover"[^>]*hidden/);
+  assert.match(html, /id="font-select"[^>]*class="config-select font-picker-select"/);
+  assert.match(html, /<option value="default" selected>Default Sans<\/option>/);
+  assert.match(html, /<option value="arial">Arial<\/option>/);
+  assert.match(html, /<option value="times">Times New Roman<\/option>/);
+  assert.doesNotMatch(html, /Developer Mono/);
+
+  assert.match(css, /:root\[data-font="default"\]\s*\{[\s\S]*?--font-sans:/);
+  assert.match(css, /:root\[data-font="arial"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Arial/);
+  assert.match(css, /:root\[data-font="times"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Times New Roman/);
+
+  const fontHandlers = [];
+  const toggleHandlers = [];
+  const toggleAttrs = {};
+  const attrs = {};
+  const fontSelect = {
+    value: 'default',
+    title: '',
+    setAttribute(k, v) { attrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'change') fontHandlers.push(fn); }
+  };
+  const customizeToggle = {
+    setAttribute(k, v) { toggleAttrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'click') toggleHandlers.push(fn); }
+  };
+  const customizePopover = { hidden: true };
+
+  const h = loadApp({
+    'font-select': fontSelect,
+    'customize-toggle': customizeToggle,
+    'customize-popover': customizePopover
+  });
+  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'arial', 'times']);
+  assert.equal(h.root.dataset.font, 'default');
+  assert.equal(h.api.getWorkspaceFont(), 'default');
+  assert.equal(fontSelect.value, 'default');
+  assert.equal(fontHandlers.length, 1);
+  assert.equal(toggleHandlers.length, 1);
+
+  toggleHandlers[0]({ stopPropagation() { } });
+  assert.equal(customizePopover.hidden, false);
+  assert.equal(toggleAttrs['aria-expanded'], 'true');
+  toggleHandlers[0]({ stopPropagation() { } });
+  assert.equal(customizePopover.hidden, true);
+  assert.equal(toggleAttrs['aria-expanded'], 'false');
+
+  fontSelect.value = 'arial';
+  fontHandlers[0]({ target: fontSelect });
+  assert.equal(h.root.dataset.font, 'arial');
+  assert.equal(h.api.getWorkspaceFont(), 'arial');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'arial');
+  assert.match(attrs['aria-label'], /Arial/);
+
+  assert.equal(h.api.setWorkspaceFont('times'), 'times');
+  assert.equal(h.root.dataset.font, 'times');
+  assert.equal(fontSelect.value, 'times');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'times');
+
+  assert.equal(h.api.setWorkspaceFont('unknown-font'), 'default');
+  assert.equal(h.root.dataset.font, 'default');
+  assert.equal(fontSelect.value, 'default');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'default');
+
+  const restoredSelect = { value: 'default', title: '', setAttribute() { }, addEventListener() { } };
+  const restored = loadApp({ 'font-select': restoredSelect }, { 'jp-workspace.font.v1': 'arial' });
+  assert.equal(restored.root.dataset.font, 'arial');
+  assert.equal(restoredSelect.value, 'arial');
+  assert.equal(restored.api.getWorkspaceFont(), 'arial');
+
+  restored.events.storage({ key: 'jp-workspace.font.v1', newValue: 'times' });
+  assert.equal(restored.root.dataset.font, 'times');
+  assert.equal(restoredSelect.value, 'times');
+});
+
+test('Color palette switcher defaults to Coral & Slate, switches across Pink and complementary themes, meets WCAG AA contrast, and persists in localStorage', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  assert.match(html, /id="palette-select"[^>]*class="config-select palette-picker-select"/);
+  assert.match(html, /<option value="default" selected>Coral &amp; Slate<\/option>/);
+  assert.match(html, /<option value="pink">Rose Quartz \(Pink\)<\/option>/);
+  assert.match(html, /<option value="ocean">Ocean Sapphire<\/option>/);
+  assert.match(html, /<option value="emerald">Emerald Sage<\/option>/);
+  assert.match(html, /<option value="violet">Royal Amethyst<\/option>/);
+
+  const luminance = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return ch[0] * 0.2126 + ch[1] * 0.7152 + ch[2] * 0.0722;
+  };
+  const contrastRatio = (a, b) => {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const extractToken = (block, name) => block.match(new RegExp(`--${name}:\\s*(#[a-f0-9]{6})`, 'i'))[1];
+
+  for (const palette of ['pink', 'ocean', 'emerald', 'violet']) {
+    const lightRe = new RegExp(`:root\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const darkRe = new RegExp(`:root\\[data-theme="dark"\\]\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const lightMatch = css.match(lightRe);
+    const darkMatch = css.match(darkRe);
+    assert.ok(lightMatch, `missing light CSS block for palette ${palette}`);
+    assert.ok(darkMatch, `missing dark CSS block for palette ${palette}`);
+
+    for (const [mode, block] of [['light', lightMatch[1]], ['dark', darkMatch[1]]]) {
+      const bgApp = extractToken(block, 'bg-app');
+      const bgSubtle = extractToken(block, 'bg-subtle');
+      const textPrimary = extractToken(block, 'text-primary');
+      const textSecondary = extractToken(block, 'text-secondary');
+      const textMuted = extractToken(block, 'text-muted');
+      const accent = extractToken(block, 'accent');
+      const accentHover = extractToken(block, 'accent-hover');
+      const accentText = extractToken(block, 'accent-text');
+
+      assert.ok(contrastRatio(textPrimary, bgApp) >= 4.5, `${palette} ${mode} text-primary contrast`);
+      assert.ok(contrastRatio(textSecondary, bgApp) >= 4.5, `${palette} ${mode} text-secondary contrast`);
+      assert.ok(contrastRatio(textMuted, bgSubtle) >= 4.5, `${palette} ${mode} text-muted contrast`);
+      assert.ok(contrastRatio(accentText, accent) >= 4.5, `${palette} ${mode} accent button contrast`);
+      assert.ok(contrastRatio(accentText, accentHover) >= 4.5, `${palette} ${mode} accent hover contrast`);
+    }
+  }
+
+  const paletteHandlers = [];
+  const attrs = {};
+  const paletteSelect = {
+    value: 'default',
+    title: '',
+    setAttribute(k, v) { attrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'change') paletteHandlers.push(fn); }
+  };
+
+  const h = loadApp({ 'palette-select': paletteSelect });
+  assert.deepEqual([...h.api.WORKSPACE_PALETTES], ['default', 'pink', 'ocean', 'emerald', 'violet']);
+  assert.equal(h.root.dataset.palette, 'default');
+  assert.equal(h.api.getWorkspacePalette(), 'default');
+  assert.equal(paletteSelect.value, 'default');
+  assert.equal(paletteHandlers.length, 1);
+
+  paletteSelect.value = 'pink';
+  paletteHandlers[0]({ target: paletteSelect });
+  assert.equal(h.root.dataset.palette, 'pink');
+  assert.equal(h.api.getWorkspacePalette(), 'pink');
+  assert.equal(h.stored['jp-workspace.palette.v1'], 'pink');
+  assert.match(attrs['aria-label'], /Rose Quartz \(Pink\)/);
+
+  for (const next of ['ocean', 'emerald', 'violet', 'default']) {
+    assert.equal(h.api.setWorkspacePalette(next), next);
+    assert.equal(h.root.dataset.palette, next);
+    assert.equal(paletteSelect.value, next);
+    assert.equal(h.stored['jp-workspace.palette.v1'], next);
+  }
+
+  assert.equal(h.api.setWorkspacePalette('unknown-color'), 'default');
+  assert.equal(h.root.dataset.palette, 'default');
+  assert.equal(paletteSelect.value, 'default');
+  assert.equal(h.stored['jp-workspace.palette.v1'], 'default');
+
+  const restoredSelect = { value: 'default', title: '', setAttribute() { }, addEventListener() { } };
+  const restored = loadApp({ 'palette-select': restoredSelect }, { 'jp-workspace.palette.v1': 'pink' });
+  assert.equal(restored.root.dataset.palette, 'pink');
+  assert.equal(restoredSelect.value, 'pink');
+  assert.equal(restored.api.getWorkspacePalette(), 'pink');
+
+  restored.events.storage({ key: 'jp-workspace.palette.v1', newValue: 'violet' });
+  assert.equal(restored.root.dataset.palette, 'violet');
+  assert.equal(restoredSelect.value, 'violet');
+});
+
+test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeholders, and navigate forward/back cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const start = html.indexOf('<section id="worksheetview"');
+  const view = html.slice(start, html.indexOf('</section>', start));
+
+  // Verify Step 2 (Verification by Text) markup & 15 manual-verification stores
+  assert.match(view, /For security purposes, I will be sending you a &ldquo;PIN&rdquo; number via text message\. Once you receive the pin number, please read it back to me\./);
+  assert.match(view, /Thank you for confirming the pin number[\s\S]*\(Mr\/Mrs Customers Name\)/);
+  assert.match(view, /Verification by Text Requirements:/);
+  for (const store of [
+    'Store 02 - VIP RC Premium', 'Store 11 - VIP RC', 'Store 12 - VIP RC', 'Store 39 - AF',
+    'Store 40 - LV', 'Store 57 - AF Premium', 'Store 60 - VIP 11', 'Store 61 - VIP 12',
+    'Store 65 - AF Monthly', 'Store 66 - LV Monthly', 'Store 68 - AF Premium Monthly',
+    'Store 72 - VIP Premium 02', 'Store 73- VIP AF', 'Store 77- Direct Mail AF', 'Store 78- Direct Mail AF Monthly'
+  ]) {
+    assert.ok(view.includes(store), `Step 2 store list includes ${store}`);
+  }
+
+  // Verify Step 3 (Initial Loan Verification Questions)
+  assert.match(view, /I am required to ask some simple yes or no questions\./);
+  assert.match(view, /Are you an active member of the military or the spouse or dependent of an active member of the military\?/);
+  assert.match(view, /Are you currently in Bankruptcy or are you planning to file for Bankruptcy soon\?/);
+  assert.match(view, /Are you currently enrolled or planning to enroll in Debt Management Services\? Or have you been enrolled within the past 6 months\?/);
+  for (const label of [
+    'If &ldquo;YES&rdquo; to Question 1 (military status)',
+    'If &ldquo;YES&rdquo; to Questions 2 or 3',
+    'If &ldquo;NO&rdquo; to ALL',
+    'Fast Forward',
+    'Customer FAQs'
+  ]) {
+    assert.ok(view.includes(`<span>${label}</span>`), `Step 3 button "${label}" present`);
+  }
+
+  // Verify Step 4 (Bank Account Verification) & Step 5 (Direct Deposits)
+  assert.match(view, /I show that your account is with[\s\S]*\(Bank Name\)[\s\S]*is this correct\?/);
+  assert.match(view, /Is this a Checking Account\?/);
+  assert.match(view, /To ensure we deposit your funds into the correct bank account, can you please verify your <strong>\(Routing and Account Number\)<\/strong>\?/);
+  for (const label of [
+    'Account is Correct - Continue', 'Account is Incorrect', 'No Account',
+    'Customer FAQ&#39;s', 'Fast Forward', 'Close'
+  ]) {
+    assert.ok(view.includes(`<span>${label}</span>`), `Step 4/5 button "${label}" present`);
+  }
+  assert.match(view, /Do you receive Direct Deposits from your employer going into this account\?/);
+  assert.match(view, /Papercheck Process/);
+  assert.ok(view.includes('<span>Store 40 - Light Verify Process</span>'));
+
+  const { api, els, radios, allGroupRadios, stored } = loadWorksheetHarness();
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 5);
+  assert.equal(api.getWorksheetStep(), 1);
+  assert.equal(els['ws-step-1-panel'].hidden, false);
+  assert.equal(els['ws-step-2-panel'].hidden, true);
+  assert.equal(els['ws-back'].disabled, true);
+
+  // Step 1 -> Step 2 (Verification by Text)
+  radios.find(r => r.value === 'next').checked = true;
+  els['ws-first-name'].value = 'Mrs. Smith';
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 2);
+  assert.equal(els['ws-step-counter'].textContent, '(2/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Verification by Text');
+  assert.equal(els['ws-step-1-panel'].hidden, true);
+  assert.equal(els['ws-step-2-panel'].hidden, false);
+  assert.equal(els['ws-first-name-field'].hidden, false);
+  assert.equal(els['ws-back'].disabled, false);
+  assert.match(els['ws-vbt-confirm-line'].innerHTML, /Mrs\. Smith/);
+  assert.equal(allGroupRadios['ws-step2-action'].find(r => r.value === 'next').checked, true);
+
+  // Step 2 -> Step 3 (Initial Loan Verification Questions)
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 3);
+  assert.equal(els['ws-step-counter'].textContent, '(3/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Initial Loan Verification Questions');
+  assert.equal(els['ws-step-3-panel'].hidden, false);
+  assert.equal(els['ws-next'].disabled, true, 'Step 3 Next disabled until disposition chosen');
+
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = true;
+  api.updateFive9Worksheet();
+  assert.equal(els['ws-next'].disabled, false);
+  assert.equal(api.handleWorksheetAction('yes-q1-military'), '"If "YES" to Question 1 (military status)" step script not captured yet.');
+
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = false;
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'no-to-all').checked = true;
+  els['ws-next'].onclick();
+
+  // Step 4 (Bank Account Verification)
+  assert.equal(api.getWorksheetStep(), 4);
+  assert.equal(els['ws-step-counter'].textContent, '(4/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Bank Account Verification');
+  assert.equal(els['ws-bank-name-field'].hidden, false);
+  assert.match(els['ws-bank-verify-line'].innerHTML, /\(Bank Name\)/);
+  els['ws-bank-name'].value = 'Chase Bank';
+  api.updateFive9Worksheet();
+  assert.match(els['ws-bank-verify-line'].innerHTML, /Chase Bank/);
+  assert.ok(!Object.values(stored).some(v => String(v).includes('Chase Bank')), 'bank name never persisted');
+
+  allGroupRadios['ws-step4-action'].find(r => r.value === 'account-correct').checked = true;
+  els['ws-next'].onclick();
+
+  // Step 5 (Direct Deposits) & Back navigation
+  assert.equal(api.getWorksheetStep(), 5);
+  assert.equal(els['ws-step-counter'].textContent, '(5/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Direct Deposits');
+  assert.equal(els['ws-step-5-panel'].hidden, false);
+  assert.equal(api.handleWorksheetAction('dd-no'), '"No" step script not captured yet.');
+  assert.equal(api.stepBackWorksheet(), 4);
+  assert.equal(api.getWorksheetStep(), 4);
+
+  // Close action resets all customer fields & returns to Step 1
+  api.handleWorksheetAction('close');
+  assert.equal(api.getWorksheetStep(), 1);
+  assert.equal(els['ws-bank-name'].value, '');
+  assert.equal(els['ws-first-name'].value, '');
 });
