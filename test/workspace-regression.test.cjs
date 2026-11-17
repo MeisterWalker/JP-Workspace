@@ -582,20 +582,22 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 6, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, Top Up, and Follow Up options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 7, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, and Skip Payment options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure - Script &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="follow-up">Follow Up Times \/ Numbers - EpicLoan Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(6\)</);
+  assert.match(cannedSelect[0], /<option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(7\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
   assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
   assert.match(payoffSection, /data-chat-cat="top-up"[^>]*>Top Up's \(1\)</);
   assert.match(payoffSection, /data-chat-cat="follow-up"[^>]*>Follow Up Times \/ Numbers \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="skip-payment"[^>]*>Skip Payment \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -1192,7 +1194,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(6\)</);
+  assert.match(html, />All \(7\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -2946,4 +2948,139 @@ test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeho
   assert.equal(api.getWorksheetStep(), 1);
   assert.equal(els['ws-bank-name'].value, '');
   assert.equal(els['ws-first-name'].value, '');
+});
+
+test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, format, sync brand phone, and isolate across 4 chat slots', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'skip-payment-view', 'sp-orig-date', 'sp-final-date', 'sp-final-amount',
+    'sp-next-date', 'sp-next-amount', 'sp-phone', 'sp-courtesy', 'sp-added-final',
+    'sp-advised-next', 'sp-email-sent', 'copy-sp-script', 'sp-script-blocker-banner',
+    'sp-script-text', 'copy-sp-notation', 'sp-notation-blocker-banner',
+    'sp-notation-output', 'sp-notation-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'INPUT') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, hidden: false, disabled: false, dataset: {}, textContent: '', innerHTML: '',
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('follow-up-view', '', 'DIV');
+  makeNode('skip-payment-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+  makeNode('sp-orig-date', '', 'INPUT');
+  makeNode('sp-final-date', '', 'INPUT');
+  makeNode('sp-final-amount', '$', 'INPUT');
+  makeNode('sp-next-date', '', 'INPUT');
+  makeNode('sp-next-amount', '$', 'INPUT');
+  makeNode('sp-phone', '', 'INPUT');
+  makeNode('sp-courtesy', 'Y', 'SELECT');
+  makeNode('sp-added-final', 'Y', 'SELECT');
+  makeNode('sp-advised-next', 'Y', 'SELECT');
+  makeNode('sp-email-sent', 'Y', 'SELECT');
+  makeNode('copy-sp-script', '', 'BUTTON');
+  makeNode('sp-script-blocker-banner', '', 'DIV');
+  makeNode('sp-script-text', '', 'P');
+  makeNode('copy-sp-notation', '', 'BUTTON');
+  makeNode('sp-notation-blocker-banner', '', 'DIV');
+  makeNode('sp-notation-output', '', 'TEXTAREA');
+  makeNode('sp-notation-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'skip-payment'), true);
+
+  assert.equal(api.makeSkipPaymentScript({ origDate: '2026-11-09' }), '');
+  assert.equal(api.makeSkipPaymentNotation({ origDate: '2026-11-02' }), '');
+
+  const expectedScript = 'As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of 11/09/2026, this payment will be added to the last payment on your payment schedule for 12/15/2026. Making the final payment $1,235.00. Your confirmation is required in order to process this request. Please note that your next scheduled payment is 11/16/2026 for $89.66. If you need further assistance, please contact us at (844) 446-4686';
+  assert.equal(api.makeSkipPaymentScript({
+    origDate: '2026-11-09',
+    finalDate: '2026-12-15',
+    finalAmount: '$1235',
+    nextDate: '2026-11-16',
+    nextAmount: '$89.66',
+    phone: '(844) 446-4686'
+  }), expectedScript);
+
+  const expectedNotation = [
+    'SKIP PAYMENT',
+    'Customer Requested to Skip Payment Date of: 11/02/2026.',
+    'Advised Payment Skipped is a one-time courtesy: Y',
+    'Advised Skip Payment is being Added to the Final Payment on: Y 03/26/2027 for the amount of $1,200.00',
+    'Advised Customer of the Next Payment Due Date and Amount: Y',
+    'SKIP PAYMENT EMAIL SENT: Y'
+  ].join('\n');
+  assert.equal(api.makeSkipPaymentNotation({
+    origDate: '11/02/2026',
+    courtesy: 'Y',
+    addedFinal: 'Y',
+    finalDate: '03/26/2027',
+    finalAmount: '$1200',
+    advisedNext: 'Y',
+    emailSent: 'Y'
+  }), expectedNotation);
+
+  api.setChatActiveScript('skip-payment');
+  assert.equal(els['skip-payment-view'].hidden, false);
+  assert.equal(els['copy-sp-script'].disabled, true);
+  assert.equal(els['copy-sp-notation'].disabled, true);
+  assert.equal(els['sp-orig-date'].classList.contains('is-field-guided'), true);
+
+  els['sp-orig-date'].value = '2026-11-09';
+  els['sp-final-date'].value = '2026-12-15';
+  els['sp-final-amount'].value = '$1235';
+  els['sp-next-date'].value = '2026-11-16';
+  els['sp-next-amount'].value = '$89.66';
+  els['sp-phone'].value = '(844) 446-4686';
+  api.updateSkipPayment();
+
+  assert.equal(els['copy-sp-script'].disabled, false);
+  assert.equal(els['copy-sp-notation'].disabled, false);
+  assert.equal(els['sp-script-text'].textContent, expectedScript);
+  assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/2026\./);
+
+  // Brand quick-ref sync populates #sp-phone automatically
+  api.syncBrandQuickRefStrips('Birch Lending');
+  assert.equal(els['sp-phone'].value, '(833) 742-4724');
+  assert.match(els['sp-script-text'].textContent, /\(833\) 742-4724/);
+
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 keeps Skip Payment values
+  api.switchChatSlot(1);
+  assert.equal(els['sp-orig-date'].value, '');
+  assert.equal(els['sp-final-amount'].value, '$');
+  assert.equal(els['copy-sp-notation'].disabled, true);
+
+  api.switchChatSlot(0);
+  assert.equal(els['skip-payment-view'].hidden, false);
+  assert.equal(els['sp-orig-date'].value, '2026-11-09');
+  assert.equal(els['sp-final-amount'].value, '$1235');
+  assert.equal(els['sp-next-amount'].value, '$89.66');
 });

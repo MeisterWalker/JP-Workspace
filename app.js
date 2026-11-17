@@ -1135,6 +1135,7 @@ function responseMode(mode) {
   if ($('rescind-view')) $('rescind-view').hidden = true;
   if ($('top-up-view')) $('top-up-view').hidden = true;
   if ($('follow-up-view')) $('follow-up-view').hidden = true;
+  if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -1161,13 +1162,14 @@ const CHAT_CANNED_SCRIPTS = [
   { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
   { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
   { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
-  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' }
+  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' },
+  { id: 'skip-payment', label: 'Skip Payment - Courtesy Script & Notation', category: 'skip-payment', keywords: 'skip payment courtesy deferment schedule final payment next scheduled payment skip payment email sent' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -1180,6 +1182,7 @@ function setChatActiveScript(scriptId) {
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
@@ -1191,6 +1194,7 @@ function setChatActiveScript(scriptId) {
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
@@ -1202,6 +1206,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = false;
     if (typeof updateRescind === 'function') updateRescind();
@@ -1213,6 +1218,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = false;
     if (typeof updateTopUp === 'function') updateTopUp();
@@ -1224,10 +1230,23 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = false;
     if (typeof updateFollowUp === 'function') updateFollowUp();
     globalThis.JPUsage?.setTool('follow-up');
+  } else if (target === 'skip-payment') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = false;
+    if (typeof updateSkipPayment === 'function') updateSkipPayment();
+    globalThis.JPUsage?.setTool('skip-payment');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -1261,7 +1280,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
+      if (filtered[0].id === 'skip-payment' || /\bskip[\s-]*payment\b|\bskip\b|\bcourtesy\b/i.test(q)) {
+        setChatActiveScript('skip-payment');
+      } else if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
         setChatActiveScript('follow-up');
       } else if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
         setChatActiveScript('top-up');
@@ -1276,6 +1297,8 @@ function filterChatCannedScripts() {
       } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
         responseMode('pay');
       }
+    } else if (activeChatCannedCat === 'skip-payment') {
+      setChatActiveScript('skip-payment');
     } else if (activeChatCannedCat === 'follow-up') {
       setChatActiveScript('follow-up');
     } else if (activeChatCannedCat === 'top-up') {
@@ -2343,6 +2366,170 @@ for (const id of ['fu-time', 'fu-numbers', 'fu-details']) {
 if ($('copy-fu-notation')) {
   $('copy-fu-notation').onclick = () => copyNotationOutput('fu-notation-output', 'copy-fu-notation', 'Copy Notation', 'follow-up');
 }
+
+// ─── Skip Payment - Courtesy Script & EpicLoan Notation Controller ───────────
+function formatSkipPaymentDate(dateStr) {
+  const raw = String(dateStr || '').trim();
+  if (!raw) return '';
+  if (responseDate(raw)) return formatDateMMDDYYYY(raw);
+  const usMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (usMatch) {
+    return `${usMatch[1].padStart(2, '0')}/${usMatch[2].padStart(2, '0')}/${usMatch[3]}`;
+  }
+  return '';
+}
+
+function makeSkipPaymentScript({
+  origDate,
+  finalDate,
+  finalAmount,
+  nextDate,
+  nextAmount,
+  phone
+} = {}) {
+  const origFormatted = formatSkipPaymentDate(origDate);
+  const finalFormatted = formatSkipPaymentDate(finalDate);
+  const finalMoney = responseAmount(finalAmount);
+  const nextFormatted = formatSkipPaymentDate(nextDate);
+  const nextMoney = responseAmount(nextAmount);
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+
+  if (!origFormatted || !finalFormatted || !finalMoney || !nextFormatted || !nextMoney || !resolvedPhone) {
+    return '';
+  }
+
+  return `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. Your confirmation is required in order to process this request. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone}`;
+}
+
+function makeSkipPaymentNotation({
+  origDate,
+  courtesy = 'Y',
+  addedFinal = 'Y',
+  finalDate,
+  finalAmount,
+  advisedNext = 'Y',
+  emailSent = 'Y'
+} = {}) {
+  const origFormatted = formatSkipPaymentDate(origDate);
+  const finalFormatted = formatSkipPaymentDate(finalDate);
+  const finalMoney = responseAmount(finalAmount);
+  const courtesyVal = String(courtesy || '').trim();
+  const addedFinalVal = String(addedFinal || '').trim();
+  const advisedNextVal = String(advisedNext || '').trim();
+  const emailSentVal = String(emailSent || '').trim();
+
+  if (!origFormatted || !finalFormatted || !finalMoney || !courtesyVal || !addedFinalVal || !advisedNextVal || !emailSentVal) {
+    return '';
+  }
+
+  const lines = [
+    `Customer Requested to Skip Payment Date of: ${origFormatted}.`,
+    `Advised Payment Skipped is a one-time courtesy: ${courtesyVal}`,
+    `Advised Skip Payment is being Added to the Final Payment on: ${addedFinalVal} ${finalFormatted} for the amount of ${finalMoney}`,
+    `Advised Customer of the Next Payment Due Date and Amount: ${advisedNextVal}`,
+    `SKIP PAYMENT EMAIL SENT: ${emailSentVal}`
+  ];
+
+  return formatNotationWithTitle('SKIP PAYMENT', lines.join('\n'));
+}
+
+attachCurrencyInput($('sp-final-amount'));
+attachCurrencyInput($('sp-next-amount'));
+
+function updateSkipPayment() {
+  const origDate = $('sp-orig-date')?.value || '';
+  const finalDate = $('sp-final-date')?.value || '';
+  const finalAmount = $('sp-final-amount')?.value || '';
+  const nextDate = $('sp-next-date')?.value || '';
+  const nextAmount = $('sp-next-amount')?.value || '';
+  const phone = $('sp-phone')?.value || '';
+  const courtesy = $('sp-courtesy')?.value || 'Y';
+  const addedFinal = $('sp-added-final')?.value || 'Y';
+  const advisedNext = $('sp-advised-next')?.value || 'Y';
+  const emailSent = $('sp-email-sent')?.value || 'Y';
+
+  const script = makeSkipPaymentScript({
+    origDate,
+    finalDate,
+    finalAmount,
+    nextDate,
+    nextAmount,
+    phone
+  });
+  const notation = makeSkipPaymentNotation({
+    origDate,
+    courtesy,
+    addedFinal,
+    finalDate,
+    finalAmount,
+    advisedNext,
+    emailSent
+  });
+
+  if ($('sp-script-text')) {
+    $('sp-script-text').textContent = script || 'Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.';
+  }
+  if ($('copy-sp-script')) $('copy-sp-script').disabled = !script;
+
+  if ($('sp-notation-output')) $('sp-notation-output').value = notation;
+  if ($('copy-sp-notation')) $('copy-sp-notation').disabled = !notation;
+  if ($('sp-notation-status')) {
+    $('sp-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete the Skip Payment fields on the left to generate the notation.';
+  }
+
+  const requiredFields = [
+    { el: $('sp-orig-date'), label: 'Original / Requested Skip Payment Date', valid: Boolean(formatSkipPaymentDate(origDate)) },
+    { el: $('sp-final-date'), label: 'Last / Final Payment Date on Schedule', valid: Boolean(formatSkipPaymentDate(finalDate)) },
+    { el: $('sp-final-amount'), label: 'Final Payment Amount ($)', valid: Boolean(responseAmount(finalAmount)) },
+    { el: $('sp-next-date'), label: 'Next Scheduled Payment Date', valid: Boolean(formatSkipPaymentDate(nextDate)) },
+    { el: $('sp-next-amount'), label: 'Next Scheduled Payment Amount ($)', valid: Boolean(responseAmount(nextAmount)) },
+    { el: $('sp-phone'), label: 'Customer Service Phone', valid: Boolean(String(phone || '').trim()) },
+    { el: $('sp-courtesy'), label: 'Advised Payment Skipped is a one-time courtesy', valid: Boolean(courtesy) },
+    { el: $('sp-added-final'), label: 'Advised Skip Payment is being Added to the Final Payment', valid: Boolean(addedFinal) },
+    { el: $('sp-advised-next'), label: 'Advised Customer of the Next Payment Due Date and Amount', valid: Boolean(advisedNext) },
+    { el: $('sp-email-sent'), label: 'SKIP PAYMENT EMAIL SENT', valid: Boolean(emailSent) }
+  ];
+  const missing = syncRequiredFieldHighlights($('skip-payment-view'), requiredFields);
+  const scriptElSet = new Set([
+    $('sp-orig-date'), $('sp-final-date'), $('sp-final-amount'),
+    $('sp-next-date'), $('sp-next-amount'), $('sp-phone')
+  ]);
+  const notationElSet = new Set([
+    $('sp-orig-date'), $('sp-final-date'), $('sp-final-amount'),
+    $('sp-courtesy'), $('sp-added-final'), $('sp-advised-next'), $('sp-email-sent')
+  ]);
+  renderBlockerBanner($('sp-script-blocker-banner'), missing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('sp-notation-blocker-banner'), missing.filter(m => notationElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'sp-orig-date', 'sp-final-date', 'sp-final-amount', 'sp-next-date',
+  'sp-next-amount', 'sp-phone', 'sp-courtesy', 'sp-added-final', 'sp-advised-next', 'sp-email-sent'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateSkipPayment);
+    $(id).addEventListener('change', updateSkipPayment);
+  }
+}
+
+if ($('copy-sp-script')) {
+  $('copy-sp-script').onclick = async () => {
+    const text = $('sp-script-text')?.textContent?.trim();
+    if (!text || $('copy-sp-script').disabled) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy('skip-payment');
+    $('copy-sp-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-sp-script')) $('copy-sp-script').textContent = 'Copy Script'; }, 1600);
+  };
+}
+if ($('copy-sp-notation')) {
+  $('copy-sp-notation').onclick = () => copyNotationOutput('sp-notation-output', 'copy-sp-notation', 'Copy Notation', 'skip-payment');
+}
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
@@ -2708,7 +2895,9 @@ function syncBrandQuickRefStrips(brand) {
   const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
+  if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
+  if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
@@ -3080,7 +3269,17 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     tuFollowUpTime: '',
     fuTime: '',
     fuNumbers: '',
-    fuDetails: ''
+    fuDetails: '',
+    spOrigDate: '',
+    spFinalDate: '',
+    spFinalAmount: '$',
+    spNextDate: '',
+    spNextAmount: '$',
+    spPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    spCourtesy: 'Y',
+    spAddedFinal: 'Y',
+    spAdvisedNext: 'Y',
+    spEmailSent: 'Y'
   };
 }
 
@@ -3142,7 +3341,13 @@ function isChatSlotPopulated(slot) {
     slot.activeScript === 'follow-up' ||
     String(slot.fuTime || '').trim() ||
     String(slot.fuNumbers || '').trim() ||
-    String(slot.fuDetails || '').trim()
+    String(slot.fuDetails || '').trim() ||
+    slot.activeScript === 'skip-payment' ||
+    String(slot.spOrigDate || '').trim() ||
+    String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spFinalAmount) ||
+    String(slot.spNextDate || '').trim() ||
+    hasCurrencyDigits(slot.spNextAmount)
   );
 }
 
@@ -3171,24 +3376,31 @@ function formatChatSlotSummary(slot) {
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
     Boolean(slot.payAdjustmentConfirmed) ||
-    String(slot.raw || '').trim()
+    String(slot.raw || '').trim() ||
+    String(slot.spOrigDate || '').trim() ||
+    String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spFinalAmount) ||
+    String(slot.spNextDate || '').trim() ||
+    hasCurrencyDigits(slot.spNextAmount)
   );
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'follow-up'
-    ? 'Follow Up'
-    : slot.activeScript === 'top-up'
-      ? "Top Up's"
-      : slot.activeScript === 'rescind'
-        ? 'Rescind'
-        : slot.activeScript === 'loan-originations'
-          ? 'Loan Origination'
-          : slot.activeScript === 'loan-transfers'
-            ? 'Loan Transfer'
-            : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-              ? 'Formatter'
-              : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'skip-payment'
+    ? 'Skip Payment'
+    : slot.activeScript === 'follow-up'
+      ? 'Follow Up'
+      : slot.activeScript === 'top-up'
+        ? "Top Up's"
+        : slot.activeScript === 'rescind'
+          ? 'Rescind'
+          : slot.activeScript === 'loan-originations'
+            ? 'Loan Origination'
+            : slot.activeScript === 'loan-transfers'
+              ? 'Loan Transfer'
+              : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+                ? 'Formatter'
+                : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -3298,7 +3510,17 @@ function snapshotActiveChatSlot() {
     tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime,
     fuTime: $('fu-time') ? $('fu-time').value : prev.fuTime,
     fuNumbers: $('fu-numbers') ? $('fu-numbers').value : prev.fuNumbers,
-    fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails
+    fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails,
+    spOrigDate: $('sp-orig-date') ? $('sp-orig-date').value : prev.spOrigDate,
+    spFinalDate: $('sp-final-date') ? $('sp-final-date').value : prev.spFinalDate,
+    spFinalAmount: $('sp-final-amount') ? $('sp-final-amount').value : prev.spFinalAmount,
+    spNextDate: $('sp-next-date') ? $('sp-next-date').value : prev.spNextDate,
+    spNextAmount: $('sp-next-amount') ? $('sp-next-amount').value : prev.spNextAmount,
+    spPhone: $('sp-phone') ? $('sp-phone').value : prev.spPhone,
+    spCourtesy: $('sp-courtesy') ? $('sp-courtesy').value : (prev.spCourtesy || 'Y'),
+    spAddedFinal: $('sp-added-final') ? $('sp-added-final').value : (prev.spAddedFinal || 'Y'),
+    spAdvisedNext: $('sp-advised-next') ? $('sp-advised-next').value : (prev.spAdvisedNext || 'Y'),
+    spEmailSent: $('sp-email-sent') ? $('sp-email-sent').value : (prev.spEmailSent || 'Y')
   };
   persistChatSlots();
 }
@@ -3404,7 +3626,18 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('fu-numbers')) $('fu-numbers').value = slot.fuNumbers ?? '';
     if ($('fu-details')) $('fu-details').value = slot.fuDetails ?? '';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up') && typeof setChatActiveScript === 'function') {
+    if ($('sp-orig-date')) $('sp-orig-date').value = slot.spOrigDate ?? '';
+    if ($('sp-final-date')) $('sp-final-date').value = slot.spFinalDate ?? '';
+    if ($('sp-final-amount')) $('sp-final-amount').value = slot.spFinalAmount || '$';
+    if ($('sp-next-date')) $('sp-next-date').value = slot.spNextDate ?? '';
+    if ($('sp-next-amount')) $('sp-next-amount').value = slot.spNextAmount || '$';
+    if ($('sp-phone')) $('sp-phone').value = slot.spPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('sp-courtesy')) $('sp-courtesy').value = slot.spCourtesy || 'Y';
+    if ($('sp-added-final')) $('sp-added-final').value = slot.spAddedFinal || 'Y';
+    if ($('sp-advised-next')) $('sp-advised-next').value = slot.spAdvisedNext || 'Y';
+    if ($('sp-email-sent')) $('sp-email-sent').value = slot.spEmailSent || 'Y';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -3424,6 +3657,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateRescind === 'function') updateRescind();
     if (typeof updateTopUp === 'function') updateTopUp();
     if (typeof updateFollowUp === 'function') updateFollowUp();
+    if (typeof updateSkipPayment === 'function') updateSkipPayment();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -9053,13 +9287,17 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inSkipPayment = $('skip-payment-view') && !$('skip-payment-view').hidden;
       const inFollowUp = $('follow-up-view') && !$('follow-up-view').hidden;
       const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
       const inRescind = $('rescind-view') && !$('rescind-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inFollowUp) {
+      if (inSkipPayment) {
+        if (!$('copy-sp-notation')?.disabled) $('copy-sp-notation')?.click();
+        else if ($('sp-notation-status')) $('sp-notation-status').textContent = 'Complete Skip Payment fields before copying notation.';
+      } else if (inFollowUp) {
         if (!$('copy-fu-notation')?.disabled) $('copy-fu-notation')?.click();
         else if ($('fu-notation-status')) $('fu-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inTopUp) {
@@ -9570,6 +9808,10 @@ if (typeof module !== 'undefined' && module.exports) {
     updateTopUp,
     makeFollowUpNotation,
     updateFollowUp,
+    formatSkipPaymentDate,
+    makeSkipPaymentScript,
+    makeSkipPaymentNotation,
+    updateSkipPayment,
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,

@@ -1197,6 +1197,7 @@
                 <option value="rescind">Rescind Payment Disclosure - Script &amp; Notation</option>
                 <option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation</option>
                 <option value="follow-up">Follow Up Times / Numbers - EpicLoan Notation</option>
+                <option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation</option>
               </select>
             </div>
             <div class="chat-canned-search-controls">
@@ -1208,18 +1209,19 @@
                 </button>
               </div>
               <button id="chat-canned-cats-toggle" class="btn btn-sm btn-ghost chat-cats-toggle-btn" type="button" aria-expanded="false" aria-controls="chat-canned-cats" title="Toggle quick script category pills">
-                <span>Quick Filters (6)</span>
+                <span>Quick Filters (7)</span>
               </button>
             </div>
           </div>
           <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
-            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (6)</button>
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (7)</button>
             <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-transfers" type="button">Loan Transfers (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-originations" type="button">Loan Originations (1)</button>
             <button class="notes-cat-chip" data-chat-cat="rescind" type="button">Rescind (1)</button>
             <button class="notes-cat-chip" data-chat-cat="top-up" type="button">Top Up's (1)</button>
             <button class="notes-cat-chip" data-chat-cat="follow-up" type="button">Follow Up Times / Numbers (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="skip-payment" type="button">Skip Payment (1)</button>
           </div>
           <div id="chat-canned-empty" class="chat-canned-empty" hidden>
             <span>No matching canned scripts found.</span>
@@ -2229,6 +2231,128 @@
               <div id="fu-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="fu-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="FOLLOW UP TIMES / NUMBERS EpicLoan notation" placeholder="Complete the required fields on the left to generate the FOLLOW UP TIMES / NUMBERS notation."></textarea>
               <div id="fu-notation-status" class="field-hint-text" role="status">Complete the required fields on the left to generate the notation.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2H: Skip Payment - Courtesy Script & EpicLoan Notation -->
+      <div id="skip-payment-view" class="prompter-grid" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Skip Payment Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="lt-subsection-title">Script &amp; Payment Schedule Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="sp-orig-date">
+                  <span>Original / Requested Skip Payment Date <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-orig-date" type="date">
+              </div>
+              <div class="form-group">
+                <label for="sp-final-date">
+                  <span>Last / Final Payment Date on Schedule <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-final-date" type="date">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="sp-final-amount">
+                  <span>Final Payment Amount ($) <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-final-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="sp-next-date">
+                  <span>Next Scheduled Payment Date <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-next-date" type="date">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="sp-next-amount">
+                  <span>Next Scheduled Payment Amount ($) <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-next-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="sp-phone">
+                  <span>Customer Service Phone <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="lt-subsection-title" style="margin-top: 14px;">EpicLoan Notation Details (SKIP PAYMENT)</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="sp-courtesy">Advised Payment Skipped is a one-time courtesy</label>
+                <select id="sp-courtesy" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="sp-added-final">Advised Skip Payment is being Added to the Final Payment</label>
+                <select id="sp-added-final" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="sp-advised-next">Advised Customer of the Next Payment Due Date and Amount</label>
+                <select id="sp-advised-next" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="sp-email-sent">SKIP PAYMENT EMAIL SENT</label>
+                <select id="sp-email-sent" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompter-right-stack">
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="stage-pill">Stage 1 &bull; Skip Payment Courtesy Script</span>
+              <button id="copy-sp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Script</button>
+            </div>
+            <div id="sp-script-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+            <p class="stage-text" id="sp-script-text" aria-live="polite">Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.</p>
+          </div>
+
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>SKIP PAYMENT EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-sp-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="sp-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="sp-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="SKIP PAYMENT EpicLoan notation" placeholder="Complete the Skip Payment fields on the left to generate the SKIP PAYMENT notation."></textarea>
+              <div id="sp-notation-status" class="field-hint-text" role="status">Complete the Skip Payment fields on the left to generate the notation.</div>
             </div>
           </div>
         </div>
