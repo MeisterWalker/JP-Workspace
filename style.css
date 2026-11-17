@@ -4117,6 +4117,53 @@ mark.search-highlight {
   color: var(--text-secondary);
 }
 
+.additional-notes-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.additional-note-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.additional-note-item.is-checked {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+.additional-note-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.additional-note-checkbox {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.additional-note-text-input {
+  width: 100%;
+}
+
 
 /* Dynamic Select Input Styling */
 select.dynamic-select {

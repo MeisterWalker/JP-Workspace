@@ -5293,6 +5293,38 @@ const epicNotesData = [
       "withdraw application",
       "cancel application"
     ]
+  },
+  {
+    "id": "note-additional-notes",
+    "title": "ADDITIONAL NOTES",
+    "category": "Others",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "Check one or more boxes below to include those items in the output. For Payroll Name and 1 DD approved by Sup, check the box and enter the name.",
+    "body": "",
+    "checklistItems": [
+      { "key": "vq_vbt_prev_rep", "text": "VQ'S & VBT done by the prev representative" },
+      { "key": "cx_name_tx_history", "text": "Cx's name can be found under the transaction history" },
+      { "key": "verified_last_4", "text": "Verbally verified the last 4 digits of the account" },
+      { "key": "verified_dd_3wc", "text": "Verified cx's DD & other info's through 3WC" },
+      { "key": "routing_google", "text": "Routing # verified through google.com" },
+      { "key": "tc_read_last_rep", "text": "T&C read by the last representative" },
+      { "key": "bank_joint_account", "text": "Bank is a joint account" },
+      { "key": "payroll_name", "prefix": "Cx's payroll name is:", "placeholder": "Enter the payroll name", "hasInput": true },
+      { "key": "one_dd_sup", "prefix": "1 DD approved by Sup:", "placeholder": "Enter the sup name", "hasInput": true }
+    ],
+    "aliases": [
+      "additional notes",
+      "others",
+      "checklist",
+      "prev representative",
+      "transaction history",
+      "3wc",
+      "google.com",
+      "joint account",
+      "payroll name",
+      "1 dd approved by sup"
+    ]
   }
 ];
 
@@ -6474,6 +6506,84 @@ function renderDynamicForm(note) {
   if (!container) return;
   container.replaceChildren();
 
+  if (Array.isArray(note.checklistItems) && note.checklistItems.length > 0) {
+    if ($('note-field-count')) {
+      $('note-field-count').textContent = `${note.checklistItems.length} options ready`;
+    }
+
+    const listEl = document.createElement('div');
+    listEl.id = 'additional-notes-checklist';
+    listEl.className = 'additional-notes-checklist';
+
+    note.checklistItems.forEach((item, idx) => {
+      const checkKey = `check:${item.key}`;
+      const inputKey = `input:${item.key}`;
+      const isChecked = Boolean(getTemplateValue(note.id, checkKey));
+
+      const itemEl = document.createElement('div');
+      itemEl.className = 'additional-note-item' + (isChecked ? ' is-checked' : '');
+
+      const rowLabel = document.createElement('label');
+      rowLabel.className = 'additional-note-check-row';
+      rowLabel.htmlFor = `addnote-check-${idx}`;
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.id = `addnote-check-${idx}`;
+      checkbox.className = 'additional-note-checkbox';
+      checkbox.checked = isChecked;
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'additional-note-check-text';
+      textSpan.textContent = item.hasInput ? item.prefix : item.text;
+
+      rowLabel.appendChild(checkbox);
+      rowLabel.appendChild(textSpan);
+      itemEl.appendChild(rowLabel);
+
+      let textInput = null;
+      if (item.hasInput) {
+        textInput = document.createElement('input');
+        textInput.type = 'text';
+        textInput.id = `addnote-input-${idx}`;
+        textInput.className = 'additional-note-text-input';
+        textInput.autocomplete = 'off';
+        textInput.placeholder = item.placeholder || '';
+        textInput.value = String(getTemplateValue(note.id, inputKey) || '');
+
+        textInput.addEventListener('input', e => {
+          const val = e.target.value;
+          setTemplateValue(note.id, inputKey, val);
+          if (val.trim() && !checkbox.checked) {
+            checkbox.checked = true;
+            setTemplateValue(note.id, checkKey, true);
+            itemEl.classList?.toggle('is-checked', true);
+          }
+          updateDynamicNote(note);
+        });
+
+        itemEl.appendChild(textInput);
+      }
+
+      checkbox.addEventListener('change', e => {
+        const checked = Boolean(e.target.checked);
+        setTemplateValue(note.id, checkKey, checked);
+        itemEl.classList?.toggle('is-checked', checked);
+        if (checked && textInput && !textInput.value.trim() && typeof textInput.focus === 'function') {
+          textInput.focus();
+        }
+        updateDynamicNote(note);
+      });
+
+      listEl.appendChild(itemEl);
+    });
+
+    container.appendChild(listEl);
+    updateDynamicNote(note);
+    syncProceedButtonState(note);
+    return;
+  }
+
   const isPifQuote = note.id === 'note-pif-quote-pending-existing';
 
   // Default Quote Payoff Date to US Business Today if not already set
@@ -6846,6 +6956,52 @@ function renderDynamicForm(note) {
 }
 
 function updateDynamicNote(note) {
+  if (Array.isArray(note.checklistItems) && note.checklistItems.length > 0) {
+    const selectedLines = [];
+    const validationFields = [];
+
+    note.checklistItems.forEach((item, idx) => {
+      const isChecked = Boolean(getTemplateValue(note.id, `check:${item.key}`));
+      if (!isChecked) return;
+      if (item.hasInput) {
+        const rawVal = String(getTemplateValue(note.id, `input:${item.key}`) || '').trim();
+        validationFields.push({
+          el: $(`addnote-input-${idx}`),
+          label: `${item.prefix} (${item.placeholder})`,
+          valid: Boolean(rawVal)
+        });
+        if (rawVal) {
+          selectedLines.push(`${item.prefix} ${rawVal}`);
+        }
+      } else {
+        selectedLines.push(item.text);
+      }
+    });
+
+    const missing = validationFields.length > 0
+      ? syncRequiredFieldHighlights($('notes-dynamic-form'), validationFields)
+      : (selectedLines.length === 0
+        ? [{ el: $('additional-notes-checklist'), label: 'Select at least one note item' }]
+        : syncRequiredFieldHighlights($('notes-dynamic-form'), []));
+
+    const blocked = missing.length > 0 || selectedLines.length === 0;
+    renderBlockerBanner($('note-blocker-banner'), missing);
+
+    const formattedText = blocked ? '' : formatNotationWithTitle(note.title, selectedLines.join('\n'));
+    if ($('note-output')) $('note-output').value = formattedText;
+    if ($('copy-note')) $('copy-note').disabled = blocked;
+    if ($('note-ready-status')) {
+      $('note-ready-status').textContent = blocked ? 'Incomplete Required Fields' : 'Ready to Paste';
+      $('note-ready-status').classList?.toggle('ready', !blocked);
+    }
+    if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
+    if ($('note-line-count')) {
+      const lines = formattedText ? formattedText.split('\n').length : 0;
+      $('note-line-count').textContent = `${lines} lines`;
+    }
+    return;
+  }
+
   let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
   const fields = [];
@@ -7060,7 +7216,7 @@ function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   placeholderOpt.textContent = 'Select a notation template...';
   select.appendChild(placeholderOpt);
 
-  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions'];
+  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions', 'Others'];
   categories.forEach(cat => {
     const inCat = filteredNotes.filter(n => n.category === cat);
     if (inCat.length > 0) {
