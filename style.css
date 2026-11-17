@@ -4083,6 +4083,40 @@ mark.search-highlight {
   color: var(--accent);
 }
 
+.skip-calc-instruction {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.skip-calc-box {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.skip-calc-box .skip-calc-instruction {
+  margin-bottom: 10px;
+}
+
+.skip-calc-box .form-row {
+  margin-bottom: 6px;
+}
+
+.skip-calc-summary {
+  display: block;
+  margin-top: 2px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 
 /* Dynamic Select Input Styling */
 select.dynamic-select {

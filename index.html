@@ -2250,27 +2250,15 @@
           </div>
           <div class="card-body">
             <div class="lt-subsection-title">Script &amp; Payment Schedule Details</div>
+            <div id="sp-calc-instruction" class="skip-calc-instruction" role="note">
+              <strong>How to get Final Payment:</strong> Enter the <strong>Last Regular Payment Amount ($)</strong> and <strong>Next Scheduled Payment Amount ($)</strong> below to automatically sum and fill <strong>Final Payment Amount ($)</strong>, or type Final Payment directly.
+            </div>
             <div class="form-row">
               <div class="form-group">
                 <label for="sp-orig-date">
                   <span>Original / Requested Skip Payment Date <span class="req-star">*</span></span>
                 </label>
                 <input id="sp-orig-date" type="date">
-              </div>
-              <div class="form-group">
-                <label for="sp-final-date">
-                  <span>Last / Final Payment Date on Schedule <span class="req-star">*</span></span>
-                </label>
-                <input id="sp-final-date" type="date">
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="sp-final-amount">
-                  <span>Final Payment Amount ($) <span class="req-star">*</span></span>
-                </label>
-                <input id="sp-final-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
               </div>
               <div class="form-group">
                 <label for="sp-next-date">
@@ -2282,11 +2270,39 @@
 
             <div class="form-row">
               <div class="form-group">
+                <label for="sp-final-date">
+                  <span>Last / Final Payment Date on Schedule <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-final-date" type="date">
+              </div>
+              <div class="form-group">
+                <label for="sp-last-reg-amount">
+                  <span>Last Regular Payment Amount ($)</span>
+                  <span class="field-optional">Auto-Calc</span>
+                </label>
+                <input id="sp-last-reg-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span class="field-hint-text">Regular payment amount on the final schedule date</span>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
                 <label for="sp-next-amount">
                   <span>Next Scheduled Payment Amount ($) <span class="req-star">*</span></span>
                 </label>
                 <input id="sp-next-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span class="field-hint-text">Added to Last Regular Payment to calculate Final Payment</span>
               </div>
+              <div class="form-group">
+                <label for="sp-final-amount">
+                  <span>Final Payment Amount ($) <span class="req-star">*</span></span>
+                </label>
+                <input id="sp-final-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span id="sp-final-calc-hint" class="field-hint-text">Enter Last Regular Payment ($) to auto-add Next Scheduled Payment ($), or type Final Payment directly.</span>
+              </div>
+            </div>
+
+            <div class="form-row">
               <div class="form-group">
                 <label for="sp-phone">
                   <span>Customer Service Phone <span class="req-star">*</span></span>

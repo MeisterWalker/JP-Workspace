@@ -3111,6 +3111,7 @@ test('Phone Desk RESCHEDULE PAYMENT Managed Fees supports NA without $ prefix an
       replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
       querySelector: () => null,
       scrollTo() { },
+      add() { },
       ...extra
     };
     if (id) els[id] = node;
@@ -3237,6 +3238,7 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
       replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
       querySelector: () => null,
       scrollTo() { },
+      add() { },
       ...extra
     };
     if (id) els[id] = node;
@@ -3326,4 +3328,180 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
   assert.match(els['note-output'].value, /Customer requested to Pay in Full on 11\/17\/26/);
   assert.match(els['note-output'].value, /PIF Processing Date: 11\/18\/26/);
   assert.doesNotMatch(els['note-output'].value, /11\/17\/2026|11\/18\/2026|2026-11-/);
+});
+
+test('Skip Payment auto-calculates Final Payment Amount from Last Regular Payment plus Next Scheduled Payment on Chat Desk and Phone Desk with clear instructions', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['sp-calc-instruction', 'sp-last-reg-amount', 'sp-final-calc-hint']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /How to get Final Payment:/);
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('pay-brand', 'SELECT', { value: 'Minto Money' });
+  makeNode('pay-phone', 'INPUT', { value: '(844) 456-4686' });
+  makeNode('quote-view', 'DIV');
+  makeNode('pay-view', 'DIV');
+  makeNode('loan-transfer-view', 'DIV');
+  makeNode('loan-origination-view', 'DIV');
+  makeNode('rescind-view', 'DIV');
+  makeNode('top-up-view', 'DIV');
+  makeNode('follow-up-view', 'DIV');
+  makeNode('skip-payment-view', 'DIV');
+  makeNode('payoff-mode-switcher', 'DIV');
+  makeNode('chat-canned-select', 'SELECT', { value: 'payoff-pif' });
+  makeNode('sp-orig-date', 'INPUT');
+  makeNode('sp-final-date', 'INPUT');
+  makeNode('sp-last-reg-amount', 'INPUT', { value: '$' });
+  makeNode('sp-final-amount', 'INPUT', { value: '$' });
+  makeNode('sp-final-calc-hint', 'SPAN');
+  makeNode('sp-next-date', 'INPUT');
+  makeNode('sp-next-amount', 'INPUT', { value: '$' });
+  makeNode('sp-phone', 'INPUT');
+  makeNode('sp-courtesy', 'SELECT', { value: 'Y' });
+  makeNode('sp-added-final', 'SELECT', { value: 'Y' });
+  makeNode('sp-advised-next', 'SELECT', { value: 'Y' });
+  makeNode('sp-email-sent', 'SELECT', { value: 'Y' });
+  makeNode('copy-sp-script', 'BUTTON');
+  makeNode('sp-script-blocker-banner', 'DIV');
+  makeNode('sp-script-text', 'P');
+  makeNode('copy-sp-notation', 'BUTTON');
+  makeNode('sp-notation-blocker-banner', 'DIV');
+  makeNode('sp-notation-output', 'TEXTAREA');
+  makeNode('sp-notation-status', 'DIV');
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-instruction-card', 'DIV', { hidden: true });
+  makeNode('note-instruction-text', 'SPAN');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // 1. Direct helper calculation check
+  const direct = h.api.calculateSkipFinalPayment('$1,145.34', '$89.66');
+  assert.equal(direct.formattedTotal, '$1,235.00');
+  assert.equal(direct.totalCents, 123500);
+
+  // 2. Chat Desk Skip Payment auto-sum: Last Regular + Next Scheduled -> Final Payment Amount
+  h.api.setChatActiveScript('skip-payment');
+  els['sp-orig-date'].value = '2026-11-09';
+  fire(els['sp-orig-date'], 'input');
+  els['sp-final-date'].value = '2026-12-15';
+  fire(els['sp-final-date'], 'input');
+  els['sp-next-date'].value = '2026-11-16';
+  fire(els['sp-next-date'], 'input');
+  els['sp-phone'].value = '(844) 446-4686';
+  fire(els['sp-phone'], 'input');
+
+  els['sp-last-reg-amount'].value = '1145.34';
+  fire(els['sp-last-reg-amount'], 'input');
+  els['sp-next-amount'].value = '89.66';
+  fire(els['sp-next-amount'], 'input');
+
+  assert.equal(els['sp-final-amount'].value, '$1,235.00');
+  assert.match(els['sp-final-calc-hint'].textContent, /Auto-sum: Last Reg \(\$1,145\.34\) \+ Next Payment \(\$89\.66\) = \$1,235\.00/);
+  assert.match(els['sp-script-text'].textContent, /Making the final payment \$1,235\.00\./);
+  assert.match(els['sp-notation-output'].value, /for the amount of \$1,235\.00/);
+
+  // Manual override on Final Payment is preserved, then recalculated when Last Regular Payment changes
+  els['sp-final-amount'].value = '1300.00';
+  fire(els['sp-final-amount'], 'input');
+  assert.match(els['sp-notation-output'].value, /for the amount of \$1,300\.00/);
+
+  els['sp-last-reg-amount'].value = '1200.00';
+  fire(els['sp-last-reg-amount'], 'input');
+  assert.equal(els['sp-final-amount'].value, '$1,289.66');
+  assert.match(els['sp-notation-output'].value, /for the amount of \$1,289\.66/);
+
+  // 4-slot Chat Session isolation preserves sp-last-reg-amount per slot
+  h.api.switchChatSlot(1);
+  assert.equal(els['sp-last-reg-amount'].value, '$');
+  assert.equal(els['sp-final-amount'].value, '$');
+  h.api.switchChatSlot(0);
+  assert.equal(els['sp-last-reg-amount'].value, '$1200.00');
+  assert.equal(els['sp-final-amount'].value, '$1,289.66');
+
+  // 3. Phone Desk SKIP PAYMENT EPIC Note displays instructions & inline Final Payment auto-calculator
+  h.api.selectEpicNote('note-skip-payment');
+  assert.equal(els['note-instruction-card'].hidden, false);
+  assert.match(els['note-instruction-text'].textContent, /How to get Final Payment:/);
+  assert.ok(els['skip-note-calc-instruction'], 'Inline instruction rendered on Phone Desk SKIP PAYMENT');
+  assert.ok(els['skip-note-last-reg'], 'Last Regular Payment input rendered on Phone Desk SKIP PAYMENT');
+  assert.ok(els['skip-note-next-amt'], 'Next Scheduled Payment input rendered on Phone Desk SKIP PAYMENT');
+
+  els['dyn-field-0'].value = '2026-11-02';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-2'].value = '2027-03-26';
+  fire(els['dyn-field-2'], 'input');
+  const skipYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  skipYnGroups.forEach(group => {
+    const btnY = group.children[0];
+    if (!/\bactive\b/.test(btnY.className || '') && !btnY.classList.contains('active')) btnY.onclick();
+  });
+
+  els['skip-note-last-reg'].value = '1110.34';
+  fire(els['skip-note-last-reg'], 'input');
+  els['skip-note-next-amt'].value = '89.66';
+  fire(els['skip-note-next-amt'], 'input');
+
+  assert.equal(els['dyn-field-3'].value, '$1,200.00');
+  assert.match(els['skip-note-calc-summary'].textContent, /Auto-sum: Last Reg \(\$1,110\.34\) \+ Next Scheduled \(\$89\.66\) = \$1,200\.00/);
+  assert.match(els['note-output'].value, /^SKIP PAYMENT\nCustomer Requested to Skip Payment Date of: 11\/02\/26\./);
+  assert.match(els['note-output'].value, /03\/26\/27 for the amount of \$1,200\.00/);
 });

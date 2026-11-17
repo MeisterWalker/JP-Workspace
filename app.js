@@ -2452,10 +2452,56 @@ function makeSkipPaymentNotation({
   return formatNotationWithTitle('SKIP PAYMENT', lines.join('\n'));
 }
 
+let spFinalOverridden = false;
+let spFinalAutoPopulated = false;
+
+function calculateSkipFinalPayment(lastRegInput, nextPaymentInput) {
+  const hasLast = hasCurrencyDigits(lastRegInput);
+  const hasNext = hasCurrencyDigits(nextPaymentInput);
+  const lastCents = hasLast ? parseCents(lastRegInput) : 0;
+  const nextCents = hasNext ? parseCents(nextPaymentInput) : 0;
+  const totalCents = lastCents + nextCents;
+  return {
+    hasLast,
+    hasNext,
+    hasAny: hasLast || hasNext,
+    lastCents,
+    nextCents,
+    totalCents,
+    formattedTotal: totalCents > 0 ? formatCurrency(totalCents) : '$'
+  };
+}
+
+function syncSkipPaymentFinalAmount() {
+  const finalEl = $('sp-final-amount');
+  const hintEl = $('sp-final-calc-hint');
+  const lastRegVal = $('sp-last-reg-amount')?.value;
+  const nextVal = $('sp-next-amount')?.value;
+  const calc = calculateSkipFinalPayment(lastRegVal, nextVal);
+
+  if (hintEl) {
+    hintEl.textContent = calc.hasLast
+      ? `Auto-sum: Last Reg (${formatCurrency(calc.lastCents)}) + Next Payment (${formatCurrency(calc.nextCents)}) = ${formatCurrency(calc.totalCents)}`
+      : 'Enter Last Regular Payment ($) to auto-add Next Scheduled Payment ($), or type Final Payment directly.';
+  }
+
+  if (!finalEl || spFinalOverridden) return;
+  if (calc.hasLast) {
+    finalEl.value = calc.formattedTotal;
+    spFinalAutoPopulated = true;
+  } else if (spFinalAutoPopulated) {
+    finalEl.value = '$';
+    spFinalAutoPopulated = false;
+  }
+}
+
+attachCurrencyInput($('sp-last-reg-amount'));
 attachCurrencyInput($('sp-final-amount'));
 attachCurrencyInput($('sp-next-amount'));
 
 function updateSkipPayment() {
+  syncSkipPaymentFinalAmount();
+
   const origDate = $('sp-orig-date')?.value || '';
   const finalDate = $('sp-final-date')?.value || '';
   const finalAmount = $('sp-final-amount')?.value || '';
@@ -2525,9 +2571,38 @@ function updateSkipPayment() {
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
+if ($('sp-last-reg-amount')) {
+  const handleSpLastRegChange = () => {
+    spFinalOverridden = false;
+    updateSkipPayment();
+  };
+  $('sp-last-reg-amount').addEventListener('input', handleSpLastRegChange);
+  $('sp-last-reg-amount').addEventListener('change', handleSpLastRegChange);
+}
+
+if ($('sp-next-amount')) {
+  const handleSpNextAmountChange = () => {
+    if (hasCurrencyDigits($('sp-last-reg-amount')?.value)) {
+      spFinalOverridden = false;
+    }
+    updateSkipPayment();
+  };
+  $('sp-next-amount').addEventListener('input', handleSpNextAmountChange);
+  $('sp-next-amount').addEventListener('change', handleSpNextAmountChange);
+}
+
+if ($('sp-final-amount')) {
+  $('sp-final-amount').addEventListener('input', () => {
+    spFinalOverridden = hasCurrencyDigits($('sp-final-amount')?.value);
+    spFinalAutoPopulated = false;
+    updateSkipPayment();
+  });
+  $('sp-final-amount').addEventListener('change', updateSkipPayment);
+}
+
 for (const id of [
-  'sp-orig-date', 'sp-final-date', 'sp-final-amount', 'sp-next-date',
-  'sp-next-amount', 'sp-phone', 'sp-courtesy', 'sp-added-final', 'sp-advised-next', 'sp-email-sent'
+  'sp-orig-date', 'sp-final-date', 'sp-next-date',
+  'sp-phone', 'sp-courtesy', 'sp-added-final', 'sp-advised-next', 'sp-email-sent'
 ]) {
   if ($(id)) {
     $(id).addEventListener('input', updateSkipPayment);
@@ -3290,7 +3365,10 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     fuDetails: '',
     spOrigDate: '',
     spFinalDate: '',
+    spLastRegAmount: '$',
     spFinalAmount: '$',
+    spFinalOverridden: false,
+    spFinalAutoPopulated: false,
     spNextDate: '',
     spNextAmount: '$',
     spPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
@@ -3363,6 +3441,7 @@ function isChatSlotPopulated(slot) {
     slot.activeScript === 'skip-payment' ||
     String(slot.spOrigDate || '').trim() ||
     String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spLastRegAmount) ||
     hasCurrencyDigits(slot.spFinalAmount) ||
     String(slot.spNextDate || '').trim() ||
     hasCurrencyDigits(slot.spNextAmount)
@@ -3397,6 +3476,7 @@ function formatChatSlotSummary(slot) {
     String(slot.raw || '').trim() ||
     String(slot.spOrigDate || '').trim() ||
     String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spLastRegAmount) ||
     hasCurrencyDigits(slot.spFinalAmount) ||
     String(slot.spNextDate || '').trim() ||
     hasCurrencyDigits(slot.spNextAmount)
@@ -3531,7 +3611,10 @@ function snapshotActiveChatSlot() {
     fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails,
     spOrigDate: $('sp-orig-date') ? $('sp-orig-date').value : prev.spOrigDate,
     spFinalDate: $('sp-final-date') ? $('sp-final-date').value : prev.spFinalDate,
+    spLastRegAmount: $('sp-last-reg-amount') ? $('sp-last-reg-amount').value : prev.spLastRegAmount,
     spFinalAmount: $('sp-final-amount') ? $('sp-final-amount').value : prev.spFinalAmount,
+    spFinalOverridden: Boolean(spFinalOverridden),
+    spFinalAutoPopulated: Boolean(spFinalAutoPopulated),
     spNextDate: $('sp-next-date') ? $('sp-next-date').value : prev.spNextDate,
     spNextAmount: $('sp-next-amount') ? $('sp-next-amount').value : prev.spNextAmount,
     spPhone: $('sp-phone') ? $('sp-phone').value : prev.spPhone,
@@ -3644,8 +3727,11 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('fu-numbers')) $('fu-numbers').value = slot.fuNumbers ?? '';
     if ($('fu-details')) $('fu-details').value = slot.fuDetails ?? '';
 
+    spFinalOverridden = Boolean(slot.spFinalOverridden);
+    spFinalAutoPopulated = Boolean(slot.spFinalAutoPopulated);
     if ($('sp-orig-date')) $('sp-orig-date').value = slot.spOrigDate ?? '';
     if ($('sp-final-date')) $('sp-final-date').value = slot.spFinalDate ?? '';
+    if ($('sp-last-reg-amount')) $('sp-last-reg-amount').value = slot.spLastRegAmount || '$';
     if ($('sp-final-amount')) $('sp-final-amount').value = slot.spFinalAmount || '$';
     if ($('sp-next-date')) $('sp-next-date').value = slot.spNextDate ?? '';
     if ($('sp-next-amount')) $('sp-next-amount').value = slot.spNextAmount || '$';
@@ -5016,7 +5102,7 @@ const epicNotesData = [
     "category": "Payments & Banking",
     "kbLink": "https://operations.helpdocsonline.com/skip-a-payment-process",
     "kbText": "https://operations.helpdocsonline.com/skip-a-payment-process",
-    "instructions": "",
+    "instructions": "How to get Final Payment: Enter the Last Regular Payment Amount and the Next Scheduled Payment Amount in the calculator below to automatically sum and fill Total of Final Payment ($), or type the total directly.",
     "body": "Customer Requested to Skip Payment Date of: (Insert Date of Payment Requested to Skip MM/DD/YY).\nAdvised Payment Skipped is a one-time courtesy: (Y/N)\nAdvised Skip Payment is being Added to the Final Payment on: (Y/N) (Insert Final Payment Date MM/DD/YY) for the amount of (Insert Total of Final Payment $XXX.XX)\nAdvised Customer of the Next Payment Due Date and Amount: (Y/N)\nSKIP PAYMENT EMAIL SENT: (Y/N)",
     "aliases": [
       "skip payment",
@@ -6634,6 +6720,83 @@ function renderDynamicForm(note) {
         quickRow.appendChild(naBtn);
         group.appendChild(quickRow);
       } else {
+        const isSkipFinalTotal = note.id === 'note-skip-payment' && p.raw === '(Insert Total of Final Payment $XXX.XX)';
+        if (isSkipFinalTotal) {
+          const calcBox = document.createElement('div');
+          calcBox.id = 'skip-note-calc-box';
+          calcBox.className = 'skip-calc-box';
+
+          const calcInstruction = document.createElement('div');
+          calcInstruction.id = 'skip-note-calc-instruction';
+          calcInstruction.className = 'skip-calc-instruction';
+          calcInstruction.setAttribute('role', 'note');
+          calcInstruction.textContent = 'How to get Final Payment: Enter Last Regular Payment ($) and Next Scheduled Payment Amount ($) below to auto-fill Total of Final Payment ($).';
+          calcBox.appendChild(calcInstruction);
+
+          const calcRow = document.createElement('div');
+          calcRow.className = 'form-row';
+
+          const lastRegGroup = document.createElement('div');
+          lastRegGroup.className = 'form-group';
+          const lastRegLabel = document.createElement('label');
+          lastRegLabel.htmlFor = 'skip-note-last-reg';
+          lastRegLabel.textContent = 'Last Regular Payment Amount ($)';
+          const lastRegInput = document.createElement('input');
+          lastRegInput.id = 'skip-note-last-reg';
+          lastRegInput.type = 'text';
+          lastRegInput.inputMode = 'decimal';
+          lastRegInput.autocomplete = 'off';
+          lastRegInput.placeholder = '$0.00';
+          const storedLastReg = getTemplateValue(note.id, '__lastRegPayment');
+          lastRegInput.value = storedLastReg ? normalizeCurrencyInput(storedLastReg) : '$';
+          attachCurrencyInput(lastRegInput);
+          lastRegGroup.appendChild(lastRegLabel);
+          lastRegGroup.appendChild(lastRegInput);
+
+          const nextAmtGroup = document.createElement('div');
+          nextAmtGroup.className = 'form-group';
+          const nextAmtLabel = document.createElement('label');
+          nextAmtLabel.htmlFor = 'skip-note-next-amt';
+          nextAmtLabel.textContent = 'Next Scheduled Payment Amount ($)';
+          const nextAmtInput = document.createElement('input');
+          nextAmtInput.id = 'skip-note-next-amt';
+          nextAmtInput.type = 'text';
+          nextAmtInput.inputMode = 'decimal';
+          nextAmtInput.autocomplete = 'off';
+          nextAmtInput.placeholder = '$0.00';
+          const storedNextAmt = getTemplateValue(note.id, '__nextSchedPayment');
+          nextAmtInput.value = storedNextAmt ? normalizeCurrencyInput(storedNextAmt) : '$';
+          attachCurrencyInput(nextAmtInput);
+          nextAmtGroup.appendChild(nextAmtLabel);
+          nextAmtGroup.appendChild(nextAmtInput);
+
+          calcRow.appendChild(lastRegGroup);
+          calcRow.appendChild(nextAmtGroup);
+          calcBox.appendChild(calcRow);
+
+          const summaryEl = document.createElement('span');
+          summaryEl.id = 'skip-note-calc-summary';
+          summaryEl.className = 'field-hint-text skip-calc-summary';
+          calcBox.appendChild(summaryEl);
+
+          const syncPhoneSkipNoteCalc = (applyToTarget = false) => {
+            setTemplateValue(note.id, '__lastRegPayment', lastRegInput.value);
+            setTemplateValue(note.id, '__nextSchedPayment', nextAmtInput.value);
+            const calc = calculateSkipFinalPayment(lastRegInput.value, nextAmtInput.value);
+            summaryEl.textContent = `Auto-sum: Last Reg (${formatCurrency(calc.lastCents)}) + Next Scheduled (${formatCurrency(calc.nextCents)}) = ${formatCurrency(calc.totalCents)}`;
+            if (applyToTarget) {
+              input.value = calc.formattedTotal;
+              setTemplateValue(note.id, p.raw, calc.formattedTotal);
+              updateDynamicNote(note);
+            }
+          };
+
+          syncPhoneSkipNoteCalc(false);
+          lastRegInput.addEventListener('input', () => syncPhoneSkipNoteCalc(true));
+          nextAmtInput.addEventListener('input', () => syncPhoneSkipNoteCalc(true));
+          group.appendChild(calcBox);
+        }
+
         if (p.type === 'currency') {
           input.inputMode = 'decimal';
           input.value = val ? normalizeCurrencyInput(val) : '$';
@@ -9916,6 +10079,8 @@ if (typeof module !== 'undefined' && module.exports) {
     makeFollowUpNotation,
     updateFollowUp,
     formatSkipPaymentDate,
+    calculateSkipFinalPayment,
+    syncSkipPaymentFinalAmount,
     makeSkipPaymentScript,
     makeSkipPaymentNotation,
     updateSkipPayment,
