@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (merged from `feature/chat-follow-up-ui-polish`; **87/87** unit tests passing, deployed to Vercel Production).
+Last verified: `2026-11-17` on `main` (merged from `feature/fix-boot-screen-flash`; **87/87** unit tests passing, deployed to Vercel Production).
 
 ---
 
@@ -8,7 +8,7 @@ Last verified: `2026-11-17` on `main` (merged from `feature/chat-follow-up-ui-po
 
 - **Single Source of Truth**: `main` is the unified source of truth, containing all features merged from `feature/chat-desk-pif-notation` (`b44bb5e`) plus the revised Chat Desk Pay Off Script wording (`6ae7d83`), and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM `api/usage.mjs`).
 - **Git Snapshot**:
-  - `main` == `origin/main` (includes merged `feature/chat-follow-up-ui-polish` and `1e720d9`), clean and synced.
+  - `main` == `origin/main` (includes merged `feature/fix-boot-screen-flash` and `9c5e826`), clean and synced.
   - Active feature branch: none (all changes merged into `main`).
   - `git log -n 3` (main):
     - `7e28a20` - `updated project md`
@@ -120,7 +120,9 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.
   - Chat Desk Pay Off Script Stage 2 (Verbal Consent) and Stage 3 (Follow-up & Contact) updated exclusively for Chat Desk while preserving Phone Desk scripts.
   - All 5 Chat Desk canned script workflows (`Payoff / PIF`, `Loan Transfers`, `Loan Originations`, `Rescind`, `Top Up's`), 4-slot Chat Sessions, docked Active Brand styling + SVG badges, Bank Lookup, Bank Directory, and Phone Desk Brand Directory verified with **75/75** passing tests (`node --test`).
-- **Completed & Merged from `feature/chat-follow-up-ui-polish` into `main`**:
+- **Completed & Merged from `feature/fix-boot-screen-flash` into `main`**:
+  - Eliminated Frame 0 homepage flash before `#workspace-boot-screen` renders by removing initial `hidden` from `#workspace-boot-screen` in `index.html`, and replaced inline `style="width: 25%"` on `#boot-progress-fill` with CSP-compliant `data-stage="0..3"` CSS rules (`style.css` + `app.js`).
+- **Completed & Merged from `feature/chat-follow-up-ui-polish` into `main` (`9c5e826`)**:
   - Polished Chat Desk `Follow Up Times / Numbers` (`#follow-up-view`) UI/UX: replaced the native `<datalist id="fu-numbers-list">` input with clean `<select class="config-select dynamic-select">` dropdowns for both `#fu-time` and `#fu-numbers` (inline `*` required stars inside labels), styled `.form-group textarea` (`#fu-details`) to match design tokens, and kept `Optional` label/hint parity.
   - Upgraded the Homepage (`#homeview`) with a fresh-visit Raycast workstation boot screen (`#workspace-boot-screen`, `sessionStorage`-gated, ~3.1s cadence, `Skip Intro (Esc)` and `Replay Intro`), an interactive 3-mode hero preview (`#home-interactive-demo`), an interactive "Why John Paul built JP Workspace" journey (`#story-chapters` 4-chapter switcher + `#story-compare-card` Before/With JP workflow toggle), and a unified sleek geometric JP vector monogram across `favicon.svg` and all 3 `.brand-badge` lockups (**87/87** unit tests passing).
 - **Completed & Merged from `feature/phone-desk-five9-worksheet` into `main` (`1e720d9`)**:

@@ -2393,10 +2393,16 @@ select.is-field-guided {
 
 .boot-progress-fill {
   height: 100%;
+  width: 25%;
   border-radius: var(--radius-full);
   background: var(--accent);
   transition: width 520ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+.boot-progress-fill[data-stage="0"] { width: 25%; }
+.boot-progress-fill[data-stage="1"] { width: 55%; }
+.boot-progress-fill[data-stage="2"] { width: 85%; }
+.boot-progress-fill[data-stage="3"] { width: 100%; }
 
 .boot-steps {
   display: flex;

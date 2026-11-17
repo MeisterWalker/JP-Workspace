@@ -15,7 +15,7 @@
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
 
   <!-- Fresh-Visit Workstation Boot / Loading Screen -->
-  <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace" hidden>
+  <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace">
     <div class="boot-card">
       <div class="boot-header">
         <div class="boot-brand">
@@ -41,7 +41,7 @@
         <button id="boot-skip-btn" class="btn btn-sm btn-ghost boot-skip-btn" type="button">Skip Intro (Esc)</button>
       </div>
       <div class="boot-progress-track" aria-hidden="true">
-        <div id="boot-progress-fill" class="boot-progress-fill" style="width: 25%;"></div>
+        <div id="boot-progress-fill" class="boot-progress-fill" data-stage="0"></div>
       </div>
       <div class="boot-steps" id="boot-steps-list">
         <div class="boot-step active" data-boot-step="0">

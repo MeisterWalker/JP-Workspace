@@ -9052,7 +9052,11 @@ function clearBootTimers() {
 function applyBootStage(stepIndex) {
   const idx = Math.max(0, Math.min(BOOT_STEPS_CONFIG.length - 1, stepIndex));
   const stage = BOOT_STEPS_CONFIG[idx];
-  if ($('boot-progress-fill')) $('boot-progress-fill').style.width = stage.width;
+  const fillEl = $('boot-progress-fill');
+  if (fillEl) {
+    if (fillEl.dataset) fillEl.dataset.stage = String(idx);
+    fillEl.style.width = stage.width;
+  }
   if ($('boot-status-text')) $('boot-status-text').textContent = stage.status;
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {

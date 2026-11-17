@@ -2471,10 +2471,13 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
-  assert.match(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
+  assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
+  assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
+  assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);
 
   assert.match(style, /\.workspace-boot-screen\s*\{/);
   assert.match(style, /\.workspace-boot-screen\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(style, /\.boot-progress-fill\[data-stage="3"\]\s*\{\s*width:\s*100%;\s*\}/);
   assert.match(style, /\.home-example\s*\{[^}]*transform:\s*none;/s);
   assert.match(style, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.workspace-boot-screen/s);
 
@@ -2492,7 +2495,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
     const classes = new Set();
     const attrs = {};
     const node = {
-      id, tagName, hidden: id === 'workspace-boot-screen', textContent: '', innerHTML: '',
+      id, tagName, hidden: false, textContent: '', innerHTML: '',
       value: '', children: [], dataset: {},
       style: { width: '' },
       classList: {
@@ -2564,6 +2567,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
 
   // Fresh visit triggers boot screen until dismissed or skipped
   assert.equal(els['workspace-boot-screen'].hidden, false);
+  assert.equal(els['boot-progress-fill'].dataset.stage, '0');
   assert.equal(els['boot-progress-fill'].style.width, '25%');
   api.dismissWorkspaceBootScreen();
   assert.equal(els['workspace-boot-screen'].hidden, true);
