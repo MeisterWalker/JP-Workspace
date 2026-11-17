@@ -185,8 +185,8 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || !/^\d{4}$/.test(lastFour) || !responsePhone(phone)) return null;
   const question = 'Alright, will you be using your checking account information on file to make the payment?';
-  const consent = `${authorizationDate === today ? 'Today I am' : 'I am'} scheduling your request to pay this loan in full. You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account on file ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment.`;
-  const followup = `Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at ${String(phone).trim()}.`;
+  const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
+  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   return { question, consent, followup, full: [question, consent, followup].join('\n\n') };
 }
 
@@ -569,7 +569,7 @@ function updateResponses() {
 
   if ($('pay-output')) $('pay-output').value = generatedPayoff?.full || '';
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
-  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Please note that processing may take up to 3 business days...';
+  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
 
   for (const [id, text] of [
     ['copy-payoff', 'Copy Full Script'],

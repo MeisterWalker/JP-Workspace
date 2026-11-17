@@ -251,3 +251,53 @@ test('Bank Lookup button text palettes exceed 4.5:1 contrast in both themes', ()
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent')) >= 4.5);
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent-hover')) >= 4.5);
 });
+
+test('Chat Desk Pay Off Script Stage 2 and Stage 3 render revised templates and bind inputs dynamically', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the follow-up &amp; contact script\.<\/p>/);
+
+  const els = {};
+  const field = (id, value = '') => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {} });
+  field('pay-brand', 'Minto Money');
+  field('pay-name', '  Jane   Doe  ');
+  field('pay-amount', '$752.30');
+  field('pay-date', '2026-11-04');
+  field('pay-authdate', '2026-11-03');
+  field('pay-lastfour', '4242');
+  field('pay-phone', '(844) 456-4686');
+  field('pay-output', '');
+  field('consent-prompt-text', '');
+  field('followup-prompt-text', '');
+  field('copy-payoff', '');
+  field('copy-question', '');
+  field('copy-consent', '');
+  field('copy-followup', '');
+
+  const { context } = loadApp();
+  context.document.getElementById = id => els[id] || null;
+  context.updateResponses();
+
+  const expectedConsent = 'Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.';
+  const expectedFollowup = 'You, Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/04/26 via your bank account ending in 4242. You are authorizing this transaction on 11/03/26. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at (844) 456-4686.';
+
+  assert.equal(els['consent-prompt-text'].textContent, expectedConsent);
+  assert.equal(els['followup-prompt-text'].textContent, expectedFollowup);
+  assert.equal(
+    els['pay-output'].value,
+    [
+      'Alright, will you be using your checking account information on file to make the payment?',
+      expectedConsent,
+      expectedFollowup
+    ].join('\n\n')
+  );
+  assert.equal(els['copy-consent'].disabled, false);
+  assert.equal(els['copy-followup'].disabled, false);
+  assert.equal(els['copy-payoff'].disabled, false);
+
+  els['pay-name'].value = '';
+  context.updateResponses();
+  assert.equal(els['consent-prompt-text'].textContent, 'Complete details on the left to generate the authorization consent script.');
+  assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the follow-up & contact script.');
+  assert.equal(els['copy-consent'].disabled, true);
+  assert.equal(els['copy-followup'].disabled, true);
+});
