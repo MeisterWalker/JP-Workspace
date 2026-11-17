@@ -1944,20 +1944,41 @@ function loadWorksheetHarness() {
     'brandsview', 'payrollview', 'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
     'tab-phone-notes', 'tab-phone-faqs', 'tab-phone-brands', 'tab-phone-payroll', 'tab-phone-worksheet',
     'tab-chat-formatter', 'tab-chat-payoff', 'desk-phone-btn', 'desk-chat-btn', 'desk-home-btn',
-    'ws-mode-inbound', 'ws-mode-outbound', 'ws-first-name-field', 'ws-cue', 'ws-outbound-rapport', 'ws-verify-legend',
-    'ws-agent-name', 'ws-first-name', 'ws-greeting-line', 'ws-verify-progress', 'ws-next', 'ws-back', 'ws-finish',
-    'ws-status', 'ws-copy-greeting', 'ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn'
+    'ws-mode-inbound', 'ws-mode-outbound', 'ws-first-name-field', 'ws-bank-name-field', 'ws-cue', 'ws-outbound-rapport',
+    'ws-verify-legend', 'ws-agent-name', 'ws-first-name', 'ws-bank-name', 'ws-greeting-line', 'ws-vbt-confirm-line',
+    'ws-bank-verify-line', 'ws-verify-progress', 'ws-step-counter', 'ws-step-title', 'ws-next', 'ws-back', 'ws-finish',
+    'ws-status', 'ws-copy-greeting', 'ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn',
+    'ws-step-1-panel', 'ws-step-2-panel', 'ws-step-3-panel', 'ws-step-4-panel', 'ws-step-5-panel',
+    'ws-step-tab-1', 'ws-step-tab-2', 'ws-step-tab-3', 'ws-step-tab-4', 'ws-step-tab-5'
   ];
   const els = {};
   ids.forEach(id => { els[id] = makeWsEl(); });
   els['ws-brand'] = makeWsEl({ options: [], add(o) { this.options.push(o); if (!this.value) this.value = o.value; } });
-  const radios = ['next', 'no-ssn', 'customer-faqs', 'fast-forward', 'supervisor-request', 'tc-loan-origination',
-    'tc-loan-transfers', 'tc-top-ups', 'tc-auto-fund', 'voicemail', 'wire-transfer']
-    .map(v => { const r = makeWsEl({ value: v }); els[`ws-action-${v}`] = r; return r; });
+  const stepRadioGroups = {
+    'ws-action': ['next', 'no-ssn', 'customer-faqs', 'fast-forward', 'supervisor-request', 'tc-loan-origination',
+      'tc-loan-transfers', 'tc-top-ups', 'tc-auto-fund', 'voicemail', 'wire-transfer'],
+    'ws-step2-action': ['next', 'customer-faqs', 'fast-forward'],
+    'ws-step3-action': ['yes-q1-military', 'yes-q2-q3', 'no-to-all', 'fast-forward', 'customer-faqs'],
+    'ws-step4-action': ['account-correct', 'account-incorrect', 'no-account', 'customer-faqs', 'fast-forward', 'close'],
+    'ws-step5-action': ['dd-yes', 'dd-no', 'customer-faqs', 'fast-forward', 'store-40-lv', 'close']
+  };
+  const allGroupRadios = {};
+  for (const [groupName, vals] of Object.entries(stepRadioGroups)) {
+    allGroupRadios[groupName] = vals.map(v => {
+      const r = makeWsEl({ value: v });
+      els[`${groupName}-${v}`] = r;
+      return r;
+    });
+  }
+  const radios = allGroupRadios['ws-action'];
   const h = loadApp(els);
   h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
-  h.context.document.querySelector = sel => (sel.includes(':checked') ? radios.find(r => r.checked) || null : null);
-  return { ...h, els, radios };
+  h.context.document.querySelector = sel => {
+    const m = sel.match(/input\[name="([^"]+)"\]:checked/);
+    if (m && allGroupRadios[m[1]]) return allGroupRadios[m[1]].find(r => r.checked) || null;
+    return sel.includes(':checked') ? radios.find(r => r.checked) || null : null;
+  };
+  return { ...h, els, radios, allGroupRadios };
 }
 
 test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outbound toggle, and no PII inputs', () => {
@@ -2060,7 +2081,8 @@ test('Five9 Worksheet Next is gated on a disposition and routes Customer FAQs to
   assert.equal(els['ws-next'].disabled, false);
   els['ws-next'].onclick();
   assert.equal(els['ws-status'].textContent, '"Wire Transfer" step script not captured yet.');
-  assert.equal(api.handleWorksheetAction('next'), 'Step 2 script not captured yet.');
+  assert.equal(api.handleWorksheetAction('next'), 'Advanced to (2/108) Verification by Text.');
+  assert.equal(api.getWorksheetStep(), 2);
   assert.equal(api.handleWorksheetAction('bogus'), 'Choose a next action first.');
 
   api.handleWorksheetAction('customer-faqs');
@@ -2787,4 +2809,119 @@ test('Color palette switcher defaults to Coral & Slate, switches across Pink and
   restored.events.storage({ key: 'jp-workspace.palette.v1', newValue: 'violet' });
   assert.equal(restored.root.dataset.palette, 'violet');
   assert.equal(restoredSelect.value, 'violet');
+});
+
+test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeholders, and navigate forward/back cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const start = html.indexOf('<section id="worksheetview"');
+  const view = html.slice(start, html.indexOf('</section>', start));
+
+  // Verify Step 2 (Verification by Text) markup & 15 manual-verification stores
+  assert.match(view, /For security purposes, I will be sending you a &ldquo;PIN&rdquo; number via text message\. Once you receive the pin number, please read it back to me\./);
+  assert.match(view, /Thank you for confirming the pin number[\s\S]*\(Mr\/Mrs Customers Name\)/);
+  assert.match(view, /Verification by Text Requirements:/);
+  for (const store of [
+    'Store 02 - VIP RC Premium', 'Store 11 - VIP RC', 'Store 12 - VIP RC', 'Store 39 - AF',
+    'Store 40 - LV', 'Store 57 - AF Premium', 'Store 60 - VIP 11', 'Store 61 - VIP 12',
+    'Store 65 - AF Monthly', 'Store 66 - LV Monthly', 'Store 68 - AF Premium Monthly',
+    'Store 72 - VIP Premium 02', 'Store 73- VIP AF', 'Store 77- Direct Mail AF', 'Store 78- Direct Mail AF Monthly'
+  ]) {
+    assert.ok(view.includes(store), `Step 2 store list includes ${store}`);
+  }
+
+  // Verify Step 3 (Initial Loan Verification Questions)
+  assert.match(view, /I am required to ask some simple yes or no questions\./);
+  assert.match(view, /Are you an active member of the military or the spouse or dependent of an active member of the military\?/);
+  assert.match(view, /Are you currently in Bankruptcy or are you planning to file for Bankruptcy soon\?/);
+  assert.match(view, /Are you currently enrolled or planning to enroll in Debt Management Services\? Or have you been enrolled within the past 6 months\?/);
+  for (const label of [
+    'If &ldquo;YES&rdquo; to Question 1 (military status)',
+    'If &ldquo;YES&rdquo; to Questions 2 or 3',
+    'If &ldquo;NO&rdquo; to ALL',
+    'Fast Forward',
+    'Customer FAQs'
+  ]) {
+    assert.ok(view.includes(`<span>${label}</span>`), `Step 3 button "${label}" present`);
+  }
+
+  // Verify Step 4 (Bank Account Verification) & Step 5 (Direct Deposits)
+  assert.match(view, /I show that your account is with[\s\S]*\(Bank Name\)[\s\S]*is this correct\?/);
+  assert.match(view, /Is this a Checking Account\?/);
+  assert.match(view, /To ensure we deposit your funds into the correct bank account, can you please verify your <strong>\(Routing and Account Number\)<\/strong>\?/);
+  for (const label of [
+    'Account is Correct - Continue', 'Account is Incorrect', 'No Account',
+    'Customer FAQ&#39;s', 'Fast Forward', 'Close'
+  ]) {
+    assert.ok(view.includes(`<span>${label}</span>`), `Step 4/5 button "${label}" present`);
+  }
+  assert.match(view, /Do you receive Direct Deposits from your employer going into this account\?/);
+  assert.match(view, /Papercheck Process/);
+  assert.ok(view.includes('<span>Store 40 - Light Verify Process</span>'));
+
+  const { api, els, radios, allGroupRadios, stored } = loadWorksheetHarness();
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 5);
+  assert.equal(api.getWorksheetStep(), 1);
+  assert.equal(els['ws-step-1-panel'].hidden, false);
+  assert.equal(els['ws-step-2-panel'].hidden, true);
+  assert.equal(els['ws-back'].disabled, true);
+
+  // Step 1 -> Step 2 (Verification by Text)
+  radios.find(r => r.value === 'next').checked = true;
+  els['ws-first-name'].value = 'Mrs. Smith';
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 2);
+  assert.equal(els['ws-step-counter'].textContent, '(2/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Verification by Text');
+  assert.equal(els['ws-step-1-panel'].hidden, true);
+  assert.equal(els['ws-step-2-panel'].hidden, false);
+  assert.equal(els['ws-first-name-field'].hidden, false);
+  assert.equal(els['ws-back'].disabled, false);
+  assert.match(els['ws-vbt-confirm-line'].innerHTML, /Mrs\. Smith/);
+  assert.equal(allGroupRadios['ws-step2-action'].find(r => r.value === 'next').checked, true);
+
+  // Step 2 -> Step 3 (Initial Loan Verification Questions)
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 3);
+  assert.equal(els['ws-step-counter'].textContent, '(3/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Initial Loan Verification Questions');
+  assert.equal(els['ws-step-3-panel'].hidden, false);
+  assert.equal(els['ws-next'].disabled, true, 'Step 3 Next disabled until disposition chosen');
+
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = true;
+  api.updateFive9Worksheet();
+  assert.equal(els['ws-next'].disabled, false);
+  assert.equal(api.handleWorksheetAction('yes-q1-military'), '"If "YES" to Question 1 (military status)" step script not captured yet.');
+
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = false;
+  allGroupRadios['ws-step3-action'].find(r => r.value === 'no-to-all').checked = true;
+  els['ws-next'].onclick();
+
+  // Step 4 (Bank Account Verification)
+  assert.equal(api.getWorksheetStep(), 4);
+  assert.equal(els['ws-step-counter'].textContent, '(4/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Bank Account Verification');
+  assert.equal(els['ws-bank-name-field'].hidden, false);
+  assert.match(els['ws-bank-verify-line'].innerHTML, /\(Bank Name\)/);
+  els['ws-bank-name'].value = 'Chase Bank';
+  api.updateFive9Worksheet();
+  assert.match(els['ws-bank-verify-line'].innerHTML, /Chase Bank/);
+  assert.ok(!Object.values(stored).some(v => String(v).includes('Chase Bank')), 'bank name never persisted');
+
+  allGroupRadios['ws-step4-action'].find(r => r.value === 'account-correct').checked = true;
+  els['ws-next'].onclick();
+
+  // Step 5 (Direct Deposits) & Back navigation
+  assert.equal(api.getWorksheetStep(), 5);
+  assert.equal(els['ws-step-counter'].textContent, '(5/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Direct Deposits');
+  assert.equal(els['ws-step-5-panel'].hidden, false);
+  assert.equal(api.handleWorksheetAction('dd-no'), '"No" step script not captured yet.');
+  assert.equal(api.stepBackWorksheet(), 4);
+  assert.equal(api.getWorksheetStep(), 4);
+
+  // Close action resets all customer fields & returns to Step 1
+  api.handleWorksheetAction('close');
+  assert.equal(api.getWorksheetStep(), 1);
+  assert.equal(els['ws-bank-name'].value, '');
+  assert.equal(els['ws-first-name'].value, '');
 });

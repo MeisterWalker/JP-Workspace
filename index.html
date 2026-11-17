@@ -2368,52 +2368,161 @@
             <span>Customer first name</span>
             <input id="ws-first-name" type="text" autocomplete="off" spellcheck="false" placeholder="Not saved">
           </label>
+          <label class="ws-field" id="ws-bank-name-field" for="ws-bank-name" hidden>
+            <span>Bank Name</span>
+            <input id="ws-bank-name" type="text" autocomplete="off" spellcheck="false" placeholder="Not saved">
+          </label>
         </div>
 
         <div class="ws-body">
+          <div class="ws-step-tabs" id="ws-step-tabs" role="tablist" aria-label="Worksheet steps">
+            <button class="btn btn-sm ws-step-tab active" id="ws-step-tab-1" type="button" role="tab" aria-selected="true">1. Greeting</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-2" type="button" role="tab" aria-selected="false">2. Text PIN</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-3" type="button" role="tab" aria-selected="false">3. Loan Questions</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-4" type="button" role="tab" aria-selected="false">4. Bank Verify</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-5" type="button" role="tab" aria-selected="false">5. Direct Deposits</button>
+          </div>
+
           <header class="ws-step-head">
             <p id="ws-step-counter" class="ws-step-counter">(1/107)</p>
             <h2 id="ws-step-title" class="ws-step-title">Customer Greeting</h2>
           </header>
 
-          <div class="ws-greeting-row">
-            <ul class="ws-script">
-              <li id="ws-greeting-line"></li>
+          <div id="ws-step-1-panel" class="ws-step-panel">
+            <div class="ws-greeting-row">
+              <ul class="ws-script">
+                <li id="ws-greeting-line"></li>
+              </ul>
+              <button class="btn btn-sm" id="ws-copy-greeting" type="button">Copy greeting</button>
+            </div>
+
+            <p id="ws-cue" class="ws-cue">(wait for customer concerns)</p>
+
+            <ul id="ws-outbound-rapport" class="ws-script" hidden>
+              <li>&ldquo;Hello, how are you doing today? I am calling to finalize your loan application. Is now a good time for you?&rdquo;</li>
             </ul>
-            <button class="btn btn-sm" id="ws-copy-greeting" type="button">Copy greeting</button>
+
+            <fieldset class="ws-verify">
+              <legend id="ws-verify-legend">Alright, &ldquo;For security reasons I need to verify your identity first.&rdquo;</legend>
+              <label class="ws-check" for="ws-verify-name"><input type="checkbox" id="ws-verify-name"><span>&ldquo;May I please have your <strong>First</strong> and <strong>Last</strong> name as it appears on your account?&rdquo;</span></label>
+              <label class="ws-check" for="ws-verify-email"><input type="checkbox" id="ws-verify-email"><span>&ldquo;Can you provide the email address?&rdquo;</span></label>
+              <label class="ws-check" for="ws-verify-phone"><input type="checkbox" id="ws-verify-phone"><span>&ldquo;Can you provide the cell phone number on your application?&rdquo;</span></label>
+              <label class="ws-check" for="ws-verify-ssn"><input type="checkbox" id="ws-verify-ssn"><span>&ldquo;Please confirm the last 4 digits of your SSN.&rdquo;</span></label>
+              <p id="ws-verify-progress" class="ws-verify-progress">0/4 verified</p>
+            </fieldset>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-action-next"><input type="radio" name="ws-action" id="ws-action-next" value="next"><span>Next</span></label>
+                <label class="ws-radio" for="ws-action-no-ssn"><input type="radio" name="ws-action" id="ws-action-no-ssn" value="no-ssn"><span>I dont want to give my SSN</span></label>
+                <label class="ws-radio" for="ws-action-customer-faqs"><input type="radio" name="ws-action" id="ws-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-action-fast-forward"><input type="radio" name="ws-action" id="ws-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-action-supervisor-request"><input type="radio" name="ws-action" id="ws-action-supervisor-request" value="supervisor-request"><span>Supervisor Request</span></label>
+                <label class="ws-radio" for="ws-action-tc-loan-origination"><input type="radio" name="ws-action" id="ws-action-tc-loan-origination" value="tc-loan-origination"><span>Terms &amp; Conditions - Loan Origination / New Terms</span></label>
+                <label class="ws-radio" for="ws-action-tc-loan-transfers"><input type="radio" name="ws-action" id="ws-action-tc-loan-transfers" value="tc-loan-transfers"><span>Terms &amp; Conditions - Loan Transfers</span></label>
+                <label class="ws-radio" for="ws-action-tc-top-ups"><input type="radio" name="ws-action" id="ws-action-tc-top-ups" value="tc-top-ups"><span>Terms &amp; Conditions - Top Up&#39;s</span></label>
+                <label class="ws-radio" for="ws-action-tc-auto-fund"><input type="radio" name="ws-action" id="ws-action-tc-auto-fund" value="tc-auto-fund"><span>Terms &amp; Conditions - Auto Fund</span></label>
+                <label class="ws-radio" for="ws-action-voicemail"><input type="radio" name="ws-action" id="ws-action-voicemail" value="voicemail"><span>Voicemail</span></label>
+                <label class="ws-radio" for="ws-action-wire-transfer"><input type="radio" name="ws-action" id="ws-action-wire-transfer" value="wire-transfer"><span>Wire Transfer</span></label>
+              </div>
+            </fieldset>
           </div>
 
-          <p id="ws-cue" class="ws-cue">(wait for customer concerns)</p>
+          <div id="ws-step-2-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;For security purposes, I will be sending you a &ldquo;PIN&rdquo; number via text message. Once you receive the pin number, please read it back to me.&rdquo;</li>
+            </ul>
 
-          <ul id="ws-outbound-rapport" class="ws-script" hidden>
-            <li>&ldquo;Hello, how are you doing today? I am calling to finalize your loan application. Is now a good time for you?&rdquo;</li>
-          </ul>
+            <p class="ws-condition-heading">If customer confirms the &ldquo;PIN&rdquo;:</p>
+            <p id="ws-vbt-confirm-line" class="ws-speech-line">&ldquo;Thank you for confirming the pin number <strong class="ws-var ws-var--missing">(Mr/Mrs Customers Name)</strong>&rdquo;</p>
 
-          <fieldset class="ws-verify">
-            <legend id="ws-verify-legend">Alright, &ldquo;For security reasons I need to verify your identity first.&rdquo;</legend>
-            <label class="ws-check" for="ws-verify-name"><input type="checkbox" id="ws-verify-name"><span>&ldquo;May I please have your <strong>First</strong> and <strong>Last</strong> name as it appears on your account?&rdquo;</span></label>
-            <label class="ws-check" for="ws-verify-email"><input type="checkbox" id="ws-verify-email"><span>&ldquo;Can you provide the email address?&rdquo;</span></label>
-            <label class="ws-check" for="ws-verify-phone"><input type="checkbox" id="ws-verify-phone"><span>&ldquo;Can you provide the cell phone number on your application?&rdquo;</span></label>
-            <label class="ws-check" for="ws-verify-ssn"><input type="checkbox" id="ws-verify-ssn"><span>&ldquo;Please confirm the last 4 digits of your SSN.&rdquo;</span></label>
-            <p id="ws-verify-progress" class="ws-verify-progress">0/4 verified</p>
-          </fieldset>
+            <hr class="ws-divider">
 
-          <fieldset class="ws-actions">
-            <legend>Next action</legend>
-            <div class="ws-actions-grid">
-              <label class="ws-radio" for="ws-action-next"><input type="radio" name="ws-action" id="ws-action-next" value="next"><span>Next</span></label>
-              <label class="ws-radio" for="ws-action-no-ssn"><input type="radio" name="ws-action" id="ws-action-no-ssn" value="no-ssn"><span>I dont want to give my SSN</span></label>
-              <label class="ws-radio" for="ws-action-customer-faqs"><input type="radio" name="ws-action" id="ws-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
-              <label class="ws-radio" for="ws-action-fast-forward"><input type="radio" name="ws-action" id="ws-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
-              <label class="ws-radio" for="ws-action-supervisor-request"><input type="radio" name="ws-action" id="ws-action-supervisor-request" value="supervisor-request"><span>Supervisor Request</span></label>
-              <label class="ws-radio" for="ws-action-tc-loan-origination"><input type="radio" name="ws-action" id="ws-action-tc-loan-origination" value="tc-loan-origination"><span>Terms &amp; Conditions - Loan Origination / New Terms</span></label>
-              <label class="ws-radio" for="ws-action-tc-loan-transfers"><input type="radio" name="ws-action" id="ws-action-tc-loan-transfers" value="tc-loan-transfers"><span>Terms &amp; Conditions - Loan Transfers</span></label>
-              <label class="ws-radio" for="ws-action-tc-top-ups"><input type="radio" name="ws-action" id="ws-action-tc-top-ups" value="tc-top-ups"><span>Terms &amp; Conditions - Top Up&#39;s</span></label>
-              <label class="ws-radio" for="ws-action-tc-auto-fund"><input type="radio" name="ws-action" id="ws-action-tc-auto-fund" value="tc-auto-fund"><span>Terms &amp; Conditions - Auto Fund</span></label>
-              <label class="ws-radio" for="ws-action-voicemail"><input type="radio" name="ws-action" id="ws-action-voicemail" value="voicemail"><span>Voicemail</span></label>
-              <label class="ws-radio" for="ws-action-wire-transfer"><input type="radio" name="ws-action" id="ws-action-wire-transfer" value="wire-transfer"><span>Wire Transfer</span></label>
-            </div>
-          </fieldset>
+            <p class="ws-condition-heading">If customer cannot confirm the &ldquo;PIN&rdquo;:</p>
+            <p class="ws-instruction">Agent should make another attempt to send the <strong>&ldquo;Pin&rdquo;</strong>. If the customer is still unable to verify the <strong>&ldquo;Pin&rdquo;</strong>, the agent can proceed with the loan process, but must follow <strong>&ldquo;Verification by Text Requirements&rdquo;</strong> below.</p>
+            <p class="ws-note"><strong class="ws-compliance">*NOTE:</strong> There are times when a <strong>&ldquo;Pin&rdquo;</strong> can be delayed in being received by the customer. Agents should double check if the customer has received the <strong>&ldquo;Pin&rdquo;</strong> before ending the call.</p>
+
+            <hr class="ws-divider">
+
+            <p class="ws-condition-heading">Verification by Text Requirements:</p>
+            <ul class="ws-script ws-req-list">
+              <li>VBT is required for <strong>All Non-Auto Fund</strong> accounts.</li>
+              <li>VBT is required for <strong>Auto Fund accounts when direct contact is made</strong>.</li>
+              <li><strong>VBT via Live Chat:</strong> If a customer is unable to provide the <strong>Verification Pin</strong> during the text verification process via <strong>Live Chat</strong>, the customer is required to call the contact center directly to complete the loan process.</li>
+              <li>If the customer in <strong>ANY STORE</strong> is unable to provide <strong>Verification PIN</strong> during the text verification process, the agent is required to flag the customer with <strong>VBT PIN Failed</strong>.</li>
+              <li>If the customer in any of the <strong class="ws-compliance">FOLLOWING STORES</strong> is unable to provide the <strong>Verification Pin</strong> during the text verification process, the application must be <strong class="ws-compliance">Manually Verified</strong>, and the agent is required to flag the customer with <strong>VBT Pin Failed</strong>.</li>
+            </ul>
+            <p class="ws-store-list">Store 02 - VIP RC Premium, Store 11 - VIP RC, Store 12 - VIP RC, Store 39 - AF, Store 40 - LV, Store 57 - AF Premium, Store 60 - VIP 11, Store 61 - VIP 12, Store 65 - AF Monthly, Store 66 - LV Monthly, Store 68 - AF Premium Monthly, Store 72 - VIP Premium 02, Store 73- VIP AF, Store 77- Direct Mail AF, Store 78- Direct Mail AF Monthly.</p>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step2-action-next"><input type="radio" name="ws-step2-action" id="ws-step2-action-next" value="next" checked><span>Continue to Initial Loan Verification Questions</span></label>
+                <label class="ws-radio" for="ws-step2-action-customer-faqs"><input type="radio" name="ws-step2-action" id="ws-step2-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step2-action-fast-forward"><input type="radio" name="ws-step2-action" id="ws-step2-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-3-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;I am required to ask some simple yes or no questions.&rdquo;</li>
+              <li><strong>Question 1:</strong> &ldquo;Are you an active member of the military or the spouse or dependent of an active member of the military?&rdquo;</li>
+              <li><strong>Question 2:</strong> &ldquo;Are you currently in Bankruptcy or are you planning to file for Bankruptcy soon?&rdquo;</li>
+              <li><strong>Question 3:</strong> &ldquo;Are you currently enrolled or planning to enroll in Debt Management Services? Or have you been enrolled within the past 6 months?&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step3-action-yes-q1-military"><input type="radio" name="ws-step3-action" id="ws-step3-action-yes-q1-military" value="yes-q1-military"><span>If &ldquo;YES&rdquo; to Question 1 (military status)</span></label>
+                <label class="ws-radio" for="ws-step3-action-yes-q2-q3"><input type="radio" name="ws-step3-action" id="ws-step3-action-yes-q2-q3" value="yes-q2-q3"><span>If &ldquo;YES&rdquo; to Questions 2 or 3</span></label>
+                <label class="ws-radio" for="ws-step3-action-no-to-all"><input type="radio" name="ws-step3-action" id="ws-step3-action-no-to-all" value="no-to-all"><span>If &ldquo;NO&rdquo; to ALL</span></label>
+                <label class="ws-radio" for="ws-step3-action-fast-forward"><input type="radio" name="ws-step3-action" id="ws-step3-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step3-action-customer-faqs"><input type="radio" name="ws-step3-action" id="ws-step3-action-customer-faqs" value="customer-faqs"><span>Customer FAQs</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-4-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li id="ws-bank-verify-line">&ldquo;I show that your account is with <strong class="ws-var ws-var--missing">(Bank Name)</strong>, is this correct?&rdquo;</li>
+              <li>&ldquo;Is this a Checking Account?&rdquo;</li>
+              <li>&ldquo;To ensure we deposit your funds into the correct bank account, can you please verify your <strong>(Routing and Account Number)</strong>?&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step4-action-account-correct"><input type="radio" name="ws-step4-action" id="ws-step4-action-account-correct" value="account-correct"><span>Account is Correct - Continue</span></label>
+                <label class="ws-radio" for="ws-step4-action-account-incorrect"><input type="radio" name="ws-step4-action" id="ws-step4-action-account-incorrect" value="account-incorrect"><span>Account is Incorrect</span></label>
+                <label class="ws-radio" for="ws-step4-action-no-account"><input type="radio" name="ws-step4-action" id="ws-step4-action-no-account" value="no-account"><span>No Account</span></label>
+                <label class="ws-radio" for="ws-step4-action-customer-faqs"><input type="radio" name="ws-step4-action" id="ws-step4-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step4-action-fast-forward"><input type="radio" name="ws-step4-action" id="ws-step4-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step4-action-close"><input type="radio" name="ws-step4-action" id="ws-step4-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-5-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;Do you receive Direct Deposits from your employer going into this account?&rdquo;</li>
+            </ul>
+            <p class="ws-note"><strong class="ws-compliance">*NOTE:</strong> If customer states that they do not have Direct Deposit, select <strong>&ldquo;No&rdquo;</strong>, and proceed to the <strong>&ldquo;Papercheck Process&rdquo;</strong>.</p>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step5-action-dd-yes"><input type="radio" name="ws-step5-action" id="ws-step5-action-dd-yes" value="dd-yes"><span>Yes</span></label>
+                <label class="ws-radio" for="ws-step5-action-dd-no"><input type="radio" name="ws-step5-action" id="ws-step5-action-dd-no" value="dd-no"><span>No</span></label>
+                <label class="ws-radio" for="ws-step5-action-customer-faqs"><input type="radio" name="ws-step5-action" id="ws-step5-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step5-action-fast-forward"><input type="radio" name="ws-step5-action" id="ws-step5-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step5-action-store-40-lv"><input type="radio" name="ws-step5-action" id="ws-step5-action-store-40-lv" value="store-40-lv"><span>Store 40 - Light Verify Process</span></label>
+                <label class="ws-radio" for="ws-step5-action-close"><input type="radio" name="ws-step5-action" id="ws-step5-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
 
           <div class="ws-footer">
             <div class="ws-footer-nav">
