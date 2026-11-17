@@ -3580,6 +3580,13 @@ test('Phone Desk ADDITIONAL NOTES under Others category renders 9 checklist opti
   assert.equal(addNote.title, 'ADDITIONAL NOTES');
   assert.equal(addNote.checklistItems.length, 9);
 
+  // Active Template dropdown includes Others (1) -> ADDITIONAL NOTES
+  makeNode('notes-template-select', 'SELECT');
+  h.context.populateNotesTemplateSelect();
+  const othersGroup = els['notes-template-select'].children.find(g => g.tagName === 'OPTGROUP' && g.label === 'Others (1)');
+  assert.ok(othersGroup, 'Active Template dropdown renders Others (1) optgroup');
+  assert.equal(othersGroup.children.some(o => o.value === 'note-additional-notes' && o.textContent === 'ADDITIONAL NOTES'), true);
+
   // Blocked initially until at least one checkbox is selected
   h.api.selectEpicNote('note-additional-notes');
   assert.equal(els['note-output'].value, '');

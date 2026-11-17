@@ -7216,7 +7216,7 @@ function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   placeholderOpt.textContent = 'Select a notation template...';
   select.appendChild(placeholderOpt);
 
-  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions'];
+  const categories = ['Payments & Banking', 'Verification & Underwriting', 'Account Servicing & Legal', 'Settlements', 'Call Dispositions', 'Others'];
   categories.forEach(cat => {
     const inCat = filteredNotes.filter(n => n.category === cat);
     if (inCat.length > 0) {
