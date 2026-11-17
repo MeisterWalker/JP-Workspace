@@ -2382,10 +2382,17 @@ if ($('copy-fu-notation')) {
 function formatSkipPaymentDate(dateStr) {
   const raw = String(dateStr || '').trim();
   if (!raw) return '';
-  if (responseDate(raw)) return formatDateMMDDYYYY(raw);
-  const usMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (responseDate(raw)) return responseDate(raw);
+  const usMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
   if (usMatch) {
-    return `${usMatch[1].padStart(2, '0')}/${usMatch[2].padStart(2, '0')}/${usMatch[3]}`;
+    const month = Number(usMatch[1]);
+    const day = Number(usMatch[2]);
+    const rawYear = usMatch[3];
+    const year = rawYear.length === 2 ? 2000 + Number(rawYear) : Number(rawYear);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${String(year).slice(-2)}`;
+    }
   }
   return '';
 }
@@ -5233,15 +5240,13 @@ const availableEpicNotes = epicNotesData.filter(n => !COLLECTIONS_EXCLUDED_IDS.h
 
 // Financial & Note Helper Functions
 function formatNoteDate(dateStr) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    const today = new Date();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const yyyy = today.getFullYear();
-    return `${mm}/${dd}/${yyyy}`;
-  }
-  const [yyyy, mm, dd] = dateStr.split('-');
-  return `${mm.padStart(2, '0')}/${dd.padStart(2, '0')}/${yyyy}`;
+  const formatted = formatSkipPaymentDate(dateStr);
+  if (formatted) return formatted;
+  const today = new Date();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const yy = String(today.getFullYear()).slice(-2);
+  return `${mm}/${dd}/${yy}`;
 }
 
 
@@ -5659,7 +5664,7 @@ function formatNotationWithTitle(subjectTitle, bodyText) {
 
 function generatePifQuoteNote({ amount, date, decision, pendingNotify = 'NA' }) {
   const money = responseAmount(amount);
-  const quoteDate = responseDate(date) ? formatDateMMDDYYYY(date) : '';
+  const quoteDate = responseDate(date);
   const decisionValue = decision === 'Accepted' || decision === 'Declined' ? decision : '';
   if (!money || !quoteDate || !decisionValue) return '';
   const pending = String(pendingNotify ?? '').trim() || 'NA';
@@ -6685,11 +6690,20 @@ function updateDynamicNote(note) {
     const val = getTemplateValue(note.id, p.raw);
     const strVal = String(val ?? '').trim();
     const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
+    const isDateField = p.type === 'date';
+    const formattedDateVal = isDateField ? formatSkipPaymentDate(strVal) : '';
     const isValid = isManagedFee
       ? isValidManagedFeeValue(strVal)
-      : (p.type === 'currency' ? hasCurrencyDigits(strVal) : Boolean(strVal));
+      : (p.type === 'currency'
+        ? hasCurrencyDigits(strVal)
+        : (isDateField ? Boolean(formattedDateVal) : Boolean(strVal)));
     if (isValid) {
-      const resolvedVal = isManagedFee && normalizeManagedFeeInput(strVal) === 'NA' ? 'NA' : val;
+      let resolvedVal = val;
+      if (isManagedFee && normalizeManagedFeeInput(strVal) === 'NA') {
+        resolvedVal = 'NA';
+      } else if (isDateField) {
+        resolvedVal = formattedDateVal;
+      }
       text = text.replaceAll(p.raw, resolvedVal);
     }
     const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;

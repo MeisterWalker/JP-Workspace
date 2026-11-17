@@ -139,22 +139,22 @@ test('PAY IN FULL notation keeps exact amount, date, and nine-line format', () =
   const { api } = loadApp();
   const note = api.generatePifNote({ requestDate: '2026-11-15', processDate: '2026-11-16', pifAmount: '100.25' });
   assert.equal(note.split('\n').length, 9);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/15\/2026/);
-  assert.match(note, /PIF Processing Date: 11\/16\/2026\nPIF Amount: \$100.25/);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/15\/26/);
+  assert.match(note, /PIF Processing Date: 11\/16\/26\nPIF Amount: \$100.25/);
 });
 test('PIF QUOTE notation reuses entered values and defaults pending payment to NA', () => {
   const { api } = loadApp();
   const note = api.generatePifQuoteNote({ amount: '1189.33', date: '2026-11-16', decision: 'Declined' });
   assert.equal(note.split('\n').length, 5);
   assert.match(note, /^PIF QUOTE \(PENDING AND EXISTING LOANS\)\nCustomer Requested Pay in Full Quote\n/);
-  assert.match(note, /Advised PIF amount is: \$1,189\.33 for pay off date of 11\/16\/2026, advised customer quote is only good for the date quoted, as interest is accrued daily, and offered to set up payment for the customer\./);
+  assert.match(note, /Advised PIF amount is: \$1,189\.33 for pay off date of 11\/16\/26, advised customer quote is only good for the date quoted, as interest is accrued daily, and offered to set up payment for the customer\./);
   assert.match(note, /Did Customer Accept\/Decline to Set Up PIF: Declined/);
   assert.match(note, /Notified Customer of Pending Payment \(if applicable\): NA$/);
 });
 test('PIF QUOTE notation tracks input changes and rejects incomplete input', () => {
   const { api } = loadApp();
   const accepted = api.generatePifQuoteNote({ amount: '752.30', date: '2026-11-03', decision: 'Accepted', pendingNotify: 'Card ending 4242' });
-  assert.match(accepted, /Advised PIF amount is: \$752\.30 for pay off date of 11\/03\/2026/);
+  assert.match(accepted, /Advised PIF amount is: \$752\.30 for pay off date of 11\/03\/26/);
   assert.match(accepted, /Did Customer Accept\/Decline to Set Up PIF: Accepted/);
   assert.match(accepted, /Notified Customer of Pending Payment \(if applicable\): Card ending 4242$/);
   assert.equal(api.generatePifQuoteNote({ amount: '1.00', date: '2026-11-16', decision: 'Accepted', pendingNotify: '   ' }).split('\n').pop(), 'Notified Customer of Pending Payment (if applicable): NA');
@@ -179,7 +179,7 @@ test('Pay in Full notation preserves entered method, disclosure, fees, and autho
     authEmailSent: 'Y'
   });
   assert.equal(note.split('\n').length, 9);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/03\/2026\nPIF Processing Date: 11\/04\/2026\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
   const no = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '752.30', disclosureRead: 'N', authEmailSent: 'N' });
   assert.match(no, /PAYMENT DISCLOSURE READ: N/);
   assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
@@ -3020,7 +3020,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   assert.equal(api.makeSkipPaymentScript({ origDate: '2026-11-09' }), '');
   assert.equal(api.makeSkipPaymentNotation({ origDate: '2026-11-02' }), '');
 
-  const expectedScript = 'As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of 11/09/2026, this payment will be added to the last payment on your payment schedule for 12/15/2026. Making the final payment $1,235.00. Your confirmation is required in order to process this request. Please note that your next scheduled payment is 11/16/2026 for $89.66. If you need further assistance, please contact us at (844) 446-4686';
+  const expectedScript = 'As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of 11/09/26, this payment will be added to the last payment on your payment schedule for 12/15/26. Making the final payment $1,235.00. Your confirmation is required in order to process this request. Please note that your next scheduled payment is 11/16/26 for $89.66. If you need further assistance, please contact us at (844) 446-4686';
   assert.equal(api.makeSkipPaymentScript({
     origDate: '2026-11-09',
     finalDate: '2026-12-15',
@@ -3032,9 +3032,9 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
 
   const expectedNotation = [
     'SKIP PAYMENT',
-    'Customer Requested to Skip Payment Date of: 11/02/2026.',
+    'Customer Requested to Skip Payment Date of: 11/02/26.',
     'Advised Payment Skipped is a one-time courtesy: Y',
-    'Advised Skip Payment is being Added to the Final Payment on: Y 03/26/2027 for the amount of $1,200.00',
+    'Advised Skip Payment is being Added to the Final Payment on: Y 03/26/27 for the amount of $1,200.00',
     'Advised Customer of the Next Payment Due Date and Amount: Y',
     'SKIP PAYMENT EMAIL SENT: Y'
   ].join('\n');
@@ -3065,7 +3065,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   assert.equal(els['copy-sp-script'].disabled, false);
   assert.equal(els['copy-sp-notation'].disabled, false);
   assert.equal(els['sp-script-text'].textContent, expectedScript);
-  assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/2026\./);
+  assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/26\./);
 
   // Brand quick-ref sync populates #sp-phone automatically
   api.syncBrandQuickRefStrips('Birch Lending');
@@ -3212,4 +3212,118 @@ test('Phone Desk RESCHEDULE PAYMENT Managed Fees supports NA without $ prefix an
   h.context.updateNotes();
   assert.equal(els['note-managedfees-no-amendments'].getAttribute('aria-pressed'), 'false');
   assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): Custom amendment note \$10\.00\n/);
+});
+
+test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD date inputs to MM/DD/YY', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) { (listeners[node.id] ||= {})[name] = fn; },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+  makeNode('note-reqdate', 'INPUT', { value: '2026-11-17' });
+  makeNode('note-procdate', 'INPUT', { value: '2026-11-18' });
+  makeNode('note-pifamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-epicamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-originterest', 'INPUT', { value: '$' });
+  makeNode('note-paymethod', 'SELECT', { value: 'ACH' });
+  makeNode('note-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('note-pendingnotify', 'SELECT', { value: 'NA' });
+  makeNode('note-authemail', 'SELECT', { value: 'Y' });
+  makeNode('note-managedfees', 'INPUT', { value: '' });
+  makeNode('note-managedfees-no-amendments', 'BUTTON');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // Date normalizer calendar/leap-year checks
+  assert.equal(h.api.formatSkipPaymentDate('2024-02-29'), '02/29/24');
+  assert.equal(h.api.formatSkipPaymentDate('02/29/2024'), '02/29/24');
+  assert.equal(h.api.formatSkipPaymentDate('2025-02-29'), '');
+  assert.equal(h.api.formatSkipPaymentDate('02/29/2025'), '');
+
+  // 1. ACH REVOKE - SINGLE PAYMENT formats both date inputs as MM/DD/YY (never raw YYYY-MM-DD)
+  h.api.selectEpicNote('note-ach-revoke-single-payment');
+  els['dyn-field-0'].value = '2026-11-17';
+  listeners['dyn-field-0'].input({ target: els['dyn-field-0'] });
+  els['dyn-field-1'].value = '2026-11-20';
+  listeners['dyn-field-1'].input({ target: els['dyn-field-1'] });
+  const revokeYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  revokeYnGroups.forEach(group => {
+    const btnY = group.children[0];
+    if (!/\bactive\b/.test(btnY.className || '') && !btnY.classList.contains('active')) btnY.onclick();
+  });
+
+  assert.match(els['note-output'].value, /Customer requested ACH Revocation Only for Next Upcoming Payment on 11\/17\/26/);
+  assert.match(els['note-output'].value, /Payment due on 11\/20\/26 was changed from ACH to Debit\./);
+  assert.doesNotMatch(els['note-output'].value, /\b2026-11-/);
+
+  // 2. RESCHEDULE PAYMENT formats all 3 date inputs as MM/DD/YY
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-reschedule-payment');
+  els['dyn-field-0'].value = '2026-11-02';
+  listeners['dyn-field-0'].input({ target: els['dyn-field-0'] });
+  els['dyn-field-1'].value = '2026-11-11';
+  listeners['dyn-field-1'].input({ target: els['dyn-field-1'] });
+  els['dyn-field-2'].value = '2026-11-18';
+  listeners['dyn-field-2'].input({ target: els['dyn-field-2'] });
+  const reschedYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  reschedYnGroups.forEach(group => {
+    const btnY = group.children[0];
+    if (!/\bactive\b/.test(btnY.className || '') && !btnY.classList.contains('active')) btnY.onclick();
+  });
+  els['dyn-field-4-na-btn'].onclick();
+
+  assert.match(els['note-output'].value, /Customer Requested to Reschedule Payment from: 11\/02\/26 to 11\/11\/26\./);
+  assert.match(els['note-output'].value, /Advised Customer Next Scheduled Payment is: 11\/18\/26/);
+  assert.doesNotMatch(els['note-output'].value, /\b2026-11-/);
+
+  // 3. PAY IN FULL Phone Desk form formats Request Date and Processing Date as MM/DD/YY
+  h.api.selectEpicNote('note-pay-in-full');
+  assert.match(els['note-output'].value, /Customer requested to Pay in Full on 11\/17\/26/);
+  assert.match(els['note-output'].value, /PIF Processing Date: 11\/18\/26/);
+  assert.doesNotMatch(els['note-output'].value, /11\/17\/2026|11\/18\/2026|2026-11-/);
 });
