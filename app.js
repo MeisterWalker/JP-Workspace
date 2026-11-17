@@ -117,6 +117,82 @@ function getWorkspaceFont() {
   }
 })();
 
+// --- 1C. COLOR PALETTE CONTROLLER & PERSISTENCE ---
+const PALETTE_STORAGE_KEY = 'jp-workspace.palette.v1';
+const WORKSPACE_PALETTES = ['default', 'pink', 'ocean', 'emerald', 'violet'];
+const WORKSPACE_PALETTE_LABELS = {
+  default: 'Coral & Slate',
+  pink: 'Rose Quartz (Pink)',
+  ocean: 'Ocean Sapphire',
+  emerald: 'Emerald Sage',
+  violet: 'Royal Amethyst'
+};
+
+function normalizeWorkspacePalette(paletteId) {
+  const normalized = String(paletteId || '').trim().toLowerCase();
+  return WORKSPACE_PALETTES.includes(normalized) ? normalized : 'default';
+}
+
+function applyWorkspacePalette(paletteId) {
+  const normalized = normalizeWorkspacePalette(paletteId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.palette = normalized;
+  }
+  const select = document.getElementById('palette-select');
+  if (select) {
+    select.value = normalized;
+    const label = WORKSPACE_PALETTE_LABELS[normalized] || WORKSPACE_PALETTE_LABELS.default;
+    select.title = `Workspace color theme: ${label}`;
+    if (typeof select.setAttribute === 'function') {
+      select.setAttribute('aria-label', `Select workspace color theme (current: ${label})`);
+    }
+  }
+  return normalized;
+}
+
+function setWorkspacePalette(paletteId) {
+  const applied = applyWorkspacePalette(paletteId);
+  try {
+    localStorage.setItem(PALETTE_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspacePalette() {
+  const root = document.documentElement;
+  return normalizeWorkspacePalette(root && root.dataset ? root.dataset.palette : 'default');
+}
+
+(() => {
+  let savedPalette = 'default';
+  try {
+    const urlPalette = new URLSearchParams(window.location?.search || '').get('palette');
+    if (urlPalette) {
+      savedPalette = normalizeWorkspacePalette(urlPalette);
+    } else {
+      const stored = localStorage.getItem(PALETTE_STORAGE_KEY);
+      if (stored) savedPalette = normalizeWorkspacePalette(stored);
+    }
+  } catch { }
+  applyWorkspacePalette(savedPalette);
+
+  const select = document.getElementById('palette-select');
+  if (select && typeof select.addEventListener === 'function') {
+    select.addEventListener('change', event => {
+      const targetValue = event && event.target ? event.target.value : select.value;
+      setWorkspacePalette(targetValue);
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === PALETTE_STORAGE_KEY) {
+        applyWorkspacePalette(event.newValue || 'default');
+      }
+    });
+  }
+})();
+
 // --- 2. FIVE9 CHAT TRANSCRIPT PARSER & FORMATTER ---
 function parseTranscript(raw) {
   const entries = [], names = [];
@@ -9330,6 +9406,9 @@ if (typeof module !== 'undefined' && module.exports) {
     WORKSPACE_FONTS,
     setWorkspaceFont,
     getWorkspaceFont,
+    WORKSPACE_PALETTES,
+    setWorkspacePalette,
+    getWorkspacePalette,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

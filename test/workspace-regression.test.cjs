@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
 function loadApp(customEls = null, initialStorage = null) {
-  const stored = initialStorage ? { ...initialStorage } : {}, events = {}, root = { dataset: {}, style: {} };
+  const stored = initialStorage ? { ...initialStorage } : {}, events = {}, windowListeners = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
   const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
   const context = {
@@ -17,7 +17,16 @@ function loadApp(customEls = null, initialStorage = null) {
       getElementById: id => (customEls && customEls[id]) || (id === 'theme-toggle' ? themeButton : null),
       querySelectorAll: () => [], querySelector: () => null, addEventListener() { }
     },
-    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() { } },
+    window: {
+      addEventListener(name, fn) {
+        if (!windowListeners[name]) {
+          windowListeners[name] = [];
+          events[name] = ev => windowListeners[name].forEach(handler => handler(ev));
+        }
+        windowListeners[name].push(fn);
+      },
+      scrollTo() { }
+    },
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => stored[key], setItem: (key, value) => { stored[key] = value; } },
     URLSearchParams, URL, Intl, Date,
@@ -2684,4 +2693,98 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
   restored.events.storage({ key: 'jp-workspace.font.v1', newValue: 'mono' });
   assert.equal(restored.root.dataset.font, 'mono');
   assert.equal(restoredSelect.value, 'mono');
+});
+
+test('Color palette switcher defaults to Coral & Slate, switches across Pink and complementary themes, meets WCAG AA contrast, and persists in localStorage', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  assert.match(html, /id="palette-select"[^>]*class="config-select palette-picker-select"/);
+  assert.match(html, /<option value="default" selected>Coral &amp; Slate<\/option>/);
+  assert.match(html, /<option value="pink">Rose Quartz \(Pink\)<\/option>/);
+  assert.match(html, /<option value="ocean">Ocean Sapphire<\/option>/);
+  assert.match(html, /<option value="emerald">Emerald Sage<\/option>/);
+  assert.match(html, /<option value="violet">Royal Amethyst<\/option>/);
+
+  const luminance = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return ch[0] * 0.2126 + ch[1] * 0.7152 + ch[2] * 0.0722;
+  };
+  const contrastRatio = (a, b) => {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const extractToken = (block, name) => block.match(new RegExp(`--${name}:\\s*(#[a-f0-9]{6})`, 'i'))[1];
+
+  for (const palette of ['pink', 'ocean', 'emerald', 'violet']) {
+    const lightRe = new RegExp(`:root\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const darkRe = new RegExp(`:root\\[data-theme="dark"\\]\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const lightMatch = css.match(lightRe);
+    const darkMatch = css.match(darkRe);
+    assert.ok(lightMatch, `missing light CSS block for palette ${palette}`);
+    assert.ok(darkMatch, `missing dark CSS block for palette ${palette}`);
+
+    for (const [mode, block] of [['light', lightMatch[1]], ['dark', darkMatch[1]]]) {
+      const bgApp = extractToken(block, 'bg-app');
+      const bgSubtle = extractToken(block, 'bg-subtle');
+      const textPrimary = extractToken(block, 'text-primary');
+      const textSecondary = extractToken(block, 'text-secondary');
+      const textMuted = extractToken(block, 'text-muted');
+      const accent = extractToken(block, 'accent');
+      const accentHover = extractToken(block, 'accent-hover');
+      const accentText = extractToken(block, 'accent-text');
+
+      assert.ok(contrastRatio(textPrimary, bgApp) >= 4.5, `${palette} ${mode} text-primary contrast`);
+      assert.ok(contrastRatio(textSecondary, bgApp) >= 4.5, `${palette} ${mode} text-secondary contrast`);
+      assert.ok(contrastRatio(textMuted, bgSubtle) >= 4.5, `${palette} ${mode} text-muted contrast`);
+      assert.ok(contrastRatio(accentText, accent) >= 4.5, `${palette} ${mode} accent button contrast`);
+      assert.ok(contrastRatio(accentText, accentHover) >= 4.5, `${palette} ${mode} accent hover contrast`);
+    }
+  }
+
+  const paletteHandlers = [];
+  const attrs = {};
+  const paletteSelect = {
+    value: 'default',
+    title: '',
+    setAttribute(k, v) { attrs[k] = v; },
+    addEventListener(name, fn) { if (name === 'change') paletteHandlers.push(fn); }
+  };
+
+  const h = loadApp({ 'palette-select': paletteSelect });
+  assert.deepEqual([...h.api.WORKSPACE_PALETTES], ['default', 'pink', 'ocean', 'emerald', 'violet']);
+  assert.equal(h.root.dataset.palette, 'default');
+  assert.equal(h.api.getWorkspacePalette(), 'default');
+  assert.equal(paletteSelect.value, 'default');
+  assert.equal(paletteHandlers.length, 1);
+
+  paletteSelect.value = 'pink';
+  paletteHandlers[0]({ target: paletteSelect });
+  assert.equal(h.root.dataset.palette, 'pink');
+  assert.equal(h.api.getWorkspacePalette(), 'pink');
+  assert.equal(h.stored['jp-workspace.palette.v1'], 'pink');
+  assert.match(attrs['aria-label'], /Rose Quartz \(Pink\)/);
+
+  for (const next of ['ocean', 'emerald', 'violet', 'default']) {
+    assert.equal(h.api.setWorkspacePalette(next), next);
+    assert.equal(h.root.dataset.palette, next);
+    assert.equal(paletteSelect.value, next);
+    assert.equal(h.stored['jp-workspace.palette.v1'], next);
+  }
+
+  assert.equal(h.api.setWorkspacePalette('unknown-color'), 'default');
+  assert.equal(h.root.dataset.palette, 'default');
+  assert.equal(paletteSelect.value, 'default');
+  assert.equal(h.stored['jp-workspace.palette.v1'], 'default');
+
+  const restoredSelect = { value: 'default', title: '', setAttribute() { }, addEventListener() { } };
+  const restored = loadApp({ 'palette-select': restoredSelect }, { 'jp-workspace.palette.v1': 'pink' });
+  assert.equal(restored.root.dataset.palette, 'pink');
+  assert.equal(restoredSelect.value, 'pink');
+  assert.equal(restored.api.getWorkspacePalette(), 'pink');
+
+  restored.events.storage({ key: 'jp-workspace.palette.v1', newValue: 'violet' });
+  assert.equal(restored.root.dataset.palette, 'violet');
+  assert.equal(restoredSelect.value, 'violet');
 });
