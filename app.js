@@ -33,6 +33,7 @@
     if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
   }
   apply(preference || (media?.matches ? 'dark' : 'light'));
+  apply(preference || 'light');
   if (button) {
     button.addEventListener('click', () => {
       preference = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -164,6 +165,333 @@ function responseDate(value) {
   if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return '';
   return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${String(year).slice(-2)}`;
 }
+function normalizeCurrencyInput(value) {
+  const cleaned = String(value ?? '').replace(/\$/g, '').trimStart();
+  return '$' + cleaned;
+}
+
+function hasCurrencyDigits(value) {
+  return Boolean(String(value ?? '').trim().replace(/^\$\s*/, ''));
+}
+
+function formatCurrencyOnBlur(value) {
+  const normalized = normalizeCurrencyInput(value);
+  if (!hasCurrencyDigits(normalized)) return '$';
+  const cents = parseCents(normalized);
+  if (cents > 0) return formatCurrency(cents);
+  return normalized;
+}
+
+function attachCurrencyInput(input) {
+  if (!input || input.dataset?.currencyAttached === 'true') return;
+  if (input.dataset) input.dataset.currencyAttached = 'true';
+  input.value = normalizeCurrencyInput(input.value);
+  input.addEventListener('focus', () => {
+    if (!input.value) input.value = '$';
+    if (input.value === '$' && typeof input.setSelectionRange === 'function') {
+      try { input.setSelectionRange(1, 1); } catch { }
+    }
+  });
+  input.addEventListener('input', () => {
+    const next = normalizeCurrencyInput(input.value);
+    if (input.value !== next) {
+      input.value = next;
+      if (typeof input.setSelectionRange === 'function') {
+        try { input.setSelectionRange(next.length, next.length); } catch { }
+      }
+    }
+  });
+  input.addEventListener('blur', () => {
+    const formatted = formatCurrencyOnBlur(input.value);
+    if (input.value !== formatted) {
+      input.value = formatted;
+    }
+  });
+}
+
+let activeScrollFrameId = null;
+
+function smoothCenterElement(el, { shouldFocus = false, duration = 380 } = {}) {
+  if (!el) return;
+  const detailsParent = typeof el.closest === 'function' ? el.closest('details') : null;
+  if (detailsParent) detailsParent.open = true;
+
+  if (activeScrollFrameId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(activeScrollFrameId);
+    activeScrollFrameId = null;
+  }
+
+  const focusTarget = () => {
+    if (!shouldFocus || typeof el.focus !== 'function') return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  };
+
+  const prefersReducedMotion = Boolean(
+    typeof globalThis.window?.matchMedia === 'function' &&
+    globalThis.window.matchMedia('(prefers-reduced-motion: reduce)')?.matches
+  );
+
+  if (typeof el.getBoundingClientRect !== 'function') {
+    el.scrollIntoView?.({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'center' });
+    focusTarget();
+    return;
+  }
+
+  const docObj = typeof document !== 'undefined' ? document : null;
+  const rootScrollingEl = docObj ? (docObj.scrollingElement || docObj.documentElement || docObj.body) : null;
+
+  let container = rootScrollingEl;
+  let node = el.parentElement;
+  while (node && node !== docObj?.body && node !== docObj?.documentElement) {
+    if (typeof globalThis.getComputedStyle === 'function') {
+      const style = globalThis.getComputedStyle(node);
+      const overflowY = style?.overflowY;
+      if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && node.scrollHeight > node.clientHeight + 1) {
+        container = node;
+        break;
+      }
+    }
+    node = node.parentElement;
+  }
+
+  const isRootScroll = !container || container === rootScrollingEl || container === docObj?.body || container === docObj?.documentElement;
+  const elRect = el.getBoundingClientRect();
+
+  let startScrollTop = 0;
+  let targetScrollTop = 0;
+
+  if (isRootScroll) {
+    const win = globalThis.window;
+    const viewportHeight = win?.innerHeight || container?.clientHeight || 0;
+    startScrollTop = win?.scrollY ?? win?.pageYOffset ?? container?.scrollTop ?? 0;
+
+    let topInset = 0;
+    let bottomInset = 0;
+    if (docObj && typeof docObj.querySelectorAll === 'function' && typeof globalThis.getComputedStyle === 'function') {
+      docObj.querySelectorAll('.topbar, .subnav, .mobile-bottom-nav').forEach(bar => {
+        const pos = globalThis.getComputedStyle(bar)?.position;
+        if (pos !== 'sticky' && pos !== 'fixed') return;
+        const rect = bar.getBoundingClientRect?.();
+        if (!rect || rect.height <= 0) return;
+        if (rect.top <= 4 && rect.bottom < viewportHeight / 2) {
+          topInset = Math.max(topInset, rect.bottom);
+        } else if (rect.bottom >= viewportHeight - 4 && rect.top > viewportHeight / 2) {
+          bottomInset = Math.max(bottomInset, viewportHeight - rect.top);
+        }
+      });
+    }
+
+    const usableCenter = topInset + Math.max(0, viewportHeight - topInset - bottomInset) / 2;
+    const elCenter = elRect.top + elRect.height / 2;
+    const maxScrollTop = Math.max(0, (container?.scrollHeight || 0) - viewportHeight);
+    targetScrollTop = Math.min(maxScrollTop, Math.max(0, startScrollTop + (elCenter - usableCenter)));
+  } else {
+    startScrollTop = container.scrollTop;
+    const containerRect = container.getBoundingClientRect();
+    const elCenterOffset = (elRect.top - containerRect.top) + elRect.height / 2;
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    targetScrollTop = Math.min(maxScrollTop, Math.max(0, startScrollTop + elCenterOffset - container.clientHeight / 2));
+  }
+
+  const applyScrollTop = (val) => {
+    if (isRootScroll && typeof globalThis.window?.scrollTo === 'function') {
+      globalThis.window.scrollTo(globalThis.window.scrollX || 0, val);
+    } else if (container) {
+      container.scrollTop = val;
+    }
+  };
+
+  if (prefersReducedMotion || typeof requestAnimationFrame !== 'function' || duration <= 0) {
+    applyScrollTop(targetScrollTop);
+    focusTarget();
+    return;
+  }
+
+  const delta = targetScrollTop - startScrollTop;
+  if (Math.abs(delta) < 1) {
+    focusTarget();
+    return;
+  }
+
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const startTime = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+
+  const step = (now) => {
+    const currentNow = typeof now === 'number' ? now : (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const progress = Math.min(1, Math.max(0, (currentNow - startTime) / duration));
+    const eased = easeInOutCubic(progress);
+    applyScrollTop(startScrollTop + delta * eased);
+    if (progress < 1) {
+      activeScrollFrameId = requestAnimationFrame(step);
+    } else {
+      activeScrollFrameId = null;
+      focusTarget();
+    }
+  };
+
+  activeScrollFrameId = requestAnimationFrame(step);
+}
+
+const requiredFieldContainerState = new WeakMap();
+const fieldToContainer = new WeakMap();
+const incompleteRequiredFields = new WeakSet();
+
+function isInteractiveControl(node) {
+  if (!node || typeof node !== 'object') return false;
+  const tag = String(node.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return true;
+  const tabIndex = typeof node.getAttribute === 'function' ? node.getAttribute('tabindex') : node.tabIndex;
+  return tabIndex !== null && tabIndex !== undefined && tabIndex !== '' && Number(tabIndex) >= 0;
+}
+
+function handleRequiredFieldCompletion(el, { trigger = 'change', relatedTarget = null } = {}) {
+  if (!el || typeof el !== 'object') return false;
+  const containerEl = fieldToContainer.get(el);
+  if (!containerEl) return false;
+  const state = requiredFieldContainerState.get(containerEl);
+  if (!state) return false;
+
+  const isNowValid = state.validByEl.get(el) === true;
+  const wasIncomplete = incompleteRequiredFields.has(el);
+  if (!isNowValid || !wasIncomplete) return false;
+
+  incompleteRequiredFields.delete(el);
+
+  const nextField = state.guidedEl;
+  if (!nextField || nextField === el || nextField === state.lastAutoScrolledEl) {
+    return false;
+  }
+
+  let shouldFocus = false;
+  if (trigger === 'select-change' || trigger === 'enter') {
+    shouldFocus = true;
+  } else if (trigger === 'blur') {
+    shouldFocus = !isInteractiveControl(relatedTarget);
+  } else if (trigger === 'change') {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    shouldFocus = !isInteractiveControl(relatedTarget || (activeEl && activeEl !== el ? activeEl : null));
+  }
+
+  state.lastAutoScrolledEl = nextField;
+  smoothCenterElement(nextField, { shouldFocus });
+  return true;
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('change', (e) => {
+    const target = e?.target;
+    if (!target || !fieldToContainer.has(target)) return;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag === 'SELECT') {
+      handleRequiredFieldCompletion(target, { trigger: 'select-change' });
+    } else if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      handleRequiredFieldCompletion(target, { trigger: 'change' });
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e?.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const target = e?.target;
+    if (!target || String(target.tagName || '').toUpperCase() !== 'INPUT') return;
+    if (!fieldToContainer.has(target)) return;
+    if (handleRequiredFieldCompletion(target, { trigger: 'enter' }) && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('focusout', (e) => {
+    const target = e?.target;
+    if (!target || !fieldToContainer.has(target)) return;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+    handleRequiredFieldCompletion(target, { trigger: 'blur', relatedTarget: e.relatedTarget || null });
+  });
+}
+
+function syncRequiredFieldHighlights(containerEl, requiredFields) {
+  if (containerEl && typeof containerEl.querySelectorAll === 'function') {
+    containerEl.querySelectorAll('input, select, textarea').forEach(el => {
+      el.classList?.remove('is-field-missing', 'is-field-guided');
+    });
+  }
+  const missing = [];
+  for (const item of (requiredFields || [])) {
+    const el = item?.el;
+    if (el?.classList) el.classList.remove('is-field-missing', 'is-field-guided');
+    const valid = typeof item?.valid === 'function'
+      ? item.valid(el)
+      : item?.valid !== undefined
+        ? Boolean(item.valid)
+        : (el?.inputMode === 'decimal' ? hasCurrencyDigits(el.value) : Boolean(String(el?.value ?? '').trim()));
+    if (!valid) {
+      if (el?.classList) {
+        el.classList.add('is-field-missing');
+        if (missing.length === 0) el.classList.add('is-field-guided');
+      }
+      missing.push({ el, label: item?.label || 'Required field' });
+    }
+  }
+  const nextGuided = missing[0]?.el || null;
+  if (containerEl && typeof containerEl === 'object') {
+    const prevState = requiredFieldContainerState.get(containerEl) || { guidedEl: null, lastAutoScrolledEl: null, validByEl: new WeakMap() };
+    const validByEl = new WeakMap();
+    for (const item of (requiredFields || [])) {
+      const el = item?.el;
+      if (!el || typeof el !== 'object') continue;
+      fieldToContainer.set(el, containerEl);
+      const isMissing = missing.some(m => m.el === el);
+      validByEl.set(el, !isMissing);
+      if (isMissing) {
+        incompleteRequiredFields.add(el);
+      }
+    }
+    if (prevState.lastAutoScrolledEl && prevState.lastAutoScrolledEl !== nextGuided) {
+      prevState.lastAutoScrolledEl = null;
+    }
+    requiredFieldContainerState.set(containerEl, {
+      guidedEl: nextGuided,
+      lastAutoScrolledEl: prevState.lastAutoScrolledEl,
+      validByEl
+    });
+  }
+  return missing;
+}
+
+function renderBlockerBanner(bannerEl, missing) {
+  if (!bannerEl) return;
+  if (!missing || missing.length === 0) {
+    bannerEl.hidden = true;
+    if (typeof bannerEl.replaceChildren === 'function') bannerEl.replaceChildren();
+    return;
+  }
+  bannerEl.hidden = false;
+  if (typeof bannerEl.replaceChildren === 'function' && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    bannerEl.replaceChildren();
+    const title = document.createElement('div');
+    title.className = 'blocker-banner-title';
+    title.textContent = 'Cannot generate output yet — complete the highlighted required fields:';
+    const chips = document.createElement('div');
+    chips.className = 'blocker-chips';
+    for (const item of missing) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'blocker-chip';
+      btn.textContent = item.label;
+      btn.addEventListener('click', () => {
+        if (!item.el) return;
+        smoothCenterElement(item.el, { shouldFocus: true });
+      });
+      chips.appendChild(btn);
+    }
+    bannerEl.appendChild(title);
+    bannerEl.appendChild(chips);
+  }
+}
+
 function responseAmount(value) {
   const text = String(value).trim().replace(/^\$\s*/, '');
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return '';
@@ -181,10 +509,16 @@ function makeQuote({ amount, date, today = localDateValue() }) {
   const sameDay = date === today;
   return `Your payoff amount as of ${formattedDate} is ${money}. The payoff amount quoted is only good for ${sameDay ? 'today' : formattedDate} since the interest accumulates daily. Would you like to have your payoff scheduled ${sameDay ? 'today' : 'for ' + formattedDate}?`;
 }
+// Stage 1 question. Uses the same strict 4-digit rule as Stage 2; until the Account Last 4
+// is a valid 4-digit value the preview shows a visible placeholder (never fake digits).
+function payoffQuestion(lastFour) {
+  const digits = /^\d{4}$/.test(lastFour) ? lastFour : '[Account Last 4]';
+  return `Alright, will you be using your checking account information on file ending in ${digits} to make the payment?`;
+}
 function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, today = localDateValue() }) {
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || !/^\d{4}$/.test(lastFour) || !responsePhone(phone)) return null;
-  const question = 'Alright, will you be using your checking account information on file to make the payment?';
+  const question = payoffQuestion(lastFour);
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
   const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   return { question, consent, followup, full: [question, consent, followup].join('\n\n') };
@@ -290,6 +624,9 @@ function formatPayrollSummary(rows, includeAverage = true) {
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
+for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+  if ($(currencyId)) attachCurrencyInput($(currencyId));
+}
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
 const demo = `DCL Chat Campaign8:16 am
 System Message8:16 am
@@ -367,6 +704,18 @@ function update(source = false) {
     $('role-status').textContent = !parsed.names.length ? '' : manualRoles ? 'Using your speaker selections.' : detectedRoles.reason ? 'Speakers detected from the ' + detectedRoles.reason + '. Check selections before copying.' : 'Select the customer or agent.';
   }
   message(conflict ? 'Choose a different person for each role.' : $('raw')?.value && !parsed.names.length ? 'Opening text is preserved, but no speaker headers were found.' : $('raw')?.value && missingRoles ? 'The roles are unclear in this partial chat. Select customer or agent.' : missingOpening ? 'Opening messages have no speaker header. Choose who sent them.' : '');
+
+  const fmtFields = [{ el: $('raw'), label: 'Original Chat Transcript', valid: Boolean(output) }];
+  if (parsed.names.length > 0 && ($('customer') || $('agent'))) {
+    fmtFields.push({ el: $('customer'), label: 'Customer Role', valid: Boolean($('customer')?.value) && !conflict });
+    fmtFields.push({ el: $('agent'), label: 'Agent Role', valid: Boolean($('agent')?.value) && !conflict });
+  }
+  if (parsed.leadingCount && $('opening-speaker')) {
+    fmtFields.push({ el: $('opening-speaker'), label: 'Opening Speaker', valid: Boolean($('opening-speaker')?.value) });
+  }
+  const fmtMissing = syncRequiredFieldHighlights($('formatview'), fmtFields);
+  renderBlockerBanner($('format-blocker-banner'), fmtMissing);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
 if ($('raw')) $('raw').addEventListener('input', () => update(true));
@@ -539,12 +888,13 @@ function updateResponses() {
     }
   }
 
-  const quoteNotation = generatePifQuoteNote({
+  const rawQuoteNotation = generatePifQuoteNote({
     amount,
     date,
     decision: decisionVal,
     pendingNotify: $('quote-pending')?.value
   });
+  const quoteNotation = formatNotationWithTitle('PIF QUOTE (PENDING AND EXISTING LOANS)', rawQuoteNotation);
   if ($('quote-notation-output')) $('quote-notation-output').value = quoteNotation;
   if ($('copy-quote-notation')) $('copy-quote-notation').disabled = !quoteNotation;
   if ($('quote-notation-status')) {
@@ -557,6 +907,14 @@ function updateResponses() {
       : 'Notation not generated. Still needed: ' + notationMissing.join(', ') + '.';
   }
 
+  const quoteMissing = syncRequiredFieldHighlights($('quote-view'), [
+    { el: $('quote-amount'), label: 'Payoff Amount ($)', valid: hasQuote },
+    { el: $('quote-date'), label: 'Quote Effective Date', valid: Boolean(responseDate(date)) },
+    { el: $('quote-decision'), label: 'Customer Decision', valid: Boolean(decisionVal) }
+  ]);
+  renderBlockerBanner($('quote-blocker-banner'), quoteMissing.filter(m => m.el !== $('quote-decision')));
+  renderBlockerBanner($('quote-notation-blocker-banner'), quoteMissing);
+
   generatedPayoff = makePayoff({
     brand: $('pay-brand')?.value,
     name: $('pay-name')?.value,
@@ -567,12 +925,11 @@ function updateResponses() {
     phone: $('pay-phone')?.value
   });
 
-  if ($('pay-output')) $('pay-output').value = generatedPayoff?.full || '';
+  if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value);
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
   if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
 
   for (const [id, text] of [
-    ['copy-payoff', 'Copy Full Script'],
     ['copy-question', 'Copy Question'],
     ['copy-consent', 'Copy Consent'],
     ['copy-followup', 'Copy Follow-up']
@@ -601,6 +958,11 @@ function updateResponses() {
 function responseMode(mode) {
   // Accepts 'quote' | 'pay', plus the legacy booleans (false = quote, true = pay).
   const active = mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
+  if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+  if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+  if ($('rescind-view')) $('rescind-view').hidden = true;
+  if ($('top-up-view')) $('top-up-view').hidden = true;
+  if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
   for (const [id, name] of [['quote-tab', 'quote'], ['pay-tab', 'pay']]) {
@@ -609,20 +971,362 @@ function responseMode(mode) {
       $(id).setAttribute('aria-pressed', String(active === name));
     }
   }
+  if ($('chat-canned-select')) {
+    const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === 'payoff-pif');
+    if (hasOpt) $('chat-canned-select').value = 'payoff-pif';
+  }
+  activeChatScriptId = 'payoff-pif';
   globalThis.JPUsage?.setTool(active === 'quote' ? 'pif-quote' : 'pay-off');
 }
 
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
+const CHAT_CANNED_SCRIPTS = [
+  { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
+  { id: 'loan-transfers', label: 'Loan Transfers — Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
+  { id: 'loan-originations', label: 'Loan Originations — Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
+  { id: 'rescind', label: 'Rescind Payment Disclosure — Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
+  { id: 'top-up', label: "Top Up's — Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' }
+];
+let activeChatCannedCat = 'payoff-pif';
+let activeChatScriptId = 'payoff-pif';
+
+function setChatActiveScript(scriptId) {
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up') ? scriptId : 'payoff-pif';
+  activeChatScriptId = target;
+  if ($('chat-canned-select')) {
+    const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
+    if (hasOpt) $('chat-canned-select').value = target;
+  }
+  if (target === 'loan-transfers') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
+    if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
+    globalThis.JPUsage?.setTool('loan-transfer');
+  } else if (target === 'loan-originations') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
+    if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
+    globalThis.JPUsage?.setTool('loan-origination');
+  } else if (target === 'rescind') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = false;
+    if (typeof updateRescind === 'function') updateRescind();
+    globalThis.JPUsage?.setTool('rescind');
+  } else if (target === 'top-up') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = false;
+    if (typeof updateTopUp === 'function') updateTopUp();
+    globalThis.JPUsage?.setTool('top-up');
+  } else {
+    const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
+    responseMode(activeMode);
+  }
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+function filterChatCannedScripts() {
+  const q = ($('chat-canned-search')?.value || '').toLowerCase().trim();
+  if ($('chat-canned-search-clear')) $('chat-canned-search-clear').hidden = !q;
+
+  const filtered = CHAT_CANNED_SCRIPTS.filter(item => {
+    const catOk = Boolean(q) || activeChatCannedCat === 'all' || item.category === activeChatCannedCat;
+    if (!catOk) return false;
+    if (!q) return true;
+    return item.label.toLowerCase().includes(q) || item.keywords.includes(q);
+  });
+
+  const select = $('chat-canned-select');
+  if (select && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    select.replaceChildren();
+    filtered.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      select.appendChild(opt);
+    });
+    if (filtered.length > 0) select.value = filtered[0].id;
+  }
+
+  if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
+  if (filtered.length > 0) {
+    if (q) {
+      if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
+        setChatActiveScript('top-up');
+      } else if (filtered[0].id === 'rescind' || /\brescind|\bcancel|\bcancellation/i.test(q)) {
+        setChatActiveScript('rescind');
+      } else if (filtered[0].id === 'loan-originations' || /\bloan\s*origination|\borigination\b|\bqualification\b|\baccepted\b/i.test(q)) {
+        setChatActiveScript('loan-originations');
+      } else if (filtered[0].id === 'loan-transfers' || /\bloan\s*transfer|\btransfer\b|\bstore\b|\bterms\b/i.test(q)) {
+        setChatActiveScript('loan-transfers');
+      } else if (/\bquote\b/i.test(q) || /\bpif\b/i.test(q)) {
+        responseMode(/\bpayoff\b|\bpay\s*off\b/i.test(q) ? 'pay' : 'quote');
+      } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
+        responseMode('pay');
+      }
+    } else if (activeChatCannedCat === 'top-up') {
+      setChatActiveScript('top-up');
+    } else if (activeChatCannedCat === 'rescind') {
+      setChatActiveScript('rescind');
+    } else if (activeChatCannedCat === 'loan-originations') {
+      setChatActiveScript('loan-originations');
+    } else if (activeChatCannedCat === 'loan-transfers') {
+      setChatActiveScript('loan-transfers');
+    } else if (activeChatCannedCat === 'payoff-pif') {
+      setChatActiveScript('payoff-pif');
+    }
+  }
+}
+
+function resetChatCannedSearch() {
+  if ($('chat-canned-search')) $('chat-canned-search').value = '';
+  activeChatCannedCat = 'payoff-pif';
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.chatCat === 'payoff-pif');
+    });
+  }
+  filterChatCannedScripts();
+}
+
+if ($('chat-canned-search')) $('chat-canned-search').addEventListener('input', filterChatCannedScripts);
+if ($('chat-canned-search-clear')) $('chat-canned-search-clear').onclick = resetChatCannedSearch;
+if ($('chat-canned-reset-btn')) $('chat-canned-reset-btn').onclick = resetChatCannedSearch;
+if ($('chat-canned-select')) {
+  $('chat-canned-select').addEventListener('change', e => {
+    setChatActiveScript(e.target.value);
+  });
+}
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeChatCannedCat = chip.dataset.chatCat || 'all';
+      filterChatCannedScripts();
+    });
+  });
+}
+
 for (const id of ['quote-amount', 'quote-date', 'quote-decision', 'quote-pending', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
-  if ($(id)) $(id).addEventListener('input', updateResponses);
+  if ($(id)) {
+    $(id).addEventListener('input', updateResponses);
+    if (id === 'quote-pending') $(id).addEventListener('change', updateResponses);
+  }
+}
+
+let payAdjustmentConfirmed = false;
+let payCurrentAdjustmentNotation = '';
+let payAppliedManagedFee = '';
+let payAdjManualState = null;
+let prevPayDiffNonZero = false;
+if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+  const payAdjSummary = document.querySelector('#pay-interest-adj-box > summary');
+  if (payAdjSummary) {
+    payAdjSummary.addEventListener('click', () => {
+      const box = $('pay-interest-adj-box');
+      if (box) payAdjManualState = box.open ? 'closed' : 'open';
+    });
+  }
+}
+
+function updatePayoffFeeCalculator() {
+  const pifAmount = $('pay-amount')?.value;
+  const epicAmount = $('pay-epicamount')?.value;
+  const origInterest = $('pay-originterest')?.value;
+
+  const pifCents = parseCents(pifAmount);
+  const epicCents = parseCents(epicAmount);
+  const diffCents = epicCents - pifCents;
+
+  const diffBadge = $('pay-diff-badge');
+  const diffFormula = $('pay-diff-calc-formula');
+  const diffNote = $('pay-diff-calc-note');
+
+  if (diffBadge) {
+    diffBadge.classList.remove('diff-positive', 'diff-negative');
+    if (diffCents > 0) {
+      diffBadge.textContent = '+' + formatCurrency(diffCents);
+      diffBadge.classList.add('diff-positive');
+    } else if (diffCents < 0) {
+      diffBadge.textContent = formatCurrency(diffCents);
+      diffBadge.classList.add('diff-negative');
+    } else {
+      diffBadge.textContent = '$0.00';
+    }
+  }
+
+  if (diffFormula) {
+    diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
+  }
+
+  const hasPif = hasCurrencyDigits(pifAmount);
+  const hasEpic = hasCurrencyDigits(epicAmount);
+  if (diffNote) {
+    if (!hasEpic && !hasPif) {
+      diffNote.textContent = 'Amounts match';
+    } else if (!hasEpic && hasPif) {
+      diffNote.textContent = 'Enter EpicLoan processing amount to compare';
+    } else if (hasEpic && !hasPif) {
+      diffNote.textContent = "Enter Today's PIF amount to compare";
+    } else if (diffCents === 0) {
+      diffNote.textContent = 'Amounts match';
+    } else if (diffCents > 0) {
+      diffNote.textContent = `EpicLoan is ${formatCurrency(diffCents)} higher than PIF quote`;
+    } else {
+      diffNote.textContent = `EpicLoan is ${formatCurrency(Math.abs(diffCents))} lower than PIF quote`;
+    }
+  }
+
+  const payAdjBox = $('pay-interest-adj-box');
+  const payDiffNonZero = diffCents !== 0;
+  if (payAdjBox) {
+    payAdjBox.classList?.toggle('has-difference', payDiffNonZero);
+    if (payDiffNonZero) {
+      if (!prevPayDiffNonZero) payAdjManualState = null;
+      if (payAdjManualState !== 'closed') payAdjBox.open = true;
+    } else if (!hasCurrencyDigits(origInterest) && !payAdjustmentConfirmed && payAdjManualState !== 'open') {
+      payAdjBox.open = false;
+    }
+  }
+  if ($('pay-calc-fee-jump')) {
+    $('pay-calc-fee-jump').hidden = !payDiffNonZero;
+  }
+  prevPayDiffNonZero = payDiffNonZero;
+
+  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+  payCurrentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
+
+  const procDiffEl = $('pay-adj-proc-diff');
+  if (procDiffEl) procDiffEl.textContent = formatCurrency(Math.max(0, adjResult.diffCents));
+
+  const adjInterestValEl = $('pay-adj-interest-val');
+  const adjInterestBadge = $('pay-adj-interest-badge');
+  if (adjInterestValEl) {
+    if (adjResult.valid) {
+      adjInterestValEl.textContent = formatCurrency(adjResult.adjCents);
+      adjInterestValEl.classList.remove('status-insufficient');
+    } else if (adjResult.hasInput && adjResult.diffCents > parseCents(origInterest)) {
+      adjInterestValEl.textContent = 'Insufficient fee';
+      adjInterestValEl.classList.add('status-insufficient');
+    } else {
+      adjInterestValEl.textContent = '$0.00';
+      adjInterestValEl.classList.remove('status-insufficient');
+    }
+  }
+
+  if (adjInterestBadge) {
+    adjInterestBadge.textContent = payDiffNonZero
+      ? `Action Needed • ${formatCurrency(Math.abs(diffCents))}`
+      : 'Optional • $0.00';
+  }
+
+  const notationCodeEl = $('pay-adj-notation-code');
+  if (notationCodeEl) {
+    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '—';
+  }
+
+  const redGuidanceBox = $('pay-adj-red-guidance-box');
+  const prominentAmount = $('pay-adj-guidance-amount-val');
+  const redFee = $('pay-adj-red-fee');
+  const redDiff = $('pay-adj-red-diff');
+  const copyAdjBtn = $('pay-copy-adj-fee-btn');
+  const copyAdjDirectBtn = $('pay-copy-adj-fee-direct-btn');
+
+  if (adjResult.valid) {
+    if (redGuidanceBox) redGuidanceBox.hidden = false;
+    if (prominentAmount) prominentAmount.textContent = formatCurrency(adjResult.adjCents);
+    if (redFee) redFee.textContent = formatCurrency(adjResult.adjCents);
+    if (redDiff) redDiff.textContent = formatCurrency(adjResult.diffCents);
+    if (copyAdjBtn) copyAdjBtn.disabled = false;
+    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = false;
+  } else {
+    if (redGuidanceBox) redGuidanceBox.hidden = true;
+    if (copyAdjBtn) copyAdjBtn.disabled = true;
+    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = true;
+  }
+
+  const notationStatusEl = $('pay-adj-notation-status');
+  if (notationStatusEl) {
+    notationStatusEl.textContent = adjResult.message;
+    notationStatusEl.className = 'adj-notation-status' + (adjResult.statusClass ? ' ' + adjResult.statusClass : '');
+  }
+
+  const applyBtn = $('pay-adj-apply-btn');
+  const applyLabel = $('pay-adj-apply-label');
+  const copyFeeBtn = $('pay-copy-fee-notation');
+
+  if (copyFeeBtn) copyFeeBtn.disabled = !adjResult.valid;
+
+  if (applyBtn) {
+    applyBtn.disabled = !adjResult.valid;
+    if (payAdjustmentConfirmed && adjResult.valid) {
+      applyBtn.classList.add('adj-applied');
+      if (applyLabel) applyLabel.textContent = 'Confirmed (Applied)';
+      payAppliedManagedFee = adjResult.notation;
+    } else {
+      applyBtn.classList.remove('adj-applied');
+      if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
+      if (!adjResult.valid) payAdjustmentConfirmed = false;
+      payAppliedManagedFee = '';
+    }
+  }
+}
+
+async function copyPayAdjustedFeeAmount() {
+  const origInterest = $('pay-originterest')?.value;
+  const pifAmount = $('pay-amount')?.value;
+  const epicAmount = $('pay-epicamount')?.value;
+  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+  if (!adjResult.valid) return;
+  const feeStr = (adjResult.adjCents / 100).toFixed(2);
+  try {
+    await navigator.clipboard.writeText(feeStr);
+  } catch {
+    const tempInput = document.createElement('input');
+    tempInput.value = feeStr;
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    document.execCommand('copy');
+    document.body.removeChild(tempInput);
+  }
+  const l1 = $('pay-copy-adj-fee-label');
+  const l2 = $('pay-copy-adj-direct-label');
+  if (l1) l1.textContent = 'Copied!';
+  if (l2) l2.textContent = 'Copied!';
+  setTimeout(() => {
+    if (l1) l1.textContent = 'Copy';
+    if (l2) l2.textContent = 'Copy Adjusted Fee';
+  }, 1800);
 }
 
 // --- Pay in Full EpicLoan notation, generated live from the Pay Off Script inputs ---
 // Reuses the Pay Off Script amount, authorization date, and ACH debit date; only the
 // notation fields that have no Pay Off Script equivalent are collected separately.
 function updatePayoffNotation() {
+  updatePayoffFeeCalculator();
+
   const reqDate = $('pay-authdate')?.value;
   const procDate = $('pay-date')?.value;
   const amount = $('pay-amount')?.value;
@@ -642,16 +1346,17 @@ function updatePayoffNotation() {
   if (authEmail !== 'Y' && authEmail !== 'N') missing.push('payment authorization email sent (Yes or No)');
   if (reqValid && procValid && reqDate > procDate) missing.push('ACH debit date on or after the authorization date');
 
-  const notation = missing.length ? '' : generatePifNote({
+  const rawNotation = missing.length ? '' : generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
     pifAmount: amount,
     paymentMethod: method,
     disclosureRead: disclosure,
-    managedFees: $('pay-fees')?.value || '',
+    managedFees: payAppliedManagedFee,
     pendingNotify: ($('pay-pending')?.value || '').trim() || 'NA',
     authEmailSent: authEmail
   });
+  const notation = formatNotationWithTitle('PAY IN FULL', rawNotation);
 
   if ($('payoff-notation-output')) $('payoff-notation-output').value = notation;
   if ($('copy-payoff-notation')) $('copy-payoff-notation').disabled = !notation;
@@ -660,6 +1365,29 @@ function updatePayoffNotation() {
       ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
       : 'Notation not generated. Still needed: ' + missing.join(', ') + '.';
   }
+
+  const payNotationMissing = [
+    ...(!reqValid ? [{ el: $('pay-authdate'), label: 'Authorization Date' }] : []),
+    ...(!procValid || (reqValid && procValid && reqDate > procDate) ? [{ el: $('pay-date'), label: 'ACH Debit Date' }] : []),
+    ...(!responseAmount(amount) ? [{ el: $('pay-amount'), label: "Today's PIF Amount ($)" }] : []),
+    ...(!method ? [{ el: $('pay-method'), label: 'Payment Method' }] : []),
+    ...(disclosure !== 'Y' && disclosure !== 'N' ? [{ el: $('pay-disclosure'), label: 'Payment Disclosure Read' }] : []),
+    ...(authEmail !== 'Y' && authEmail !== 'N' ? [{ el: $('pay-authemail'), label: 'Payment Authorization Email Sent' }] : [])
+  ];
+  renderBlockerBanner($('payoff-notation-blocker-banner'), payNotationMissing);
+
+  syncRequiredFieldHighlights($('pay-view'), [
+    { el: $('pay-name'), label: 'Customer Full Name', valid: Boolean($('pay-name')?.value.trim()) },
+    { el: $('pay-amount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount($('pay-amount')?.value)) },
+    { el: $('pay-authdate'), label: 'Authorization Date', valid: reqValid },
+    { el: $('pay-date'), label: 'ACH Debit Date', valid: procValid && !(reqValid && reqDate > procDate) },
+    { el: $('pay-lastfour'), label: 'Account Last 4', valid: /^\d{4}$/.test($('pay-lastfour')?.value || '') },
+    { el: $('pay-phone'), label: 'Customer Care Phone', valid: Boolean(responsePhone($('pay-phone')?.value || '')) },
+    { el: $('pay-method'), label: 'Payment Method', valid: Boolean(method) },
+    { el: $('pay-disclosure'), label: 'Payment Disclosure Read', valid: disclosure === 'Y' || disclosure === 'N' },
+    { el: $('pay-authemail'), label: 'Payment Authorization Email Sent', valid: authEmail === 'Y' || authEmail === 'N' }
+  ]);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
 let notationCopyTimers = {};
@@ -688,11 +1416,749 @@ if ($('copy-quote-notation')) {
 if ($('copy-payoff-notation')) {
   $('copy-payoff-notation').onclick = () => copyNotationOutput('payoff-notation-output', 'copy-payoff-notation', 'Copy Notation', 'pay-off');
 }
-for (const id of ['pay-method', 'pay-disclosure', 'pay-fees', 'pay-pending', 'pay-authemail']) {
+
+// ─── Loan Transfers Script & EpicLoan Notation Controller ───────────────────
+function formatStage1AprPreviewHtml(plainText) {
+  if (!plainText) return '';
+  return escapeHtml(plainText).replace(/(Your APR is [^%]+%)/, '<span class="script-apr-highlight">$1</span>');
+}
+
+function formatLoanTransferApr(val) {
+  const cleaned = String(val ?? '').trim().replace(/%+$/, '').trim();
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return '';
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num > 0 ? cleaned : '';
+}
+
+function makeLoanTransferPart1({
+  updateReason,
+  remainingPayments,
+  amountFinanced,
+  regularPayment,
+  firstPayDate,
+  pifFirstDate,
+  apr,
+  termMonths
+}) {
+  const reason = String(updateReason || '').trim();
+  const rem = String(remainingPayments || '').trim();
+  const financed = responseAmount(amountFinanced);
+  const reg = responseAmount(regularPayment);
+  const firstDate = responseDate(firstPayDate) ? formatDateMMDDYYYY(firstPayDate) : '';
+  const pif = responseAmount(pifFirstDate);
+  const aprVal = formatLoanTransferApr(apr);
+  const term = String(termMonths || '').trim();
+
+  if (!reason || !/^\d+$/.test(rem) || Number(rem) <= 0 || !financed || !reg || !firstDate || !pif || !aprVal || !/^\d+$/.test(term) || Number(term) <= 0) {
+    return '';
+  }
+
+  return `I am required to verbally review the terms of your loan and it is important that I have your full attention. Today we updated your ${reason} per your request. We are now issuing you a new loan for the current outstanding principal and the remaining number of payments of ${rem} installments. The amount financed is ${financed}. Your regular payment is ONLY ${reg}, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of ${firstDate} is ${pif}. Your APR is ${aprVal}%, and the term of the loan is ${term} months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?`;
+}
+
+function makeLoanTransferNotation({
+  vbt = 'NA',
+  milBkDebt,
+  notMilitary,
+  notBankruptcy,
+  notDebtConsol,
+  origStore,
+  transferStore,
+  transferReason,
+  correctPayDates = 'NA',
+  verifiedBanking = 'NA',
+  termsRead,
+  eSigned,
+  followUpTime
+}) {
+  const oStore = String(origStore || '').trim();
+  const tStore = String(transferStore || '').trim();
+  const reason = String(transferReason || '').trim();
+  const unifiedMilBkDebt = String(milBkDebt || notMilitary || notBankruptcy || notDebtConsol || '').trim();
+  const mil = String(notMilitary || unifiedMilBkDebt).trim();
+  const bk = String(notBankruptcy || unifiedMilBkDebt).trim();
+  const dc = String(notDebtConsol || unifiedMilBkDebt).trim();
+  const terms = String(termsRead || '').trim();
+  const signed = String(eSigned || '').trim();
+  const fup = String(followUpTime || '').trim();
+
+  if (!oStore || !tStore || !reason || !mil || !bk || !dc || !terms || !signed || !fup) {
+    return '';
+  }
+
+  const body = [
+    `VBT (if applicable): ${vbt || 'NA'}`,
+    `Verified not Military (if applicable): ${mil}`,
+    `Verified not in Bankruptcy (if applicable): ${bk}`,
+    `Verified not in Debt Consolidation (if applicable): ${dc}`,
+    `Original Store #: ${oStore}`,
+    `Transfer Store #: ${tStore}`,
+    `Reason for Loan Transfer: ${reason}`,
+    `Verified Correct Pay Dates (if applicable): ${correctPayDates || 'NA'}`,
+    `Verified Banking ABA / Account Numbers (if applicable): ${verifiedBanking || 'NA'}`,
+    `Terms & Conditions Read: ${terms}`,
+    `E-Signed by Customer: ${signed}`,
+    `Follow up Time Set To: ${fup}`
+  ].join('\n');
+
+  return formatNotationWithTitle('LOAN TRANSFER', body);
+}
+
+function populateLoanTransferStores() {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  for (const id of ['lt-orig-store', 'lt-transfer-store']) {
+    const sel = $(id);
+    if (!sel || typeof sel.appendChild !== 'function') continue;
+    if (sel.options && sel.options.length > 1) continue;
+    for (let i = 1; i <= 74; i += 1) {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = String(i);
+      sel.appendChild(opt);
+    }
+  }
+}
+populateLoanTransferStores();
+
+for (const id of ['lt-amount-financed', 'lt-regular-payment', 'lt-pif-first-date']) {
+  attachCurrencyInput($(id));
+}
+
+function updateLoanTransfer() {
+  const part1 = makeLoanTransferPart1({
+    updateReason: $('lt-update-reason')?.value,
+    remainingPayments: $('lt-remaining-payments')?.value,
+    amountFinanced: $('lt-amount-financed')?.value,
+    regularPayment: $('lt-regular-payment')?.value,
+    firstPayDate: $('lt-first-pay-date')?.value,
+    pifFirstDate: $('lt-pif-first-date')?.value,
+    apr: $('lt-apr')?.value,
+    termMonths: $('lt-term-months')?.value
+  });
+
+  const notation = makeLoanTransferNotation({
+    vbt: $('lt-vbt')?.value || 'NA',
+    milBkDebt: $('lt-mil-bk-debt')?.value,
+    origStore: $('lt-orig-store')?.value,
+    transferStore: $('lt-transfer-store')?.value,
+    transferReason: $('lt-transfer-reason')?.value,
+    correctPayDates: $('lt-correct-paydates')?.value || 'NA',
+    verifiedBanking: $('lt-verified-banking')?.value || 'NA',
+    termsRead: $('lt-terms-read')?.value,
+    eSigned: $('lt-esigned')?.value,
+    followUpTime: $('lt-followup-time')?.value
+  });
+
+  if ($('lt-part1-text')) {
+    if (part1) {
+      $('lt-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('lt-part1-text').dataset) $('lt-part1-text').dataset.plainText = part1;
+    } else {
+      $('lt-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('lt-part1-text').dataset) delete $('lt-part1-text').dataset.plainText;
+    }
+  }
+  if ($('copy-lt-part1')) $('copy-lt-part1').disabled = !part1;
+
+  if ($('lt-notation-output')) $('lt-notation-output').value = notation;
+  if ($('copy-lt-notation')) $('copy-lt-notation').disabled = !notation;
+  if ($('lt-notation-status')) {
+    $('lt-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete Group B required fields on the left to generate the notation.';
+  }
+
+  const groupAFields = [
+    { el: $('lt-update-reason'), label: 'Update Reason', valid: Boolean($('lt-update-reason')?.value) },
+    { el: $('lt-remaining-payments'), label: '# of Remaining Payments', valid: /^\d+$/.test($('lt-remaining-payments')?.value?.trim() || '') && Number($('lt-remaining-payments')?.value) > 0 },
+    { el: $('lt-amount-financed'), label: 'Amount Financed ($)', valid: Boolean(responseAmount($('lt-amount-financed')?.value)) },
+    { el: $('lt-regular-payment'), label: 'Regular Payment Amount ($)', valid: Boolean(responseAmount($('lt-regular-payment')?.value)) },
+    { el: $('lt-first-pay-date'), label: 'First Payment Date', valid: Boolean(responseDate($('lt-first-pay-date')?.value)) },
+    { el: $('lt-pif-first-date'), label: 'PIF on First Payment Date ($)', valid: Boolean(responseAmount($('lt-pif-first-date')?.value)) },
+    { el: $('lt-apr'), label: 'APR (%)', valid: Boolean(formatLoanTransferApr($('lt-apr')?.value)) },
+    { el: $('lt-term-months'), label: 'Term of Loan (Months)', valid: /^\d+$/.test($('lt-term-months')?.value?.trim() || '') && Number($('lt-term-months')?.value) > 0 }
+  ];
+  const groupBFields = [
+    { el: $('lt-orig-store'), label: 'Original Store #', valid: Boolean($('lt-orig-store')?.value) },
+    { el: $('lt-transfer-store'), label: 'Transfer Store #', valid: Boolean($('lt-transfer-store')?.value) },
+    { el: $('lt-transfer-reason'), label: 'Reason for Loan Transfer', valid: Boolean($('lt-transfer-reason')?.value?.trim()) },
+    { el: $('lt-mil-bk-debt'), label: 'Verified Not Military / Bankruptcy / Debt Consolidation', valid: Boolean($('lt-mil-bk-debt')?.value) },
+    { el: $('lt-terms-read'), label: 'Terms & Conditions Read', valid: Boolean($('lt-terms-read')?.value) },
+    { el: $('lt-esigned'), label: 'E-Signed by Customer', valid: Boolean($('lt-esigned')?.value) },
+    { el: $('lt-followup-time'), label: 'Follow up Time Set To', valid: Boolean($('lt-followup-time')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('loan-transfer-view'), [...groupAFields, ...groupBFields]);
+  const groupAElSet = new Set(groupAFields.map(f => f.el));
+  renderBlockerBanner($('lt-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
+  renderBlockerBanner($('lt-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'lt-update-reason', 'lt-remaining-payments', 'lt-amount-financed', 'lt-regular-payment',
+  'lt-first-pay-date', 'lt-pif-first-date', 'lt-apr', 'lt-term-months',
+  'lt-orig-store', 'lt-transfer-store', 'lt-transfer-reason', 'lt-vbt',
+  'lt-mil-bk-debt', 'lt-correct-paydates', 'lt-verified-banking',
+  'lt-terms-read', 'lt-esigned', 'lt-followup-time'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateLoanTransfer);
+    $(id).addEventListener('change', updateLoanTransfer);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-lt-part1', 'lt-part1-text', 'Copy Part 1'],
+  ['copy-lt-part2', 'lt-part2-text', 'Copy Part 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-lt-notation')) {
+  $('copy-lt-notation').onclick = () => copyNotationOutput('lt-notation-output', 'copy-lt-notation', 'Copy Notation', 'loan-transfer');
+}
+
+// ─── Loan Originations Script & EpicLoan Notation Controller ────────────────
+function makeLoanOriginationPart1({
+  amountFinanced,
+  regularPayment,
+  firstPayDate,
+  pifFirstDate,
+  apr,
+  termMonths
+}) {
+  const financed = responseAmount(amountFinanced);
+  const reg = responseAmount(regularPayment);
+  const firstDate = responseDate(firstPayDate) ? formatDateMMDDYYYY(firstPayDate) : '';
+  const pif = responseAmount(pifFirstDate);
+  const aprVal = formatLoanTransferApr(apr);
+  const term = String(termMonths || '').trim();
+
+  if (!financed || !reg || !firstDate || !pif || !aprVal || !/^\d+$/.test(term) || Number(term) <= 0) {
+    return '';
+  }
+
+  return `I am required to verbally review the terms of your loan and it is important that I have your full attention. The amount financed is ${financed}. Your regular payment is ONLY ${reg}, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of ${firstDate} is ${pif}. Your APR is ${aprVal}%, and the term of the loan is ${term} months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. Do you agree to these terms, and promise to make all of your payments on time?`;
+}
+
+function makeLoanOriginationNotation({
+  qualAmount,
+  acceptedAmount,
+  termsRead,
+  eSigned,
+  followUpTime
+}) {
+  const qual = responseAmount(qualAmount);
+  const accepted = responseAmount(acceptedAmount);
+  const terms = String(termsRead || '').trim();
+  const signed = String(eSigned || '').trim();
+  const fup = String(followUpTime || '').trim();
+
+  if (!qual || !accepted || !terms || !signed || !fup) {
+    return '';
+  }
+
+  const body = [
+    `Qualification Amount: ${qual}`,
+    `Accepted Amount: ${accepted}`,
+    `Terms & Conditions Read: ${terms}`,
+    `E-Signed by Customer: ${signed}`,
+    `Follow up Time Set to: ${fup}`
+  ].join('\n');
+
+  return formatNotationWithTitle('LOAN ORIGINATION', body);
+}
+
+for (const id of ['lo-amount-financed', 'lo-regular-payment', 'lo-pif-first-date', 'lo-qual-amount', 'lo-accepted-amount']) {
+  attachCurrencyInput($(id));
+}
+
+function updateLoanOrigination() {
+  const part1 = makeLoanOriginationPart1({
+    amountFinanced: $('lo-amount-financed')?.value,
+    regularPayment: $('lo-regular-payment')?.value,
+    firstPayDate: $('lo-first-pay-date')?.value,
+    pifFirstDate: $('lo-pif-first-date')?.value,
+    apr: $('lo-apr')?.value,
+    termMonths: $('lo-term-months')?.value
+  });
+
+  const notation = makeLoanOriginationNotation({
+    qualAmount: $('lo-qual-amount')?.value,
+    acceptedAmount: $('lo-accepted-amount')?.value,
+    termsRead: $('lo-terms-read')?.value,
+    eSigned: $('lo-esigned')?.value,
+    followUpTime: $('lo-followup-time')?.value
+  });
+
+  if ($('lo-part1-text')) {
+    if (part1) {
+      $('lo-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('lo-part1-text').dataset) $('lo-part1-text').dataset.plainText = part1;
+    } else {
+      $('lo-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('lo-part1-text').dataset) delete $('lo-part1-text').dataset.plainText;
+    }
+  }
+  if ($('copy-lo-part1')) $('copy-lo-part1').disabled = !part1;
+
+  if ($('lo-notation-output')) $('lo-notation-output').value = notation;
+  if ($('copy-lo-notation')) $('copy-lo-notation').disabled = !notation;
+  if ($('lo-notation-status')) {
+    $('lo-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete Group B required fields on the left to generate the notation.';
+  }
+
+  const groupAFields = [
+    { el: $('lo-amount-financed'), label: 'Amount Financed ($)', valid: Boolean(responseAmount($('lo-amount-financed')?.value)) },
+    { el: $('lo-regular-payment'), label: 'Regular Payment Amount ($)', valid: Boolean(responseAmount($('lo-regular-payment')?.value)) },
+    { el: $('lo-first-pay-date'), label: 'First Payment Date', valid: Boolean(responseDate($('lo-first-pay-date')?.value)) },
+    { el: $('lo-pif-first-date'), label: 'PIF on First Payment Date ($)', valid: Boolean(responseAmount($('lo-pif-first-date')?.value)) },
+    { el: $('lo-apr'), label: 'APR (%)', valid: Boolean(formatLoanTransferApr($('lo-apr')?.value)) },
+    { el: $('lo-term-months'), label: 'Term of Loan (Months)', valid: /^\d+$/.test($('lo-term-months')?.value?.trim() || '') && Number($('lo-term-months')?.value) > 0 }
+  ];
+  const groupBFields = [
+    { el: $('lo-qual-amount'), label: 'Qualification Amount ($)', valid: Boolean(responseAmount($('lo-qual-amount')?.value)) },
+    { el: $('lo-accepted-amount'), label: 'Accepted Amount ($)', valid: Boolean(responseAmount($('lo-accepted-amount')?.value)) },
+    { el: $('lo-terms-read'), label: 'Terms & Conditions Read', valid: Boolean($('lo-terms-read')?.value) },
+    { el: $('lo-esigned'), label: 'E-Signed by Customer', valid: Boolean($('lo-esigned')?.value) },
+    { el: $('lo-followup-time'), label: 'Follow up Time Set to', valid: Boolean($('lo-followup-time')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('loan-origination-view'), [...groupAFields, ...groupBFields]);
+  const groupAElSet = new Set(groupAFields.map(f => f.el));
+  renderBlockerBanner($('lo-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
+  renderBlockerBanner($('lo-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date',
+  'lo-apr', 'lo-term-months', 'lo-qual-amount', 'lo-accepted-amount',
+  'lo-terms-read', 'lo-esigned', 'lo-followup-time'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateLoanOrigination);
+    $(id).addEventListener('change', updateLoanOrigination);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-lo-part1', 'lo-part1-text', 'Copy Part 1'],
+  ['copy-lo-part2', 'lo-part2-text', 'Copy Part 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-lo-notation')) {
+  $('copy-lo-notation').onclick = () => copyNotationOutput('lo-notation-output', 'copy-lo-notation', 'Copy Notation', 'loan-origination');
+}
+
+// ─── Rescind Payment Disclosure Script & EpicLoan Notation Controller ────────
+function formatRescindCustomerName(salutation, name) {
+  const cleanName = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!cleanName) return '';
+  const cleanSal = String(salutation || '').trim();
+  return cleanSal ? `${cleanSal} ${cleanName}` : cleanName;
+}
+
+function makeRescindScript({
+  salutation = '',
+  customerName,
+  amount,
+  debitDate,
+  authDate,
+  dbaName,
+  dbaPhone
+}) {
+  const fullCustomer = formatRescindCustomerName(salutation, customerName);
+  const money = responseAmount(amount);
+  const debitFormatted = responseDate(debitDate) ? formatDateMMDDYYYY(debitDate) : '';
+  const authFormatted = responseDate(authDate) ? formatDateMMDDYYYY(authDate) : '';
+  const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
+  const phone = String(dbaPhone || '').trim() || defaultBrandPhones[dba] || '';
+
+  if (!fullCustomer || !money || !debitFormatted || !authFormatted) return '';
+
+  return [
+    `${fullCustomer}, You are within the cancellation period of your loan; no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
+    `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at ${phone}.`
+  ].join('\n\n');
+}
+
+function makeRescindNotation({
+  reason,
+  fundingReceived = 'Y',
+  disclosureRead = 'Y',
+  authEmailSent = 'Y'
+}) {
+  const cleanReason = String(reason || '').trim();
+  const funding = String(fundingReceived || '').trim();
+  const disc = String(disclosureRead || '').trim();
+  const email = String(authEmailSent || '').trim();
+  if (!cleanReason || !funding || !disc || !email) return '';
+
+  const body = [
+    'Customer Requested to Cancel Loan',
+    `Reason for Rescind (if able to obtain): ${cleanReason}`,
+    `Confirmed Funding was Received: ${funding}`,
+    `RESCIND DISCLOSURE READ: ${disc}`,
+    `PAYMENT AUTHORIZATION EMAIL SENT: ${email}`
+  ].join('\n');
+
+  return formatNotationWithTitle('RESCIND PROCESSED', body);
+}
+
+function initRescindDefaults() {
+  const usToday = getUsBusinessToday();
+  const nextBiz = getNextBusinessDay(usToday);
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+  const activePhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  if ($('rescind-auth-date') && !$('rescind-auth-date').value) $('rescind-auth-date').value = usToday;
+  if ($('rescind-debit-date') && !$('rescind-debit-date').value) $('rescind-debit-date').value = nextBiz;
+  if ($('rescind-dba') && !$('rescind-dba').value) $('rescind-dba').value = activeBrand;
+  if ($('rescind-phone') && !$('rescind-phone').value) $('rescind-phone').value = activePhone;
+  if ($('rescind-funding-received') && !$('rescind-funding-received').value) $('rescind-funding-received').value = 'Y';
+  if ($('rescind-disclosure-read') && !$('rescind-disclosure-read').value) $('rescind-disclosure-read').value = 'Y';
+  if ($('rescind-auth-email') && !$('rescind-auth-email').value) $('rescind-auth-email').value = 'Y';
+}
+initRescindDefaults();
+
+attachCurrencyInput($('rescind-amount'));
+
+function updateRescind() {
+  const script = makeRescindScript({
+    salutation: $('rescind-salutation')?.value,
+    customerName: $('rescind-name')?.value,
+    amount: $('rescind-amount')?.value,
+    debitDate: $('rescind-debit-date')?.value,
+    authDate: $('rescind-auth-date')?.value,
+    dbaName: $('rescind-dba')?.value,
+    dbaPhone: $('rescind-phone')?.value
+  });
+
+  const notation = makeRescindNotation({
+    reason: $('rescind-reason')?.value,
+    fundingReceived: $('rescind-funding-received')?.value || 'Y',
+    disclosureRead: $('rescind-disclosure-read')?.value || 'Y',
+    authEmailSent: $('rescind-auth-email')?.value || 'Y'
+  });
+
+  if ($('rescind-script-text')) {
+    $('rescind-script-text').textContent = script || 'Complete Customer Name, Principal Payment Amount, ACH Debit Date, and Authorization Date on the left to generate the Rescind Payment Disclosure.';
+  }
+  if ($('copy-rescind-script')) $('copy-rescind-script').disabled = !script;
+
+  if ($('rescind-notation-output')) $('rescind-notation-output').value = notation;
+  if ($('copy-rescind-notation')) $('copy-rescind-notation').disabled = !notation;
+  if ($('rescind-notation-status')) {
+    $('rescind-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Enter Reason for Rescind on the left to unlock the notation.';
+  }
+
+  const scriptFields = [
+    { el: $('rescind-name'), label: 'Customer Name', valid: Boolean($('rescind-name')?.value?.trim()) },
+    { el: $('rescind-amount'), label: 'Principal Payment Amount ($)', valid: Boolean(responseAmount($('rescind-amount')?.value)) },
+    { el: $('rescind-debit-date'), label: 'ACH Debit Date', valid: Boolean(responseDate($('rescind-debit-date')?.value)) },
+    { el: $('rescind-auth-date'), label: "Authorization Date (Today's Date)", valid: Boolean(responseDate($('rescind-auth-date')?.value)) }
+  ];
+  const notationFields = [
+    { el: $('rescind-reason'), label: 'Reason for Rescind (if able to obtain)', valid: Boolean($('rescind-reason')?.value?.trim()) },
+    { el: $('rescind-funding-received'), label: 'Confirmed Funding was Received', valid: Boolean($('rescind-funding-received')?.value) },
+    { el: $('rescind-disclosure-read'), label: 'RESCIND DISCLOSURE READ', valid: Boolean($('rescind-disclosure-read')?.value) },
+    { el: $('rescind-auth-email'), label: 'PAYMENT AUTHORIZATION EMAIL SENT', valid: Boolean($('rescind-auth-email')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('rescind-view'), [...scriptFields, ...notationFields]);
+  const scriptElSet = new Set(scriptFields.map(f => f.el));
+  renderBlockerBanner($('rescind-script-blocker-banner'), allMissing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('rescind-notation-blocker-banner'), allMissing.filter(m => !scriptElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'rescind-salutation', 'rescind-name', 'rescind-amount', 'rescind-debit-date',
+  'rescind-auth-date', 'rescind-dba', 'rescind-phone', 'rescind-reason',
+  'rescind-funding-received', 'rescind-disclosure-read', 'rescind-auth-email'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateRescind);
+    $(id).addEventListener('change', updateRescind);
+  }
+}
+
+if ($('copy-rescind-script')) {
+  $('copy-rescind-script').onclick = async () => {
+    const text = $('rescind-script-text')?.textContent?.trim();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    $('copy-rescind-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-rescind-script')) $('copy-rescind-script').textContent = 'Copy Disclosure'; }, 1600);
+  };
+}
+if ($('copy-rescind-notation')) {
+  $('copy-rescind-notation').onclick = () => copyNotationOutput('rescind-notation-output', 'copy-rescind-notation', 'Copy Notation', 'rescind');
+}
+
+// ─── Top Up's Script & EpicLoan Notation Controller ──────────────────────────
+let tuTotalOverridden = false;
+
+function makeTopUpPart1({
+  origPrincipal,
+  topUpAmount,
+  totalNewLoan,
+  regularPayment,
+  firstPayDate,
+  pifFirstDate,
+  apr,
+  termMonths
+}) {
+  const orig = responseAmount(origPrincipal);
+  const topUp = responseAmount(topUpAmount);
+  const total = responseAmount(totalNewLoan);
+  const reg = responseAmount(regularPayment);
+  const firstDate = responseDate(firstPayDate) ? formatDateMMDDYYYY(firstPayDate) : '';
+  const pif = responseAmount(pifFirstDate);
+  const aprVal = formatLoanTransferApr(apr);
+  const term = String(termMonths || '').trim();
+
+  if (!orig || !topUp || !total || !reg || !firstDate || !pif || !aprVal || !/^\d+$/.test(term) || Number(term) <= 0) {
+    return '';
+  }
+
+  return `I am required to verbally review the terms of your loan, and it is important that I have your full attention. Today we transferred the remaining principal balance of your previous loan in the amount of ${orig}, and you were approved for additional funds in the amount of ${topUp}. The total amount financed is ${total}. Your regular payment is ONLY ${reg}, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of ${firstDate} is ${pif}. Your APR is ${aprVal}%, and the term of the loan is ${term} months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?`;
+}
+
+function makeTopUpNotation({
+  termsRead,
+  eSigned,
+  followUpTime
+}) {
+  const terms = String(termsRead || '').trim();
+  const signed = String(eSigned || '').trim();
+  const fup = String(followUpTime || '').trim();
+
+  if (!terms || !signed || !fup) {
+    return '';
+  }
+
+  const body = [
+    'Customer Requested Additional Funds',
+    `Terms & Conditions Read: ${terms}`,
+    `E-Signed by Customer: ${signed}`,
+    `Follow up Time set to: ${fup}`
+  ].join('\n');
+
+  return formatNotationWithTitle('TOP UP - Agent Portal', body);
+}
+
+for (const id of ['tu-orig-principal', 'tu-topup-amount', 'tu-total-new-loan', 'tu-regular-payment', 'tu-pif-first-date']) {
+  attachCurrencyInput($(id));
+}
+
+function syncTopUpTotalNewLoan() {
+  if (tuTotalOverridden) return;
+  const totalEl = $('tu-total-new-loan');
+  if (!totalEl) return;
+  const origVal = $('tu-orig-principal')?.value;
+  const topUpVal = $('tu-topup-amount')?.value;
+  const origCents = hasCurrencyDigits(origVal) ? parseCents(origVal) : 0;
+  const topUpCents = hasCurrencyDigits(topUpVal) ? parseCents(topUpVal) : 0;
+  const sum = origCents + topUpCents;
+  totalEl.value = sum > 0 ? formatCurrency(sum) : '$';
+}
+
+function updateTopUp() {
+  syncTopUpTotalNewLoan();
+
+  const part1 = makeTopUpPart1({
+    origPrincipal: $('tu-orig-principal')?.value,
+    topUpAmount: $('tu-topup-amount')?.value,
+    totalNewLoan: $('tu-total-new-loan')?.value,
+    regularPayment: $('tu-regular-payment')?.value,
+    firstPayDate: $('tu-first-pay-date')?.value,
+    pifFirstDate: $('tu-pif-first-date')?.value,
+    apr: $('tu-apr')?.value,
+    termMonths: $('tu-term-months')?.value
+  });
+
+  const notation = makeTopUpNotation({
+    termsRead: $('tu-terms-read')?.value,
+    eSigned: $('tu-esigned')?.value,
+    followUpTime: $('tu-followup-time')?.value
+  });
+
+  if ($('tu-part1-text')) {
+    if (part1) {
+      $('tu-part1-text').innerHTML = formatStage1AprPreviewHtml(part1);
+      if ($('tu-part1-text').dataset) $('tu-part1-text').dataset.plainText = part1;
+    } else {
+      $('tu-part1-text').textContent = 'Complete Group A details on the left to generate the Terms & Conditions Part 1 script.';
+      if ($('tu-part1-text').dataset) delete $('tu-part1-text').dataset.plainText;
+    }
+  }
+  if ($('copy-tu-part1')) $('copy-tu-part1').disabled = !part1;
+
+  if ($('tu-notation-output')) $('tu-notation-output').value = notation;
+  if ($('copy-tu-notation')) $('copy-tu-notation').disabled = !notation;
+  if ($('tu-notation-status')) {
+    $('tu-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete Group B required fields on the left to generate the notation.';
+  }
+
+  const groupAFields = [
+    { el: $('tu-orig-principal'), label: 'Original Loan Principal Balance ($)', valid: Boolean(responseAmount($('tu-orig-principal')?.value)) },
+    { el: $('tu-topup-amount'), label: 'Additional Funds / Top-Up Amount ($)', valid: Boolean(responseAmount($('tu-topup-amount')?.value)) },
+    { el: $('tu-total-new-loan'), label: 'Total Amount of New Loan ($)', valid: Boolean(responseAmount($('tu-total-new-loan')?.value)) },
+    { el: $('tu-regular-payment'), label: 'Regular Payment Amount ($)', valid: Boolean(responseAmount($('tu-regular-payment')?.value)) },
+    { el: $('tu-first-pay-date'), label: 'First Payment Date', valid: Boolean(responseDate($('tu-first-pay-date')?.value)) },
+    { el: $('tu-pif-first-date'), label: 'PIF on First Payment Date ($)', valid: Boolean(responseAmount($('tu-pif-first-date')?.value)) },
+    { el: $('tu-apr'), label: 'APR (%)', valid: Boolean(formatLoanTransferApr($('tu-apr')?.value)) },
+    { el: $('tu-term-months'), label: 'Term of Loan (Months)', valid: /^\d+$/.test($('tu-term-months')?.value?.trim() || '') && Number($('tu-term-months')?.value) > 0 }
+  ];
+  const groupBFields = [
+    { el: $('tu-terms-read'), label: 'Terms & Conditions Read', valid: Boolean($('tu-terms-read')?.value) },
+    { el: $('tu-esigned'), label: 'E-Signed by Customer', valid: Boolean($('tu-esigned')?.value) },
+    { el: $('tu-followup-time'), label: 'Follow up Time set to', valid: Boolean($('tu-followup-time')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('top-up-view'), [...groupAFields, ...groupBFields]);
+  const groupAElSet = new Set(groupAFields.map(f => f.el));
+  renderBlockerBanner($('tu-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
+  renderBlockerBanner($('tu-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+if ($('tu-total-new-loan')) {
+  $('tu-total-new-loan').addEventListener('input', () => {
+    tuTotalOverridden = hasCurrencyDigits($('tu-total-new-loan')?.value);
+    updateTopUp();
+  });
+  $('tu-total-new-loan').addEventListener('change', updateTopUp);
+}
+
+for (const id of [
+  'tu-orig-principal', 'tu-topup-amount', 'tu-regular-payment',
+  'tu-first-pay-date', 'tu-pif-first-date', 'tu-apr', 'tu-term-months',
+  'tu-terms-read', 'tu-esigned', 'tu-followup-time'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateTopUp);
+    $(id).addEventListener('change', updateTopUp);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-tu-part1', 'tu-part1-text', 'Copy Part 1'],
+  ['copy-tu-part2', 'tu-part2-text', 'Copy Part 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const el = $(textId);
+      const text = el?.dataset?.plainText || el?.textContent?.trim();
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-tu-notation')) {
+  $('copy-tu-notation').onclick = () => copyNotationOutput('tu-notation-output', 'copy-tu-notation', 'Copy Notation', 'top-up');
+}
+for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
     $(id).addEventListener('change', updatePayoffNotation);
   }
+}
+
+if ($('pay-adj-apply-btn')) {
+  $('pay-adj-apply-btn').onclick = () => {
+    const origInterest = $('pay-originterest')?.value;
+    const pifAmount = $('pay-amount')?.value;
+    const epicAmount = $('pay-epicamount')?.value;
+    const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+    if (!adjResult.valid) return;
+
+    payAdjustmentConfirmed = !payAdjustmentConfirmed;
+    payAppliedManagedFee = payAdjustmentConfirmed ? adjResult.notation : '';
+    updatePayoffNotation();
+  };
+}
+
+if ($('pay-adj-clear-btn')) {
+  $('pay-adj-clear-btn').onclick = () => {
+    if ($('pay-originterest')) $('pay-originterest').value = '$';
+    payAdjustmentConfirmed = false;
+    payAppliedManagedFee = '';
+    payAdjManualState = null;
+    updatePayoffNotation();
+    $('pay-originterest')?.focus();
+  };
+}
+
+let payFeeTimer;
+if ($('pay-copy-fee-notation')) {
+  $('pay-copy-fee-notation').onclick = async () => {
+    if (!payCurrentAdjustmentNotation) return;
+    try {
+      await navigator.clipboard.writeText(payCurrentAdjustmentNotation);
+    } catch {
+      const tempInput = document.createElement('input');
+      tempInput.value = payCurrentAdjustmentNotation;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+    }
+    const label = $('pay-copy-fee-label');
+    if (label) {
+      label.textContent = 'Copied!';
+      clearTimeout(payFeeTimer);
+      payFeeTimer = setTimeout(() => {
+        if ($('pay-copy-fee-label')) $('pay-copy-fee-label').textContent = 'Copy Fee Notation';
+      }, 1800);
+    }
+  };
+}
+
+if ($('pay-copy-adj-fee-btn')) $('pay-copy-adj-fee-btn').onclick = copyPayAdjustedFeeAmount;
+if ($('pay-copy-adj-fee-direct-btn')) $('pay-copy-adj-fee-direct-btn').onclick = copyPayAdjustedFeeAmount;
+if ($('pay-calc-fee-jump')) {
+  $('pay-calc-fee-jump').onclick = () => {
+    payAdjManualState = 'open';
+    const box = $('pay-interest-adj-box');
+    if (box) {
+      box.open = true;
+      box.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+    $('pay-originterest')?.focus();
+  };
 }
 
 if ($('pay-date')) {
@@ -707,8 +2173,13 @@ if ($('pay-date')) {
 }
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
   if ($('pay-phone')) $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
+  if (!isRestoringChatSlot && chatSlotsInitialized && chatSessionSlots[activeChatSlotIndex]) {
+    chatSessionSlots[activeChatSlotIndex].brandTouched = true;
+  }
   phoneNote();
   updateResponses();
+  syncBrandQuickRefStrips($('pay-brand').value);
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 });
 if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   const phone = $('pay-phone').value.trim();
@@ -716,10 +2187,1103 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
     brandPhones[$('pay-brand').value] = phone;
     try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { phoneStorageAvailable = false; }
     renderBrandCards();
+    syncBrandQuickRefStrips($('pay-brand').value);
   }
   phoneNote();
   updateResponses();
 });
+
+// ─── Brand Quick-Ref Strip & EpicLoan Paste-and-Parse ───────────────────────
+const brandQuickRefData = {
+  'Minto Money': {
+    primaryColor: '#7CE878',
+    secondaryColor: '#1B9CFC',
+    textOnPrimary: '#1A1A1A',
+    logoPath: 'assets/brands/minto-money.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25V9.5L11.5 18L16 12.5" stroke="#7CE878" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 18L16 12.5L20.5 18" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12.5L20.5 18L28 9.5V25" stroke="#1B9CFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="7.2" r="2.2" fill="#FACC15"/></svg>',
+    fraudPhone: '(800) 524-7582',
+    collectionsPhone: '(844) 496-4686',
+    mailingAddress: 'Minto Financial d/b/a Minto Money\nPO Box 58112\nMinto, AK 99758',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Verify 4-digit account mask and read ACH/Debit payoff disclosure verbatim before submitting PIF. Same-day debit posts immediately; ACH clears next business day.'
+  },
+  'Birch Lending': {
+    primaryColor: '#0D422C',
+    secondaryColor: '#166544',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/birch-lending.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 5h10.5c3.6 0 6 2 6 5.2 0 2.1-1.2 3.8-3.1 4.5 2.4.7 3.9 2.6 3.9 5.1 0 3.5-2.7 5.7-6.8 5.7H7V5z" fill="#0D422C"/><rect x="10.5" y="7" width="2.4" height="16.5" fill="#FFFFFF"/><rect x="16.2" y="7" width="2.2" height="16.5" fill="#FFFFFF"/><path d="M10.5 10h2.4M10.5 15h2.4M10.5 20h2.4M16.2 12h2.2M16.2 18h2.2" stroke="#1A1A1A" stroke-width="1.3"/></svg>',
+    fraudPhone: '(800) 485-5795',
+    collectionsPhone: '(877) 652-4724',
+    mailingAddress: 'Tolovana Financial dba Birch Lending\nPO Box 58020\nMinto, Alaska 99758',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm customer authorization date and processing date match EpicLoan payoff quote. Use Interest Fee Adjustment calculator if EpicLoan processing amount differs.'
+  },
+  'Three Sticks Lending': {
+    primaryColor: '#C96928',
+    secondaryColor: '#1A1A1A',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/three-sticks.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><line x1="2.5" y1="24.5" x2="8.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><line x1="23.5" y1="24.5" x2="29.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><path d="M13 6L23 24.5H9L19 6" stroke="#C96928" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.5L13 24.5h6L16 14.5z" fill="#1A1A1A"/></svg>',
+    fraudPhone: '(844) 335-0534',
+    collectionsPhone: '(877) 498-1024',
+    mailingAddress: 'AFS CS dba Three Sticks Lending\n27565 Research Park Drive, Suite #2\nMission, SD 57555',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Always verify pending ACH payments before quoting final PIF balance; mark Pending Payment Notification as NA when no pending draft exists.'
+  },
+  'Willow Lake Lending': {
+    primaryColor: '#1E6B7B',
+    secondaryColor: '#489FB5',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/willow-lake.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#1E6B7B" stroke="#489FB5" stroke-width="1.5"/><path d="M16 7.5c-4.8 0-8.2 3.4-8.2 7.8 0 1.4.4 2.7 1 3.7M16 7.5c4.8 0 8.2 3.4 8.2 7.8 0 1.4-.4 2.7-1 3.7M12.2 10.5c-1.3 2-1.8 4.8-1.5 7.5M19.8 10.5c1.3 2 1.8 4.8 1.5 7.5" stroke="#A7F3D0" stroke-width="1.6" stroke-linecap="round"/><path d="M16 12v9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M7.5 23.2c2.5 1 5.5 1 8.5 0 3-1 6-1 8.5 0" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    fraudPhone: '(844) 828-5253',
+    collectionsPhone: '(877) 886-5253',
+    mailingAddress: 'Willow Lake Lending\n27565 Research Park Drive, Suite #9\nMission, SD 57555',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Ensure customer care routing line (855) 857-5253 is included in Chat Desk follow-up script and verify verbal/written consent.'
+  },
+  'Deer Creek Lending': {
+    primaryColor: '#F2545B',
+    secondaryColor: '#F78852',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/deer-creek.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="15.5" r="10.5" fill="#F2545B"/><path d="M12.5 25v-5.5l-1.5-3 2.5-1.5 1-3.5-2.5-3M16 11.5l1.5 3.5 2.5 1.5-1.5 3V25M17.5 11.5l2.5-3M14.5 11.5l-1-2.5M18.5 11.5l1-2.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    fraudPhone: '(877) 604-3337',
+    collectionsPhone: '(877) 655-3337',
+    mailingAddress: 'Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm payoff effective date against business-day calendar (skips weekends and federal holidays) and document Managed Fee variance when applicable.'
+  },
+  'Desert Ridge Lending': {
+    primaryColor: '#C61D4B',
+    secondaryColor: '#29172B',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/desert-ridge.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="13.5" r="7.5" fill="#C61D4B"/><path d="M4 25.5L11.5 15.5L16.5 21L21.5 13.5L28 25.5H4Z" fill="#29172B"/></svg>',
+    fraudPhone: '(866) 701-3778',
+    collectionsPhone: '(844) 618-3778',
+    mailingAddress: 'Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Confirm 4-digit bank/card ending digits, read payoff authorization script, and send payment authorization email immediately after submission.'
+  },
+  'Rise Up Lending': {
+    primaryColor: '#0E3D46',
+    secondaryColor: '#BE6223',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/rise-up.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.5V8M10.5 6.5L12.5 9M21.5 6.5L19.5 9M7.5 10.5L10.5 11.5" stroke="#BE6223" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="12" r="2.1" fill="#BE6223"/><rect x="14.3" y="15.5" width="3.4" height="10" rx="1.5" fill="#0E3D46"/><path d="M5 25.5V16h4.2c1.8 0 3 1 3 2.6 0 1.4-.9 2.3-2.3 2.5l2.6 4.4M20.5 16v6.2c0 2 1.3 3.3 3.2 3.3s3.2-1.3 3.2-3.3V16" stroke="#0E3D46" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    fraudPhone: '',
+    collectionsPhone: '',
+    mailingAddress: '',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Double-check quote expiration date on PIF Quotes and confirm customer decision before pasting EpicLoan notation.'
+  },
+  'River Valley': {
+    primaryColor: '#2C3947',
+    secondaryColor: '#687786',
+    textOnPrimary: '#FFFFFF',
+    logoPath: 'assets/brands/river-valley.svg',
+    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2C3947" stroke="#687786" stroke-width="1.5"/><path d="M18.5 5.5c-5 2.5-7 6-2.5 9.5s2.5 7-4 11.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/></svg>',
+    fraudPhone: '',
+    collectionsPhone: '',
+    mailingAddress: '',
+    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
+    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
+    note: 'Verify servicing line (833) 987-4837, confirm account last 4, and document all 9 lines of PAY IN FULL notation in EpicLoan.'
+  }
+};
+
+function getBrandQuickRef(brand) {
+  const activeBrand = payoffBrands.includes(brand) ? brand : payoffBrands[0];
+  const meta = brandQuickRefData[activeBrand] || brandQuickRefData[payoffBrands[0]];
+  const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  return {
+    brand: activeBrand,
+    phone,
+    customerCarePhone: phone,
+    fraudPhone: meta.fraudPhone || '',
+    collectionsPhone: meta.collectionsPhone || '',
+    mailingAddress: meta.mailingAddress || '',
+    primaryColor: meta.primaryColor,
+    secondaryColor: meta.secondaryColor,
+    textOnPrimary: meta.textOnPrimary,
+    logoPath: meta.logoPath,
+    logoSvg: meta.logoSvg,
+    cutoff: meta.cutoff,
+    hours: meta.hours,
+    note: meta.note
+  };
+}
+
+function applyBrandThemeVars(el, info) {
+  if (!el || !info || !el.style || typeof el.style.setProperty !== 'function') return;
+  el.style.setProperty('--brand-primary', info.primaryColor);
+  el.style.setProperty('--brand-secondary', info.secondaryColor);
+  el.style.setProperty('--brand-text', info.textOnPrimary);
+}
+
+function createBrandLogoNode(info, size = 16) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const wrap = document.createElement('span');
+  wrap.className = 'brand-logo-wrap';
+  wrap.style.width = `${size}px`;
+  wrap.style.height = `${size}px`;
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.innerHTML = info?.logoSvg || '';
+  return wrap;
+}
+
+function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false } = {}) {
+  if (!containerEl) return;
+  const info = getBrandQuickRef(brand);
+  containerEl.dataset.brand = info.brand;
+  applyBrandThemeVars(containerEl, info);
+
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    containerEl.textContent = `${info.brand} | ${info.phone} | ${info.cutoff} | ${info.hours} | ${info.note}`;
+    return;
+  }
+
+  const prevExpanded = containerEl.dataset.expanded === 'true';
+  containerEl.replaceChildren();
+
+  const row = document.createElement('div');
+  row.className = 'quickref-row';
+
+  if (includeSelector) {
+    const label = document.createElement('label');
+    label.className = 'quickref-brand-picker';
+    const logoNode = createBrandLogoNode(info, 16);
+    if (logoNode) label.appendChild(logoNode);
+    const select = document.createElement('select');
+    select.id = 'notes-brand-select';
+    select.className = 'config-select quickref-brand-select';
+    select.setAttribute('aria-label', 'Active Servicing Brand');
+    for (const b of payoffBrands) {
+      const opt = document.createElement('option');
+      opt.value = b;
+      opt.textContent = b;
+      if (b === info.brand) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.addEventListener('change', () => {
+      syncBrandQuickRefStrips(select.value);
+    });
+    label.appendChild(select);
+    row.appendChild(label);
+  } else {
+    const brandBadge = document.createElement('span');
+    brandBadge.className = 'quickref-brand-badge';
+    const logoNode = createBrandLogoNode(info, 15);
+    if (logoNode) brandBadge.appendChild(logoNode);
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = info.brand;
+    brandBadge.appendChild(nameSpan);
+    row.appendChild(brandBadge);
+  }
+
+  const phoneBtn = document.createElement('button');
+  phoneBtn.type = 'button';
+  phoneBtn.className = 'quickref-pill quickref-phone-btn';
+  phoneBtn.title = `Copy ${info.brand} Customer Care phone`;
+  phoneBtn.textContent = `${info.phone} • Copy`;
+  phoneBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(info.phone);
+    } catch { }
+    phoneBtn.textContent = `${info.phone} • Copied!`;
+    setTimeout(() => { phoneBtn.textContent = `${info.phone} • Copy`; }, 1500);
+  });
+  row.appendChild(phoneBtn);
+
+  const cutoffPill = document.createElement('span');
+  cutoffPill.className = 'quickref-pill';
+  cutoffPill.textContent = info.cutoff;
+  row.appendChild(cutoffPill);
+
+  const hoursPill = document.createElement('span');
+  hoursPill.className = 'quickref-pill quickref-hours';
+  hoursPill.textContent = info.hours;
+  row.appendChild(hoursPill);
+
+  const noteSnippet = document.createElement('span');
+  noteSnippet.className = 'quickref-note-snippet';
+  noteSnippet.textContent = info.note;
+  row.appendChild(noteSnippet);
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'quickref-toggle-btn';
+  toggleBtn.setAttribute('aria-expanded', prevExpanded ? 'true' : 'false');
+  toggleBtn.textContent = prevExpanded ? 'Details ▴' : 'Details ▾';
+
+  const detailsBox = document.createElement('div');
+  detailsBox.className = 'quickref-details';
+  detailsBox.hidden = !prevExpanded;
+  detailsBox.textContent = `${info.brand} Servicing Note: ${info.note}`;
+
+  toggleBtn.addEventListener('click', () => {
+    const nextExpanded = detailsBox.hidden;
+    detailsBox.hidden = !nextExpanded;
+    containerEl.dataset.expanded = nextExpanded ? 'true' : 'false';
+    toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+    toggleBtn.textContent = nextExpanded ? 'Details ▴' : 'Details ▾';
+  });
+
+  row.appendChild(toggleBtn);
+  containerEl.appendChild(row);
+  containerEl.appendChild(detailsBox);
+}
+
+function syncBrandQuickRefStrips(brand) {
+  const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
+  const info = getBrandQuickRef(activeBrand);
+  if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
+    $('pay-brand').value = activeBrand;
+    if ($('pay-phone')) $('pay-phone').value = brandPhones[activeBrand] || defaultBrandPhones[activeBrand] || '';
+    if (typeof phoneNote === 'function') phoneNote();
+    if (typeof updateResponses === 'function') updateResponses();
+  }
+  const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
+  if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
+  if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
+  applyBrandThemeVars($('payoff-brand-toolbar'), info);
+  applyBrandThemeVars($('chat-session-brand-row'), info);
+  if ($('chat-brand-logo-badge')) {
+    if ($('chat-brand-logo-badge').dataset) $('chat-brand-logo-badge').dataset.brand = info.brand;
+    if (typeof $('chat-brand-logo-badge').innerHTML !== 'undefined') {
+      $('chat-brand-logo-badge').innerHTML = info.logoSvg || '';
+    }
+  }
+}
+
+function normalizeEpicDate(raw) {
+  if (!raw) return '';
+  const text = String(raw).trim();
+  const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = isoMatch[2].padStart(2, '0');
+    const d = isoMatch[3].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const usMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (usMatch) {
+    const m = usMatch[1].padStart(2, '0');
+    const d = usMatch[2].padStart(2, '0');
+    const y = usMatch[3].length === 2 ? `20${usMatch[3]}` : usMatch[3];
+    return `${y}-${m}-${d}`;
+  }
+  return '';
+}
+
+function formatParsedDollar(rawNum) {
+  if (!rawNum) return '';
+  const cents = parseCents(String(rawNum).replace(/,/g, ''));
+  if (!Number.isFinite(cents) || cents <= 0) return '';
+  return formatCurrency(cents);
+}
+
+function parseEpicLoanSummary(rawText) {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  const result = {
+    customerName: '',
+    pifAmount: '',
+    origInterest: '',
+    lastFour: '',
+    debitDate: '',
+    processingDate: '',
+    matchedFields: []
+  };
+  if (!text) return result;
+
+  // 1. Customer Name
+  const nameMatch = text.match(/(?:^|\n)\s*(?:customer\s*name|borrower\s*name|borrower|account\s*holder|customer|name)\s*[:\-]\s*([^\n\t|]+?)(?=\s{2,}|\t|\||$)/im);
+  if (nameMatch) {
+    const candidate = nameMatch[1].trim().replace(/\s+/g, ' ');
+    if (candidate && !/^(?:n\/?a|none|unknown|payoff|pif|amount|date|acct|account)$/i.test(candidate) && !/^\$?[\d,.]+$/.test(candidate)) {
+      result.customerName = candidate;
+      result.matchedFields.push({ key: 'customerName', label: 'Name', display: candidate });
+    }
+  }
+
+  // 2. Today's PIF / Payoff Amount
+  const pifMatch = text.match(/(?:today'?s\s*pif\s*amount|pif\s*amount|total\s*payoff|payoff\s*amount|payoff\s*quote|payoff\s*balance)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i)
+    || (/\b(?:payoff|pif)\b/i.test(text) ? text.match(/\$\s*([\d,]+\.\d{2})/) : null);
+  if (pifMatch) {
+    const formatted = formatParsedDollar(pifMatch[1]);
+    if (formatted) {
+      result.pifAmount = formatted;
+      result.matchedFields.push({ key: 'pifAmount', label: 'PIF Amount', display: formatted });
+    }
+  }
+
+  // 3. Original Interest Fee
+  const intMatch = text.match(/(?:original\s*(?:epicloan\s*)?interest(?:\s*fee)?|accrued\s*interest|interest\s*fee|finance\s*charge|interest\s*accrued)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  if (intMatch) {
+    const formatted = formatParsedDollar(intMatch[1]);
+    if (formatted) {
+      result.origInterest = formatted;
+      result.matchedFields.push({ key: 'origInterest', label: 'Interest Fee', display: formatted });
+    }
+  }
+
+  // 4. Account Last 4
+  const last4Match = text.match(/(?:account\s*ending\s*in|checking\s*ending\s*in|savings\s*ending\s*in|ending\s*in|last\s*4(?:\s*digits)?|acct\s*#?|account\s*#?)\s*[:\-#]?\s*(?:\.{2,}|\*{2,}|x{2,})?\s*(\d{4})\b/i)
+    || text.match(/(?:\*{3,4}|\.{3})\s*(\d{4})\b/);
+  if (last4Match) {
+    result.lastFour = last4Match[1];
+    result.matchedFields.push({ key: 'lastFour', label: 'Last 4', display: last4Match[1] });
+  }
+
+  // 5. Dates (ACH Debit / Due Date & Processing Date)
+  const debitMatch = text.match(/(?:ach\s*debit\s*date|debit\s*date|payment\s*date|next\s*due\s*date|due\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  if (debitMatch) {
+    const iso = normalizeEpicDate(debitMatch[1]);
+    if (iso) {
+      result.debitDate = iso;
+      result.matchedFields.push({ key: 'debitDate', label: 'Debit Date', display: iso });
+    }
+  }
+
+  const procMatch = text.match(/(?:pif\s*processing\s*date|processing\s*date|effective\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  if (procMatch) {
+    const iso = normalizeEpicDate(procMatch[1]);
+    if (iso) {
+      result.processingDate = iso;
+      result.matchedFields.push({ key: 'processingDate', label: 'Processing Date', display: iso });
+    }
+  }
+
+  return result;
+}
+
+let epicLoanToastTimer = null;
+function showEpicLoanToast(message) {
+  const toast = $('epicloan-extract-toast');
+  if (!toast || !message) return;
+  toast.textContent = message;
+  toast.classList?.add('show');
+  if (epicLoanToastTimer) clearTimeout(epicLoanToastTimer);
+  epicLoanToastTimer = setTimeout(() => {
+    toast.classList?.remove('show');
+  }, 4500);
+}
+
+function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
+  if (!parsed || !parsed.matchedFields || parsed.matchedFields.length === 0) return false;
+  const dateToUse = parsed.debitDate || parsed.processingDate;
+  const procToUse = parsed.processingDate || parsed.debitDate;
+
+  if (targetDesk === 'chat') {
+    if (parsed.customerName && $('pay-name')) $('pay-name').value = parsed.customerName;
+    if (parsed.pifAmount) {
+      if ($('pay-amount')) $('pay-amount').value = parsed.pifAmount;
+      if ($('quote-amount') && $('quote-view') && !$('quote-view').hidden) {
+        $('quote-amount').value = parsed.pifAmount;
+      }
+    }
+    if (parsed.origInterest && $('pay-originterest')) $('pay-originterest').value = parsed.origInterest;
+    if (parsed.lastFour && $('pay-lastfour')) $('pay-lastfour').value = parsed.lastFour;
+    if (dateToUse && $('pay-date')) {
+      $('pay-date').value = dateToUse;
+      manualPayDateSelected = true;
+    }
+    if (procToUse && $('quote-date') && $('quote-view') && !$('quote-view').hidden) {
+      $('quote-date').value = procToUse;
+    }
+    if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
+    if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
+    if (typeof updateResponses === 'function') updateResponses();
+  } else if (targetDesk === 'phone') {
+    if (currentEpicNoteId === 'note-pay-in-full') {
+      if (parsed.pifAmount && $('note-pifamount')) $('note-pifamount').value = parsed.pifAmount;
+      if (parsed.origInterest && $('note-originterest')) $('note-originterest').value = parsed.origInterest;
+      if (procToUse && $('note-procdate')) $('note-procdate').value = procToUse;
+      if (typeof updateNotes === 'function') updateNotes();
+    } else if (currentEpicNoteId) {
+      const activeNote = availableEpicNotes.find(n => n.id === currentEpicNoteId);
+      if (activeNote) {
+        const placeholders = parseTemplatePlaceholders(activeNote.body);
+        placeholders.forEach((p, idx) => {
+          const lower = p.label.toLowerCase();
+          let val = '';
+          if (/name|customer|borrower/.test(lower) && parsed.customerName) val = parsed.customerName;
+          else if ((p.type === 'currency' || /amount|payoff|pif|balance/.test(lower)) && parsed.pifAmount) val = parsed.pifAmount;
+          else if (/last\s*4|ending|acct|account/.test(lower) && parsed.lastFour) val = parsed.lastFour;
+          else if ((p.type === 'date' || /date/.test(lower)) && (procToUse || dateToUse)) val = procToUse || dateToUse;
+          if (val) {
+            setTemplateValue(activeNote.id, p.raw, val);
+            if ($(`dyn-field-${idx}`)) $(`dyn-field-${idx}`).value = val;
+          }
+        });
+        if (typeof updateDynamicNote === 'function') updateDynamicNote(activeNote);
+      }
+    }
+  }
+
+  const summary = parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ');
+  showEpicLoanToast(`Extracted: ${summary}`);
+  return true;
+}
+
+let epicLoanModalDesk = 'chat';
+let epicLoanLastTrigger = null;
+let epicLoanLastParsed = null;
+
+function openEpicLoanPasteModal(targetDesk, triggerEl = null) {
+  epicLoanModalDesk = targetDesk || 'chat';
+  epicLoanLastTrigger = triggerEl;
+  epicLoanLastParsed = null;
+  const modal = $('epicloan-paste-modal');
+  const input = $('epicloan-paste-input');
+  const preview = $('epicloan-parse-preview');
+  const applyBtn = $('epicloan-paste-apply');
+  if (!modal || !input) return;
+
+  input.value = '';
+  if (preview) {
+    preview.textContent = 'Waiting for EpicLoan text...';
+    preview.classList?.remove('has-matches', 'no-matches');
+  }
+  if (applyBtn) applyBtn.disabled = true;
+  modal.hidden = false;
+  setTimeout(() => { input.focus?.(); }, 10);
+}
+
+function closeEpicLoanPasteModal() {
+  const modal = $('epicloan-paste-modal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  epicLoanLastTrigger?.focus?.();
+}
+
+function refreshEpicLoanModalPreview() {
+  const input = $('epicloan-paste-input');
+  const preview = $('epicloan-parse-preview');
+  const applyBtn = $('epicloan-paste-apply');
+  if (!input) return;
+  const parsed = parseEpicLoanSummary(input.value);
+  epicLoanLastParsed = parsed;
+  const hasMatches = parsed.matchedFields.length > 0;
+  if (applyBtn) applyBtn.disabled = !hasMatches;
+  if (preview) {
+    preview.classList?.toggle('has-matches', hasMatches);
+    preview.classList?.toggle('no-matches', !hasMatches && Boolean(input.value.trim()));
+    preview.textContent = hasMatches
+      ? `Extracted: ${parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ')}`
+      : (input.value.trim() ? 'No EpicLoan fields recognized yet. Try pasting labeled lines (Customer Name, Payoff Amount, Last 4, Debit Date).' : 'Waiting for EpicLoan text...');
+  }
+}
+
+if ($('chat-paste-epicloan')) {
+  $('chat-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('chat', $('chat-paste-epicloan')));
+}
+if ($('notes-paste-epicloan')) {
+  $('notes-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('phone', $('notes-paste-epicloan')));
+}
+if ($('epicloan-modal-close')) $('epicloan-modal-close').addEventListener('click', closeEpicLoanPasteModal);
+if ($('epicloan-paste-cancel')) $('epicloan-paste-cancel').addEventListener('click', closeEpicLoanPasteModal);
+if ($('epicloan-paste-modal')) {
+  $('epicloan-paste-modal').addEventListener('click', (e) => {
+    if (e.target === $('epicloan-paste-modal')) closeEpicLoanPasteModal();
+  });
+}
+if ($('epicloan-paste-input')) {
+  $('epicloan-paste-input').addEventListener('input', refreshEpicLoanModalPreview);
+  $('epicloan-paste-input').addEventListener('paste', () => {
+    setTimeout(refreshEpicLoanModalPreview, 0);
+  });
+  $('epicloan-paste-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeEpicLoanPasteModal();
+    } else if (e.key === 'Enter' && !e.shiftKey && epicLoanLastParsed?.matchedFields?.length) {
+      e.preventDefault();
+      if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) closeEpicLoanPasteModal();
+    }
+  });
+}
+if ($('epicloan-paste-apply')) {
+  $('epicloan-paste-apply').addEventListener('click', () => {
+    if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) {
+      closeEpicLoanPasteModal();
+    }
+  });
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('epicloan-paste-modal') && !$('epicloan-paste-modal').hidden) {
+      closeEpicLoanPasteModal();
+    }
+  });
+}
+// ─── 4-Slot Multi-Customer Chat Desk Session Tabs ───────────────────────────
+const CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
+const CHAT_SLOT_COUNT = 4;
+var activeChatSlotIndex = 0;
+var isRestoringChatSlot = false;
+var chatSlotsInitialized = false;
+
+syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
+
+function createEmptyChatSlot(today = getUsBusinessToday()) {
+  const defaultBrand = payoffBrands[0];
+  return {
+    section: 'formatter',
+    activeScript: 'payoff-pif',
+    payoffMode: true,
+    brand: defaultBrand,
+    brandTouched: false,
+    payName: '',
+    payAmount: '$',
+    payEpicAmount: '$',
+    payAuthDate: today,
+    payDate: getNextBusinessDay(today),
+    manualPayDateSelected: false,
+    payLastFour: '',
+    payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    payMethod: '',
+    payDisclosure: 'Y',
+    payPending: 'NA',
+    payAuthEmail: 'Y',
+    payOrigInterest: '$',
+    payAdjustmentConfirmed: false,
+    payCurrentAdjustmentNotation: '',
+    payAppliedManagedFee: '',
+    payAdjManualState: null,
+    prevPayDiffNonZero: false,
+    quoteAmount: '$',
+    quoteDate: today,
+    quoteDecision: '',
+    quotePending: 'NA',
+    raw: '',
+    label: 'short',
+    timestamps: false,
+    system: true,
+    customer: '',
+    agent: '',
+    openingSpeaker: '',
+    ltUpdateReason: '',
+    ltRemainingPayments: '',
+    ltAmountFinanced: '$',
+    ltRegularPayment: '$',
+    ltFirstPayDate: '',
+    ltPifFirstDate: '$',
+    ltApr: '',
+    ltTermMonths: '',
+    ltOrigStore: '',
+    ltTransferStore: '',
+    ltTransferReason: '',
+    ltVbt: 'NA',
+    ltMilBkDebt: '',
+    ltCorrectPayDates: 'NA',
+    ltVerifiedBanking: 'NA',
+    ltTermsRead: '',
+    ltESigned: '',
+    ltFollowUpTime: '',
+    loAmountFinanced: '$',
+    loRegularPayment: '$',
+    loFirstPayDate: '',
+    loPifFirstDate: '$',
+    loApr: '',
+    loTermMonths: '',
+    loQualAmount: '$',
+    loAcceptedAmount: '$',
+    loTermsRead: '',
+    loESigned: '',
+    loFollowUpTime: '',
+    rescindSalutation: '',
+    rescindName: '',
+    rescindAmount: '$',
+    rescindDebitDate: getNextBusinessDay(today),
+    rescindAuthDate: today,
+    rescindDba: defaultBrand,
+    rescindPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    rescindReason: '',
+    rescindFundingReceived: 'Y',
+    rescindDisclosureRead: 'Y',
+    rescindAuthEmail: 'Y',
+    tuOrigPrincipal: '$',
+    tuTopUpAmount: '$',
+    tuTotalNewLoan: '$',
+    tuTotalOverridden: false,
+    tuRegularPayment: '$',
+    tuFirstPayDate: '',
+    tuPifFirstDate: '$',
+    tuApr: '',
+    tuTermMonths: '',
+    tuTermsRead: '',
+    tuESigned: '',
+    tuFollowUpTime: ''
+  };
+}
+
+let chatSessionSlots = Array.from({ length: CHAT_SLOT_COUNT }, () => createEmptyChatSlot());
+
+function isChatSlotPopulated(slot) {
+  if (!slot) return false;
+  return Boolean(
+    slot.brandTouched ||
+    String(slot.payName || '').trim() ||
+    hasCurrencyDigits(slot.payAmount) ||
+    hasCurrencyDigits(slot.payEpicAmount) ||
+    hasCurrencyDigits(slot.payOrigInterest) ||
+    hasCurrencyDigits(slot.quoteAmount) ||
+    String(slot.payLastFour || '').trim() ||
+    String(slot.payMethod || '').trim() ||
+    (String(slot.payDisclosure || 'Y').trim() && String(slot.payDisclosure).trim() !== 'Y') ||
+    (String(slot.payAuthEmail || 'Y').trim() && String(slot.payAuthEmail).trim() !== 'Y') ||
+    String(slot.quoteDecision || '').trim() ||
+    (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
+    (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
+    Boolean(slot.payAdjustmentConfirmed) ||
+    String(slot.raw || '').trim() ||
+    slot.activeScript === 'loan-transfers' ||
+    String(slot.ltUpdateReason || '').trim() ||
+    String(slot.ltRemainingPayments || '').trim() ||
+    hasCurrencyDigits(slot.ltAmountFinanced) ||
+    hasCurrencyDigits(slot.ltRegularPayment) ||
+    String(slot.ltFirstPayDate || '').trim() ||
+    hasCurrencyDigits(slot.ltPifFirstDate) ||
+    String(slot.ltApr || '').trim() ||
+    String(slot.ltTermMonths || '').trim() ||
+    String(slot.ltOrigStore || '').trim() ||
+    String(slot.ltTransferStore || '').trim() ||
+    String(slot.ltTransferReason || '').trim() ||
+    String(slot.ltMilBkDebt || '').trim() ||
+    slot.activeScript === 'loan-originations' ||
+    hasCurrencyDigits(slot.loAmountFinanced) ||
+    hasCurrencyDigits(slot.loRegularPayment) ||
+    String(slot.loFirstPayDate || '').trim() ||
+    hasCurrencyDigits(slot.loPifFirstDate) ||
+    String(slot.loApr || '').trim() ||
+    String(slot.loTermMonths || '').trim() ||
+    hasCurrencyDigits(slot.loQualAmount) ||
+    hasCurrencyDigits(slot.loAcceptedAmount) ||
+    slot.activeScript === 'rescind' ||
+    String(slot.rescindName || '').trim() ||
+    hasCurrencyDigits(slot.rescindAmount) ||
+    String(slot.rescindReason || '').trim() ||
+    slot.activeScript === 'top-up' ||
+    hasCurrencyDigits(slot.tuOrigPrincipal) ||
+    hasCurrencyDigits(slot.tuTopUpAmount) ||
+    hasCurrencyDigits(slot.tuTotalNewLoan) ||
+    hasCurrencyDigits(slot.tuRegularPayment) ||
+    String(slot.tuFirstPayDate || '').trim() ||
+    hasCurrencyDigits(slot.tuPifFirstDate) ||
+    String(slot.tuApr || '').trim() ||
+    String(slot.tuTermMonths || '').trim()
+  );
+}
+
+function getBrandInitials(brand) {
+  return String(brand || payoffBrands[0])
+    .trim()
+    .split(/\s+/)
+    .map(w => w[0]?.toUpperCase() || '')
+    .join('') || 'MM';
+}
+
+function formatChatSlotSummary(slot) {
+  if (!slot || !isChatSlotPopulated(slot)) return 'Empty';
+  const initials = getBrandInitials(slot.brand);
+  const hasDetails = Boolean(
+    String(slot.payName || '').trim() ||
+    hasCurrencyDigits(slot.payAmount) ||
+    hasCurrencyDigits(slot.payEpicAmount) ||
+    hasCurrencyDigits(slot.payOrigInterest) ||
+    hasCurrencyDigits(slot.quoteAmount) ||
+    String(slot.payLastFour || '').trim() ||
+    String(slot.payMethod || '').trim() ||
+    (String(slot.payDisclosure || 'Y').trim() && String(slot.payDisclosure).trim() !== 'Y') ||
+    (String(slot.payAuthEmail || 'Y').trim() && String(slot.payAuthEmail).trim() !== 'Y') ||
+    String(slot.quoteDecision || '').trim() ||
+    (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
+    (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
+    Boolean(slot.payAdjustmentConfirmed) ||
+    String(slot.raw || '').trim()
+  );
+  if (!hasDetails && slot.brandTouched) {
+    return slot.brand || payoffBrands[0];
+  }
+  const modeLabel = slot.activeScript === 'top-up'
+    ? "Top Up's"
+    : slot.activeScript === 'rescind'
+      ? 'Rescind'
+      : slot.activeScript === 'loan-originations'
+        ? 'Loan Origination'
+        : slot.activeScript === 'loan-transfers'
+          ? 'Loan Transfer'
+          : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+            ? 'Formatter'
+            : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const name = String(slot.payName || '').trim();
+  return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
+}
+
+function persistChatSlots() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.setItem === 'function') {
+      sessionStorage.setItem(CHAT_SLOTS_STORAGE_KEY, JSON.stringify({
+        activeIndex: activeChatSlotIndex,
+        slots: chatSessionSlots
+      }));
+    }
+  } catch { }
+}
+
+function snapshotActiveChatSlot() {
+  const prev = chatSessionSlots[activeChatSlotIndex] || createEmptyChatSlot();
+  const inChatTool = currentSection === 'formatter' || currentSection === 'payoff' || currentSection === 'quote';
+  const nextPayoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection === 'quote' ? false : prev.payoffMode);
+  const brand = $('pay-brand')?.value || prev.brand || payoffBrands[0];
+  chatSessionSlots[activeChatSlotIndex] = {
+    section: inChatTool ? currentSection : (prev.section || 'formatter'),
+    activeScript: activeChatScriptId || prev.activeScript || 'payoff-pif',
+    payoffMode: Boolean(nextPayoffMode),
+    brand,
+    brandTouched: Boolean(prev.brandTouched || (brand !== prev.brand && chatSlotsInitialized)),
+    payName: $('pay-name') ? $('pay-name').value : prev.payName,
+    payAmount: $('pay-amount') ? $('pay-amount').value : prev.payAmount,
+    payEpicAmount: $('pay-epicamount') ? $('pay-epicamount').value : prev.payEpicAmount,
+    payAuthDate: $('pay-authdate') ? $('pay-authdate').value : prev.payAuthDate,
+    payDate: $('pay-date') ? $('pay-date').value : prev.payDate,
+    manualPayDateSelected: Boolean(manualPayDateSelected),
+    payLastFour: $('pay-lastfour') ? $('pay-lastfour').value : prev.payLastFour,
+    payPhone: $('pay-phone') ? $('pay-phone').value : prev.payPhone,
+    payMethod: $('pay-method') ? $('pay-method').value : prev.payMethod,
+    payDisclosure: $('pay-disclosure') ? $('pay-disclosure').value : prev.payDisclosure,
+    payPending: $('pay-pending') ? $('pay-pending').value : prev.payPending,
+    payAuthEmail: $('pay-authemail') ? $('pay-authemail').value : prev.payAuthEmail,
+    payOrigInterest: $('pay-originterest') ? $('pay-originterest').value : prev.payOrigInterest,
+    payAdjustmentConfirmed: Boolean(payAdjustmentConfirmed),
+    payCurrentAdjustmentNotation: payCurrentAdjustmentNotation || '',
+    payAppliedManagedFee: payAppliedManagedFee || '',
+    payAdjManualState: payAdjManualState ?? null,
+    prevPayDiffNonZero: Boolean(prevPayDiffNonZero),
+    quoteAmount: $('quote-amount') ? $('quote-amount').value : prev.quoteAmount,
+    quoteDate: $('quote-date') ? $('quote-date').value : prev.quoteDate,
+    quoteDecision: $('quote-decision') ? $('quote-decision').value : prev.quoteDecision,
+    quotePending: $('quote-pending') ? $('quote-pending').value : prev.quotePending,
+    raw: $('raw') ? $('raw').value : prev.raw,
+    label: $('label') ? $('label').value : prev.label,
+    timestamps: $('timestamps') ? Boolean($('timestamps').checked) : Boolean(prev.timestamps),
+    system: $('system') ? Boolean($('system').checked) : Boolean(prev.system),
+    customer: $('customer') ? $('customer').value : prev.customer,
+    agent: $('agent') ? $('agent').value : prev.agent,
+    openingSpeaker: $('opening-speaker') ? $('opening-speaker').value : prev.openingSpeaker,
+    ltUpdateReason: $('lt-update-reason') ? $('lt-update-reason').value : prev.ltUpdateReason,
+    ltRemainingPayments: $('lt-remaining-payments') ? $('lt-remaining-payments').value : prev.ltRemainingPayments,
+    ltAmountFinanced: $('lt-amount-financed') ? $('lt-amount-financed').value : prev.ltAmountFinanced,
+    ltRegularPayment: $('lt-regular-payment') ? $('lt-regular-payment').value : prev.ltRegularPayment,
+    ltFirstPayDate: $('lt-first-pay-date') ? $('lt-first-pay-date').value : prev.ltFirstPayDate,
+    ltPifFirstDate: $('lt-pif-first-date') ? $('lt-pif-first-date').value : prev.ltPifFirstDate,
+    ltApr: $('lt-apr') ? $('lt-apr').value : prev.ltApr,
+    ltTermMonths: $('lt-term-months') ? $('lt-term-months').value : prev.ltTermMonths,
+    ltOrigStore: $('lt-orig-store') ? $('lt-orig-store').value : prev.ltOrigStore,
+    ltTransferStore: $('lt-transfer-store') ? $('lt-transfer-store').value : prev.ltTransferStore,
+    ltTransferReason: $('lt-transfer-reason') ? $('lt-transfer-reason').value : prev.ltTransferReason,
+    ltVbt: $('lt-vbt') ? $('lt-vbt').value : (prev.ltVbt || 'NA'),
+    ltMilBkDebt: $('lt-mil-bk-debt') ? $('lt-mil-bk-debt').value : (prev.ltMilBkDebt || prev.ltNotMilitary || prev.ltNotBankruptcy || prev.ltNotDebtConsol || ''),
+    ltCorrectPayDates: $('lt-correct-paydates') ? $('lt-correct-paydates').value : (prev.ltCorrectPayDates || 'NA'),
+    ltVerifiedBanking: $('lt-verified-banking') ? $('lt-verified-banking').value : (prev.ltVerifiedBanking || 'NA'),
+    ltTermsRead: $('lt-terms-read') ? $('lt-terms-read').value : prev.ltTermsRead,
+    ltESigned: $('lt-esigned') ? $('lt-esigned').value : prev.ltESigned,
+    ltFollowUpTime: $('lt-followup-time') ? $('lt-followup-time').value : prev.ltFollowUpTime,
+    loAmountFinanced: $('lo-amount-financed') ? $('lo-amount-financed').value : prev.loAmountFinanced,
+    loRegularPayment: $('lo-regular-payment') ? $('lo-regular-payment').value : prev.loRegularPayment,
+    loFirstPayDate: $('lo-first-pay-date') ? $('lo-first-pay-date').value : prev.loFirstPayDate,
+    loPifFirstDate: $('lo-pif-first-date') ? $('lo-pif-first-date').value : prev.loPifFirstDate,
+    loApr: $('lo-apr') ? $('lo-apr').value : prev.loApr,
+    loTermMonths: $('lo-term-months') ? $('lo-term-months').value : prev.loTermMonths,
+    loQualAmount: $('lo-qual-amount') ? $('lo-qual-amount').value : prev.loQualAmount,
+    loAcceptedAmount: $('lo-accepted-amount') ? $('lo-accepted-amount').value : prev.loAcceptedAmount,
+    loTermsRead: $('lo-terms-read') ? $('lo-terms-read').value : prev.loTermsRead,
+    loESigned: $('lo-esigned') ? $('lo-esigned').value : prev.loESigned,
+    loFollowUpTime: $('lo-followup-time') ? $('lo-followup-time').value : prev.loFollowUpTime,
+    rescindSalutation: $('rescind-salutation') ? $('rescind-salutation').value : prev.rescindSalutation,
+    rescindName: $('rescind-name') ? $('rescind-name').value : prev.rescindName,
+    rescindAmount: $('rescind-amount') ? $('rescind-amount').value : prev.rescindAmount,
+    rescindDebitDate: $('rescind-debit-date') ? $('rescind-debit-date').value : prev.rescindDebitDate,
+    rescindAuthDate: $('rescind-auth-date') ? $('rescind-auth-date').value : prev.rescindAuthDate,
+    rescindDba: $('rescind-dba') ? $('rescind-dba').value : prev.rescindDba,
+    rescindPhone: $('rescind-phone') ? $('rescind-phone').value : prev.rescindPhone,
+    rescindReason: $('rescind-reason') ? $('rescind-reason').value : prev.rescindReason,
+    rescindFundingReceived: $('rescind-funding-received') ? $('rescind-funding-received').value : (prev.rescindFundingReceived || 'Y'),
+    rescindDisclosureRead: $('rescind-disclosure-read') ? $('rescind-disclosure-read').value : (prev.rescindDisclosureRead || 'Y'),
+    rescindAuthEmail: $('rescind-auth-email') ? $('rescind-auth-email').value : (prev.rescindAuthEmail || 'Y'),
+    tuOrigPrincipal: $('tu-orig-principal') ? $('tu-orig-principal').value : prev.tuOrigPrincipal,
+    tuTopUpAmount: $('tu-topup-amount') ? $('tu-topup-amount').value : prev.tuTopUpAmount,
+    tuTotalNewLoan: $('tu-total-new-loan') ? $('tu-total-new-loan').value : prev.tuTotalNewLoan,
+    tuTotalOverridden: Boolean(tuTotalOverridden),
+    tuRegularPayment: $('tu-regular-payment') ? $('tu-regular-payment').value : prev.tuRegularPayment,
+    tuFirstPayDate: $('tu-first-pay-date') ? $('tu-first-pay-date').value : prev.tuFirstPayDate,
+    tuPifFirstDate: $('tu-pif-first-date') ? $('tu-pif-first-date').value : prev.tuPifFirstDate,
+    tuApr: $('tu-apr') ? $('tu-apr').value : prev.tuApr,
+    tuTermMonths: $('tu-term-months') ? $('tu-term-months').value : prev.tuTermMonths,
+    tuTermsRead: $('tu-terms-read') ? $('tu-terms-read').value : prev.tuTermsRead,
+    tuESigned: $('tu-esigned') ? $('tu-esigned').value : prev.tuESigned,
+    tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime
+  };
+  persistChatSlots();
+}
+
+function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
+  if (!slot) return;
+  isRestoringChatSlot = true;
+  try {
+    const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
+    if ($('pay-brand')) $('pay-brand').value = activeBrand;
+    if ($('pay-phone')) {
+      $('pay-phone').value = slot.payPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    }
+    if ($('pay-name')) $('pay-name').value = slot.payName ?? '';
+    if ($('pay-amount')) $('pay-amount').value = slot.payAmount || '$';
+    if ($('pay-epicamount')) $('pay-epicamount').value = slot.payEpicAmount || '$';
+    if ($('pay-authdate')) $('pay-authdate').value = slot.payAuthDate || getUsBusinessToday();
+    if ($('pay-date')) $('pay-date').value = slot.payDate || getNextBusinessDay(getUsBusinessToday());
+    manualPayDateSelected = Boolean(slot.manualPayDateSelected);
+    if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
+    if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
+    if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
+    if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
+    if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
+    if ($('pay-originterest')) $('pay-originterest').value = slot.payOrigInterest || '$';
+
+    payAdjustmentConfirmed = Boolean(slot.payAdjustmentConfirmed);
+    payCurrentAdjustmentNotation = slot.payCurrentAdjustmentNotation || '';
+    payAppliedManagedFee = slot.payAppliedManagedFee || '';
+    payAdjManualState = slot.payAdjManualState ?? null;
+    prevPayDiffNonZero = Boolean(slot.prevPayDiffNonZero);
+
+    if ($('quote-amount')) $('quote-amount').value = slot.quoteAmount || '$';
+    if ($('quote-date')) $('quote-date').value = slot.quoteDate || getUsBusinessToday();
+    if ($('quote-decision')) $('quote-decision').value = slot.quoteDecision ?? '';
+    if ($('quote-pending')) $('quote-pending').value = slot.quotePending || 'NA';
+
+    if ($('raw')) $('raw').value = slot.raw ?? '';
+    if ($('label') && slot.label) $('label').value = slot.label;
+    if ($('timestamps')) $('timestamps').checked = Boolean(slot.timestamps);
+    if ($('system')) $('system').checked = slot.system !== undefined ? Boolean(slot.system) : true;
+    if ($('customer')) $('customer').value = slot.customer ?? '';
+    if ($('agent')) $('agent').value = slot.agent ?? '';
+    if ($('opening-speaker')) $('opening-speaker').value = slot.openingSpeaker ?? '';
+
+    if ($('lt-update-reason')) $('lt-update-reason').value = slot.ltUpdateReason ?? '';
+    if ($('lt-remaining-payments')) $('lt-remaining-payments').value = slot.ltRemainingPayments ?? '';
+    if ($('lt-amount-financed')) $('lt-amount-financed').value = slot.ltAmountFinanced || '$';
+    if ($('lt-regular-payment')) $('lt-regular-payment').value = slot.ltRegularPayment || '$';
+    if ($('lt-first-pay-date')) $('lt-first-pay-date').value = slot.ltFirstPayDate ?? '';
+    if ($('lt-pif-first-date')) $('lt-pif-first-date').value = slot.ltPifFirstDate || '$';
+    if ($('lt-apr')) $('lt-apr').value = slot.ltApr ?? '';
+    if ($('lt-term-months')) $('lt-term-months').value = slot.ltTermMonths ?? '';
+    if ($('lt-orig-store')) $('lt-orig-store').value = slot.ltOrigStore ?? '';
+    if ($('lt-transfer-store')) $('lt-transfer-store').value = slot.ltTransferStore ?? '';
+    if ($('lt-transfer-reason')) $('lt-transfer-reason').value = slot.ltTransferReason ?? '';
+    if ($('lt-vbt')) $('lt-vbt').value = slot.ltVbt || 'NA';
+    if ($('lt-mil-bk-debt')) $('lt-mil-bk-debt').value = slot.ltMilBkDebt || slot.ltNotMilitary || slot.ltNotBankruptcy || slot.ltNotDebtConsol || '';
+    if ($('lt-correct-paydates')) $('lt-correct-paydates').value = slot.ltCorrectPayDates || 'NA';
+    if ($('lt-verified-banking')) $('lt-verified-banking').value = slot.ltVerifiedBanking || 'NA';
+    if ($('lt-terms-read')) $('lt-terms-read').value = slot.ltTermsRead ?? '';
+    if ($('lt-esigned')) $('lt-esigned').value = slot.ltESigned ?? '';
+    if ($('lt-followup-time')) $('lt-followup-time').value = slot.ltFollowUpTime ?? '';
+
+    if ($('lo-amount-financed')) $('lo-amount-financed').value = slot.loAmountFinanced || '$';
+    if ($('lo-regular-payment')) $('lo-regular-payment').value = slot.loRegularPayment || '$';
+    if ($('lo-first-pay-date')) $('lo-first-pay-date').value = slot.loFirstPayDate ?? '';
+    if ($('lo-pif-first-date')) $('lo-pif-first-date').value = slot.loPifFirstDate || '$';
+    if ($('lo-apr')) $('lo-apr').value = slot.loApr ?? '';
+    if ($('lo-term-months')) $('lo-term-months').value = slot.loTermMonths ?? '';
+    if ($('lo-qual-amount')) $('lo-qual-amount').value = slot.loQualAmount || '$';
+    if ($('lo-accepted-amount')) $('lo-accepted-amount').value = slot.loAcceptedAmount || '$';
+    if ($('lo-terms-read')) $('lo-terms-read').value = slot.loTermsRead ?? '';
+    if ($('lo-esigned')) $('lo-esigned').value = slot.loESigned ?? '';
+    if ($('lo-followup-time')) $('lo-followup-time').value = slot.loFollowUpTime ?? '';
+
+    if ($('rescind-salutation')) $('rescind-salutation').value = slot.rescindSalutation ?? '';
+    if ($('rescind-name')) $('rescind-name').value = slot.rescindName ?? '';
+    if ($('rescind-amount')) $('rescind-amount').value = slot.rescindAmount || '$';
+    if ($('rescind-debit-date')) $('rescind-debit-date').value = slot.rescindDebitDate || getNextBusinessDay(getUsBusinessToday());
+    if ($('rescind-auth-date')) $('rescind-auth-date').value = slot.rescindAuthDate || getUsBusinessToday();
+    if ($('rescind-dba')) $('rescind-dba').value = slot.rescindDba || activeBrand;
+    if ($('rescind-phone')) $('rescind-phone').value = slot.rescindPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('rescind-reason')) $('rescind-reason').value = slot.rescindReason ?? '';
+    if ($('rescind-funding-received')) $('rescind-funding-received').value = slot.rescindFundingReceived || 'Y';
+    if ($('rescind-disclosure-read')) $('rescind-disclosure-read').value = slot.rescindDisclosureRead || 'Y';
+    if ($('rescind-auth-email')) $('rescind-auth-email').value = slot.rescindAuthEmail || 'Y';
+
+    tuTotalOverridden = Boolean(slot.tuTotalOverridden);
+    if ($('tu-orig-principal')) $('tu-orig-principal').value = slot.tuOrigPrincipal || '$';
+    if ($('tu-topup-amount')) $('tu-topup-amount').value = slot.tuTopUpAmount || '$';
+    if ($('tu-total-new-loan')) $('tu-total-new-loan').value = slot.tuTotalNewLoan || '$';
+    if ($('tu-regular-payment')) $('tu-regular-payment').value = slot.tuRegularPayment || '$';
+    if ($('tu-first-pay-date')) $('tu-first-pay-date').value = slot.tuFirstPayDate ?? '';
+    if ($('tu-pif-first-date')) $('tu-pif-first-date').value = slot.tuPifFirstDate || '$';
+    if ($('tu-apr')) $('tu-apr').value = slot.tuApr ?? '';
+    if ($('tu-term-months')) $('tu-term-months').value = slot.tuTermMonths ?? '';
+    if ($('tu-terms-read')) $('tu-terms-read').value = slot.tuTermsRead ?? '';
+    if ($('tu-esigned')) $('tu-esigned').value = slot.tuESigned ?? '';
+    if ($('tu-followup-time')) $('tu-followup-time').value = slot.tuFollowUpTime ?? '';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up') && typeof setChatActiveScript === 'function') {
+      setChatActiveScript(slot.activeScript);
+    } else if (typeof responseMode === 'function') {
+      responseMode(Boolean(slot.payoffMode));
+    }
+    if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
+      const targetSection = (slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'formatter';
+      showSection(targetSection);
+    }
+
+    syncBrandQuickRefStrips(activeBrand);
+    if (typeof update === 'function') update(false);
+    if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
+    if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
+    if (typeof updateResponses === 'function') updateResponses();
+    if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
+    if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
+    if (typeof updateRescind === 'function') updateRescind();
+    if (typeof updateTopUp === 'function') updateTopUp();
+  } finally {
+    isRestoringChatSlot = false;
+  }
+}
+
+function renderChatSessionTabs() {
+  const container = $('chat-session-tabs');
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  container.replaceChildren();
+
+  chatSessionSlots.forEach((slot, idx) => {
+    const isActive = idx === activeChatSlotIndex;
+    const populated = isChatSlotPopulated(slot);
+    const hasBrandStamp = Boolean(slot.brandTouched || populated || isActive);
+    const brandInfo = getBrandQuickRef(slot.brand);
+    const item = document.createElement('div');
+    item.className = `chat-slot-item${isActive ? ' active' : ''}${populated ? ' populated' : ''}${slot.brandTouched ? ' brand-assigned' : ''}`;
+    if (hasBrandStamp) {
+      applyBrandThemeVars(item, brandInfo);
+      item.dataset.brand = brandInfo.brand;
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-slot-btn';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.dataset.slotIndex = String(idx);
+
+    if (hasBrandStamp) {
+      const logoNode = createBrandLogoNode(brandInfo, 16);
+      if (logoNode) btn.appendChild(logoNode);
+    } else {
+      const dot = document.createElement('span');
+      dot.className = `chat-slot-dot slot-${idx + 1}`;
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+    }
+
+    const title = document.createElement('span');
+    title.className = 'chat-slot-title';
+    title.textContent = `Chat ${idx + 1}`;
+
+    const summary = document.createElement('span');
+    summary.className = 'chat-slot-summary';
+    summary.textContent = formatChatSlotSummary(slot);
+
+    btn.appendChild(title);
+    if (populated) {
+      const brandPill = document.createElement('span');
+      brandPill.className = 'chat-slot-brand-pill';
+      brandPill.textContent = getBrandInitials(brandInfo.brand);
+      btn.appendChild(brandPill);
+    }
+    btn.appendChild(summary);
+    btn.addEventListener('click', () => switchChatSlot(idx));
+    item.appendChild(btn);
+
+    if (populated || isActive) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'chat-slot-reset';
+      resetBtn.title = `Clear Chat ${idx + 1}`;
+      resetBtn.setAttribute('aria-label', `Clear Chat ${idx + 1}`);
+      resetBtn.textContent = '\u00d7';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetChatSlot(idx);
+      });
+      item.appendChild(resetBtn);
+    }
+
+    container.appendChild(item);
+  });
+}
+
+function syncActiveChatSlotSummary() {
+  if (!chatSlotsInitialized || isRestoringChatSlot) return;
+  snapshotActiveChatSlot();
+  renderChatSessionTabs();
+}
+
+function switchChatSlot(index) {
+  if (index < 0 || index >= CHAT_SLOT_COUNT || index === activeChatSlotIndex) return;
+  snapshotActiveChatSlot();
+  activeChatSlotIndex = index;
+  loadChatSlotIntoDom(chatSessionSlots[activeChatSlotIndex], { switchSection: true });
+  persistChatSlots();
+  renderChatSessionTabs();
+}
+
+function resetChatSlot(index, { keepCurrentView = false } = {}) {
+  if (index < 0 || index >= CHAT_SLOT_COUNT) return;
+  const fresh = createEmptyChatSlot();
+  if (keepCurrentView && index === activeChatSlotIndex) {
+    fresh.section = (currentSection === 'quote' || currentSection === 'payoff') ? currentSection : 'formatter';
+    fresh.payoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection !== 'quote');
+  }
+  chatSessionSlots[index] = fresh;
+  if (index === activeChatSlotIndex) {
+    loadChatSlotIntoDom(fresh, { switchSection: !keepCurrentView });
+  }
+  persistChatSlots();
+  renderChatSessionTabs();
+}
+
+function restoreChatSlots() {
+  let hasSavedSlots = false;
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.getItem === 'function') {
+      const raw = sessionStorage.getItem(CHAT_SLOTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.slots) && parsed.slots.length === CHAT_SLOT_COUNT) {
+          chatSessionSlots = parsed.slots.map(s => ({ ...createEmptyChatSlot(), ...(s || {}) }));
+          const idx = Number(parsed.activeIndex);
+          activeChatSlotIndex = Number.isInteger(idx) && idx >= 0 && idx < CHAT_SLOT_COUNT ? idx : 0;
+          hasSavedSlots = true;
+        }
+      }
+    }
+  } catch { }
+  chatSlotsInitialized = true;
+  if (hasSavedSlots) {
+    loadChatSlotIntoDom(chatSessionSlots[activeChatSlotIndex], { switchSection: false });
+  } else {
+    snapshotActiveChatSlot();
+  }
+  renderChatSessionTabs();
+}
 
 // ─── PIF Quote to Pay Off Script Handoff Controller (Task 4) ─────────────────
 function proceedQuoteToPayoff() {
@@ -767,41 +3331,41 @@ if ($('quote-to-notes')) $('quote-to-notes').onclick = () => {
 if ($('btn-proceed-payoff')) $('btn-proceed-payoff').onclick = proceedQuoteToPayoff;
 if ($('quote-decision')) $('quote-decision').addEventListener('change', updateResponses);
 if ($('response-clear')) $('response-clear').onclick = () => {
-  for (const id of ['quote-amount', 'quote-decision', 'pay-name', 'pay-amount', 'pay-lastfour']) {
-    if ($(id)) $(id).value = '';
-  }
-  if ($('quote-pending')) $('quote-pending').value = 'NA';
-  for (const id of ['pay-method', 'pay-disclosure', 'pay-fees', 'pay-authemail']) {
-    if ($(id)) $(id).value = '';
-  }
-  if ($('pay-pending')) $('pay-pending').value = 'NA';
-  manualPayDateSelected = false;
-  const usToday = getUsBusinessToday();
-  if ($('quote-date')) $('quote-date').value = usToday;
-  if ($('pay-authdate')) $('pay-authdate').value = usToday;
-  if ($('pay-date')) $('pay-date').value = getNextBusinessDay(usToday);
-  updatePayDateWarning();
-  updateResponses();
+  resetChatSlot(activeChatSlotIndex, { keepCurrentView: true });
 };
 
 async function copyResponse(id, section) {
-  const output = id === 'copy-quote' ? $('quote-output') : $('pay-output');
-  const text = id === 'copy-quote' ? output.value : generatedPayoff?.[section];
+  const output = id === 'copy-quote' ? $('quote-output') : null;
+  const text = id === 'copy-quote' ? output?.value : generatedPayoff?.[section];
   if (!text) return;
   const usageText = id === 'copy-quote' ? text : generatedPayoff.full;
   const label = $(id).textContent;
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    const prior = output.value;
-    output.value = text;
-    output.focus();
-    output.select();
-    if (!document.execCommand('copy')) {
-      alert('Selected. Press Ctrl+C to copy.');
-      return;
+    if (output) {
+      const prior = output.value;
+      output.value = text;
+      output.focus();
+      output.select();
+      const copied = document.execCommand('copy');
+      output.value = prior;
+      if (!copied) {
+        alert('Selected. Press Ctrl+C to copy.');
+        return;
+      }
+    } else {
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      if (!copied) {
+        alert('Selected. Press Ctrl+C to copy.');
+        return;
+      }
     }
-    output.value = prior;
   }
   globalThis.JPUsage?.trackCopy(id === 'copy-quote' ? 'pif-quote' : 'pay-off', usageText);
   $(id).textContent = 'Copied!';
@@ -809,7 +3373,6 @@ async function copyResponse(id, section) {
 }
 for (const [id, section] of [
   ['copy-quote', 'full'],
-  ['copy-payoff', 'full'],
   ['copy-question', 'question'],
   ['copy-consent', 'consent'],
   ['copy-followup', 'followup']
@@ -1570,7 +4133,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/store-40-lv",
     "kbText": "https://operations.helpdocsonline.com/store-40-lv",
     "instructions": "",
-    "body": "Lite Verify Verbal Verification:\nVerified Opted Into SMS Via Pin: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not Debit Consolidation: (Y/N)\nEmployment: (Y/N)\nPay Frequency: (Y/N)\nPay Date: (Y/N)\nCustomer's Current Address: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDate of Customers Last Direct Deposit: (MM/DD/YY)\nAmount of Last Direct Deposit: ($XXX.XX)\nDate of Customers Next Direct Deposit: (MM/DD/YY)",
+    "body": "Lite Verify Verbal Verification:\nVerified Opted Into SMS Via Pin: (Y/N)\nVerified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not Debit Consolidation: (Y/N/NA)\nEmployment: (Y/N)\nPay Frequency: (Y/N)\nPay Date: (Y/N)\nCustomer's Current Address: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDate of Customers Last Direct Deposit: (MM/DD/YY)\nAmount of Last Direct Deposit: ($XXX.XX)\nDate of Customers Next Direct Deposit: (MM/DD/YY)",
     "aliases": [
       "lite verify",
       "store 40",
@@ -1617,7 +4180,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
     "kbText": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
     "instructions": "VERIFICATIONS ARE NOT REQUIRED FOR LOAN TRANSFERS FOR BANKING OR PAY DATE UPDATES. VERIFICATIONS ARE REQUIRED WHEN CONDUCTING LOAN TRANSFERS TO ST19 - DEFERRAL AND ST27- NEW TERMS.",
-    "body": "VBT (if applicable): (Y/N)\nVerified not Military (if applicable): (Y/N)\nVerified not in Bankruptcy (if applicable): (Y/N)\nVerified not in Debt Consolidation (if applicable): (Y/N)\nOriginal Store #: (Insert Original Store #)\nTransfer Store #: (Insert Transfer Store #)\nReason for Loan Transfer: (Insert Reason)\nVerified Correct Pay Dates (if applicable): (Y/N)\nVerified Banking ABA / Account Numbers (if applicable): (Y/N)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
+    "body": "VBT (if applicable): (Y/N)\nVerified not Military (if applicable): (Y/N/NA)\nVerified not in Bankruptcy (if applicable): (Y/N/NA)\nVerified not in Debt Consolidation (if applicable): (Y/N/NA)\nOriginal Store #: (Insert Original Store #)\nTransfer Store #: (Insert Transfer Store #)\nReason for Loan Transfer: (Insert Reason)\nVerified Correct Pay Dates (if applicable): (Y/N)\nVerified Banking ABA / Account Numbers (if applicable): (Y/N)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
     "aliases": [
       "transfer store",
       "st19",
@@ -1876,7 +4439,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal-2",
     "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal-2",
     "instructions": "",
-    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nTop Up Qualification Amount: (Insert Top Up Qualification Amount $XXX.XX)\nTop Up Accepted Amount: (Insert Top Amount Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
+    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nTop Up Qualification Amount: (Insert Top Up Qualification Amount $XXX.XX)\nTop Up Accepted Amount: (Insert Top Amount Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
     "aliases": [
       "top up",
       "additional funds",
@@ -1921,7 +4484,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "instructions": "",
-    "body": "Verified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nCustomer was offered additional funds of: (Insert Top Up Qualification Amount $XXX.XX)\nCustomer declined the additional funds offer due to (if able to obtain): (Insert Reason Top Up was Declined)",
+    "body": "Verified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nCustomer was offered additional funds of: (Insert Top Up Qualification Amount $XXX.XX)\nCustomer declined the additional funds offer due to (if able to obtain): (Insert Reason Top Up was Declined)",
     "aliases": [
       "declined top up",
       "customer declined funds",
@@ -1935,7 +4498,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "instructions": "",
-    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nCustomer requested additional funds, advised customer they are not eligible for additional funds at this time.",
+    "body": "Customer Requested Additional Funds\nVerified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nCustomer requested additional funds, advised customer they are not eligible for additional funds at this time.",
     "aliases": [
       "not eligible for top up",
       "ineligible funds",
@@ -1949,7 +4512,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/store-cards",
     "kbText": "https://operations.helpdocsonline.com/stores",
     "instructions": "",
-    "body": "VBT: (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not in Debt Consolidation: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nDirect Deposits: (Y/N)\nOnline Banking: (Y/N)\nEmployer: (Insert Employer Name)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nAmount of Net (Take-Home) Pay each Pay Check: (Insert Net Pay Amount $XXX.XX)",
+    "body": "VBT: (Y/N)\nVerified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nVerified Banking ABA / Account Numbers: (Y/N)\nDirect Deposits: (Y/N)\nOnline Banking: (Y/N)\nEmployer: (Insert Employer Name)\nPay Frequency: (Insert Pay Frequency Weekly, Bi-Weekly, Semi-Monthly, Monthly)\nNext Pay Date: (Insert Date of Next Pay Date MM/DD/YY)\nAmount of Net Pay each Pay Check: (Insert Net Pay Amount $XXX.XX)",
     "aliases": [
       "full verification",
       "vbt",
@@ -1964,7 +4527,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/store-cards",
     "kbText": "https://operations.helpdocsonline.com/stores",
     "instructions": "",
-    "body": "VBT (if applicable): (Y/N)\nVerified not Military: (Y/N)\nVerified not in Bankruptcy: (Y/N)\nVerified not Debit Consolidation: (Y/N)\nVerbally Verified Banking ABA / Account Numbers: (Y/N)\nQualification Amount: (Insert Qualification Amount $XXX.XX)\nAccepted Amount: (Insert the Amount of the Loan that the Customer Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
+    "body": "VBT (if applicable): (Y/N)\nVerified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not Debit Consolidation: (Y/N/NA)\nVerbally Verified Banking ABA / Account Numbers: (Y/N)\nQualification Amount: (Insert Qualification Amount $XXX.XX)\nAccepted Amount: (Insert the Amount of the Loan that the Customer Accepted $XXX.XX)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
     "aliases": [
       "vip stores",
       "af stores",
@@ -2484,6 +5047,15 @@ function formatCurrency(cents) {
  * Returns '' when any required value is invalid so no misleading notation is produced.
  * Mirrors the approved EPIC Notes template "PIF QUOTE (PENDING AND EXISTING LOANS)".
  */
+function formatNotationWithTitle(subjectTitle, bodyText) {
+  const title = String(subjectTitle ?? '').trim();
+  const body = String(bodyText ?? '').trim();
+  if (!title || !body) return body;
+  const firstLine = body.split(/\r?\n/)[0].trim();
+  if (firstLine.toLowerCase() === title.toLowerCase()) return body;
+  return `${title}\n${body}`;
+}
+
 function generatePifQuoteNote({ amount, date, decision, pendingNotify = 'NA' }) {
   const money = responseAmount(amount);
   const quoteDate = responseDate(date) ? formatDateMMDDYYYY(date) : '';
@@ -2539,7 +5111,7 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
   const pifCents = parseCents(pifInput);
   const epicCents = parseCents(epicInput);
   const diffCents = epicCents - pifCents;
-  const rawInterest = (origInterestInput || '').trim();
+  const rawInterest = (origInterestInput || '').trim().replace(/^\$\s*/, '');
 
   if (!rawInterest) {
     return {
@@ -2566,7 +5138,7 @@ function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
     };
   }
 
-  if (!pifInput || !epicInput) {
+  if (!hasCurrencyDigits(pifInput) || !hasCurrencyDigits(epicInput)) {
     return {
       hasInput: true,
       valid: false,
@@ -2917,7 +5489,7 @@ function createSearchableCombobox({ fieldId, label, placeholder, options, curren
 // Placeholder parser
 function parseTemplatePlaceholders(body) {
   if (!body) return [];
-  const regex = /\((?:Insert\s+[^)]+|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-]+)\)/gi;
+  const regex = /\((?:Insert\s+[^)]+|Y\/N\/NA|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-]+)\)/gi;
   const matches = [];
   const seen = new Set();
   let m;
@@ -2940,12 +5512,18 @@ function parseTemplatePlaceholders(body) {
     if (!seen.has(raw)) {
       seen.add(raw);
       let type = 'text';
-      if (/^y\/n$/i.test(inner)) {
+      if (/^y\/n\/na$/i.test(inner)) {
+        type = 'ynna';
+      } else if (/^y\/n$/i.test(inner)) {
         type = 'yn';
       } else if (/accepted\/declined/i.test(inner)) {
         type = 'decision';
       } else if (/mm\/dd\/yy/i.test(inner) || /date/i.test(inner)) {
         type = 'date';
+      } else if (/\$xxx\.xx/i.test(inner) && !/\bvs\.?\b/i.test(inner)) {
+        type = 'currency';
+      } else if (/^(?:insert\s+)?(?:pif\s+amount|current\s+balance\s+owing\b)/i.test(inner)) {
+        type = 'currency';
       }
       matches.push({ raw, label: inner, type });
     }
@@ -3022,6 +5600,8 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('notes-pif-form')) $('notes-pif-form').hidden = !isPif;
   if ($('notes-dynamic-form')) $('notes-dynamic-form').hidden = isPif;
   if ($('note-example')) $('note-example').hidden = !isPif;
+  if ($('notes-right-adj-wrap')) $('notes-right-adj-wrap').hidden = !isPif;
+  if ($('notes-output-pane')) $('notes-output-pane').classList.toggle('pif-mode', isPif);
 
   if (isPif) {
     if (!manualProcDateSelected) {
@@ -3114,7 +5694,7 @@ function proceedToPayInFull() {
     return;
   }
 
-  const formattedAmount = (parsedCents / 100).toFixed(2);
+  const formattedAmount = '$' + (parsedCents / 100).toFixed(2);
 
   // Check if PAY IN FULL already has a different amount
   const existingPifAmount = $('note-pifamount')?.value;
@@ -3183,6 +5763,9 @@ function formatPlaceholderLabel(rawLabel, noteId) {
   }
   if (/pay frequency/i.test(rawLabel)) {
     return 'Pay Frequency <span class="req-star">*</span>';
+  }
+  if (/^y\/n\/na$/i.test(rawLabel) || /^\(y\/n\/na\)$/i.test(rawLabel)) {
+    return 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable) <span class="req-star">*</span>';
   }
   if (/^y\/n$/i.test(rawLabel) && noteId === 'note-pif-quote-pending-existing') {
     return 'Notified Customer of Pending Payment (if applicable)';
@@ -3324,6 +5907,31 @@ function renderDynamicForm(note) {
       hint.className = 'field-hint-text';
       hint.textContent = val ? `Selected: ${val}` : 'Unselected (Click Y or N to record disclosure)';
       group.appendChild(hint);
+    } else if (p.type === 'ynna') {
+      const select = document.createElement('select');
+      select.id = fieldId;
+      select.className = 'config-select dynamic-select';
+      select.setAttribute('aria-label', 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable)');
+
+      const optPlaceholder = document.createElement('option');
+      optPlaceholder.value = '';
+      optPlaceholder.textContent = 'Select Y / N / NA';
+      select.appendChild(optPlaceholder);
+
+      for (const choice of ['Y', 'N', 'NA']) {
+        const option = document.createElement('option');
+        option.value = choice;
+        option.textContent = choice;
+        if (val === choice) option.selected = true;
+        select.appendChild(option);
+      }
+
+      select.addEventListener('change', (e) => {
+        setTemplateValue(note.id, p.raw, e.target.value);
+        updateDynamicNote(note);
+      });
+
+      group.appendChild(select);
     } else if (p.type === 'decision') {
       // Accessible Customer Decision dropdown
       const select = document.createElement('select');
@@ -3362,8 +5970,15 @@ function renderDynamicForm(note) {
       const input = document.createElement('input');
       input.id = fieldId;
       input.type = p.type === 'date' ? 'date' : 'text';
-      input.value = val;
-      input.placeholder = `Enter ${p.label.toLowerCase()}`;
+      if (p.type === 'currency') {
+        input.inputMode = 'decimal';
+        input.value = val ? normalizeCurrencyInput(val) : '$';
+        input.placeholder = '$0.00';
+        attachCurrencyInput(input);
+      } else {
+        input.value = val;
+        input.placeholder = `Enter ${p.label.toLowerCase()}`;
+      }
       input.autocomplete = 'off';
       input.addEventListener('input', e => {
         setTemplateValue(note.id, p.raw, e.target.value);
@@ -3406,17 +6021,36 @@ function renderDynamicForm(note) {
 function updateDynamicNote(note) {
   let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
-  placeholders.forEach(p => {
+  const fields = [];
+  placeholders.forEach((p, idx) => {
     const val = getTemplateValue(note.id, p.raw);
-    if (val !== undefined && val !== '') {
+    const strVal = String(val ?? '').trim();
+    const isValid = p.type === 'currency' ? hasCurrencyDigits(strVal) : Boolean(strVal);
+    if (isValid) {
       text = text.replaceAll(p.raw, val);
     }
+    const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
+    fields.push({
+      el: $(`dyn-field-${idx}`),
+      label: cleanLabel,
+      valid: isValid
+    });
   });
 
-  if ($('note-output')) $('note-output').value = text;
+  const missing = syncRequiredFieldHighlights($('notes-dynamic-form'), fields);
+  const blocked = missing.length > 0;
+  renderBlockerBanner($('note-blocker-banner'), missing);
+
+  const formattedText = blocked ? '' : formatNotationWithTitle(note.title, text);
+  if ($('note-output')) $('note-output').value = formattedText;
+  if ($('copy-note')) $('copy-note').disabled = blocked;
+  if ($('note-ready-status')) {
+    $('note-ready-status').textContent = blocked ? 'Incomplete Required Fields' : 'Ready to Paste';
+    $('note-ready-status').classList?.toggle('ready', !blocked);
+  }
   if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
   if ($('note-line-count')) {
-    const lines = text ? text.split('\n').length : 0;
+    const lines = formattedText ? formattedText.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
 }
@@ -3536,7 +6170,7 @@ function returnToNotesBrowse() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
-  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
   filterEpicNotes();
@@ -3548,7 +6182,7 @@ function clearNotesSearch() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
-  document.querySelectorAll('.notes-cat-chip').forEach(c => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
   filterEpicNotes();
@@ -3657,9 +6291,9 @@ if ($('notes-browse-clear-btn')) {
 }
 
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-  document.querySelectorAll('.notes-cat-chip').forEach(chip => {
+  document.querySelectorAll('#notesview .notes-cat-chip').forEach(chip => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('.notes-cat-chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       activeNotesCategory = chip.dataset.cat || 'all';
       filterEpicNotes();
@@ -3707,7 +6341,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     input.addEventListener('click', () => {
       try {
         if (typeof input.showPicker === 'function') input.showPicker();
-      } catch {}
+      } catch { }
     });
   });
 }
@@ -3719,6 +6353,18 @@ if ($('btn-proceed-pif')) {
 }
 if ($('note-paymethod')) {
   $('note-paymethod').addEventListener('change', handlePifPayMethodChange);
+}
+
+let noteAdjManualState = null;
+let prevNoteDiffNonZero = false;
+if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+  const adjSummary = document.querySelector('#interest-adj-box > summary');
+  if (adjSummary) {
+    adjSummary.addEventListener('click', () => {
+      const box = $('interest-adj-box');
+      if (box) noteAdjManualState = box.open ? 'closed' : 'open';
+    });
+  }
 }
 
 function updateNotes() {
@@ -3765,12 +6411,14 @@ function updateNotes() {
     diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
   }
 
+  const hasPif = hasCurrencyDigits(pifAmount);
+  const hasEpic = hasCurrencyDigits(epicAmount);
   if (diffNote) {
-    if (!epicAmount && !pifAmount) {
+    if (!hasEpic && !hasPif) {
       diffNote.textContent = 'Amounts match';
-    } else if (!epicAmount && pifAmount) {
+    } else if (!hasEpic && hasPif) {
       diffNote.textContent = 'Enter EpicLoan processing amount to compare';
-    } else if (epicAmount && !pifAmount) {
+    } else if (hasEpic && !hasPif) {
       diffNote.textContent = "Enter Today's PIF amount to compare";
     } else if (diffCents === 0) {
       diffNote.textContent = 'Amounts match';
@@ -3783,6 +6431,17 @@ function updateNotes() {
 
   // Automatic Interest Fee Adjustment Calculator
   const origInterest = $('note-originterest')?.value;
+  const adjBox = $('interest-adj-box');
+  const diffNonZero = diffCents !== 0;
+  if (adjBox) {
+    if (diffNonZero) {
+      if (!prevNoteDiffNonZero) noteAdjManualState = null;
+      if (noteAdjManualState !== 'closed') adjBox.open = true;
+    } else if (!hasCurrencyDigits(origInterest) && !adjustmentConfirmed && noteAdjManualState !== 'open') {
+      adjBox.open = false;
+    }
+  }
+  prevNoteDiffNonZero = diffNonZero;
   const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
   currentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
 
@@ -3869,8 +6528,17 @@ function updateNotes() {
     }
   }
 
+  const pifMissing = syncRequiredFieldHighlights($('notes-pif-form'), [
+    { el: $('note-reqdate'), label: 'Customer Request Date', valid: Boolean(responseDate(reqDate)) },
+    { el: $('note-procdate'), label: 'PIF Processing Date', valid: Boolean(responseDate(procDate)) },
+    { el: $('note-pifamount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount(pifAmount)) },
+    { el: $('note-epicamount'), label: 'EpicLoan Processing Amount ($)', valid: Boolean(responseAmount(epicAmount)) }
+  ]);
+  const pifBlocked = pifMissing.length > 0;
+  renderBlockerBanner($('note-blocker-banner'), pifMissing);
+
   const managedFees = $('note-managedfees')?.value || '';
-  const notation = generatePifNote({
+  const notation = pifBlocked ? '' : formatNotationWithTitle('PAY IN FULL', generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
     pifAmount,
@@ -3879,9 +6547,14 @@ function updateNotes() {
     managedFees,
     pendingNotify,
     authEmailSent: authEmail
-  });
+  }));
 
   if ($('note-output')) $('note-output').value = notation;
+  if ($('copy-note')) $('copy-note').disabled = pifBlocked || !notation;
+  if ($('note-ready-status')) {
+    $('note-ready-status').textContent = pifBlocked ? 'Incomplete Required Fields' : 'Ready to Paste';
+    $('note-ready-status').classList?.toggle('ready', !pifBlocked);
+  }
   if ($('note-output-subject')) $('note-output-subject').textContent = 'PAY IN FULL';
   if ($('note-line-count')) {
     const lines = notation ? notation.split('\n').length : 0;
@@ -3942,8 +6615,9 @@ if ($('adj-apply-btn')) {
 
 if ($('adj-clear-btn')) {
   $('adj-clear-btn').onclick = () => {
-    if ($('note-originterest')) $('note-originterest').value = '';
+    if ($('note-originterest')) $('note-originterest').value = '$';
     adjustmentConfirmed = false;
+    noteAdjManualState = null;
     if ($('note-managedfees') && $('note-managedfees').dataset.autoPopulated === 'true') {
       $('note-managedfees').value = '';
       delete $('note-managedfees').dataset.autoPopulated;
@@ -3993,9 +6667,9 @@ if ($('note-example')) {
   $('note-example').onclick = () => {
     if ($('note-reqdate')) $('note-reqdate').value = localDateValue();
     if ($('note-procdate')) $('note-procdate').value = localDateValue();
-    if ($('note-pifamount')) $('note-pifamount').value = '752.30';
-    if ($('note-epicamount')) $('note-epicamount').value = '761.04';
-    if ($('note-originterest')) $('note-originterest').value = '104.91';
+    if ($('note-pifamount')) $('note-pifamount').value = '$752.30';
+    if ($('note-epicamount')) $('note-epicamount').value = '$761.04';
+    if ($('note-originterest')) $('note-originterest').value = '$104.91';
     adjustmentConfirmed = true;
     if ($('note-managedfees')) {
       $('note-managedfees').value = '$104.91 - $96.17= Y $8.74';
@@ -4015,10 +6689,12 @@ if ($('note-reset')) {
     if (currentEpicNoteId === 'note-pay-in-full') {
       manualProcDateSelected = false;
       initPifDates(true);
-      if ($('note-pifamount')) $('note-pifamount').value = '';
-      if ($('note-epicamount')) $('note-epicamount').value = '';
-      if ($('note-originterest')) $('note-originterest').value = '';
+      if ($('note-pifamount')) $('note-pifamount').value = '$';
+      if ($('note-epicamount')) $('note-epicamount').value = '$';
+      if ($('note-originterest')) $('note-originterest').value = '$';
       adjustmentConfirmed = false;
+      noteAdjManualState = null;
+      prevNoteDiffNonZero = false;
       if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
       if ($('note-disclosure')) $('note-disclosure').value = 'Y';
       if ($('note-managedfees')) {
@@ -4414,31 +7090,89 @@ renderFaqList();
 // --- 7. BRAND DIRECTORY RENDERING & 1-CLICK COPY ---
 function renderBrandCards() {
   const container = $('brand-cards-container');
-  if (!container) return;
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   container.replaceChildren();
 
   payoffBrands.forEach(brand => {
     const phone = brandPhones[brand] || defaultBrandPhones[brand];
+    const info = getBrandQuickRef(brand);
     const card = document.createElement('div');
     card.className = 'brand-card';
+    applyBrandThemeVars(card, info);
+
+    const routingRows = [
+      { dept: 'Customer Service', number: phone },
+      ...(info.fraudPhone ? [{ dept: 'Fraud Dept', number: info.fraudPhone }] : []),
+      ...(info.collectionsPhone ? [{ dept: 'Collections', number: info.collectionsPhone }] : [])
+    ];
+
+    const rowsHtml = routingRows.map(r => `
+      <div class="brand-routing-row">
+        <div class="brand-routing-meta">
+          <span class="brand-routing-label">${r.dept}</span>
+          <span class="brand-card-phone">${r.number}</span>
+        </div>
+        <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-dept="${r.dept}" data-phone="${r.number}" type="button" title="Copy ${brand} ${r.dept} number">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+    `).join('');
+
+    const addressHtml = info.mailingAddress ? `
+      <div class="brand-card-address">
+        <div class="brand-address-head">
+          <span class="brand-routing-label">MAILING ADDRESS</span>
+          <button class="btn btn-sm btn-ghost copy-brand-address-btn" data-brand="${brand}" type="button" title="Copy ${brand} mailing address">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Copy</span>
+          </button>
+        </div>
+        <div class="brand-address-text">${escapeHtml(info.mailingAddress)}</div>
+      </div>
+    ` : '';
 
     card.innerHTML = `
-      <div class="brand-card-info">
-        <h3>${brand}</h3>
-        <div class="brand-card-phone">${phone}</div>
+      <div class="brand-card-header">
+        <span class="brand-logo" aria-hidden="true">${info.logoSvg}</span>
+        <div class="brand-card-heading">
+          <h3>${brand}</h3>
+          <span class="brand-card-badge">${getBrandInitials(brand)}</span>
+        </div>
       </div>
-      <button class="btn btn-sm btn-ghost copy-brand-btn" data-brand="${brand}" data-phone="${phone}" type="button" title="Copy ${brand} phone number">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-        <span>Copy</span>
-      </button>
+      <div class="brand-routing-rows">${rowsHtml}</div>
+      ${addressHtml}
     `;
     container.appendChild(card);
+  });
+
+  container.querySelectorAll('.copy-brand-address-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const brand = btn.dataset.brand;
+      const addr = getBrandQuickRef(brand).mailingAddress;
+      if (!addr) return;
+      try {
+        await navigator.clipboard.writeText(addr);
+      } catch {
+        prompt('Copy mailing address:', addr);
+      }
+      const span = btn.querySelector('span');
+      if (span) {
+        const orig = span.textContent;
+        span.textContent = 'Copied!';
+        setTimeout(() => { span.textContent = orig; }, 1800);
+      }
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Copied ${brand} Mailing Address`);
+      }
+    });
   });
 
   container.querySelectorAll('.copy-brand-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const phone = btn.dataset.phone;
       const brand = btn.dataset.brand;
+      const dept = btn.dataset.dept || 'Customer Service';
       try {
         await navigator.clipboard.writeText(phone);
       } catch {
@@ -4450,7 +7184,10 @@ function renderBrandCards() {
         span.textContent = 'Copied!';
         setTimeout(() => { span.textContent = orig; }, 1800);
       }
-      if ($('pay-brand')) {
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Copied ${brand} ${dept}: ${phone}`);
+      }
+      if (dept === 'Customer Service' && $('pay-brand')) {
         $('pay-brand').value = brand;
         $('pay-phone').value = phone;
         updateResponses();
@@ -4459,6 +7196,357 @@ function renderBrandCards() {
   });
 }
 renderBrandCards();
+
+// --- 7B. U.S. BANK & CREDIT UNION CUSTOMER SERVICE DIRECTORY ---
+const US_BANK_CS_DIRECTORY = [
+  // Major National & Mega Banks (8)
+  ['Bank of America', '1-800-432-1000', 'major', 'Major National & Mega', ''],
+  ['Capital One', '1-877-383-4802', 'major', 'Major National & Mega', ''],
+  ['Chase', '1-800-935-9935', 'major', 'Major National & Mega', ''],
+  ['Citibank', '1-800-374-9700', 'major', 'Major National & Mega', ''],
+  ['PNC Bank', '1-888-762-2265', 'major', 'Major National & Mega', ''],
+  ['Truist', '1-844-487-8478', 'major', 'Major National & Mega', ''],
+  ['U.S. Bank', '1-800-872-2657', 'major', 'Major National & Mega', ''],
+  ['Wells Fargo', '1-800-869-3557', 'major', 'Major National & Mega', ''],
+  // Online, Fintech & Specialty Banks (18)
+  ['Ally Bank', '1-877-247-2559', 'online', 'Online & Fintech', ''],
+  ['American Express National Bank', '1-800-528-4800', 'online', 'Online & Fintech', ''],
+  ['Axos Bank', '1-888-502-2967', 'online', 'Online & Fintech', ''],
+  ['Barclays US', '1-866-928-8598', 'online', 'Online & Fintech', ''],
+  ['Betterment', '1-718-400-6898', 'online', 'Online & Fintech', ''],
+  ['Chime', '1-844-244-6363', 'online', 'Online & Fintech', ''],
+  ['Current', '1-888-851-1172', 'online', 'Online & Fintech', ''],
+  ['Discover Bank', '1-800-347-2683', 'online', 'Online & Fintech', ''],
+  ['LendingClub Bank', '1-800-242-0272', 'online', 'Online & Fintech', ''],
+  ['Marcus by Goldman Sachs', '1-855-730-7283', 'online', 'Online & Fintech', ''],
+  ['Monzo US', '1-844-922-2656', 'online', 'Online & Fintech', ''],
+  ['Revolut US', '1-844-744-3512', 'online', 'Online & Fintech', ''],
+  ['SoFi', '1-855-456-7634', 'online', 'Online & Fintech', ''],
+  ['Synchrony Bank', '1-844-344-5696', 'online', 'Online & Fintech', ''],
+  ['Upgrade', '1-844-319-3909', 'online', 'Online & Fintech', ''],
+  ['USAA', '1-800-531-8722', 'online', 'Online & Fintech', ''],
+  ['Varo Bank', '1-877-377-8276', 'online', 'Online & Fintech', ''],
+  ['Wealthfront', '1-844-995-8437', 'online', 'Online & Fintech', ''],
+  // Regional & Mid-Size Banks (59)
+  ['Arvest Bank', '1-866-952-9523', 'regional', 'Regional & Mid-Size', ''],
+  ['Associated Bank', '1-800-236-8866', 'regional', 'Regional & Mid-Size', ''],
+  ['BancFirst', '1-877-226-2351', 'regional', 'Regional & Mid-Size', ''],
+  ['Bank of Hawaii', '1-888-643-3888', 'regional', 'Regional & Mid-Size', ''],
+  ['Bank of the West (BMO)', '1-888-340-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Banner Bank', '1-800-272-9933', 'regional', 'Regional & Mid-Size', ''],
+  ['BOK Financial', '1-844-517-3308', 'regional', 'Regional & Mid-Size', ''],
+  ['Busey Bank', '1-800-672-8739', 'regional', 'Regional & Mid-Size', ''],
+  ['Cadence Bank', '1-800-525-9623', 'regional', 'Regional & Mid-Size', ''],
+  ['Cathay Bank', '1-800-922-8429', 'regional', 'Regional & Mid-Size', ''],
+  ['Citizens Bank', '1-800-922-9999', 'regional', 'Regional & Mid-Size', ''],
+  ['City National Bank', '1-800-773-7100', 'regional', 'Regional & Mid-Size', ''],
+  ['Comerica Bank', '1-800-266-3742', 'regional', 'Regional & Mid-Size', ''],
+  ['Commerce Bank', '1-800-453-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Cullen/Frost Bankers (Frost)', '1-800-513-7678', 'regional', 'Regional & Mid-Size', ''],
+  ['East West Bank', '1-888-895-5650', 'regional', 'Regional & Mid-Size', ''],
+  ["F.N.B. Corporation (First Nat'l)", '1-800-555-5455', 'regional', 'Regional & Mid-Size', ''],
+  ['Fifth Third Bank', '1-800-972-3030', 'regional', 'Regional & Mid-Size', ''],
+  ['First Citizens Bank', '1-888-323-4732', 'regional', 'Regional & Mid-Size', ''],
+  ['First Financial Bank', '1-877-322-9530', 'regional', 'Regional & Mid-Size', ''],
+  ['First Hawaiian Bank', '1-888-844-4444', 'regional', 'Regional & Mid-Size', ''],
+  ['First Horizon Bank', '1-800-382-5465', 'regional', 'Regional & Mid-Size', ''],
+  ['First Interstate Bank', '1-855-342-3400', 'regional', 'Regional & Mid-Size', ''],
+  ['Flagstar Bank', '1-888-248-6423', 'regional', 'Regional & Mid-Size', ''],
+  ['Fulton Bank', '1-800-385-8664', 'regional', 'Regional & Mid-Size', ''],
+  ['Glacier Bank', '1-800-735-4371', 'regional', 'Regional & Mid-Size', ''],
+  ['Hancock Whitney', '1-800-448-8812', 'regional', 'Regional & Mid-Size', ''],
+  ['Hope Credit Union / Bank', '1-866-321-4673', 'regional', 'Regional & Mid-Size', ''],
+  ['Huntington National Bank', '1-800-480-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Independent Bank', '1-800-355-0641', 'regional', 'Regional & Mid-Size', ''],
+  ['KeyBank', '1-800-539-2968', 'regional', 'Regional & Mid-Size', ''],
+  ['M&T Bank', '1-800-724-2440', 'regional', 'Regional & Mid-Size', ''],
+  ['MidFirst Bank', '1-888-643-3477', 'regional', 'Regional & Mid-Size', ''],
+  ['Old National Bank', '1-800-731-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Pacific Premier Bank', '1-855-343-4070', 'regional', 'Regional & Mid-Size', ''],
+  ['Pinnacle Financial Partners', '1-800-264-3613', 'regional', 'Regional & Mid-Size', ''],
+  ['Popular Bank', '1-800-377-0800', 'regional', 'Regional & Mid-Size', ''],
+  ['Prosperity Bank', '1-800-531-1401', 'regional', 'Regional & Mid-Size', ''],
+  ['Raymond James Bank', '1-800-718-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Regions Bank', '1-800-734-4667', 'regional', 'Regional & Mid-Size', ''],
+  ['Renasant Bank', '1-877-367-5371', 'regional', 'Regional & Mid-Size', ''],
+  ['Santander Bank', '1-877-768-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Simmons Bank', '1-866-246-2400', 'regional', 'Regional & Mid-Size', ''],
+  ['SouthState Bank', '1-800-277-2175', 'regional', 'Regional & Mid-Size', ''],
+  ['Stifel Bank', '1-866-303-8003', 'regional', 'Regional & Mid-Size', ''],
+  ['Synovus', '1-888-796-6887', 'regional', 'Regional & Mid-Size', ''],
+  ['TD Bank', '1-888-751-9000', 'regional', 'Regional & Mid-Size', ''],
+  ['Texas Capital Bank', '1-800-839-2801', 'regional', 'Regional & Mid-Size', ''],
+  ['TowneBank', '1-844-638-6714', 'regional', 'Regional & Mid-Size', ''],
+  ['Trustmark', '1-800-243-2524', 'regional', 'Regional & Mid-Size', ''],
+  ['Umpqua Bank', '1-866-486-7782', 'regional', 'Regional & Mid-Size', ''],
+  ['United Bank', '1-800-327-9862', 'regional', 'Regional & Mid-Size', ''],
+  ['United Community Bank', '1-800-822-2651', 'regional', 'Regional & Mid-Size', ''],
+  ['Valley National Bank', '1-800-522-4100', 'regional', 'Regional & Mid-Size', ''],
+  ['WaFd Bank (Washington Federal)', '1-800-324-9375', 'regional', 'Regional & Mid-Size', ''],
+  ['Webster Bank', '1-800-325-2424', 'regional', 'Regional & Mid-Size', ''],
+  ['Western Alliance Bank', '1-888-271-0610', 'regional', 'Regional & Mid-Size', ''],
+  ['Wintrust Financial', '1-844-937-2265', 'regional', 'Regional & Mid-Size', ''],
+  ['Zions Bank', '1-800-974-8800', 'regional', 'Regional & Mid-Size', ''],
+  // Credit Unions - National / Mega
+  ['Alliant Credit Union', '1-800-328-1935', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['BECU (Boeing Employees)', '1-800-233-2328', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Digital Federal Credit Union', '1-800-328-8797', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['First Tech Federal Credit Union', '1-855-855-8805', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Global Credit Union', '1-800-525-9094', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Navy Federal Credit Union', '1-888-842-6328', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['PenFed (Pentagon Federal)', '1-877-856-9690', 'credit-unions', 'Credit Union', 'National / Mega'],
+  ['Service Credit Union', '1-800-936-7730', 'credit-unions', 'Credit Union', 'National / Mega'],
+  // Credit Unions - West Coast & Pacific
+  ['America First Credit Union (UT)', '1-800-999-3961', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Columbia Credit Union (WA)', '1-800-699-4009', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Fidelity AMC (CA)', '1-800-343-3548', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Golden 1 Credit Union (CA)', '1-877-465-3361', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Idaho Central Credit Union (ID)', '1-800-456-5067', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Kinecta Federal CU (CA)', '1-800-854-9846', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Logix Federal Credit Union (CA)', '1-800-328-5328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Mountain America CU (UT)', '1-800-748-4302', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Numerica Credit Union (WA)', '1-800-422-5852', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['OnPoint Community CU (OR)', '1-800-527-3932', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Patelco Credit Union (CA)', '1-800-358-8228', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Redwood Credit Union (CA)', '1-800-479-7928', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Rogue Credit Union (OR)', '1-800-856-7328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['San Diego County CU (CA)', '1-877-732-2848', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['SchoolsFirst Federal CU (CA)', '1-800-462-8328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Sound Credit Union (WA)', '1-800-562-8130', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Star One Credit Union (CA)', '1-866-543-5202', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['Travis Credit Union (CA)', '1-800-877-8328', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  ['WSECU (WA)', '1-800-562-0800', 'credit-unions', 'Credit Union', 'West Coast & Pacific'],
+  // Credit Unions - Southwest & Rockies
+  ['Arizona Financial CU (AZ)', '1-602-683-1000', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Bellco Credit Union (CO)', '1-800-235-5261', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Canvas Credit Union (CO)', '1-800-444-4816', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Desert Financial CU (AZ)', '1-800-456-9171', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Elevations Credit Union (CO)', '1-800-429-7626', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Ent Credit Union (CO)', '1-800-525-9623', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Nusenda Credit Union (NM)', '1-800-347-2838', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['One Nevada Credit Union (NV)', '1-800-388-3000', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Sandia Laboratory FCU (NM)', '1-800-288-1159', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  ['Vantage West Credit Union (AZ)', '1-800-888-7882', 'credit-unions', 'Credit Union', 'Southwest & Rockies'],
+  // Credit Unions - Texas & South Central
+  ['A+ Federal Credit Union (TX)', '1-800-252-8148', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['BancVue (Kasasa) (TX)', '1-800-527-2723', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['CommunityAmerica CU (KS/MO)', '1-800-892-7957', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Credit Union of Texas (TX)', '1-800-314-3828', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['First Community CU (TX)', '1-800-762-7419', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Randolph-Brooks (RBFCU) (TX)', '1-800-580-3300', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Security Service Federal CU (TX)', '1-800-527-7328', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Texas Trust Credit Union (TX)', '1-800-527-3600', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['Tinker Federal Credit Union (OK)', '1-800-325-8228', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['TTCU Federal Credit Union (OK)', '1-800-234-8828', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  ['University Federal CU (TX)', '1-800-252-8311', 'credit-unions', 'Credit Union', 'Texas & South Central'],
+  // Credit Unions - Midwest
+  ['Affinity Plus Federal CU (MN)', '1-800-322-7228', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['BCU (Baxter Credit Union) (IL)', '1-800-388-7000', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Centra Credit Union (IN)', '1-800-232-3642', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Community First CU (WI)', '1-800-564-1588', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Connexus Credit Union (WI)', '1-800-845-5025', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Corporate Central CU (WI)', '1-800-242-4747', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Credit Union 1 (IL)', '1-800-252-6950', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Everwise Credit Union (IN)', '1-800-552-4745', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['FORUM Credit Union (IN)', '1-800-382-5414', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['GreenState Credit Union (IA)', '1-800-397-3790', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Honor Credit Union (MI)', '1-800-442-2800', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Lake Michigan CU (MI)', '1-800-242-9790', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Landmark Credit Union (WI)', '1-800-871-2110', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Macomb Schools & Govt CU (MI)', '1-866-674-2848', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Michigan State Univ. FCU (MI)', '1-800-678-4968', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Royal Credit Union (WI)', '1-800-341-9911', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Summit Credit Union (WI)', '1-800-236-5560', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Veridian Credit Union (IA)', '1-800-235-3228', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Wings Financial Credit Union (MN)', '1-800-692-2274', 'credit-unions', 'Credit Union', 'Midwest'],
+  ['Wright-Patt Credit Union (OH)', '1-800-762-0047', 'credit-unions', 'Credit Union', 'Midwest'],
+  // Credit Unions - Southeast
+  ['Achieva Credit Union (FL)', '1-800-593-2274', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Atlanta Postal Credit Union (GA)', '1-800-849-8431', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['AvMed (FL)', '1-800-882-8633', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Delta Community CU (GA)', '1-800-544-3328', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Founders Federal CU (SC)', '1-800-845-1614', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Grow Financial Federal CU (FL)', '1-800-839-6328', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Knoxville TVA Employees CU (TN)', '1-800-467-5427', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['MidFlorida Credit Union (FL)', '1-866-913-3733', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Redstone Federal CU (AL)', '1-800-234-1234', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Robins Financial CU (GA)', '1-800-241-2405', 'credit-unions', 'Credit Union', 'Southeast'],
+  ["SECU (State Employees' of NC)", '1-888-732-8562', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['South Carolina Federal CU (SC)', '1-800-845-0432', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Space Coast Credit Union (FL)', '1-800-447-7228', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Suncoast Credit Union (FL)', '1-800-999-5887', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['Truliant Federal CU (NC)', '1-800-822-0382', 'credit-unions', 'Credit Union', 'Southeast'],
+  ['VyStar Credit Union (FL)', '1-800-445-6289', 'credit-unions', 'Credit Union', 'Southeast'],
+  // Credit Unions - Northeast & Mid-Atlantic
+  ['Affinity Federal CU (NJ)', '1-800-325-0808', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Bethpage Federal Credit Union (NY)', '1-800-628-7070', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Broadview Federal CU (NY)', '1-800-727-3328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Chartway Federal CU (VA)', '1-800-678-8765', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Citadel Credit Union (PA)', '1-800-666-0191', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['ESL Federal Credit Union (NY)', '1-800-848-2265', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['First Commonwealth FCU (PA)', '1-888-822-3228', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Freedom First Credit Union (VA)', '1-866-389-0244', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Hudson Valley Credit Union (NY)', '1-800-468-3076', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Members 1st Federal CU (PA)', '1-800-283-2328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['PSECU (PA)', '1-800-237-7328', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Teachers Federal CU (NY)', '1-800-341-4333', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Tower Federal Credit Union (MD)', '1-866-568-6937', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic'],
+  ['Visions Federal Credit Union (NY)', '1-800-242-2120', 'credit-unions', 'Credit Union', 'Northeast & Mid-Atlantic']
+].map(([name, phone, category, categoryLabel, region]) => ({ name, phone, category, categoryLabel, region }));
+
+let activeBankDirCategory = 'all';
+let activeBankDirRegion = 'all';
+
+const BANK_DIR_CATEGORY_MAP = {
+  all: 'all',
+  major: 'major',
+  'Major National & Mega Banks': 'major',
+  online: 'online',
+  'Online, Fintech & Specialty Banks': 'online',
+  regional: 'regional',
+  'Regional & Mid-Size Banks': 'regional',
+  'credit-unions': 'credit-unions',
+  'Credit Unions': 'credit-unions'
+};
+
+const BANK_DIR_PILL_LABELS = {
+  all: 'All',
+  'Major National & Mega Banks': 'Major National & Mega',
+  'Online, Fintech & Specialty Banks': 'Online & Fintech',
+  'Regional & Mid-Size Banks': 'Regional & Mid-Size',
+  'Credit Unions': 'Credit Unions'
+};
+
+function normalizeBankDirCategory(category) {
+  return BANK_DIR_CATEGORY_MAP[category] || 'all';
+}
+
+function updateBankDirectoryPillCounts() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const pills = document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill');
+  if (!pills || pills.length === 0) return;
+  pills.forEach(pill => {
+    const rawCat = pill.dataset?.category || 'all';
+    const normCat = normalizeBankDirCategory(rawCat);
+    const count = normCat === 'all'
+      ? US_BANK_CS_DIRECTORY.length
+      : US_BANK_CS_DIRECTORY.filter(item => item.category === normCat).length;
+    const baseLabel = BANK_DIR_PILL_LABELS[rawCat] || rawCat;
+    pill.textContent = `${baseLabel} (${count})`;
+  });
+}
+
+function filterBankCsDirectory({ query = '', category = activeBankDirCategory, region = activeBankDirRegion } = {}) {
+  const normCategory = normalizeBankDirCategory(category);
+  const q = String(query || '').toLowerCase().trim();
+  const qDigits = q.replace(/\D/g, '');
+  return US_BANK_CS_DIRECTORY.filter(item => {
+    if (normCategory !== 'all' && item.category !== normCategory) return false;
+    if (normCategory === 'credit-unions' && region !== 'all' && item.region !== region) return false;
+    if (!q) return true;
+    const haystack = `${item.name} ${item.categoryLabel} ${item.region} ${item.phone}`.toLowerCase();
+    if (haystack.includes(q)) return true;
+    return Boolean(qDigits && item.phone.replace(/\D/g, '').includes(qDigits));
+  });
+}
+
+function renderBankCsDirectory() {
+  const grid = $('bank-dir-grid');
+  const countEl = $('bank-dir-count');
+  const emptyEl = $('bank-dir-empty');
+  const subregionsEl = $('bank-dir-cu-regions');
+  const searchEl = $('bank-dir-search');
+  const clearBtn = $('bank-dir-search-clear');
+
+  const normCategory = normalizeBankDirCategory(activeBankDirCategory);
+  const query = searchEl?.value || '';
+  if (clearBtn) clearBtn.hidden = !query.trim();
+  if (subregionsEl) subregionsEl.hidden = normCategory !== 'credit-unions';
+
+  updateBankDirectoryPillCounts();
+  const matches = filterBankCsDirectory({ query, category: normCategory, region: activeBankDirRegion });
+  if (countEl) countEl.textContent = `Showing ${matches.length} of ${US_BANK_CS_DIRECTORY.length} institutions`;
+  if (emptyEl) emptyEl.hidden = matches.length > 0;
+  if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+
+  grid.replaceChildren();
+  for (const item of matches) {
+    const card = document.createElement('div');
+    card.className = 'bank-cs-card';
+
+    const top = document.createElement('div');
+    top.className = 'bank-cs-card-top';
+    const title = document.createElement('h3');
+    title.className = 'bank-cs-card-name';
+    title.textContent = item.name;
+    const badge = document.createElement('span');
+    badge.className = 'bank-cs-badge';
+    badge.textContent = item.region ? `${item.categoryLabel} \u2022 ${item.region}` : item.categoryLabel;
+    top.appendChild(title);
+    top.appendChild(badge);
+
+    const bottom = document.createElement('div');
+    bottom.className = 'bank-cs-card-bottom';
+    const phoneEl = document.createElement('span');
+    phoneEl.className = 'bank-cs-phone';
+    phoneEl.textContent = item.phone;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sm btn-ghost bank-cs-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.title = `Copy ${item.name} customer service number`;
+    copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(item.phone); } catch { }
+      copyBtn.textContent = 'Copied!';
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied ${item.name}: ${item.phone}`);
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+    });
+    bottom.appendChild(phoneEl);
+    bottom.appendChild(copyBtn);
+
+    card.appendChild(top);
+    card.appendChild(bottom);
+    grid.appendChild(card);
+  }
+}
+
+if ($('bank-dir-search')) $('bank-dir-search').addEventListener('input', renderBankCsDirectory);
+if ($('bank-dir-search-clear')) {
+  $('bank-dir-search-clear').onclick = () => {
+    if ($('bank-dir-search')) $('bank-dir-search').value = '';
+    renderBankCsDirectory();
+  };
+}
+if ($('bank-dir-reset-btn')) {
+  $('bank-dir-reset-btn').onclick = () => {
+    if ($('bank-dir-search')) $('bank-dir-search').value = '';
+    activeBankDirCategory = 'all';
+    activeBankDirRegion = 'all';
+    document.querySelectorAll?.('#view-bank-directory #bank-dir-cats .dir-pill').forEach(c => c.classList.toggle('active', c.dataset.category === 'all'));
+    document.querySelectorAll?.('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(c => c.classList.toggle('active', c.dataset.cuRegion === 'all'));
+    renderBankCsDirectory();
+  };
+}
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#view-bank-directory #bank-dir-cats .dir-pill').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeBankDirCategory = chip.dataset.category || 'all';
+      if (normalizeBankDirCategory(activeBankDirCategory) !== 'credit-unions') activeBankDirRegion = 'all';
+      renderBankCsDirectory();
+    });
+  });
+  document.querySelectorAll('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#view-bank-directory #bank-dir-cu-regions .dir-pill').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeBankDirRegion = chip.dataset.cuRegion || 'all';
+      renderBankCsDirectory();
+    });
+  });
+}
+renderBankCsDirectory();
 
 // --- 8. PAYROLL DEPOSIT FINDER VIEW CONTROLLER ---
 let payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
@@ -4486,6 +7574,11 @@ function updatePayroll(reparse = false) {
   if ($('payroll-status')) {
     $('payroll-status').textContent = !$('payroll-raw')?.value ? 'Paste transaction table to start.' : !keyword ? 'Enter payroll keyword.' : !payrollParsed.totalRows ? 'No transactions recognized.' : !found.matched ? 'No deposits match this keyword.' : 'Showing ' + rows.length + ' most recent deposits.';
   }
+  const payrollMissing = syncRequiredFieldHighlights($('payrollview'), [
+    { el: $('payroll-raw'), label: 'Transaction Table', valid: Boolean(payrollParsed.totalRows > 0) },
+    { el: $('payroll-keyword'), label: 'Payroll Keyword', valid: Boolean(keyword) }
+  ]);
+  renderBlockerBanner($('payroll-blocker-banner'), payrollMissing);
   if ($('payroll-warning')) {
     $('payroll-warning').hidden = !payrollParsed.unreadable.length;
     $('payroll-warning').textContent = payrollParsed.unreadable.length ? payrollParsed.unreadable.length + ' transaction row(s) could not be read.' : '';
@@ -4715,7 +7808,7 @@ function setDesk(desk) {
   currentDesk = desk;
   try {
     localStorage.setItem('jp_active_desk', desk);
-  } catch {}
+  } catch { }
 
   const isPhone = desk === 'phone';
   if ($('desk-phone-btn')) {
@@ -4750,6 +7843,7 @@ function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
   const isBank = section === 'bank';
+  const isBankDir = section === 'bank-directory';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
   const isFormatter = section === 'formatter';
@@ -4761,6 +7855,7 @@ function showSection(section) {
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
   if ($('bankview')) $('bankview').hidden = !isBank;
+  if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
@@ -4770,17 +7865,19 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isBank) {
+  if (isHome || isBank || isBankDir) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
+    if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
   } else {
     if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone';
     if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat';
+    if ($('chat-session-bar')) $('chat-session-bar').hidden = currentDesk !== 'chat';
   }
 
   if (section === 'quote') {
     responseMode(false);
-    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = (currentDesk === 'phone');
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   }
   if (section === 'payoff') {
     responseMode(true);
@@ -4794,8 +7891,7 @@ function showSection(section) {
     'tab-phone-brands': currentDesk === 'phone' && isBrands,
     'tab-phone-payroll': currentDesk === 'phone' && isPayroll,
     'tab-chat-formatter': currentDesk === 'chat' && isFormatter,
-    'tab-chat-payoff': currentDesk === 'chat' && section === 'payoff',
-    'tab-chat-quote': currentDesk === 'chat' && section === 'quote'
+    'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote')
   };
   for (const [id, active] of Object.entries(tabMap)) {
     if ($(id)) $(id).classList.toggle('active', active);
@@ -4805,10 +7901,11 @@ function showSection(section) {
   const toolTitles = {
     home: 'Overview',
     bank: 'Bank Lookup (mock)',
+    'bank-directory': 'Bank Customer Service Directory',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
     formatter: 'Five9 Chat Formatter',
-    payoff: 'Canned Payoff Responses',
+    payoff: 'Script/Canned Response & Epic Notes',
     quote: 'PIF Quote',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
@@ -4828,8 +7925,13 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-bank-btn').classList.toggle('active', section === 'bank');
     $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'bank') {
+  if ($('desk-bank-dir-btn')) {
+    $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
+    $('desk-bank-dir-btn').setAttribute('aria-pressed', section === 'bank-directory' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'bank' || section === 'bank-directory') {
     const isHome = section === 'home';
+    const isBankDir = section === 'bank-directory';
     currentSection = section;
     showSection(section);
 
@@ -4845,11 +7947,17 @@ function routeTo(desk, section, pushHash = true) {
       $('desk-chat-btn').classList.remove('active');
       $('desk-chat-btn').setAttribute('aria-pressed', 'false');
     }
-    if ($('desk-mode-label')) $('desk-mode-label').textContent = isHome ? 'Overview \u2022 Introduction & Story' : 'Bank Lookup \u2022 Mock historical data';
-    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : 'Bank Lookup';
-    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : 'Mock historical data';
+    if ($('desk-mode-label')) {
+      $('desk-mode-label').textContent = isHome
+        ? 'Overview \u2022 Introduction & Story'
+        : isBankDir
+          ? 'Bank Directory \u2022 Bank Customer Service Directory'
+          : 'Bank Lookup \u2022 Mock historical data';
+    }
+    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
 
-    const hash = isHome ? '#home' : '#bank-lookup';
+    const hash = isHome ? '#home' : isBankDir ? '#bank-directory' : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -4885,6 +7993,8 @@ function restoreRoute() {
   const hash = globalThis.location?.hash || '';
   if (hash === '#bank-lookup') {
     routeTo(currentDesk, 'bank', false);
+  } else if (hash === '#bank-directory') {
+    routeTo(currentDesk, 'bank-directory', false);
   } else if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
     routeTo(currentDesk, 'home', false);
     if (hash === '#why-built') {
@@ -4921,6 +8031,7 @@ window.addEventListener('hashchange', restoreRoute);
 
 // Desk Switcher Clicks
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
+if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'formatter');
@@ -4950,7 +8061,6 @@ if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phon
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
-if ($('tab-chat-quote')) $('tab-chat-quote').onclick = () => routeTo('chat', 'quote');
 
 if ($('activity-pill-btn')) $('activity-pill-btn').onclick = () => {
   const isUsageVisible = !$('usage-panel')?.hidden;
@@ -5154,6 +8264,7 @@ function executeCommand(action) {
 
   switch (action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
+    case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'formatter'); break;
@@ -5199,26 +8310,56 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
-  // Ctrl+Enter / Cmd+Enter copies current active output
+  // Ctrl+Enter / Cmd+Enter copies current active output (blocked if required fields are incomplete)
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     if (currentSection === 'notes' && $('copy-note')) {
       e.preventDefault();
-      $('copy-note').click();
+      if (!$('copy-note').disabled) {
+        $('copy-note').click();
+      } else if ($('note-ready-status')) {
+        $('note-ready-status').textContent = 'Complete required fields before copying';
+      }
     } else if (currentSection === 'faqs' && $('faq-copy-response')) {
       e.preventDefault();
       $('faq-copy-response').click();
-    } else if (currentSection === 'formatter' && !$('copy')?.disabled) {
+    } else if (currentSection === 'formatter') {
       e.preventDefault();
-      $('copy').click();
-    } else if ((currentSection === 'payoff') && !$('copy-payoff')?.disabled) {
+      if (!$('copy')?.disabled) $('copy')?.click();
+      else message('Complete required fields before copying.');
+    } else if (currentSection === 'payoff') {
       e.preventDefault();
-      $('copy-payoff').click();
-    } else if ((currentSection === 'quote') && !$('copy-quote')?.disabled) {
+      const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
+      const inRescind = $('rescind-view') && !$('rescind-view').hidden;
+      const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
+      const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
+      const inQuote = $('quote-view') && !$('quote-view').hidden;
+      if (inTopUp) {
+        if (!$('copy-tu-notation')?.disabled) $('copy-tu-notation')?.click();
+        else if ($('tu-notation-status')) $('tu-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inRescind) {
+        if (!$('copy-rescind-notation')?.disabled) $('copy-rescind-notation')?.click();
+        else if ($('rescind-notation-status')) $('rescind-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inLoanOrigination) {
+        if (!$('copy-lo-notation')?.disabled) $('copy-lo-notation')?.click();
+        else if ($('lo-notation-status')) $('lo-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inLoanTransfer) {
+        if (!$('copy-lt-notation')?.disabled) $('copy-lt-notation')?.click();
+        else if ($('lt-notation-status')) $('lt-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inQuote) {
+        if (!$('copy-quote')?.disabled) $('copy-quote')?.click();
+        else if ($('quote-status')) $('quote-status').textContent = 'Complete required fields before copying quote.';
+      } else {
+        if (!$('copy-payoff-notation')?.disabled) $('copy-payoff-notation')?.click();
+        else if ($('payoff-notation-status')) $('payoff-notation-status').textContent = 'Complete required fields before copying notation.';
+      }
+    } else if (currentSection === 'quote') {
       e.preventDefault();
-      $('copy-quote').click();
-    } else if (currentSection === 'payroll' && !$('payroll-copy')?.disabled) {
+      if (!$('copy-quote')?.disabled) $('copy-quote')?.click();
+      else if ($('quote-status')) $('quote-status').textContent = 'Complete required fields before copying quote.';
+    } else if (currentSection === 'payroll') {
       e.preventDefault();
-      $('payroll-copy').click();
+      if (!$('payroll-copy')?.disabled) $('payroll-copy')?.click();
+      else if ($('payroll-status')) $('payroll-status').textContent = 'Complete required fields before copying results.';
     }
   }
 });
@@ -5234,7 +8375,7 @@ document.addEventListener('click', e => {
     if (typeof target.showPicker === 'function') {
       try {
         target.showPicker();
-      } catch (err) {}
+      } catch (err) { }
     }
   }
 });
@@ -5250,7 +8391,7 @@ if (typeof window !== 'undefined') {
 // Update Category Chip Counts dynamically
 function updateCategoryChipCounts() {
   if (typeof document === 'undefined' || !document.querySelectorAll) return;
-  const chips = document.querySelectorAll('.notes-cat-chip');
+  const chips = document.querySelectorAll('#notesview .notes-cat-chip');
   if (!chips || chips.length === 0) return;
 
   const total = availableEpicNotes.length;
@@ -5277,6 +8418,7 @@ updateCategoryChipCounts();
 
 // Restore Route on Init
 restoreRoute();
+restoreChatSlots();
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -5293,6 +8435,8 @@ if (typeof module !== 'undefined' && module.exports) {
     generatePifQuoteNote,
     responseMode,
     updatePayoffNotation,
+    payoffQuestion,
+    makePayoff,
     calculateInterestAdjustment,
     formatCurrency,
     parseCents,
@@ -5324,6 +8468,47 @@ if (typeof module !== 'undefined' && module.exports) {
     formatDateMMDDYYYY,
     handlePifPayMethodChange,
     updatePayDateWarning,
+    updatePayoffFeeCalculator,
+    copyPayAdjustedFeeAmount,
+    normalizeCurrencyInput,
+    formatCurrencyOnBlur,
+    hasCurrencyDigits,
+    syncRequiredFieldHighlights,
+    renderBlockerBanner,
+    smoothCenterElement,
+    handleRequiredFieldCompletion,
+    parseEpicLoanSummary,
+    getBrandQuickRef,
+    syncBrandQuickRefStrips,
+    brandQuickRefData,
+    switchChatSlot,
+    resetChatSlot,
+    formatChatSlotSummary,
+    formatNotationWithTitle,
+    CHAT_CANNED_SCRIPTS,
+    setChatActiveScript,
+    formatLoanTransferApr,
+    makeLoanTransferPart1,
+    makeLoanTransferNotation,
+    populateLoanTransferStores,
+    updateLoanTransfer,
+    makeLoanOriginationPart1,
+    makeLoanOriginationNotation,
+    updateLoanOrigination,
+    formatStage1AprPreviewHtml,
+    makeRescindScript,
+    makeRescindNotation,
+    updateRescind,
+    makeTopUpPart1,
+    makeTopUpNotation,
+    updateTopUp,
+    US_BANK_CS_DIRECTORY,
+    filterBankCsDirectory,
+    renderBankCsDirectory,
+    updateBankDirectoryPillCounts,
+    renderBrandCards,
+    routeTo,
+    getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
 }

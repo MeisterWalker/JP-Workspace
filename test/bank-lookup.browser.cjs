@@ -318,12 +318,29 @@ async function main() {
       await page.waitForFunction(() => document.querySelector('#copy-payoff-notation').textContent === 'Copied!');
       assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), pitfNote);
       // Copy Pay Off Script still copies only the customer-facing script.
-      await setInput('#pay-name', 'Jane Doe');
+      // Stage 1 follows Account Last 4 live: placeholder until 4 valid digits, then the digits.
+      const stage1 = () => page.$eval('#question-prompt-text', el => el.textContent);
+      const ph = 'Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?';
+      assert.equal(await stage1(), ph);
+      await setInput('#pay-lastfour', '42');
+      await page.waitForFunction(expected => document.querySelector('#question-prompt-text').textContent === expected, {}, ph);
       await setInput('#pay-lastfour', '4242');
+      await page.waitForFunction(() => document.querySelector('#question-prompt-text').textContent === 'Alright, will you be using your checking account information on file ending in 4242 to make the payment?');
+      await setInput('#pay-lastfour', '1357');
+      await page.waitForFunction(() => document.querySelector('#question-prompt-text').textContent.includes('ending in 1357 to make'));
+      await setInput('#pay-lastfour', '4242');
+      await setInput('#pay-name', 'Jane Doe');
       await setSelect('#pay-brand', 'Minto Money');
       await page.waitForFunction(() => !document.querySelector('#copy-payoff').disabled);
       const script = await page.$eval('#pay-output', el => el.value);
-      assert.match(script, /^Alright, will you be using your checking account information on file to make the payment\?/);
+      assert.match(script, /^Alright, will you be using your checking account information on file ending in 4242 to make the payment\?/);
+      assert.equal(script.split('\n\n')[0], await stage1(), 'Stage 1 preview and combined script use the identical question');
+      assert.match(script, /bank account on file ending in 4242\./);
+      // Copy Question copies exactly the Stage 1 text with the entered digits.
+      await page.$eval('#copy-question', el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.click('#copy-question');
+      await page.waitForFunction(() => document.querySelector('#copy-question').textContent === 'Copied!');
+      assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), 'Alright, will you be using your checking account information on file ending in 4242 to make the payment?');
       assert.match(script, /You, Jane Doe, have agreed to make a payment to Minto Money in the amount of \$752\.30 on 11\/04\/26 via your bank account on file ending in 4242\. You are authorizing this transaction on 11\/03\/26\./);
       assert.ok(script.endsWith(`contact our Customer Care Team at ${await page.$eval('#pay-phone', el => el.value)}.`));
       assert.doesNotMatch(script, /PAY IN FULL/);
@@ -331,6 +348,38 @@ async function main() {
       await page.waitForFunction(() => document.querySelector('#copy-payoff').textContent === 'Copied!');
       assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), script);
       assert.equal(await page.$eval('#payoff-notation-output', el => el.value), pitfNote);
+      // Editing Account Last 4 updates the combined script immediately; Clear Details resets Stage 1.
+      await setInput('#pay-lastfour', '9876');
+      await page.waitForFunction(() => document.querySelector('#pay-output').value.startsWith('Alright, will you be using your checking account information on file ending in 9876 to make the payment?'));
+      await page.click('#response-clear');
+      await page.waitForFunction(expected => document.querySelector('#question-prompt-text').textContent === expected, {}, ph);
+      assert.equal(await page.$eval('#pay-lastfour', el => el.value), '');
+      assert.equal(await page.$eval('#pay-output', el => el.value), '');
+      assert.equal(await page.$eval('#copy-question', el => el.disabled), true);
+      // Side-by-side fields share the exact same top and bottom edge on every row (desktop width).
+      const misaligned = await page.evaluate(() => {
+        const out = [];
+        for (const row of document.querySelectorAll('#pay-view .form-row')) {
+          const boxes = [...row.querySelectorAll(':scope > .form-group > input, :scope > .form-group > select')].map(el => el.getBoundingClientRect());
+          if (boxes.length < 2) continue;
+          const sameTop = boxes.every(b => Math.abs(b.top - boxes[0].top) < 0.5);
+          const sameBottom = boxes.every(b => Math.abs(b.bottom - boxes[0].bottom) < 0.5);
+          if (!sameTop || !sameBottom) out.push([...row.querySelectorAll('label')].map(l => l.textContent.trim().replace(/\s+/g, ' ')).join(' | '));
+        }
+        return out;
+      });
+      assert.deepEqual(misaligned, [], 'two-column inputs must align: ' + misaligned.join('; '));
+      // Restore the details needed by the remaining notation assertions.
+      await setInput('#pay-name', 'Jane Doe');
+      await setInput('#pay-lastfour', '4242');
+      await setInput('#pay-amount', '752.30');
+      await setInput('#pay-authdate', '2026-11-03');
+      await setInput('#pay-date', '2026-11-04');
+      await setSelect('#pay-method', 'ACH');
+      await setSelect('#pay-disclosure', 'Y');
+      await setSelect('#pay-authemail', 'Y');
+      await setInput('#pay-fees', '$104.91 - $96.17= Y $8.74');
+      await page.waitForFunction(expected => document.querySelector('#payoff-notation-output').value === expected, {}, pitfNote);
       // Clearing a required selection withdraws the notation.
       await setSelect('#pay-disclosure', '');
       await page.waitForFunction(() => document.querySelector('#payoff-notation-output').value === '' && document.querySelector('#copy-payoff-notation').disabled === true);

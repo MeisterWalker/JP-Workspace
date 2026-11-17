@@ -7,21 +7,22 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
-function loadApp() {
+function loadApp(customEls = null) {
   const stored = {}, events = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
-  const themeButton = { setAttribute() {}, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
+  const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
   const context = {
     document: {
       documentElement: root,
-      getElementById: id => id === 'theme-toggle' ? themeButton : null,
-      querySelectorAll: () => [], querySelector: () => null, addEventListener() {}
+      getElementById: id => (customEls && customEls[id]) || (id === 'theme-toggle' ? themeButton : null),
+      querySelectorAll: () => [], querySelector: () => null, addEventListener() { }
     },
-    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() {} },
+    window: { addEventListener(name, fn) { events[name] = fn; }, scrollTo() { } },
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: key => stored[key], setItem: (key, value) => { stored[key] = value; } },
     URLSearchParams, URL, Intl, Date,
-    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
     fetch() { throw Error('Regression harness must not make network requests'); },
     module: { exports: {} }
   };
@@ -38,6 +39,9 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
 test('theme controller toggles and persists both themes', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="light">/i, 'initial HTML defaults to light mode');
+
   const h = loadApp();
   assert.equal(h.root.dataset.theme, 'light');
   h.themeHandlers[0]();
@@ -46,6 +50,29 @@ test('theme controller toggles and persists both themes', () => {
   h.themeHandlers[0]();
   assert.equal(h.root.dataset.theme, 'light');
   assert.equal(h.stored['jp-workspace.theme.v1'], 'light');
+
+  // Even if OS prefers dark mode, unstored visitors still default to light mode.
+  const darkOsStored = {}, darkOsRoot = { dataset: {}, style: {} };
+  const darkOsCtx = {
+    document: { documentElement: darkOsRoot, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, addEventListener() { } },
+    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: true, addEventListener() { } }) },
+    location: { protocol: 'file:', hash: '', search: '' },
+    localStorage: { getItem: key => darkOsStored[key], setItem: (k, v) => { darkOsStored[k] = v; } },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
+    fetch() { throw Error('No network'); },
+    module: { exports: {} }
+  };
+  darkOsCtx.window.location = darkOsCtx.location;
+  vm.createContext(darkOsCtx); vm.runInContext(source, darkOsCtx);
+  assert.equal(darkOsRoot.dataset.theme, 'light', 'must default to light even when OS prefers dark');
+
+  // Saved dark preference in localStorage is respected.
+  darkOsStored['jp-workspace.theme.v1'] = 'dark';
+  const savedDarkCtx = { ...darkOsCtx, document: { ...darkOsCtx.document, documentElement: { dataset: {}, style: {} } }, module: { exports: {} } };
+  vm.createContext(savedDarkCtx); vm.runInContext(source, savedDarkCtx);
+  assert.equal(savedDarkCtx.document.documentElement.dataset.theme, 'dark', 'saved dark preference must be respected');
 });
 test('EPIC search prioritizes titles and isolates saved template values', () => {
   const { api } = loadApp();
@@ -138,9 +165,10 @@ test('mode switcher exposes the quote and pay-off workflows without losing legac
 test('updatePayoffNotation normalizes empty and whitespace-only pending payment to NA at the call site', () => {
   const { context } = loadApp();
   const els = {};
-  const field = (id, value) => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {} });
+  const field = (id, value) => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() { } });
   field('pay-authdate', '2026-11-03'); field('pay-date', '2026-11-04'); field('pay-amount', '752.30');
   field('pay-method', 'ACH'); field('pay-disclosure', 'Y'); field('pay-fees', '');
+  field('pay-method', 'ACH'); field('pay-disclosure', 'Y');
   field('pay-pending', 'NA'); field('pay-authemail', 'Y');
   field('payoff-notation-output', ''); field('copy-payoff-notation', ''); field('payoff-notation-status', '');
   context.document.getElementById = id => els[id] || null;
@@ -156,6 +184,26 @@ test('updatePayoffNotation normalizes empty and whitespace-only pending payment 
   const { api } = loadApp();
   assert.match(api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '1.00' }), /Pending Payment \(if applicable\): NA\n/);
 });
+test('Stage 1 payment method question includes Account Last 4 and matches the combined script', () => {
+  const { context } = loadApp();
+  const ph = 'Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?';
+  assert.equal(context.payoffQuestion(''), ph);
+  assert.equal(context.payoffQuestion(undefined), ph);
+  assert.equal(context.payoffQuestion('42'), ph);
+  assert.equal(context.payoffQuestion('42a4'), ph);
+  assert.equal(context.payoffQuestion(' 4242'), ph);
+  assert.equal(context.payoffQuestion('4242'), 'Alright, will you be using your checking account information on file ending in 4242 to make the payment?');
+  const base = { brand: vm.runInContext('payoffBrands[0]', context), name: 'Jane Doe', amount: '752.30', paymentDate: '2026-11-04', authorizationDate: '2026-11-03', phone: '8005551234' };
+  const script = context.makePayoff({ ...base, lastFour: '4242', today: '2026-11-03' });
+  assert.equal(script.question, context.payoffQuestion('4242'));
+  assert.ok(script.full.startsWith(script.question));
+  assert.match(script.followup, /via your bank account ending in 4242\./, 'Stage 3 uses the same digits');
+  assert.equal(context.makePayoff({ ...base, lastFour: '42', today: '2026-11-03' }), null);
+  assert.equal(context.makePayoff({ ...base, lastFour: '', today: '2026-11-03' }), null);
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.equal((html.match(/id="question-prompt-text"/g) || []).length, 1);
+  assert.ok(html.includes(ph), 'Stage 1 markup starts with the placeholder question');
+});
 test('Pay in Full notation is generated from the Pay Off Script view itself', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const payoff = html.slice(html.indexOf('id="pay-view"'), html.indexOf('id="brandsview"'));
@@ -170,12 +218,191 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   assert.match(payoff, /id="payoff-notation-output"/);
   assert.match(payoff, /id="copy-payoff-notation"/);
   assert.match(payoff, /id="payoff-notation-status"/);
+  assert.doesNotMatch(payoff, /id="pay-output"|id="copy-payoff"|Complete Combined Script/, 'Complete Combined Script removed from Pay Off Script view');
+  assert.match(payoff, /id="copy-question"/);
+  assert.match(payoff, /id="copy-consent"/);
+  assert.match(payoff, /id="copy-followup"/);
   // Only the fields with no Pay Off Script equivalent are added; the rest are reused.
-  for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-fees', 'pay-pending', 'pay-authemail']) {
+  for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
   }
+  assert.doesNotMatch(payoff, /id="pay-fees"/, 'Redundant manual #pay-fees input removed from Chat Desk');
   assert.equal((payoff.match(/id="pay-amount"/g) || []).length, 1, 'the amount input is reused, not duplicated');
-  assert.match(payoff, /id="pay-pending"[^>]*value="NA"/, 'pending payment defaults to NA');
+  const pendingSelect = payoff.match(/<select[^>]*id="pay-pending"[\s\S]*?<\/select>/);
+  assert.ok(pendingSelect, 'pay-pending must be a <select> dropdown');
+  assert.match(pendingSelect[0], /<option value="NA" selected>NA \(Not Applicable\)<\/option>/, 'pending payment defaults to NA');
+  assert.match(pendingSelect[0], /<option value="Y">Y \(Yes\)<\/option>/);
+  assert.match(pendingSelect[0], /<option value="N">N \(No\)<\/option>/);
+  const leftPanel = payoff.slice(0, payoff.indexOf('class="staged-deck"'));
+  const rightPanel = payoff.slice(payoff.indexOf('class="staged-deck"'));
+  assert.doesNotMatch(leftPanel, /id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card moved out of left panel');
+  assert.match(rightPanel, /<details[^>]*id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card is a collapsible <details> in right column');
+  assert.ok(rightPanel.indexOf('id="pay-interest-adj-box"') < rightPanel.indexOf('id="question-prompt-text"'), 'Chat Desk Managed Fee card sits at the top of the right column');
+  for (const id of [
+    'pay-epicamount', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
+    'pay-interest-adj-box', 'pay-adj-interest-badge', 'pay-originterest', 'pay-adj-proc-diff',
+    'pay-adj-interest-val', 'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-label', 'pay-adj-red-guidance-box',
+    'pay-adj-guidance-amount-val', 'pay-copy-adj-fee-direct-btn', 'pay-copy-adj-direct-label',
+    'pay-adj-red-fee', 'pay-adj-red-diff', 'pay-adj-notation-box', 'pay-adj-notation-code',
+    'pay-adj-notation-status', 'pay-adj-apply-btn', 'pay-adj-apply-label', 'pay-copy-fee-notation',
+    'pay-copy-fee-label', 'pay-adj-clear-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  }
+});
+test('Chat Desk fee calculator computes difference, applies to note, and resets on Clear Details', () => {
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    const listeners = {};
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+      focus() { },
+      trigger(ev) { (listeners[ev] || []).forEach(fn => fn({ target: els[id] })); }
+    };
+    return els[id];
+  };
+  for (const [id, val] of [
+    ['pay-authdate', '2026-11-03'], ['pay-date', '2026-11-04'], ['pay-amount', '752.30'],
+    ['pay-epicamount', '761.04'], ['pay-originterest', '104.91'], ['pay-method', 'ACH'],
+    ['pay-disclosure', 'Y'], ['pay-fees', ''], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['pay-name', 'Jane Doe'], ['pay-lastfour', '4242']
+  ]) makeEl(id, val);
+  for (const id of [
+    'pay-interest-adj-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
+    'pay-adj-proc-diff', 'pay-adj-interest-val', 'pay-adj-interest-badge',
+    'pay-adj-notation-code', 'pay-adj-notation-status', 'pay-adj-red-guidance-box',
+    'pay-adj-guidance-amount-val', 'pay-adj-red-fee', 'pay-adj-red-diff',
+    'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-direct-btn', 'pay-adj-apply-btn',
+    'pay-adj-apply-label', 'pay-copy-fee-notation', 'pay-adj-clear-btn',
+    'payoff-notation-output', 'copy-payoff-notation', 'payoff-notation-status',
+    'response-clear', 'question-prompt-text', 'consent-prompt-text', 'followup-prompt-text'
+  ]) makeEl(id, '');
+
+  const { context } = loadApp(els);
+  context.updatePayoffNotation();
+
+  assert.equal(els['pay-diff-badge'].textContent, '+$8.74');
+  assert.equal(els['pay-diff-calc-formula'].textContent, "EpicLoan ($761.04) − Today's PIF ($752.30)");
+  assert.equal(els['pay-diff-calc-note'].textContent, 'EpicLoan is $8.74 higher than PIF quote');
+  assert.equal(els['pay-adj-proc-diff'].textContent, '$8.74');
+  assert.equal(els['pay-adj-interest-val'].textContent, '$96.17');
+  assert.equal(els['pay-adj-notation-code'].textContent, '$104.91 - $96.17= Y $8.74');
+  assert.equal(els['pay-adj-apply-btn'].disabled, false);
+  assert.equal(els['pay-copy-fee-notation'].disabled, false);
+  assert.equal(els['pay-adj-red-guidance-box'].hidden, false);
+  assert.equal(els['pay-interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
+  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), true);
+  assert.equal(els['pay-adj-interest-badge'].textContent, 'Action Needed • $8.74');
+  assert.equal(els['pay-calc-fee-jump'].hidden, false);
+
+  // Clicking Calculate Fee jump opens/focuses Original EpicLoan Interest Fee
+  els['pay-calc-fee-jump'].onclick();
+  assert.equal(els['pay-interest-adj-box'].open, true);
+
+  // Pending Payment dropdown options Y, N, NA flow cleanly into notation.
+  for (const val of ['Y', 'N', 'NA']) {
+    els['pay-pending'].value = val;
+    context.updatePayoffNotation();
+    assert.match(els['payoff-notation-output'].value, new RegExp(`Notified Customer of Pending Payment \\(if applicable\\): ${val}\\n`));
+  }
+  els['pay-pending'].value = 'Y';
+
+  // Confirm & Apply to Note updates the Pay Off Script notation directly from calculator state.
+  els['pay-adj-apply-btn'].onclick();
+  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirmed (Applied)');
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
+
+  // Clear Fee clears #pay-originterest and removes the fee string from the notation preview immediately.
+  els['pay-adj-clear-btn'].onclick();
+  assert.equal(els['pay-originterest'].value, '$');
+  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirm & Apply to Note');
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \n/);
+
+  // Re-apply then Clear Details resets both calculator state and notation preview.
+  els['pay-originterest'].value = '$104.91';
+  context.updatePayoffNotation();
+  els['pay-adj-apply-btn'].onclick();
+  assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
+  els['response-clear'].onclick();
+  assert.equal(els['pay-epicamount'].value, '$');
+  assert.equal(els['pay-originterest'].value, '$');
+  assert.equal(els['pay-diff-badge'].textContent, '$0.00');
+  assert.equal(els['pay-diff-calc-note'].textContent, 'Amounts match');
+  assert.equal(els['pay-adj-interest-val'].textContent, '$0.00');
+  assert.equal(els['pay-adj-apply-btn'].disabled, true);
+  assert.equal(els['pay-adj-red-guidance-box'].hidden, true);
+  assert.equal(els['pay-pending'].value, 'NA');
+  assert.equal(els['pay-interest-adj-box'].open, false);
+  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), false);
+  assert.equal(els['pay-adj-interest-badge'].textContent, 'Optional • $0.00');
+  assert.equal(els['pay-calc-fee-jump'].hidden, true);
+});
+test('Phone Desk Managed Fee card sits in right column and auto-expands on non-zero difference', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const leftCol = html.slice(html.indexOf('id="notes-pif-form"'), html.indexOf('id="notes-dynamic-form"'));
+  const rightCol = html.slice(html.indexOf('id="notes-output-pane"'), html.indexOf('id="faqview"'));
+  assert.doesNotMatch(leftCol, /id="interest-adj-box"/, 'Managed Fee card moved out of left column');
+  assert.match(rightCol, /<details[^>]*id="interest-adj-box"/, 'Managed Fee card is a collapsible <details> in right column');
+  assert.match(rightCol, /id="notes-right-adj-wrap"/);
+  for (const id of [
+    'notes-right-adj-wrap', 'interest-adj-box', 'note-originterest', 'adj-proc-diff',
+    'adj-interest-val', 'adj-interest-badge', 'copy-adj-fee-btn', 'copy-adj-fee-direct-btn',
+    'adj-red-guidance-box', 'adj-notation-code', 'adj-notation-status', 'adj-apply-btn',
+    'copy-fee-notation', 'adj-clear-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() { }, focus() { }
+    };
+    return els[id];
+  };
+  for (const [id, val] of [
+    ['note-reqdate', '2026-11-03'], ['note-procdate', '2026-11-04'],
+    ['note-pifamount', '752.30'], ['note-epicamount', '752.30'], ['note-originterest', ''],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y']
+  ]) makeEl(id, val);
+  for (const id of [
+    'interest-adj-box', 'diff-badge', 'diff-calc-formula', 'diff-calc-note',
+    'adj-proc-diff', 'adj-interest-val', 'adj-interest-badge', 'adj-notation-code',
+    'adj-red-guidance-box', 'adj-guidance-amount-val', 'adj-red-fee', 'adj-red-diff',
+    'copy-adj-fee-btn', 'copy-adj-fee-direct-btn', 'adj-notation-status',
+    'adj-apply-btn', 'adj-apply-label', 'copy-fee-notation', 'note-output',
+    'note-output-subject', 'note-line-count', 'note-procdate-warning', 'note-procdate-hint'
+  ]) makeEl(id, '');
+
+  const { context } = loadApp(els);
+  context.selectEpicNote('note-pay-in-full');
+  assert.equal(els['interest-adj-box'].open, false, 'Collapsed when amounts match ($0.00)');
+
+  els['note-epicamount'].value = '761.04';
+  context.updateNotes();
+  assert.equal(els['interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
+
+  els['note-epicamount'].value = '752.30';
+  context.updateNotes();
+  assert.equal(els['interest-adj-box'].open, false, 'Collapses again when difference returns to $0.00 with no fee entered');
 });
 test('business dates skip weekends, federal holidays, and handle leap day', () => {
   const { api } = loadApp();
@@ -219,7 +446,8 @@ test('payroll finder entry lives exclusively under the Phone Desk subnav', () =>
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
   assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
-  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
+  assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
   assert.match(command, /Phone Desk/);
   assert.doesNotMatch(command, /Chat Desk/);
@@ -257,7 +485,7 @@ test('Chat Desk Pay Off Script Stage 2 and Stage 3 render revised templates and 
   assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the follow-up &amp; contact script\.<\/p>/);
 
   const els = {};
-  const field = (id, value = '') => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {} });
+  const field = (id, value = '') => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {}, add() {} });
   field('pay-brand', 'Minto Money');
   field('pay-name', '  Jane   Doe  ');
   field('pay-amount', '$752.30');
@@ -265,34 +493,40 @@ test('Chat Desk Pay Off Script Stage 2 and Stage 3 render revised templates and 
   field('pay-authdate', '2026-11-03');
   field('pay-lastfour', '4242');
   field('pay-phone', '(844) 456-4686');
-  field('pay-output', '');
+  field('question-prompt-text', '');
   field('consent-prompt-text', '');
   field('followup-prompt-text', '');
-  field('copy-payoff', '');
   field('copy-question', '');
   field('copy-consent', '');
   field('copy-followup', '');
 
-  const { context } = loadApp();
-  context.document.getElementById = id => els[id] || null;
+  const { context } = loadApp(els);
+  els['pay-date'].value = '2026-11-04';
+  els['pay-authdate'].value = '2026-11-03';
   context.updateResponses();
 
+  const expectedQuestion = 'Alright, will you be using your checking account information on file ending in 4242 to make the payment?';
   const expectedConsent = 'Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.';
   const expectedFollowup = 'You, Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/04/26 via your bank account ending in 4242. You are authorizing this transaction on 11/03/26. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at (844) 456-4686.';
 
+  assert.equal(els['question-prompt-text'].textContent, expectedQuestion);
   assert.equal(els['consent-prompt-text'].textContent, expectedConsent);
   assert.equal(els['followup-prompt-text'].textContent, expectedFollowup);
   assert.equal(
-    els['pay-output'].value,
-    [
-      'Alright, will you be using your checking account information on file to make the payment?',
-      expectedConsent,
-      expectedFollowup
-    ].join('\n\n')
+    context.makePayoff({
+      brand: 'Minto Money',
+      name: '  Jane   Doe  ',
+      amount: '$752.30',
+      paymentDate: '2026-11-04',
+      authorizationDate: '2026-11-03',
+      lastFour: '4242',
+      phone: '(844) 456-4686'
+    }).full,
+    [expectedQuestion, expectedConsent, expectedFollowup].join('\n\n')
   );
+  assert.equal(els['copy-question'].disabled, false);
   assert.equal(els['copy-consent'].disabled, false);
   assert.equal(els['copy-followup'].disabled, false);
-  assert.equal(els['copy-payoff'].disabled, false);
 
   els['pay-name'].value = '';
   context.updateResponses();
@@ -300,4 +534,1352 @@ test('Chat Desk Pay Off Script Stage 2 and Stage 3 render revised templates and 
   assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the follow-up & contact script.');
   assert.equal(els['copy-consent'].disabled, true);
   assert.equal(els['copy-followup'].disabled, true);
+});
+
+test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping notation UI are wired', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const payoffSection = html.slice(html.indexOf('id="payoffview"'), html.indexOf('id="brandsview"'));
+
+  for (const id of ['chat-canned-search', 'chat-canned-search-clear', 'chat-canned-cats', 'chat-canned-select', 'chat-canned-empty', 'chat-canned-reset-btn']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.doesNotMatch(html, /Canned Payoff Responses/, 'Renamed everywhere to Script/Canned Response & Epic Notes');
+  assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
+  const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
+  assert.ok(cannedSelect);
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 5, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, and Top Up\'s options');
+  assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
+  assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure — Script &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="top-up">Top Up's — Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(5\)</);
+  assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="top-up"[^>]*>Top Up's \(1\)</);
+  assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
+  assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
+  assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
+  assert.match(style, /\.notation-output-textarea\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*break-word;[^}]*overflow-x:\s*hidden;/s);
+});
+test('All amount inputs default to $ and normalize/parse currency cleanly without double $$', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*value="\\$"`), `${id} must default to value="$"`);
+  }
+
+  const { api, context } = loadApp();
+  assert.equal(api.normalizeCurrencyInput(''), '$');
+  assert.equal(api.normalizeCurrencyInput('1200'), '$1200');
+  assert.equal(api.normalizeCurrencyInput('$1,200.50'), '$1,200.50');
+  assert.equal(api.normalizeCurrencyInput('$$1,200.50'), '$1,200.50');
+  assert.equal(api.formatCurrencyOnBlur('$'), '$');
+  assert.equal(api.formatCurrencyOnBlur('$1200'), '$1,200.00');
+  assert.equal(api.hasCurrencyDigits('$'), false);
+  assert.equal(api.hasCurrencyDigits('$1200'), true);
+  assert.equal(api.parseCents('$'), 0);
+  assert.equal(context.responseAmount('$'), '');
+  assert.equal(context.responseAmount('$1,200.50'), '$1,200.50');
+
+  const adjEmptyOrig = api.calculateInterestAdjustment('$752.30', '$761.04', '$');
+  assert.equal(adjEmptyOrig.hasInput, false);
+  assert.equal(adjEmptyOrig.valid, false);
+
+  const quoteOut = api.generatePifQuoteNote({ amount: '$1,200.50', date: '2026-11-16', decision: 'Accepted' });
+  assert.match(quoteOut, /Advised PIF amount is: \$1,200\.50 /);
+  assert.doesNotMatch(quoteOut, /\$\$/);
+
+  const pifOut = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '$1,200.50' });
+  assert.match(pifOut, /PIF Amount: \$1,200\.50\n/);
+  assert.doesNotMatch(pifOut, /\$\$/);
+
+  // Dynamic template placeholders with $XXX.XX are classified as currency
+  const dynFields = api.parseTemplatePlaceholders('Amount: (Insert Payment Amount $XXX.XX) vs (Insert Amounts of PIF $XXX.XX vs. SIF $XXX.XX)');
+  assert.equal(dynFields.find(f => f.raw === '(Insert Payment Amount $XXX.XX)')?.type, 'currency');
+  assert.equal(dynFields.find(f => f.raw === '(Insert Amounts of PIF $XXX.XX vs. SIF $XXX.XX)')?.type, 'text');
+});
+test('System-wide required-field highlighter and hard output gate block incomplete output and unlock when complete', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  for (const id of [
+    'format-blocker-banner', 'note-blocker-banner', 'quote-blocker-banner',
+    'quote-notation-blocker-banner', 'payoff-notation-blocker-banner',
+    'payroll-blocker-banner'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(style, /\.is-field-missing\s*\{/);
+  assert.match(style, /\.is-field-guided\s*\{/);
+  assert.match(style, /:root\[data-theme="dark"\] \.is-field-guided\s*\{/);
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() { }, focus() { }, scrollIntoView() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  // 1. syncRequiredFieldHighlights: lone "$" counts as empty; guided class advances in order
+  const f1 = makeEl('f1', '$', { inputMode: 'decimal' });
+  const f2 = makeEl('f2', '');
+  const { api, context } = loadApp(els);
+  let missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 2);
+  assert.equal(f1.classList.contains('is-field-missing'), true);
+  assert.equal(f1.classList.contains('is-field-guided'), true);
+  assert.equal(f2.classList.contains('is-field-missing'), true);
+  assert.equal(f2.classList.contains('is-field-guided'), false);
+
+  f1.value = '$100.00';
+  missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 1);
+  assert.equal(f1.classList.contains('is-field-missing'), false);
+  assert.equal(f1.classList.contains('is-field-guided'), false);
+  assert.equal(f2.classList.contains('is-field-guided'), true);
+
+  f2.value = 'Jane Doe';
+  missing = api.syncRequiredFieldHighlights(null, [
+    { el: f1, label: 'Amount' },
+    { el: f2, label: 'Name' }
+  ]);
+  assert.equal(missing.length, 0);
+  assert.equal(f2.classList.contains('is-field-missing'), false);
+  assert.equal(f2.classList.contains('is-field-guided'), false);
+
+  // 2. Phone Desk PAY IN FULL hard gate: blocked when amounts are "$", unlocks when filled
+  for (const [id, val] of [
+    ['note-reqdate', '2026-11-03'], ['note-procdate', '2026-11-04'],
+    ['note-pifamount', '$', { inputMode: 'decimal' }], ['note-epicamount', '$', { inputMode: 'decimal' }],
+    ['note-originterest', '$', { inputMode: 'decimal' }],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y']
+  ]) makeEl(id, val);
+  for (const id of [
+    'note-output', 'copy-note', 'note-ready-status', 'note-blocker-banner',
+    'note-output-subject', 'note-line-count', 'interest-adj-box', 'diff-badge',
+    'diff-calc-formula', 'diff-calc-note', 'adj-proc-diff', 'adj-interest-val',
+    'adj-interest-badge', 'adj-notation-code', 'adj-red-guidance-box',
+    'adj-guidance-amount-val', 'adj-red-fee', 'adj-red-diff', 'copy-adj-fee-btn',
+    'copy-adj-fee-direct-btn', 'adj-notation-status', 'adj-apply-btn', 'adj-apply-label',
+    'copy-fee-notation', 'note-procdate-warning', 'note-procdate-hint'
+  ]) makeEl(id, '');
+
+  context.selectEpicNote('note-pay-in-full');
+  assert.equal(els['note-output'].value, '', 'Blocks incomplete PAY IN FULL notation');
+  assert.equal(els['copy-note'].disabled, true, 'Disables Copy Complete Note when incomplete');
+  assert.equal(els['note-blocker-banner'].hidden, false, 'Shows blocker banner when incomplete');
+  assert.equal(els['note-pifamount'].classList.contains('is-field-guided'), true);
+
+  els['note-pifamount'].value = '$752.30';
+  els['note-epicamount'].value = '$752.30';
+  context.updateNotes();
+  assert.match(els['note-output'].value, /^PAY IN FULL\n/);
+  assert.equal(els['copy-note'].disabled, false, 'Unlocks Copy Complete Note once required fields filled');
+  assert.equal(els['note-blocker-banner'].hidden, true, 'Hides blocker banner once complete');
+
+  // 3. Phone Desk dynamic EPIC Note hard gate: blocks until placeholder filled
+  const sampleNote = api.availableEpicNotes.find(n => n.id !== 'note-pay-in-full' && api.parseTemplatePlaceholders(n.body).length > 0);
+  const phList = api.parseTemplatePlaceholders(sampleNote.body);
+  phList.forEach((_, idx) => makeEl(`dyn-field-${idx}`, ''));
+  context.selectEpicNote(sampleNote.id);
+  context.updateDynamicNote(sampleNote);
+  assert.equal(els['note-output'].value, '', 'Blocks incomplete dynamic template notation');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-blocker-banner'].hidden, false);
+
+  phList.forEach(p => api.setTemplateValue(sampleNote.id, p.raw, p.type === 'currency' ? '$250.00' : '2026-11-16'));
+  context.updateDynamicNote(sampleNote);
+  assert.ok(els['note-output'].value.length > 0, 'Unlocks dynamic template notation when all placeholders filled');
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-blocker-banner'].hidden, true);
+});
+
+test('Smart auto-scroll centering uses cubic ease-in-out and advances only on field completion', () => {
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  assert.match(style, /scroll-margin-top:\s*96px;/);
+  assert.match(style, /scroll-margin-bottom:\s*96px;/);
+
+  const { api } = loadApp();
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    return {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      addEventListener() { },
+      ...extra
+    };
+  };
+
+  // 1. Safe fallback in Node when getBoundingClientRect is unavailable
+  const fallbackField = makeEl('fallback-field', '');
+  let fallbackScrolled = false;
+  let fallbackFocused = null;
+  fallbackField.scrollIntoView = (opts) => { fallbackScrolled = opts; };
+  fallbackField.focus = (opts) => { fallbackFocused = opts; };
+  api.smoothCenterElement(fallbackField, { shouldFocus: true });
+  assert.equal(fallbackScrolled.behavior, 'smooth');
+  assert.equal(fallbackScrolled.block, 'center');
+  assert.equal(fallbackFocused.preventScroll, true);
+
+  // 2. Advancing from completed field A to unfilled guided field B via completion triggers
+  const container = makeEl('test-form', '');
+  const fieldA = makeEl('field-a', '', { tagName: 'INPUT' });
+  const fieldB = makeEl('field-b', '', { tagName: 'INPUT' });
+  const fieldC = makeEl('field-c', '', { tagName: 'SELECT' });
+
+  let scrolledTargets = [];
+  let focusedTargets = [];
+  fieldB.scrollIntoView = () => scrolledTargets.push(fieldB);
+  fieldB.focus = (opts) => focusedTargets.push({ el: fieldB, opts });
+  fieldC.scrollIntoView = () => scrolledTargets.push(fieldC);
+  fieldC.focus = (opts) => focusedTargets.push({ el: fieldC, opts });
+
+  // Initial load: both A, B, C incomplete -> A is guided, no auto-scroll
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  assert.equal(fieldA.classList.contains('is-field-guided'), true);
+  assert.equal(scrolledTargets.length, 0);
+
+  // Mid-typing input makes A valid -> B becomes guided, still no auto-scroll until completion
+  fieldA.value = 'Ready';
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  assert.equal(fieldB.classList.contains('is-field-guided'), true);
+  assert.equal(scrolledTargets.length, 0);
+
+  // Pressing Enter on completed field A advances & focuses field B
+  const advancedAB = api.handleRequiredFieldCompletion(fieldA, { trigger: 'enter' });
+  assert.equal(advancedAB, true);
+  assert.deepEqual(scrolledTargets, [fieldB]);
+  assert.equal(focusedTargets.length, 1);
+  assert.equal(focusedTargets[0].el, fieldB);
+  assert.equal(focusedTargets[0].opts.preventScroll, true);
+
+  // Subsequent blur on already-completed field A must not double-trigger
+  const duplicateBlur = api.handleRequiredFieldCompletion(fieldA, { trigger: 'blur' });
+  assert.equal(duplicateBlur, false);
+  assert.equal(scrolledTargets.length, 1);
+
+  // Completing field B via blur when user clicked another interactive control scrolls without stealing focus
+  fieldB.value = 'Done';
+  api.syncRequiredFieldHighlights(container, [
+    { el: fieldA, label: 'Field A' },
+    { el: fieldB, label: 'Field B' },
+    { el: fieldC, label: 'Field C' }
+  ]);
+  const otherBtn = makeEl('other-btn', '', { tagName: 'BUTTON' });
+  const advancedBC = api.handleRequiredFieldCompletion(fieldB, { trigger: 'blur', relatedTarget: otherBtn });
+  assert.equal(advancedBC, true);
+  assert.deepEqual(scrolledTargets, [fieldB, fieldC]);
+  assert.equal(focusedTargets.length, 1, 'Should not steal focus when moving to another interactive control');
+});
+
+test('parseEpicLoanSummary extracts labeled EpicLoan fields and leaves unmatched fields empty', () => {
+  const { api } = loadApp();
+  const sample = [
+    'Customer Name: Jordan Rivera',
+    'Payoff Amount: $1,234.56',
+    'Original Interest Fee: $104.91',
+    'Account Ending in: ****4821',
+    'ACH Debit Date: 11/18/2026',
+    'Processing Date: 11/17/2026'
+  ].join('\n');
+
+  const parsed = api.parseEpicLoanSummary(sample);
+  assert.equal(parsed.customerName, 'Jordan Rivera');
+  assert.equal(parsed.pifAmount, '$1,234.56');
+  assert.equal(parsed.origInterest, '$104.91');
+  assert.equal(parsed.lastFour, '4821');
+  assert.equal(parsed.debitDate, '2026-11-18');
+  assert.equal(parsed.processingDate, '2026-11-17');
+  assert.equal(parsed.matchedFields.length, 6);
+
+  const partial = api.parseEpicLoanSummary('Borrower: Alex Mercer\nTotal Payoff: 850.5');
+  assert.equal(partial.customerName, 'Alex Mercer');
+  assert.equal(partial.pifAmount, '$850.50');
+  assert.equal(partial.origInterest, '');
+  assert.equal(partial.lastFour, '');
+  assert.equal(partial.debitDate, '');
+  assert.equal(partial.processingDate, '');
+});
+
+test('Brand Quick-Ref Strips are removed from DOM while syncBrandQuickRefStrips updates brand state cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'chat-paste-epicloan', 'notes-paste-epicloan', 'epicloan-paste-modal',
+    'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip is removed');
+  assert.equal((html.match(/id="notes-brand-quickref"/g) || []).length, 0, 'Phone Desk Quick-Ref Strip is removed');
+
+  const els = {
+    'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
+    'pay-phone': { value: '(844) 456-4686', addEventListener() { } }
+  };
+  const { api } = loadApp(els);
+
+  api.syncBrandQuickRefStrips('Willow Lake Lending');
+  assert.equal(els['pay-brand'].value, 'Willow Lake Lending');
+  assert.equal(els['pay-phone'].value, '(855) 857-5253');
+
+  const ref = api.getBrandQuickRef('River Valley');
+  assert.equal(ref.phone, '(833) 987-4837');
+  assert.ok(ref.cutoff.length > 0 && ref.hours.length > 0 && ref.note.length > 0);
+});
+
+test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only active slot', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['chat-session-bar', 'chat-session-tabs']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  for (const [id, val] of [
+    ['pay-brand', 'Minto Money'], ['pay-name', ''], ['pay-amount', '$'], ['pay-epicamount', '$'],
+    ['pay-originterest', '$'], ['pay-authdate', '2026-11-16'], ['pay-date', '2026-11-17'],
+    ['pay-lastfour', ''], ['pay-phone', '(844) 456-4686'], ['pay-method', ''],
+    ['pay-disclosure', ''], ['pay-pending', 'NA'], ['pay-authemail', ''],
+    ['quote-amount', '$'], ['quote-date', '2026-11-16'], ['quote-decision', ''], ['quote-pending', 'NA'],
+    ['payoff-notation-output', ''], ['payoff-notation-status', ''], ['copy-payoff-notation', ''],
+    ['quote-output', ''], ['quote-notation-output', ''], ['quote-notation-status', ''],
+    ['pay-adj-apply-btn', ''], ['pay-adj-apply-label', ''], ['pay-adj-notation-code', ''],
+    ['pay-adj-interest-val', ''], ['pay-adj-proc-diff', ''], ['pay-adj-interest-badge', ''],
+    ['pay-adj-red-guidance-box', ''], ['pay-adj-guidance-amount-val', ''], ['pay-adj-red-fee', ''], ['pay-adj-red-diff', '']
+  ]) makeEl(id, val);
+  makeEl('pay-tab', '', {});
+  makeEl('quote-tab', '', {});
+  els['pay-tab'].classList.add('active');
+
+  const { context, api } = loadApp(els);
+
+  // Populate Chat 1 (Minto Money Payoff with confirmed Managed Fee)
+  els['pay-name'].value = 'Jane Doe';
+  els['pay-brand'].value = 'Minto Money';
+  els['pay-amount'].value = '$752.30';
+  els['pay-epicamount'].value = '$767.30';
+  els['pay-originterest'].value = '$104.91';
+  api.updatePayoffFeeCalculator();
+  els['pay-adj-apply-btn'].click?.();
+  context.updateResponses();
+
+  assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[0]), /Jane Doe • MM • Payoff/);
+
+  // Switch to Chat 2 and enter a completely different PIF Quote customer
+  api.switchChatSlot(1);
+  assert.equal(api.getChatSessionState().activeIndex, 1);
+  assert.equal(els['pay-name'].value, '', 'Chat 2 starts clean');
+  assert.equal(els['pay-amount'].value, '$', 'Chat 2 amount defaults to $');
+
+  els['pay-name'].value = 'Mark Vance';
+  els['pay-brand'].value = 'Birch Lending';
+  api.responseMode(false); // PIF Quote mode
+  els['quote-amount'].value = '$1,120.00';
+  context.updateResponses();
+  assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[1]), /Mark Vance • BL • PIF Quote/);
+
+  // Switch back to Chat 1: Jane Doe's values must be intact
+  api.switchChatSlot(0);
+  assert.equal(els['pay-name'].value, 'Jane Doe');
+  assert.equal(els['pay-brand'].value, 'Minto Money');
+  assert.equal(els['pay-amount'].value, '$752.30');
+  assert.equal(els['pay-epicamount'].value, '$767.30');
+  assert.equal(els['pay-originterest'].value, '$104.91');
+
+  // Clear Chat 1 only: Chat 2 must remain intact
+  api.resetChatSlot(0, { keepCurrentView: true });
+  assert.equal(els['pay-name'].value, '');
+  assert.equal(els['pay-amount'].value, '$');
+  assert.equal(api.getChatSessionState().slots[1].payName, 'Mark Vance');
+  assert.equal(api.getChatSessionState().slots[1].brand, 'Birch Lending');
+  assert.equal(api.getChatSessionState().slots[1].quoteAmount, '$1,120.00');
+});
+
+test('All 8 brands define exact hex color tokens, SVG logo files, and update active brand CSS variables', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['payoff-brand-toolbar', 'chat-brand-logo-badge']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const makeStyleTarget = () => {
+    const props = {};
+    return {
+      dataset: {},
+      innerHTML: '',
+      textContent: '',
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      }
+    };
+  };
+
+  const els = {
+    'pay-brand': { value: 'Minto Money', add() { }, addEventListener() { } },
+    'pay-phone': { value: '(844) 456-4686', addEventListener() { } },
+    'payoff-brand-toolbar': makeStyleTarget(),
+    'chat-brand-logo-badge': makeStyleTarget()
+  };
+
+  const { api } = loadApp(els);
+
+  const expectedColors = {
+    'Minto Money': ['#7CE878', '#1B9CFC', '#1A1A1A'],
+    'Birch Lending': ['#0D422C', '#166544', '#FFFFFF'],
+    'Three Sticks Lending': ['#C96928', '#1A1A1A', '#FFFFFF'],
+    'Willow Lake Lending': ['#1E6B7B', '#489FB5', '#FFFFFF'],
+    'Deer Creek Lending': ['#F2545B', '#F78852', '#FFFFFF'],
+    'Desert Ridge Lending': ['#C61D4B', '#29172B', '#FFFFFF'],
+    'Rise Up Lending': ['#0E3D46', '#BE6223', '#FFFFFF'],
+    'River Valley': ['#2C3947', '#687786', '#FFFFFF']
+  };
+
+  for (const [brand, [primary, secondary, textOnPrimary]] of Object.entries(expectedColors)) {
+    const info = api.getBrandQuickRef(brand);
+    assert.equal(info.primaryColor, primary);
+    assert.equal(info.secondaryColor, secondary);
+    assert.equal(info.textOnPrimary, textOnPrimary);
+    assert.match(info.logoSvg, /<svg\b/);
+    const svgPath = path.resolve(__dirname, '..', info.logoPath);
+    assert.equal(fs.existsSync(svgPath), true, `${info.logoPath} must exist on disk`);
+    assert.match(fs.readFileSync(svgPath, 'utf8'), /<svg\b/);
+  }
+
+  api.syncBrandQuickRefStrips('Desert Ridge Lending');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-primary'), '#C61D4B');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-secondary'), '#29172B');
+  assert.equal(els['payoff-brand-toolbar'].style.getPropertyValue('--brand-text'), '#FFFFFF');
+  assert.match(els['chat-brand-logo-badge'].innerHTML, /#C61D4B/);
+});
+
+test('Complete Verification template omits redundant Take-Home placeholder while preserving Net Pay Amount', () => {
+  const { api } = loadApp();
+  const note = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  assert.ok(note, 'VERIFICATION QUESTIONS COMPLETE template must exist');
+  assert.doesNotMatch(note.body, /Take-Home/i);
+  const placeholders = api.parseTemplatePlaceholders(note.body);
+  assert.equal(placeholders.some(p => /take-home/i.test(p.raw) || /take-home/i.test(p.label)), false);
+  assert.equal(placeholders.some(p => /Insert Net Pay Amount/i.test(p.raw)), true);
+});
+
+test('formatNotationWithTitle prepends Subject Title once website-wide across Phone Desk and Chat Desk', () => {
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+  for (const id of ['note-output', 'copy-note', 'note-ready-status', 'note-output-subject', 'note-line-count', 'note-blocker-banner']) {
+    makeEl(id, '');
+  }
+
+  const { context, api } = loadApp(els);
+
+  // 1. Helper prepends when missing and avoids duplicating when line 1 matches (case-insensitive)
+  assert.equal(
+    api.formatNotationWithTitle('VERIFICATION QUESTIONS COMPLETE', 'VBT: Y\nOnline Banking: Y'),
+    'VERIFICATION QUESTIONS COMPLETE\nVBT: Y\nOnline Banking: Y'
+  );
+  assert.equal(
+    api.formatNotationWithTitle('PAY IN FULL', 'pay in full\nPIF Amount: $500.00'),
+    'pay in full\nPIF Amount: $500.00'
+  );
+  assert.equal(api.formatNotationWithTitle('ANY TITLE', '   '), '');
+
+  // 2. Phone Desk dynamic template includes Subject Title on line 1
+  const verNote = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  const phs = api.parseTemplatePlaceholders(verNote.body);
+  phs.forEach((p, idx) => {
+    makeEl(`dyn-field-${idx}`, '');
+    const val = p.type === 'currency' ? '$1,000.00' : p.type === 'date' ? '11/20/26' : 'Y';
+    api.setTemplateValue(verNote.id, p.raw, val);
+  });
+  context.updateDynamicNote(verNote);
+  assert.equal(els['note-output'].value.split('\n')[0], 'VERIFICATION QUESTIONS COMPLETE');
+  assert.equal(els['note-output'].value.split('\n')[1].startsWith('VBT:'), true);
+
+  // 3. Chat Desk PIF Quote & PAY IN FULL notations keep Subject Title once on line 1
+  const quoteText = api.formatNotationWithTitle(
+    'PIF QUOTE (PENDING AND EXISTING LOANS)',
+    api.generatePifQuoteNote({ amount: '$640.00', date: '2026-11-16', decision: 'Accepted' })
+  );
+  assert.equal(quoteText.split('\n')[0], 'PIF QUOTE (PENDING AND EXISTING LOANS)');
+  assert.notEqual(quoteText.split('\n')[1], 'PIF QUOTE (PENDING AND EXISTING LOANS)');
+
+  const pifText = api.formatNotationWithTitle(
+    'PAY IN FULL',
+    api.generatePifNote({ requestDate: '2026-11-16', processDate: '2026-11-17', pifAmount: '$640.00' })
+  );
+  assert.equal(pifText.split('\n')[0], 'PAY IN FULL');
+  assert.notEqual(pifText.split('\n')[1], 'PAY IN FULL');
+});
+
+test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border, and brand tag before customer details', () => {
+  const els = {};
+  const listeners = {};
+  const makeMockNode = (tagName = 'DIV') => {
+    const children = [];
+    const attrs = {};
+    const props = {};
+    const classes = new Set();
+    const node = {
+      tagName,
+      children,
+      dataset: {},
+      className: '',
+      textContent: '',
+      innerHTML: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(child) { children.push(child); return child; },
+      replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+      addEventListener(name, fn) { (listeners[node.id || tagName] ||= {})[name] = fn; },
+      add() { }
+    };
+    return node;
+  };
+
+  for (const id of ['pay-brand', 'pay-phone', 'chat-session-tabs']) {
+    els[id] = makeMockNode(id === 'pay-brand' ? 'SELECT' : 'DIV');
+    els[id].id = id;
+  }
+  els['pay-brand'].value = 'Minto Money';
+
+  const origDocCreate = global.document?.createElement;
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeMockNode(tag.toUpperCase());
+
+  // Switch to Chat 2 and change brand to Birch Lending with no customer details
+  api.switchChatSlot(1);
+  els['pay-brand'].value = 'Birch Lending';
+  listeners['pay-brand'].change();
+
+  const slot2 = api.getChatSessionState().slots[1];
+  assert.equal(slot2.brand, 'Birch Lending');
+  assert.equal(slot2.brandTouched, true);
+  assert.equal(api.formatChatSlotSummary(slot2), 'Birch Lending');
+
+  // Switch back to Chat 1: Chat 2 tab must still display Birch Lending logo, pill, and #0D422C
+  api.switchChatSlot(0);
+  const tab2Item = els['chat-session-tabs'].children[1];
+  assert.match(tab2Item.className, /brand-assigned/);
+  assert.equal(tab2Item.dataset.brand, 'Birch Lending');
+  assert.equal(tab2Item.style.getPropertyValue('--brand-primary'), '#0D422C');
+  const tab2Btn = tab2Item.children[0];
+  assert.match(tab2Btn.children[0].innerHTML, /#0D422C/, 'Chat 2 tab renders Birch Lending SVG logo');
+  assert.equal(tab2Btn.children[2].textContent, 'BL');
+  assert.equal(tab2Btn.children[3].textContent, 'Birch Lending');
+
+  // Untouched Chat 3 remains clean default dot + Empty
+  const tab3Item = els['chat-session-tabs'].children[2];
+  assert.doesNotMatch(tab3Item.className, /brand-assigned/);
+  assert.equal(tab3Item.children[0].children[2].textContent, 'Empty');
+
+  // Resetting Chat 2 clears its brand stamp back to Empty
+  api.resetChatSlot(1);
+  assert.equal(api.getChatSessionState().slots[1].brandTouched, false);
+  assert.equal(els['chat-session-tabs'].children[1].children[0].children[2].textContent, 'Empty');
+  if (origDocCreate) context.document.createElement = origDocCreate;
+});
+
+test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, />All \(5\)</);
+  assert.match(html, />Loan Transfers \(1\)</);
+  for (const id of [
+    'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
+    'lt-amount-financed', 'lt-regular-payment', 'lt-first-pay-date', 'lt-pif-first-date',
+    'lt-apr', 'lt-term-months', 'lt-orig-store', 'lt-transfer-store', 'lt-transfer-reason',
+    'lt-vbt', 'lt-mil-bk-debt',
+    'lt-correct-paydates', 'lt-verified-banking', 'lt-terms-read', 'lt-esigned',
+    'lt-followup-time', 'lt-part1-text', 'lt-part2-text', 'lt-notation-output',
+    'copy-lt-part1', 'copy-lt-part2', 'copy-lt-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '', extra = {}) => {
+    const classes = new Set();
+    const options = [];
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      options,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      appendChild(opt) { options.push(opt); return opt; },
+      setAttribute() { },
+      addEventListener() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  for (const id of ['quote-view', 'pay-view', 'payoff-mode-switcher', 'loan-transfer-view', 'lt-orig-store', 'lt-transfer-store']) {
+    makeEl(id, '');
+  }
+  els['lt-orig-store'].options.push({ value: '', textContent: 'Select store #' });
+  els['lt-transfer-store'].options.push({ value: '', textContent: 'Select store #' });
+
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeEl('', '', { tagName: tag.toUpperCase() });
+  api.populateLoanTransferStores();
+
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'loan-transfers'), true);
+  assert.equal(els['lt-orig-store'].options.length, 75, 'Original Store # populated 1..74 plus default');
+  assert.equal(els['lt-transfer-store'].options.length, 75, 'Transfer Store # populated 1..74 plus default');
+
+  api.setChatActiveScript('loan-transfers');
+  assert.equal(els['loan-transfer-view'].hidden, false);
+  assert.equal(els['quote-view'].hidden, true);
+  assert.equal(els['pay-view'].hidden, true);
+  assert.equal(els['payoff-mode-switcher'].hidden, true);
+
+  // Incomplete Group A returns empty Part 1
+  assert.equal(api.makeLoanTransferPart1({ updateReason: 'Loan Terms' }), '');
+
+  const part1 = api.makeLoanTransferPart1({
+    updateReason: 'Pay dates',
+    remainingPayments: '6',
+    amountFinanced: '$1,200.00',
+    regularPayment: '$240.00',
+    firstPayDate: '2026-12-04',
+    pifFirstDate: '$1,310.50',
+    apr: '598.356%',
+    termMonths: '12'
+  });
+  assert.match(part1, /Today we updated your Pay dates per your request\./);
+  assert.match(part1, /6 installments/);
+  assert.match(part1, /amount financed is \$1,200\.00/);
+  assert.match(part1, /ONLY \$240\.00/);
+  assert.match(part1, /first payment date of 12\/04\/2026 is \$1,310\.50/);
+  assert.match(part1, /Your APR is 598\.356%, and the term of the loan is 12 months\./);
+
+  // Incomplete Group B returns empty notation
+  assert.equal(api.makeLoanTransferNotation({ origStore: '12' }), '');
+
+  const notation = api.makeLoanTransferNotation({
+    vbt: 'NA',
+    milBkDebt: 'Y',
+    origStore: '12',
+    transferStore: '45',
+    transferReason: 'Lost her job',
+    correctPayDates: 'Y',
+    verifiedBanking: 'NA',
+    termsRead: 'Y',
+    eSigned: 'Y',
+    followUpTime: '08:00PM'
+  });
+  const lines = notation.split('\n');
+  assert.equal(lines[0], 'LOAN TRANSFER');
+  assert.notEqual(lines[1], 'LOAN TRANSFER');
+  assert.equal(lines.length, 13);
+  assert.match(notation, /Verified not Military \(if applicable\): Y/);
+  assert.match(notation, /Verified not in Bankruptcy \(if applicable\): Y/);
+  assert.match(notation, /Verified not in Debt Consolidation \(if applicable\): Y/);
+  assert.match(notation, /Original Store #: 12/);
+  assert.match(notation, /Transfer Store #: 45/);
+  assert.match(notation, /Reason for Loan Transfer: Lost her job/);
+  assert.match(notation, /Follow up Time Set To: 08:00PM/);
+});
+
+test('Unified Military/Bankruptcy/Debt field and Loan Originations workflow work across Phone & Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'loan-origination-view', 'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date',
+    'lo-pif-first-date', 'lo-apr', 'lo-term-months', 'lo-qual-amount', 'lo-accepted-amount',
+    'lo-terms-read', 'lo-esigned', 'lo-followup-time', 'lo-part1-text', 'lo-part2-text',
+    'lo-notation-output', 'copy-lo-part1', 'copy-lo-part2', 'copy-lo-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="lo-followup-time"[\s\S]*value="08:00PM"[\s\S]*value="10:00PM"[\s\S]*value="11:00PM"/);
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+  for (const id of [
+    'quote-view', 'pay-view', 'loan-transfer-view', 'loan-origination-view', 'payoff-mode-switcher',
+    'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date',
+    'lo-apr', 'lo-term-months', 'lo-qual-amount', 'lo-accepted-amount',
+    'lo-terms-read', 'lo-esigned', 'lo-followup-time', 'lo-part1-text', 'lo-notation-output',
+    'copy-lo-part1', 'copy-lo-notation', 'lo-notation-status'
+  ]) {
+    makeEl(id, id.startsWith('lo-') && /amount|payment|pif/.test(id) ? '$' : '');
+  }
+
+  const { api } = loadApp(els);
+
+  // 1. Unified Y/N/NA outputs all 3 lines identically in Chat Desk & Phone Desk
+  for (const val of ['Y', 'N', 'NA']) {
+    const ltOut = api.makeLoanTransferNotation({
+      milBkDebt: val, origStore: '5', transferStore: '9', transferReason: 'Pay date change',
+      termsRead: 'Y', eSigned: 'Y', followUpTime: '10:00PM'
+    });
+    assert.match(ltOut, new RegExp(`Verified not Military \\(if applicable\\): ${val}`));
+    assert.match(ltOut, new RegExp(`Verified not in Bankruptcy \\(if applicable\\): ${val}`));
+    assert.match(ltOut, new RegExp(`Verified not in Debt Consolidation \\(if applicable\\): ${val}`));
+  }
+
+  const phoneVerNote = api.availableEpicNotes.find(n => n.id === 'note-verification-questions-complete');
+  const phs = api.parseTemplatePlaceholders(phoneVerNote.body);
+  assert.equal(phs.some(p => p.type === 'ynna' && p.raw === '(Y/N/NA)'), true);
+
+  // 2. Loan Originations script & gated LOAN ORIGINATION notation + 4-slot isolation
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'loan-originations'), true);
+  api.setChatActiveScript('loan-originations');
+  assert.equal(els['loan-origination-view'].hidden, false);
+  assert.equal(els['loan-transfer-view'].hidden, true);
+  assert.equal(api.makeLoanOriginationPart1({ amountFinanced: '$1,200.00' }), '');
+  assert.equal(api.makeLoanOriginationNotation({ qualAmount: '$1,200.00' }), '');
+
+  const loPart1 = api.makeLoanOriginationPart1({
+    amountFinanced: '$1,200.00',
+    regularPayment: '$240.00',
+    firstPayDate: '2026-12-04',
+    pifFirstDate: '$1,310.50',
+    apr: '598.356%',
+    termMonths: '12'
+  });
+  assert.match(loPart1, /The amount financed is \$1,200\.00\./);
+  assert.match(loPart1, /Your regular payment is ONLY \$240\.00/);
+  assert.match(loPart1, /first payment date of 12\/04\/2026 is \$1,310\.50\./);
+  assert.match(loPart1, /Your APR is 598\.356%, and the term of the loan is 12 months\./);
+
+  const loNotation = api.makeLoanOriginationNotation({
+    qualAmount: '$1,200.00',
+    acceptedAmount: '$1,000.00',
+    termsRead: 'Y',
+    eSigned: 'Y',
+    followUpTime: '11:00PM'
+  });
+  assert.deepEqual(loNotation.split('\n'), [
+    'LOAN ORIGINATION',
+    'Qualification Amount: $1,200.00',
+    'Accepted Amount: $1,000.00',
+    'Terms & Conditions Read: Y',
+    'E-Signed by Customer: Y',
+    'Follow up Time Set to: 11:00PM'
+  ]);
+
+  // 4-slot isolation: Chat 1 Loan Originations stays separate from Chat 2
+  els['lo-qual-amount'].value = '$1,200.00';
+  els['lo-accepted-amount'].value = '$1,000.00';
+  api.updateLoanOrigination();
+  api.switchChatSlot(1);
+  assert.equal(els['lo-qual-amount'].value, '$');
+  api.switchChatSlot(0);
+  assert.equal(els['lo-qual-amount'].value, '$1,200.00');
+  assert.equal(els['lo-accepted-amount'].value, '$1,000.00');
+});
+
+test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work with 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  assert.match(style, /\.script-apr-highlight\s*\{/);
+  assert.match(style, /:root\[data-theme="dark"\] \.script-apr-highlight\s*\{/);
+
+  for (const id of [
+    'rescind-view', 'rescind-salutation', 'rescind-name', 'rescind-amount',
+    'rescind-debit-date', 'rescind-auth-date', 'rescind-dba', 'rescind-phone',
+    'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read', 'rescind-auth-email',
+    'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', innerHTML: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  for (const id of [
+    'pay-brand', 'pay-phone', 'quote-view', 'pay-view', 'loan-transfer-view', 'loan-origination-view', 'rescind-view',
+    'payoff-mode-switcher', 'lt-part1-text', 'lo-part1-text',
+    'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date', 'lo-apr', 'lo-term-months',
+    'rescind-salutation', 'rescind-name', 'rescind-amount', 'rescind-debit-date', 'rescind-auth-date',
+    'rescind-dba', 'rescind-phone', 'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read',
+    'rescind-auth-email', 'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation',
+    'rescind-notation-status'
+  ]) {
+    makeEl(id, id === 'pay-brand' ? 'Minto Money' : (/amount|payment|pif/.test(id) ? '$' : ''));
+  }
+
+  const { api } = loadApp(els);
+
+  // 1. APR preview wraps Your APR is ...% in .script-apr-highlight while keeping plain text
+  els['lo-amount-financed'].value = '$1,000.00';
+  els['lo-regular-payment'].value = '$200.00';
+  els['lo-first-pay-date'].value = '2026-12-04';
+  els['lo-pif-first-date'].value = '$1,100.00';
+  els['lo-apr'].value = '598.356%';
+  els['lo-term-months'].value = '12';
+  api.updateLoanOrigination();
+  assert.match(els['lo-part1-text'].innerHTML, /<span class="script-apr-highlight">Your APR is 598\.356%<\/span>/);
+  assert.doesNotMatch(els['lo-part1-text'].dataset.plainText, /<span/);
+
+  // 2. Rescind auto-populates DBA, phone, dates, and Y defaults; Reason is highlighted empty
+  api.setChatActiveScript('rescind');
+  assert.equal(els['rescind-view'].hidden, false);
+  assert.equal(els['rescind-dba'].value, 'Minto Money');
+  assert.equal(els['rescind-phone'].value, '(844) 456-4686');
+  assert.equal(els['rescind-funding-received'].value, 'Y');
+  assert.equal(els['rescind-disclosure-read'].value, 'Y');
+  assert.equal(els['rescind-auth-email'].value, 'Y');
+  assert.ok(els['rescind-auth-date'].value);
+  assert.ok(els['rescind-debit-date'].value);
+  assert.equal(els['rescind-reason'].classList.contains('is-field-missing'), true);
+  assert.equal(els['copy-rescind-notation'].disabled, true);
+
+  els['rescind-name'].value = 'Jane Doe';
+  els['rescind-amount'].value = '$500.00';
+  api.updateRescind();
+  assert.equal(els['rescind-reason'].classList.contains('is-field-guided'), true);
+  assert.equal(els['copy-rescind-script'].disabled, false);
+
+  // 3. Completing Reason unlocks RESCIND PROCESSED notation with title once on line 1
+  els['rescind-reason'].value = 'Changed mind';
+  api.updateRescind();
+  assert.equal(els['copy-rescind-notation'].disabled, false);
+  assert.deepEqual(els['rescind-notation-output'].value.split('\n'), [
+    'RESCIND PROCESSED',
+    'Customer Requested to Cancel Loan',
+    'Reason for Rescind (if able to obtain): Changed mind',
+    'Confirmed Funding was Received: Y',
+    'RESCIND DISCLOSURE READ: Y',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y'
+  ]);
+
+  // 4. 4-slot isolation keeps Chat 1 Rescind separate from Chat 2
+  api.switchChatSlot(1);
+  assert.equal(els['rescind-reason'].value, '');
+  api.switchChatSlot(0);
+  assert.equal(els['rescind-reason'].value, 'Changed mind');
+});
+
+test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) apply on load and reset in both Desks', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="pay-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="pay-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="pay-authemail"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="note-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+  assert.match(html, /id="note-pendingnotify"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
+  assert.match(html, /id="note-authemail"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  for (const [id, val] of [
+    ['pay-brand', 'Minto Money'], ['pay-name', ''], ['pay-amount', '$'], ['pay-epicamount', '$'],
+    ['pay-originterest', '$'], ['pay-authdate', '2026-11-16'], ['pay-date', '2026-11-17'],
+    ['pay-lastfour', ''], ['pay-phone', '(844) 456-4686'], ['pay-method', ''],
+    ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['quote-amount', '$'], ['quote-date', '2026-11-16'], ['quote-decision', ''], ['quote-pending', 'NA'],
+    ['note-reqdate', '2026-11-16'], ['note-procdate', '2026-11-17'],
+    ['note-pifamount', '$'], ['note-epicamount', '$'], ['note-originterest', '$'],
+    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y'],
+    ['payoff-notation-output', ''], ['payoff-notation-status', ''], ['copy-payoff-notation', ''],
+    ['note-output', ''], ['copy-note', ''], ['note-ready-status', ''], ['note-reset', ''], ['response-clear', '']
+  ]) makeEl(id, val);
+
+  const { context, api } = loadApp(els);
+  context.updateResponses();
+  assert.equal(els['pay-disclosure'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-authemail'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-name'].classList.contains('is-field-guided'), true);
+
+  // Switch to N, then Clear Details in Chat Desk -> restores Y / NA / Y
+  els['pay-disclosure'].value = 'N';
+  els['pay-pending'].value = 'Y';
+  els['pay-authemail'].value = 'N';
+  els['response-clear'].onclick();
+  assert.equal(els['pay-disclosure'].value, 'Y');
+  assert.equal(els['pay-pending'].value, 'NA');
+  assert.equal(els['pay-authemail'].value, 'Y');
+  assert.equal(els['pay-disclosure'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pay-authemail'].classList.contains('is-field-missing'), false);
+
+  // Switch to N in Phone Desk, then Reset Form -> restores Y / NA / Y
+  context.selectEpicNote('note-pay-in-full');
+  els['note-disclosure'].value = 'N';
+  els['note-pendingnotify'].value = 'Y';
+  els['note-authemail'].value = 'N';
+  els['note-reset'].onclick();
+  assert.equal(els['note-disclosure'].value, 'Y');
+  assert.equal(els['note-pendingnotify'].value, 'NA');
+  assert.equal(els['note-authemail'].value, 'Y');
+  assert.equal(api.getChatSessionState().slots[1].payDisclosure, 'Y');
+  assert.equal(api.getChatSessionState().slots[1].payPending, 'NA');
+  assert.equal(api.getChatSessionState().slots[1].payAuthEmail, 'Y');
+});
+
+test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="desk-bank-btn"[\s\S]*?<\/button>\s*<button id="desk-bank-dir-btn"[\s\S]*?<span>Bank Directory<\/span>/);
+  assert.match(html, /id="view-bank-directory"[\s\S]*?Bank Customer Service Directory[\s\S]*?As of November 16, 2026/);
+  assert.match(html, /data-action="open-bank-directory"/);
+  for (const id of [
+    'desk-bank-dir-btn', 'view-bank-directory', 'bank-dir-title',
+    'bank-dir-count', 'bank-dir-search', 'bank-dir-search-clear',
+    'bank-dir-cats', 'bank-dir-cu-regions', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-reset-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const children = [];
+    const classes = new Set();
+    const attrs = {};
+    els[id] = {
+      id, tagName, value: '', textContent: '', hidden: false, children, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; children.push(...ns); },
+      addEventListener() { },
+      focus() { },
+      add() { }
+    };
+    return els[id];
+  };
+  for (const id of [
+    'desk-bank-dir-btn', 'desk-bank-btn', 'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn',
+    'homeview', 'bankview', 'view-bank-directory', 'desk-mode-label', 'status-current-desk', 'status-current-tool',
+    'bank-dir-search', 'bank-dir-search-clear', 'bank-dir-count', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-cu-regions'
+  ]) makeNode(id);
+
+  const { context, api } = loadApp(els);
+  context.document.createElement = (tag) => makeNode('', tag.toUpperCase());
+
+  // 1. Routing to Bank Directory updates view, active tab, and breadcrumbs
+  api.routeTo('chat', 'bank-directory', false);
+  assert.equal(els['view-bank-directory'].hidden, false);
+  assert.equal(els['bankview'].hidden, true);
+  assert.equal(els['desk-bank-dir-btn'].classList.contains('active'), true);
+  assert.equal(els['status-current-desk'].textContent, 'Bank Directory');
+  assert.equal(els['status-current-tool'].textContent, 'Bank Customer Service Directory');
+
+  // 2. Dataset covers all 4 categories + 7 Credit Union regions
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'major').length, 8);
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'online').length, 18);
+  assert.equal(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'regional').length, 59);
+  const cuRegions = new Set(api.US_BANK_CS_DIRECTORY.filter(i => i.category === 'credit-unions').map(i => i.region));
+  assert.equal(cuRegions.size, 7);
+
+  // 3. Filtering by search query, category, and Credit Union region
+  const navyMatches = api.filterBankCsDirectory({ query: 'Navy Federal', category: 'all', region: 'all' });
+  assert.equal(navyMatches.length, 1);
+  assert.equal(navyMatches[0].phone, '1-888-842-6328');
+
+  const midwestMatches = api.filterBankCsDirectory({ query: '', category: 'credit-unions', region: 'Midwest' });
+  assert.equal(midwestMatches.length, 20);
+
+  // 4. Rendering builds cards with 1-click Copy buttons
+  els['bank-dir-search'].value = 'Chase';
+  api.renderBankCsDirectory();
+  assert.equal(els['bank-dir-count'].textContent, `Showing 1 of ${api.US_BANK_CS_DIRECTORY.length} institutions`);
+  assert.equal(els['bank-dir-grid'].children.length, 1);
+  const copyBtn = els['bank-dir-grid'].children[0].children[1].children[1];
+  assert.equal(copyBtn.textContent, 'Copy');
+
+  // 5. Category pills have distinct data-category labels/counts and are never overwritten by Phone Desk All (49)
+  assert.match(html, /class="dir-pill active" data-category="all"[^>]*>All \(183\)</);
+  assert.match(html, /class="dir-pill" data-category="Major National & Mega Banks"[^>]*>Major National &amp; Mega \(8\)</);
+  assert.match(html, /class="dir-pill" data-category="Online, Fintech & Specialty Banks"[^>]*>Online &amp; Fintech \(18\)</);
+  assert.match(html, /class="dir-pill" data-category="Regional & Mid-Size Banks"[^>]*>Regional &amp; Mid-Size \(59\)</);
+  assert.match(html, /class="dir-pill" data-category="Credit Unions"[^>]*>Credit Unions \(98\)</);
+
+  const dirPills = [
+    { dataset: { category: 'all' }, textContent: '' },
+    { dataset: { category: 'Major National & Mega Banks' }, textContent: '' },
+    { dataset: { category: 'Online, Fintech & Specialty Banks' }, textContent: '' },
+    { dataset: { category: 'Regional & Mid-Size Banks' }, textContent: '' },
+    { dataset: { category: 'Credit Unions' }, textContent: '' }
+  ];
+  const phonePills = [{ dataset: { cat: 'all' }, textContent: '' }];
+  const origQSA = context.document.querySelectorAll;
+  context.document.querySelectorAll = (sel) => {
+    if (sel === '#view-bank-directory #bank-dir-cats .dir-pill') return dirPills;
+    if (sel === '#notesview .notes-cat-chip') return phonePills;
+    return [];
+  };
+  api.updateCategoryChipCounts();
+  api.updateBankDirectoryPillCounts();
+  assert.equal(phonePills[0].textContent, 'All (49)');
+  assert.equal(dirPills.map(p => p.textContent).join(' | '), 'All (183) | Major National & Mega (8) | Online & Fintech (18) | Regional & Mid-Size (59) | Credit Unions (98)');
+  assert.equal(api.filterBankCsDirectory({ category: 'Major National & Mega Banks' }).length, 8);
+  assert.equal(api.filterBankCsDirectory({ category: 'Online, Fintech & Specialty Banks' }).length, 18);
+  assert.equal(api.filterBankCsDirectory({ category: 'Regional & Mid-Size Banks' }).length, 59);
+  assert.equal(api.filterBankCsDirectory({ category: 'Credit Unions' }).length, 98);
+  assert.equal(api.filterBankCsDirectory({ category: 'all' }).length, 183);
+  context.document.querySelectorAll = origQSA;
+});
+
+test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Collections numbers with Copy buttons', () => {
+  const { api } = loadApp();
+  const expected = {
+    'Minto Money': ['(844) 456-4686', '(800) 524-7582', '(844) 496-4686'],
+    'Birch Lending': ['(833) 742-4724', '(800) 485-5795', '(877) 652-4724'],
+    'Three Sticks Lending': ['(844) 328-1024', '(844) 335-0534', '(877) 498-1024'],
+    'Willow Lake Lending': ['(855) 857-5253', '(844) 828-5253', '(877) 886-5253'],
+    'Deer Creek Lending': ['(877) 522-3337', '(877) 604-3337', '(877) 655-3337'],
+    'Desert Ridge Lending': ['(877) 380-3778', '(866) 701-3778', '(844) 618-3778'],
+    'Rise Up Lending': ['(855) 609-7473', '', ''],
+    'River Valley': ['(833) 987-4837', '', '']
+  };
+
+  for (const [brand, [cs, fraud, col]] of Object.entries(expected)) {
+    const info = api.getBrandQuickRef(brand);
+    assert.equal(info.phone, cs);
+    assert.equal(info.fraudPhone, fraud);
+    assert.equal(info.collectionsPhone, col);
+  }
+
+  // Verify renderBrandCards HTML output includes Fraud Dept and Collections Copy buttons
+  const cards = [];
+  const container = {
+    replaceChildren() { cards.length = 0; },
+    appendChild(c) { cards.push(c); },
+    querySelectorAll() { return []; }
+  };
+  const { context, api: api2 } = loadApp({ 'brand-cards-container': container });
+  context.document.createElement = () => ({ className: '', style: { setProperty() { } }, innerHTML: '' });
+  api2.renderBrandCards();
+  assert.equal(cards.length, 8);
+  const mintoCard = cards[0].innerHTML;
+  assert.match(mintoCard, /Customer Service[\s\S]*\(844\) 456-4686[\s\S]*data-dept="Customer Service"/);
+  assert.match(mintoCard, /Fraud Dept[\s\S]*\(800\) 524-7582[\s\S]*data-dept="Fraud Dept"/);
+  assert.match(mintoCard, /Collections[\s\S]*\(844\) 496-4686[\s\S]*data-dept="Collections"/);
+  assert.match(mintoCard, /MAILING ADDRESS[\s\S]*copy-brand-address-btn[\s\S]*Minto Financial d\/b\/a Minto Money\nPO Box 58112\nMinto, AK 99758/);
+
+  assert.match(cards[1].innerHTML, /MAILING ADDRESS[\s\S]*Tolovana Financial dba Birch Lending\nPO Box 58020\nMinto, Alaska 99758/);
+  assert.match(cards[2].innerHTML, /MAILING ADDRESS[\s\S]*AFS CS dba Three Sticks Lending\n27565 Research Park Drive, Suite #2\nMission, SD 57555/);
+  assert.match(cards[3].innerHTML, /MAILING ADDRESS[\s\S]*Willow Lake Lending\n27565 Research Park Drive, Suite #9\nMission, SD 57555/);
+  assert.match(cards[4].innerHTML, /MAILING ADDRESS[\s\S]*Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070/);
+  assert.match(cards[5].innerHTML, /MAILING ADDRESS[\s\S]*Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070/);
+
+  const riseUpCard = cards[6].innerHTML;
+  assert.doesNotMatch(riseUpCard, /Fraud Dept|Collections|MAILING ADDRESS/);
+  assert.ok(api2);
+});
+
+test('Active Brand selector docks cleanly below Active Script and syncs across Chat Desk', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const sessionBarSlice = html.slice(html.indexOf('id="chat-session-bar"'), html.indexOf('id="formatview"'));
+  assert.match(sessionBarSlice, /id="chat-session-tabs"/);
+  assert.doesNotMatch(sessionBarSlice, /id="pay-brand"/);
+
+  const dockedSlice = html.slice(html.indexOf('id="chat-canned-select"'), html.indexOf('id="quote-view"'));
+  assert.match(dockedSlice, /id="payoff-brand-toolbar"[\s\S]*id="chat-session-brand-row"[\s\S]*id="chat-brand-logo-badge"[\s\S]*id="pay-brand"/);
+  assert.equal((html.match(/id="pay-brand"/g) || []).length, 1, 'Only one unified pay-brand selector');
+  assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip removed');
+
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, value = '', tagName = 'DIV') => {
+    const props = {};
+    const children = [];
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, children, dataset: {}, textContent: '', innerHTML: '', className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: {
+        setProperty(k, v) { props[k] = v; },
+        getPropertyValue(k) { return props[k] || ''; }
+      },
+      setAttribute() { },
+      appendChild(c) { children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; children.push(...ns); },
+      addEventListener(name, fn) { (listeners[id] ||= {})[name] = fn; },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('chat-session-tabs', '');
+  makeNode('chat-session-brand-row', '');
+  makeNode('chat-brand-logo-badge', '');
+
+  const { api } = loadApp(els);
+
+  els['pay-brand'].value = 'Three Sticks Lending';
+  listeners['pay-brand'].change();
+
+  assert.equal(els['pay-phone'].value, '(844) 328-1024');
+  assert.equal(els['chat-session-brand-row'].style.getPropertyValue('--brand-primary'), '#C96928');
+  assert.match(els['chat-brand-logo-badge'].innerHTML, /#C96928/);
+  assert.equal(api.getChatSessionState().slots[0].brand, 'Three Sticks Lending');
+  assert.equal(api.getChatSessionState().slots[0].brandTouched, true);
+});
+
+test("Top Up's Terms & Conditions script, auto-total calculation, gated notation, and 4-slot isolation work cleanly", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'top-up-view', 'tu-orig-principal', 'tu-topup-amount', 'tu-total-new-loan',
+    'tu-regular-payment', 'tu-first-pay-date', 'tu-pif-first-date', 'tu-apr',
+    'tu-term-months', 'tu-terms-read', 'tu-esigned', 'tu-followup-time',
+    'copy-tu-part1', 'tu-part1-blocker-banner', 'tu-part1-text',
+    'copy-tu-part2', 'tu-part2-text',
+    'copy-tu-notation', 'tu-notation-blocker-banner', 'tu-notation-output', 'tu-notation-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="tu-part2-text"[^>]*>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer\. Do you have any questions on how this loan works\?</);
+
+  const listeners = {};
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'INPUT') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, hidden: false, disabled: false, dataset: {}, textContent: '', innerHTML: '',
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener(name, fn) { (listeners[id] ||= {})[name] = fn; },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-search', '', 'INPUT');
+  makeNode('chat-canned-search-clear', '', 'BUTTON');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+  makeNode('tu-orig-principal', '$', 'INPUT');
+  makeNode('tu-topup-amount', '$', 'INPUT');
+  makeNode('tu-total-new-loan', '$', 'INPUT');
+  makeNode('tu-regular-payment', '$', 'INPUT');
+  makeNode('tu-first-pay-date', '', 'INPUT');
+  makeNode('tu-pif-first-date', '$', 'INPUT');
+  makeNode('tu-apr', '', 'INPUT');
+  makeNode('tu-term-months', '', 'INPUT');
+  makeNode('tu-terms-read', '', 'SELECT');
+  makeNode('tu-esigned', '', 'SELECT');
+  makeNode('tu-followup-time', '', 'SELECT');
+  makeNode('tu-part1-text', '', 'P');
+  makeNode('copy-tu-part1', '', 'BUTTON');
+  makeNode('tu-part1-blocker-banner', '', 'DIV');
+  makeNode('tu-notation-blocker-banner', '', 'DIV');
+  makeNode('tu-notation-output', '', 'TEXTAREA');
+  makeNode('copy-tu-notation', '', 'BUTTON');
+  makeNode('tu-notation-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'top-up'), true);
+
+  // Search keywords match and activate Top Up's
+  for (const term of ['top up', 'top-up', 'topup', 'additional funds']) {
+    api.setChatActiveScript('payoff-pif');
+    els['chat-canned-search'].value = term;
+    listeners['chat-canned-search'].input();
+    assert.equal(els['top-up-view'].hidden, false, `Search "${term}" should activate Top Up's`);
+  }
+
+  // Group A auto-calculation of Total Amount of New Loan
+  els['tu-orig-principal'].value = '$450.00';
+  els['tu-topup-amount'].value = '$300.00';
+  api.updateTopUp();
+  assert.equal(els['tu-total-new-loan'].value, '$750.00');
+  assert.equal(els['copy-tu-part1'].disabled, true);
+
+  // Complete remaining Group A fields
+  els['tu-regular-payment'].value = '$125.00';
+  els['tu-first-pay-date'].value = '2026-12-04';
+  els['tu-pif-first-date'].value = '$810.50';
+  els['tu-apr'].value = '598.356%';
+  els['tu-term-months'].value = '12';
+  api.updateTopUp();
+
+  assert.equal(els['copy-tu-part1'].disabled, false);
+  const expectedPart1 = "I am required to verbally review the terms of your loan, and it is important that I have your full attention. Today we transferred the remaining principal balance of your previous loan in the amount of $450.00, and you were approved for additional funds in the amount of $300.00. The total amount financed is $750.00. Your regular payment is ONLY $125.00, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of 12/04/2026 is $810.50. Your APR is 598.356%, and the term of the loan is 12 months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principal and/or pay off the loan as soon as possible to save money. To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled. It is very important that you sign your new Loan Agreement today by 7 pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement. Do you agree to these terms, and promise to make all of your payments on time?";
+  assert.equal(els['tu-part1-text'].dataset.plainText, expectedPart1);
+  assert.match(els['tu-part1-text'].innerHTML, /<span class="script-apr-highlight">Your APR is 598\.356%<\/span>/);
+
+  // Manual override of Total Amount of New Loan is preserved across principal/top-up edits
+  els['tu-total-new-loan'].value = '$775.00';
+  listeners['tu-total-new-loan'].input();
+  els['tu-orig-principal'].value = '$460.00';
+  api.updateTopUp();
+  assert.equal(els['tu-total-new-loan'].value, '$775.00');
+
+  // Group B gates TOP UP - Agent Portal notation
+  assert.equal(els['copy-tu-notation'].disabled, true);
+  assert.equal(els['tu-terms-read'].classList.contains('is-field-guided'), true);
+
+  els['tu-terms-read'].value = 'Y';
+  els['tu-esigned'].value = 'N';
+  els['tu-followup-time'].value = '10:00PM';
+  api.updateTopUp();
+
+  assert.equal(els['copy-tu-notation'].disabled, false);
+  assert.deepEqual(els['tu-notation-output'].value.split('\n'), [
+    'TOP UP - Agent Portal',
+    'Customer Requested Additional Funds',
+    'Terms & Conditions Read: Y',
+    'E-Signed by Customer: N',
+    'Follow up Time set to: 10:00PM'
+  ]);
+
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 keeps Top Up's data
+  api.switchChatSlot(1);
+  assert.equal(els['tu-orig-principal'].value, '$');
+  assert.equal(els['tu-total-new-loan'].value, '$');
+  assert.equal(els['tu-followup-time'].value, '');
+
+  api.switchChatSlot(0);
+  assert.equal(els['top-up-view'].hidden, false);
+  assert.equal(els['tu-total-new-loan'].value, '$775.00');
+  assert.equal(els['tu-followup-time'].value, '10:00PM');
 });
