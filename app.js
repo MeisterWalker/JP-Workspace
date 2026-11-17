@@ -1,5 +1,5 @@
 /**
- * JP Workspace — Raycast-Inspired Workstation Controller
+ * JP Workspace - Raycast-Inspired Workstation Controller
  * Workspaces: Phone Desk & Chat Desk
  * Pure Vanilla JavaScript & Zero Dependencies
  */
@@ -473,7 +473,7 @@ function renderBlockerBanner(bannerEl, missing) {
     bannerEl.replaceChildren();
     const title = document.createElement('div');
     title.className = 'blocker-banner-title';
-    title.textContent = 'Cannot generate output yet — complete the highlighted required fields:';
+    title.textContent = 'Cannot generate output yet. Complete the highlighted required fields:';
     const chips = document.createElement('div');
     chips.className = 'blocker-chips';
     for (const item of missing) {
@@ -962,6 +962,7 @@ function responseMode(mode) {
   if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
   if ($('rescind-view')) $('rescind-view').hidden = true;
   if ($('top-up-view')) $('top-up-view').hidden = true;
+  if ($('follow-up-view')) $('follow-up-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -984,16 +985,17 @@ if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
   { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
-  { id: 'loan-transfers', label: 'Loan Transfers — Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
-  { id: 'loan-originations', label: 'Loan Originations — Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
-  { id: 'rescind', label: 'Rescind Payment Disclosure — Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
-  { id: 'top-up', label: "Top Up's — Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' }
+  { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
+  { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
+  { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
+  { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
+  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -1005,6 +1007,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
@@ -1015,6 +1018,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
@@ -1025,6 +1029,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = false;
     if (typeof updateRescind === 'function') updateRescind();
@@ -1035,10 +1040,22 @@ function setChatActiveScript(scriptId) {
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = false;
     if (typeof updateTopUp === 'function') updateTopUp();
     globalThis.JPUsage?.setTool('top-up');
+  } else if (target === 'follow-up') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = false;
+    if (typeof updateFollowUp === 'function') updateFollowUp();
+    globalThis.JPUsage?.setTool('follow-up');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -1072,7 +1089,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
+      if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
+        setChatActiveScript('follow-up');
+      } else if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
         setChatActiveScript('top-up');
       } else if (filtered[0].id === 'rescind' || /\brescind|\bcancel|\bcancellation/i.test(q)) {
         setChatActiveScript('rescind');
@@ -1085,6 +1104,8 @@ function filterChatCannedScripts() {
       } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
         responseMode('pay');
       }
+    } else if (activeChatCannedCat === 'follow-up') {
+      setChatActiveScript('follow-up');
     } else if (activeChatCannedCat === 'top-up') {
       setChatActiveScript('top-up');
     } else if (activeChatCannedCat === 'rescind') {
@@ -1113,6 +1134,19 @@ function resetChatCannedSearch() {
 if ($('chat-canned-search')) $('chat-canned-search').addEventListener('input', filterChatCannedScripts);
 if ($('chat-canned-search-clear')) $('chat-canned-search-clear').onclick = resetChatCannedSearch;
 if ($('chat-canned-reset-btn')) $('chat-canned-reset-btn').onclick = resetChatCannedSearch;
+function wireCategoryFilterToggle(toggleId, drawerId) {
+  const toggleBtn = $(toggleId);
+  if (!toggleBtn) return;
+  toggleBtn.onclick = () => {
+    const catsEl = $(drawerId);
+    if (!catsEl) return;
+    const isOpen = catsEl.classList.toggle('is-open');
+    toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    toggleBtn.classList.toggle('active', isOpen);
+  };
+}
+
+wireCategoryFilterToggle('chat-canned-cats-toggle', 'chat-canned-cats');
 if ($('chat-canned-select')) {
   $('chat-canned-select').addEventListener('change', e => {
     setChatActiveScript(e.target.value);
@@ -1244,7 +1278,7 @@ function updatePayoffFeeCalculator() {
 
   const notationCodeEl = $('pay-adj-notation-code');
   if (notationCodeEl) {
-    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '—';
+    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '-';
   }
 
   const redGuidanceBox = $('pay-adj-red-guidance-box');
@@ -2090,6 +2124,53 @@ for (const [btnId, textId, defaultLabel] of [
 if ($('copy-tu-notation')) {
   $('copy-tu-notation').onclick = () => copyNotationOutput('tu-notation-output', 'copy-tu-notation', 'Copy Notation', 'top-up');
 }
+
+function makeFollowUpNotation({ followUpTime, followUpNumbers, details } = {}) {
+  const time = String(followUpTime || '').trim();
+  const numbers = String(followUpNumbers || '').trim();
+  const extra = String(details || '').trim();
+  if (!time || !numbers) return '';
+  const lines = [
+    `Follow Up Time Set to: ${time}`,
+    `Follow Up Numbers needed to Complete Loan: ${numbers}`
+  ];
+  if (extra) lines.push(extra);
+  return formatNotationWithTitle('FOLLOW UP TIMES / NUMBERS', lines.join('\n'));
+}
+
+function updateFollowUp() {
+  const followUpTime = $('fu-time')?.value || '';
+  const followUpNumbers = $('fu-numbers')?.value || '';
+  const details = $('fu-details')?.value || '';
+  const notation = makeFollowUpNotation({ followUpTime, followUpNumbers, details });
+
+  if ($('fu-notation-output')) $('fu-notation-output').value = notation;
+  if ($('copy-fu-notation')) $('copy-fu-notation').disabled = !notation;
+  if ($('fu-notation-status')) {
+    $('fu-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete the required fields on the left to generate the notation.';
+  }
+
+  const requiredFields = [
+    { el: $('fu-time'), label: 'Follow Up Time Set to', valid: Boolean(String(followUpTime).trim()) },
+    { el: $('fu-numbers'), label: 'Follow Up Numbers needed to Complete Loan', valid: Boolean(String(followUpNumbers).trim()) }
+  ];
+  const missing = syncRequiredFieldHighlights($('follow-up-view'), requiredFields);
+  renderBlockerBanner($('fu-notation-blocker-banner'), missing);
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of ['fu-time', 'fu-numbers', 'fu-details']) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateFollowUp);
+    $(id).addEventListener('change', updateFollowUp);
+  }
+}
+if ($('copy-fu-notation')) {
+  $('copy-fu-notation').onclick = () => copyNotationOutput('fu-notation-output', 'copy-fu-notation', 'Copy Notation', 'follow-up');
+}
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
@@ -2739,7 +2820,7 @@ syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
 function createEmptyChatSlot(today = getUsBusinessToday()) {
   const defaultBrand = payoffBrands[0];
   return {
-    section: 'formatter',
+    section: 'payoff',
     activeScript: 'payoff-pif',
     payoffMode: true,
     brand: defaultBrand,
@@ -2824,7 +2905,10 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     tuTermMonths: '',
     tuTermsRead: '',
     tuESigned: '',
-    tuFollowUpTime: ''
+    tuFollowUpTime: '',
+    fuTime: '',
+    fuNumbers: '',
+    fuDetails: ''
   };
 }
 
@@ -2882,7 +2966,11 @@ function isChatSlotPopulated(slot) {
     String(slot.tuFirstPayDate || '').trim() ||
     hasCurrencyDigits(slot.tuPifFirstDate) ||
     String(slot.tuApr || '').trim() ||
-    String(slot.tuTermMonths || '').trim()
+    String(slot.tuTermMonths || '').trim() ||
+    slot.activeScript === 'follow-up' ||
+    String(slot.fuTime || '').trim() ||
+    String(slot.fuNumbers || '').trim() ||
+    String(slot.fuDetails || '').trim()
   );
 }
 
@@ -2916,17 +3004,19 @@ function formatChatSlotSummary(slot) {
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'top-up'
-    ? "Top Up's"
-    : slot.activeScript === 'rescind'
-      ? 'Rescind'
-      : slot.activeScript === 'loan-originations'
-        ? 'Loan Origination'
-        : slot.activeScript === 'loan-transfers'
-          ? 'Loan Transfer'
-          : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-            ? 'Formatter'
-            : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'follow-up'
+    ? 'Follow Up'
+    : slot.activeScript === 'top-up'
+      ? "Top Up's"
+      : slot.activeScript === 'rescind'
+        ? 'Rescind'
+        : slot.activeScript === 'loan-originations'
+          ? 'Loan Origination'
+          : slot.activeScript === 'loan-transfers'
+            ? 'Loan Transfer'
+            : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+              ? 'Formatter'
+              : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -2948,7 +3038,7 @@ function snapshotActiveChatSlot() {
   const nextPayoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection === 'quote' ? false : prev.payoffMode);
   const brand = $('pay-brand')?.value || prev.brand || payoffBrands[0];
   chatSessionSlots[activeChatSlotIndex] = {
-    section: inChatTool ? currentSection : (prev.section || 'formatter'),
+    section: inChatTool ? currentSection : (prev.section || 'payoff'),
     activeScript: activeChatScriptId || prev.activeScript || 'payoff-pif',
     payoffMode: Boolean(nextPayoffMode),
     brand,
@@ -3033,7 +3123,10 @@ function snapshotActiveChatSlot() {
     tuTermMonths: $('tu-term-months') ? $('tu-term-months').value : prev.tuTermMonths,
     tuTermsRead: $('tu-terms-read') ? $('tu-terms-read').value : prev.tuTermsRead,
     tuESigned: $('tu-esigned') ? $('tu-esigned').value : prev.tuESigned,
-    tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime
+    tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime,
+    fuTime: $('fu-time') ? $('fu-time').value : prev.fuTime,
+    fuNumbers: $('fu-numbers') ? $('fu-numbers').value : prev.fuNumbers,
+    fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails
   };
   persistChatSlots();
 }
@@ -3135,13 +3228,17 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('tu-esigned')) $('tu-esigned').value = slot.tuESigned ?? '';
     if ($('tu-followup-time')) $('tu-followup-time').value = slot.tuFollowUpTime ?? '';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up') && typeof setChatActiveScript === 'function') {
+    if ($('fu-time')) $('fu-time').value = slot.fuTime ?? '';
+    if ($('fu-numbers')) $('fu-numbers').value = slot.fuNumbers ?? '';
+    if ($('fu-details')) $('fu-details').value = slot.fuDetails ?? '';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
     }
     if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
-      const targetSection = (slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'formatter';
+      const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
       showSection(targetSection);
     }
 
@@ -3154,6 +3251,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
     if (typeof updateRescind === 'function') updateRescind();
     if (typeof updateTopUp === 'function') updateTopUp();
+    if (typeof updateFollowUp === 'function') updateFollowUp();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -3249,7 +3347,7 @@ function resetChatSlot(index, { keepCurrentView = false } = {}) {
   if (index < 0 || index >= CHAT_SLOT_COUNT) return;
   const fresh = createEmptyChatSlot();
   if (keepCurrentView && index === activeChatSlotIndex) {
-    fresh.section = (currentSection === 'quote' || currentSection === 'payoff') ? currentSection : 'formatter';
+    fresh.section = (currentSection === 'formatter' || currentSection === 'quote' || currentSection === 'payoff') ? currentSection : 'payoff';
     fresh.payoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection !== 'quote');
   }
   chatSessionSlots[index] = fresh;
@@ -3649,6 +3747,92 @@ const customerFaqsData = [
       "portfolio name"
     ],
     "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-installment-loan",
+    "question": "What is an Installment Loan & how does it work?",
+    "answer": "An installment loan is a type of loan where you borrow a set amount of money and repay the loan over a fixed period of time with regularly scheduled payments, called installments.\n\nPayments are typically scheduled based on your pay frequency.\n\nThe term of the loan may vary but is typically 10-16 months.\n\nInterest is only charged for the length of time the loan is outstanding.\n\nWe do encourage our customers to pay off early to avoid additional interest charges, and there are no pre-payment penalties applied.\n\nExamples of Installment Loans: Auto Loans, Mortgage Loans, Student Loans",
+    "aliases": [
+      "installment loan",
+      "how does it work",
+      "what is an installment loan",
+      "installments",
+      "loan term",
+      "10-16 months",
+      "pay frequency",
+      "pre-payment penalties",
+      "auto loans",
+      "mortgage loans",
+      "student loans"
+    ],
+    "category": "Payments & Payoffs"
+  },
+  {
+    "id": "faq-verify",
+    "question": "Why/What is verified?",
+    "answer": "\"As part of our loan process we need to verify the information provided on your loan application. This includes but is not limited to Employment, Income, and Pay-dates. These verification steps are a requirement prior to finalizing the loan.\"\n\n\"Does this help answer your question?\"",
+    "aliases": [
+      "verify",
+      "verification",
+      "why is verified",
+      "what is verified",
+      "employment",
+      "income",
+      "pay-dates",
+      "pay dates",
+      "finalizing the loan"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-already-approved",
+    "question": "I thought I was already approved for the loan?",
+    "answer": "\"Your application has been Pre-Approved based on the information that you provided on your application; however due to this being a non-collateralized loan, we will need to verify Employment, Income, and Pay-dates. Once we verify your information we will be able to determine the exact loan amount that we can offer you.\"\n\n\"Did you have any additional questions before we continue?\"\n\nQuestion: If the customer asks about signing the loan documents.\n\nAnswer: \"The loan documents are based on the information you provided on your application. This is subject to change after the verification of Employment, Income, and Pay-dates. The contract is not binding until your loan is finalized and processed.\"\n\n\"Does this help answer your question?\"",
+    "aliases": [
+      "thought i was already approved",
+      "already approved",
+      "pre-approved",
+      "pre approved",
+      "non-collateralized",
+      "signing the loan documents",
+      "loan documents",
+      "contract is not binding",
+      "exact loan amount"
+    ],
+    "category": "Credit & Eligibility"
+  },
+  {
+    "id": "faq-storing-customer-info",
+    "question": "Storing Customer Information",
+    "answer": "Financial service companies are required to retain application information in accordance with Federal law. For this reason, we are unable to remove your information from our system.",
+    "aliases": [
+      "storing customer information",
+      "store information",
+      "remove my information",
+      "remove your information",
+      "delete my account",
+      "delete my information",
+      "retain application information",
+      "federal law",
+      "privacy"
+    ],
+    "category": "Company & Call Center"
+  },
+  {
+    "id": "faq-qualifications",
+    "question": "Qualifications",
+    "answer": "To be eligible for a loan you need to be at least 18 years old, have a valid checking account registered in your name, and an active source of income.",
+    "aliases": [
+      "qualifications",
+      "qualify",
+      "eligible",
+      "eligibility",
+      "requirements",
+      "18 years old",
+      "checking account",
+      "active source of income"
+    ],
+    "category": "Credit & Eligibility"
   }
 ];
 const epicNotesData = [
@@ -6101,6 +6285,9 @@ function scoreNoteSearch(note, query) {
 function renderNotesBrowseGrid(notes) {
   const grid = $('notes-browse-grid');
   const emptyEl = $('notes-browse-empty');
+  if ($('notes-browse-count')) {
+    $('notes-browse-count').textContent = `${notes.length} ${notes.length === 1 ? 'template' : 'templates'}`;
+  }
   if (!grid) return;
   grid.replaceChildren();
 
@@ -6290,6 +6477,8 @@ if ($('notes-browse-clear-btn')) {
   $('notes-browse-clear-btn').onclick = clearNotesSearch;
 }
 
+wireCategoryFilterToggle('notes-cats-toggle', 'notes-cat-chips');
+
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
   document.querySelectorAll('#notesview .notes-cat-chip').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -6469,7 +6658,7 @@ function updateNotes() {
 
   const notationCodeEl = $('adj-notation-code');
   if (notationCodeEl) {
-    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '—';
+    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '-';
   }
 
   // Update Red Guidance and Copy Buttons for Adjusted Interest Fee
@@ -6741,6 +6930,14 @@ if ($('copy-note')) {
 }
 
 // Initial populate of template picker and start in clean default Browse / Home state
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#notes-quick-picks .notes-quick-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const noteId = btn.dataset?.noteId || btn.getAttribute?.('data-note-id');
+      if (noteId) selectEpicNote(noteId);
+    });
+  });
+}
 currentEpicNoteId = null;
 showNotesBrowseView(availableEpicNotes);
 populateNotesTemplateSelect(availableEpicNotes);
@@ -7038,6 +7235,8 @@ if ($('faq-search-clear')) {
     $('faq-search-input')?.focus();
   };
 }
+
+wireCategoryFilterToggle('faq-cats-toggle', 'faq-filter-chips');
 
 document.querySelectorAll('.faq-filter-chip').forEach(chip => {
   chip.addEventListener('click', () => {
@@ -7672,7 +7871,7 @@ updatePayroll(true);
     clientId = uuid();
   }
   const available = globalThis.location && ['http:', 'https:'].includes(location.protocol);
-  function number(value) { return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : '—'; }
+  function number(value) { return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : '-'; }
   function status(text) { if ($('usage-status')) $('usage-status').textContent = text; }
 
   function paint(data) {
@@ -7684,8 +7883,8 @@ updatePayroll(true);
       if ($('online-' + tool)) $('online-' + tool).textContent = number(data.tools?.[tool]?.online);
       if ($('uses-' + tool)) $('uses-' + tool).textContent = number(data.tools?.[tool]?.uses);
     }
-    if ($('tool-online')) $('tool-online').textContent = currentTool ? number(data.tools?.[currentTool]?.online) : '—';
-    if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '—';
+    if ($('tool-online')) $('tool-online').textContent = currentTool ? number(data.tools?.[currentTool]?.online) : '-';
+    if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
   }
 
   async function request(body) {
@@ -7790,6 +7989,184 @@ updatePayroll(true);
   tick();
 })();
 
+// --- 9B. FIVE9 WORKSHEET (PHONE DESK) ---
+// Mirrors the Five9 "Customer Greeting" worksheet step. PII policy: only the
+// agent name is persisted; customer first name and verification state live in
+// the DOM only and are cleared by Finish. SSN/email/phone values are never typed.
+const FIVE9_WORKSHEET_STEP = Object.freeze({ index: 1, total: 107, title: 'Customer Greeting' });
+const FIVE9_WORKSHEET_ACTIONS = Object.freeze([
+  { id: 'next', label: 'Next' },
+  { id: 'no-ssn', label: 'I dont want to give my SSN' },
+  { id: 'customer-faqs', label: "Customer FAQ's" },
+  { id: 'fast-forward', label: 'Fast Forward' },
+  { id: 'supervisor-request', label: 'Supervisor Request' },
+  { id: 'tc-loan-origination', label: 'Terms & Conditions - Loan Origination / New Terms' },
+  { id: 'tc-loan-transfers', label: 'Terms & Conditions - Loan Transfers' },
+  { id: 'tc-top-ups', label: "Terms & Conditions - Top Up's" },
+  { id: 'tc-auto-fund', label: 'Terms & Conditions - Auto Fund' },
+  { id: 'voicemail', label: 'Voicemail' },
+  { id: 'wire-transfer', label: 'Wire Transfer' }
+].map(Object.freeze));
+const FIVE9_WS_AGENT_KEY = 'jp_workspace_five9_ws_agent_v1';
+const FIVE9_WS_DISCLOSURE = 'please be advised that this call may be monitored or recorded for training purposes.';
+const FIVE9_WS_VERIFY_IDS = ['ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn'];
+let worksheetMode = 'inbound';
+
+function getWorksheetMode() {
+  return worksheetMode;
+}
+
+function setWorksheetMode(mode) {
+  worksheetMode = mode === 'outbound' ? 'outbound' : 'inbound';
+  updateFive9Worksheet();
+  return worksheetMode;
+}
+
+function worksheetValue(value, placeholder) {
+  const v = String(value ?? '').trim();
+  return v ? { text: v, missing: false } : { text: placeholder, missing: true };
+}
+
+function makeWorksheetGreeting({ mode = worksheetMode, agentName, company, firstName } = {}) {
+  if (mode === 'outbound') {
+    const a = worksheetValue(agentName, '(Agent Name)').text;
+    const c = worksheetValue(company, '(Company Name)').text;
+    const f = worksheetValue(firstName, '(First Name)').text;
+    return `Hi, this is ${a} with ${c}, ${FIVE9_WS_DISCLOSURE} May I speak with ${f}?`;
+  }
+  const c = worksheetValue(company, '(brand name)').text;
+  const a = worksheetValue(agentName, "(Agent's Phone Name)").text;
+  return `Thank you for calling ${c}, ${FIVE9_WS_DISCLOSURE} This is ${a}. How are you doing today?`;
+}
+
+function makeWorksheetGreetingHtml({ mode = worksheetMode, agentName, company, firstName } = {}) {
+  const v = (value, placeholder) => {
+    const r = worksheetValue(value, placeholder);
+    return `<strong class="ws-var${r.missing ? ' ws-var--missing' : ''}">${escapeHtml(r.text)}</strong>`;
+  };
+  const disclosureHtml = `<strong class="ws-compliance"><span class="sr-only">Required disclosure: </span>${FIVE9_WS_DISCLOSURE}</strong>`;
+  if (mode === 'outbound') {
+    return `\u201CHi, this is ${v(agentName, '(Agent Name)')} with ${v(company, '(Company Name)')}, ` +
+      `${disclosureHtml} May I speak with ${v(firstName, '(First Name)')}?\u201D`;
+  }
+  return `\u201CThank you for calling ${v(company, '(brand name)')}, ${disclosureHtml} ` +
+    `This is ${v(agentName, "(Agent's Phone Name)")}. How are you doing today?\u201D`;
+}
+
+function getWorksheetValues() {
+  return {
+    mode: worksheetMode,
+    agentName: $('ws-agent-name')?.value || '',
+    company: $('ws-brand')?.value || '',
+    firstName: $('ws-first-name')?.value || ''
+  };
+}
+
+function getCheckedWorksheetAction() {
+  const checked = document.querySelector?.('input[name="ws-action"]:checked');
+  return checked ? checked.value : '';
+}
+
+function setWorksheetStatus(message) {
+  if ($('ws-status')) $('ws-status').textContent = message;
+  return message;
+}
+
+function updateFive9Worksheet() {
+  const isInbound = worksheetMode !== 'outbound';
+  if ($('ws-mode-inbound')) {
+    $('ws-mode-inbound').classList.toggle('active', isInbound);
+    $('ws-mode-inbound').setAttribute('aria-pressed', isInbound ? 'true' : 'false');
+  }
+  if ($('ws-mode-outbound')) {
+    $('ws-mode-outbound').classList.toggle('active', !isInbound);
+    $('ws-mode-outbound').setAttribute('aria-pressed', !isInbound ? 'true' : 'false');
+  }
+  if ($('ws-first-name-field')) $('ws-first-name-field').hidden = isInbound;
+  if ($('ws-cue')) $('ws-cue').textContent = isInbound ? '(wait for customer concerns)' : 'Once customer is on the line:';
+  if ($('ws-outbound-rapport')) $('ws-outbound-rapport').hidden = isInbound;
+  if ($('ws-verify-legend')) {
+    $('ws-verify-legend').textContent = isInbound
+      ? 'Alright, \u201CFor security reasons I need to verify your identity first.\u201D'
+      : '\u201CFor security reasons I need to verify your identity.\u201D';
+  }
+
+  const values = getWorksheetValues();
+  if ($('ws-greeting-line')) $('ws-greeting-line').innerHTML = makeWorksheetGreetingHtml(values);
+  const verified = FIVE9_WS_VERIFY_IDS.filter(id => $(id)?.checked).length;
+  if ($('ws-verify-progress')) {
+    $('ws-verify-progress').textContent = `${verified}/${FIVE9_WS_VERIFY_IDS.length} verified`;
+  }
+  if ($('ws-next')) $('ws-next').disabled = !getCheckedWorksheetAction();
+  if ($('ws-agent-name')) {
+    try { localStorage.setItem(FIVE9_WS_AGENT_KEY, values.agentName.trim()); } catch { }
+  }
+  return { ...values, verified };
+}
+
+function handleWorksheetAction(id) {
+  const action = FIVE9_WORKSHEET_ACTIONS.find(a => a.id === id);
+  if (!action) return setWorksheetStatus('Choose a next action first.');
+  if (id === 'customer-faqs') {
+    setWorksheetStatus('Opened Customer FAQs.');
+    routeTo('phone', 'faqs');
+    return 'Opened Customer FAQs.';
+  }
+  if (id === 'next') return setWorksheetStatus('Step 2 script not captured yet.');
+  return setWorksheetStatus(`"${action.label}" step script not captured yet.`);
+}
+
+function resetFive9Worksheet() {
+  if ($('ws-first-name')) $('ws-first-name').value = '';
+  FIVE9_WS_VERIFY_IDS.forEach(id => { if ($(id)) $(id).checked = false; });
+  FIVE9_WORKSHEET_ACTIONS.forEach(a => {
+    const radio = $(`ws-action-${a.id}`);
+    if (radio) radio.checked = false;
+  });
+  updateFive9Worksheet();
+  if ($('ws-next')) $('ws-next').disabled = true;
+  return setWorksheetStatus('Worksheet reset.');
+}
+
+function initFive9Worksheet() {
+  const brandSelect = $('ws-brand');
+  if (brandSelect && !brandSelect.options?.length) {
+    Object.keys(brandQuickRefData).forEach(brand => brandSelect.add?.(new Option(brand, brand)));
+  }
+  const agentInput = $('ws-agent-name');
+  if (agentInput) {
+    try { agentInput.value = localStorage.getItem(FIVE9_WS_AGENT_KEY) || ''; } catch { }
+  }
+
+  ['ws-agent-name', 'ws-first-name'].forEach(id => $(id)?.addEventListener?.('input', updateFive9Worksheet));
+  ['ws-brand', ...FIVE9_WS_VERIFY_IDS].forEach(id => $(id)?.addEventListener?.('change', updateFive9Worksheet));
+  FIVE9_WORKSHEET_ACTIONS.forEach(a => {
+    $(`ws-action-${a.id}`)?.addEventListener?.('change', () => {
+      setWorksheetStatus('');
+      updateFive9Worksheet();
+    });
+  });
+
+  if ($('ws-mode-inbound')) $('ws-mode-inbound').onclick = () => setWorksheetMode('inbound');
+  if ($('ws-mode-outbound')) $('ws-mode-outbound').onclick = () => setWorksheetMode('outbound');
+  if ($('ws-next')) $('ws-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
+  if ($('ws-finish')) $('ws-finish').onclick = () => resetFive9Worksheet();
+  if ($('ws-copy-greeting')) {
+    $('ws-copy-greeting').onclick = async () => {
+      const text = makeWorksheetGreeting(getWorksheetValues());
+      try {
+        await navigator.clipboard.writeText(text);
+        setWorksheetStatus('Greeting copied.');
+      } catch {
+        setWorksheetStatus('Copy failed. Select the greeting and press Ctrl+C.');
+      }
+    };
+  }
+  updateFive9Worksheet();
+}
+
+initFive9Worksheet();
+
 // --- 10. PRIMARY WORKSPACE & DESK NAVIGATION ---
 let currentDesk = 'phone';
 let currentSection = 'notes';
@@ -7850,6 +8227,7 @@ function showSection(section) {
   const isPayoff = section === 'payoff' || section === 'quote';
   const isBrands = section === 'brands';
   const isPayroll = section === 'payroll';
+  const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
 
   // Toggle Section Views
@@ -7862,6 +8240,7 @@ function showSection(section) {
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
+  if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
@@ -7890,6 +8269,7 @@ function showSection(section) {
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
     'tab-phone-brands': currentDesk === 'phone' && isBrands,
     'tab-phone-payroll': currentDesk === 'phone' && isPayroll,
+    'tab-phone-worksheet': currentDesk === 'phone' && isWorksheet,
     'tab-chat-formatter': currentDesk === 'chat' && isFormatter,
     'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote')
   };
@@ -7909,6 +8289,7 @@ function showSection(section) {
     quote: 'PIF Quote',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
+    worksheet: 'Five9 Worksheet',
     usage: 'Workspace Activity'
   };
   if ($('status-current-tool')) {
@@ -7979,6 +8360,7 @@ function routeTo(desk, section, pushHash = true) {
           : section === 'payoff' ? '#pay-off'
             : section === 'brands' ? '#brand-directory'
               : section === 'payroll' ? '#payroll-deposits'
+                : section === 'worksheet' ? '#five9-worksheet'
                 : section === 'usage' ? '#usage'
                   : desk === 'phone' ? '#phone-desk'
                     : '#chat-desk';
@@ -8006,22 +8388,24 @@ function restoreRoute() {
     routeTo('phone', 'notes', false);
   } else if (hash === '#customer-faqs' || hash === '#faqs' || hash === '#faq') {
     routeTo('phone', 'faqs', false);
-  } else if (hash === '#chat-desk' || hash === '#chat-formatter') {
+  } else if (hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
   } else if (hash === '#phone-quote' || hash === '#pif-quote') {
     routeTo('chat', 'quote', false);
-  } else if (hash === '#pay-off' || hash === '#payoff-responses') {
+  } else if (hash === '#pay-off' || hash === '#payoff-responses' || hash === '#chat-desk') {
     routeTo('chat', 'payoff', false);
   } else if (hash === '#payroll-deposits') {
     routeTo('phone', 'payroll', false);
   } else if (hash === '#brand-directory') {
     routeTo('phone', 'brands', false);
+  } else if (hash === '#five9-worksheet' || hash === '#phone-worksheet') {
+    routeTo('phone', 'worksheet', false);
   } else if (hash === '#usage') {
     routeTo(currentDesk, 'usage', false);
   } else if (!hash) {
     routeTo(currentDesk, 'home', false);
   } else {
-    routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter', false);
+    routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff', false);
   }
 }
 
@@ -8034,12 +8418,12 @@ if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
-if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'formatter');
+if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'payoff');
 if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentDesk, 'home'); };
 
 // Homepage Buttons & Direct Links
 if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');
-if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'formatter');
+if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'payoff');
 if ($('home-hero-explore-btn')) {
   $('home-hero-explore-btn').onclick = e => {
     e.preventDefault();
@@ -8058,13 +8442,14 @@ if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 
 if ($('tab-phone-faqs')) $('tab-phone-faqs').onclick = () => routeTo('phone', 'faqs');
 if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone', 'brands');
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
+if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('phone', 'worksheet');
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
 
 if ($('activity-pill-btn')) $('activity-pill-btn').onclick = () => {
   const isUsageVisible = !$('usage-panel')?.hidden;
-  if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter');
+  if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
   else routeTo(currentDesk, 'usage');
 };
 // --- 11. RAYCAST COMMAND PALETTE (Ctrl+K) ---
@@ -8267,7 +8652,7 @@ function executeCommand(action) {
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
-    case 'switch-chat': routeTo('chat', 'formatter'); break;
+    case 'switch-chat': routeTo('chat', 'payoff'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
     case 'open-faqs': routeTo('phone', 'faqs'); break;
     case 'open-formatter': routeTo('chat', 'formatter'); break;
@@ -8306,7 +8691,7 @@ window.addEventListener('keydown', e => {
       return;
     }
     if ($('usage-panel') && !$('usage-panel').hidden) {
-      routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'formatter');
+      routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
     }
     return;
   }
@@ -8328,12 +8713,16 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inFollowUp = $('follow-up-view') && !$('follow-up-view').hidden;
       const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
       const inRescind = $('rescind-view') && !$('rescind-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inTopUp) {
+      if (inFollowUp) {
+        if (!$('copy-fu-notation')?.disabled) $('copy-fu-notation')?.click();
+        else if ($('fu-notation-status')) $('fu-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inTopUp) {
         if (!$('copy-tu-notation')?.disabled) $('copy-tu-notation')?.click();
         else if ($('tu-notation-status')) $('tu-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inRescind) {
@@ -8502,12 +8891,25 @@ if (typeof module !== 'undefined' && module.exports) {
     makeTopUpPart1,
     makeTopUpNotation,
     updateTopUp,
+    makeFollowUpNotation,
+    updateFollowUp,
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,
     updateBankDirectoryPillCounts,
     renderBrandCards,
     routeTo,
+    showSection,
+    FIVE9_WORKSHEET_STEP,
+    FIVE9_WORKSHEET_ACTIONS,
+    getWorksheetMode,
+    setWorksheetMode,
+    makeWorksheetGreeting,
+    makeWorksheetGreetingHtml,
+    updateFive9Worksheet,
+    handleWorksheetAction,
+    resetFive9Worksheet,
+    initFive9Worksheet,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

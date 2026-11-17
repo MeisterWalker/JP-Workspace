@@ -63,7 +63,7 @@
     <div class="topbar-right">
       <button class="activity-pill" id="activity-pill-btn" type="button" title="View workspace live presence">
         <span class="activity-dot"></span>
-        <span id="top-online-count">— Online</span>
+        <span id="top-online-count">- Online</span>
       </button>
 
       <button id="theme-toggle" class="theme-toggle-btn" type="button" aria-label="Toggle dark/light mode" title="Toggle theme">
@@ -76,7 +76,7 @@
 
   <!-- Sub-Navigation per Workspace -->
   <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
-    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Brand Directory, Payroll Deposit Finder -->
+    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Brand Directory, Payroll Deposit Finder, Five9 Worksheet -->
     <div class="subnav-tabs" id="subnav-phone" hidden>
       <button class="subnav-tab active" id="tab-phone-notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
@@ -94,21 +94,30 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         <span>Payroll Deposit Finder</span>
       </button>
+      <button class="subnav-tab" id="tab-phone-worksheet" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+        <span>Five9 Worksheet</span>
+      </button>
     </div>
 
-    <!-- Chat Desk Subnav: Five9 Chat Formatter, Script/Canned Response & Epic Notes -->
+    <!-- Chat Desk Subnav: Script/Canned Response & Epic Notes, Five9 Chat Formatter -->
     <div class="subnav-tabs" id="subnav-chat">
-      <button class="subnav-tab active" id="tab-chat-formatter" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Five9 Chat Formatter</span>
-      </button>
-      <button class="subnav-tab" id="tab-chat-payoff" type="button">
+      <button class="subnav-tab active" id="tab-chat-payoff" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span>Script/Canned Response &amp; Epic Notes</span>
+      </button>
+      <button class="subnav-tab" id="tab-chat-formatter" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Five9 Chat Formatter</span>
       </button>
     </div>
 
     <div class="subnav-meta">
+      <div id="tool-activity" class="tool-activity" hidden>
+        <span>Online: <strong id="tool-online">-</strong></span>
+        <span class="tool-activity-sep" aria-hidden="true">&bull;</span>
+        <span>Uses: <strong id="tool-uses">-</strong></span>
+      </div>
       <span id="desk-mode-label">Chat Desk &bull; Five9 Queue Hub</span>
     </div>
   </nav>
@@ -143,12 +152,6 @@
 
   <!-- Main Workstation Canvas -->
   <main class="main-content" id="main-content">
-
-    <!-- Active Tool Banner / Activity (Presence indicator) -->
-    <div id="tool-activity" class="tool-activity" hidden>
-      <span>Online on this tool: <strong id="tool-online">—</strong></span>
-      <span>Total uses: <strong id="tool-uses">—</strong></span>
-    </div>
 
     <!-- ====================================================================
          VIEW 0: JP Workspace Homepage (Overview & Founder Story)
@@ -250,7 +253,7 @@
             </span>
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span>Customer FAQs (18)</span>
+              <span>Customer FAQs (23)</span>
             </span>
             <span class="desk-tool-chip">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
@@ -306,7 +309,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
         <button id="home-shortcut-faqs" type="button">
-          <span>Customer FAQs<small>18 official canned responses</small></span>
+          <span>Customer FAQs<small>23 official canned responses</small></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
         <button id="home-shortcut-formatter" type="button">
@@ -509,16 +512,53 @@
     <section id="notesview" class="workspace-panel" hidden aria-label="EPIC Required Notes">
       <div class="workbench-card">
         <!-- Template Selection & Search Header Strip -->
-        <header class="workbench-header notes-header" role="group" aria-label="EPIC Notation Templates">
+        <header class="workbench-header notes-header phone-notes-header" role="group" aria-label="EPIC Notation Templates">
           <div class="notes-search-and-select">
-            <div class="notes-search-box">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 49 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
-              <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
+            <div class="notes-command-top-row">
+              <div class="notes-template-picker-row">
+                <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
+                <select id="notes-template-select" class="config-select notes-picker-select" aria-label="Select EPIC Note Template"></select>
+                <span class="notes-doc-date" title="Source: epic-required-note-templates(1).html">Last Edited: 10.21.26</span>
+              </div>
+
+              <div class="notes-search-controls">
+                <div class="notes-search-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 49 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
+                  <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+                <button id="notes-cats-toggle" class="btn btn-sm btn-ghost chat-cats-toggle-btn" type="button" aria-expanded="false" aria-controls="notes-cat-chips" title="Toggle EPIC note category filters">
+                  <span>Quick Filters (6)</span>
+                </button>
+              </div>
+
+              <div class="pane-actions notes-top-actions">
+                <button class="btn btn-sm btn-ghost" id="btn-notes-back-browse" type="button" title="Return to template catalog" hidden>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                  <span>Back to Browse</span>
+                </button>
+                <button class="btn btn-sm btn-ghost" id="notes-paste-epicloan" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                  <span>Paste EpicLoan</span>
+                </button>
+                <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  <span>Sample PIF</span>
+                </button>
+                <button class="btn btn-sm btn-ghost" id="note-copy-title-top" type="button" title="Copy exact Note Subject Title for EPIC">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="copy-title-label-top">Copy Title</span>
+                </button>
+                <button class="btn btn-sm btn-ghost" id="note-reset" type="button" title="Reset all note fields to defaults">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                  <span>Reset Form</span>
+                </button>
+              </div>
             </div>
-            <div class="notes-cat-chips" role="tablist" aria-label="Template Categories">
+
+            <div class="notes-cat-chips" id="notes-cat-chips" role="tablist" aria-label="Template Categories">
               <button class="notes-cat-chip active" data-cat="all" type="button">All (49)</button>
               <button class="notes-cat-chip" data-cat="Payments & Banking" type="button">Payments & Banking (13)</button>
               <button class="notes-cat-chip" data-cat="Verification & Underwriting" type="button">Verification (15)</button>
@@ -526,34 +566,6 @@
               <button class="notes-cat-chip" data-cat="Settlements" type="button">Settlements (2)</button>
               <button class="notes-cat-chip" data-cat="Call Dispositions" type="button">Dispositions (1)</button>
             </div>
-            <div class="notes-template-picker-row">
-              <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
-              <select id="notes-template-select" class="config-select notes-picker-select" aria-label="Select EPIC Note Template"></select>
-              <span class="notes-doc-date" title="Source: epic-required-note-templates(1).html">Last Edited: 10.21.26</span>
-            </div>
-          </div>
-
-          <div class="pane-actions notes-top-actions">
-            <button class="btn btn-sm btn-ghost" id="btn-notes-back-browse" type="button" title="Return to template catalog" hidden>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-              <span>Back to Browse</span>
-            </button>
-            <button class="btn btn-sm btn-ghost" id="notes-paste-epicloan" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-              <span>Paste EpicLoan</span>
-            </button>
-            <button class="btn btn-sm btn-ghost" id="note-example" type="button" title="Load sample pay-in-full details">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              <span>Sample PIF</span>
-            </button>
-            <button class="btn btn-sm btn-ghost" id="note-copy-title-top" type="button" title="Copy exact Note Subject Title for EPIC">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              <span id="copy-title-label-top">Copy Title</span>
-            </button>
-            <button class="btn btn-sm btn-ghost" id="note-reset" type="button" title="Reset all note fields to defaults">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              <span>Reset Form</span>
-            </button>
           </div>
         </header>
 
@@ -562,9 +574,25 @@
           <!-- Default Browse / Home View when no template is selected -->
           <div class="notes-browse-view" id="notes-browse-view">
             <div class="notes-browse-hero">
-              <span class="notes-browse-tag">EPIC Notes</span>
-              <h2>Search or select a notation template to get started</h2>
-              <p class="notes-browse-sub">Browse all 49 approved company note templates below or filter by title, keyword, or category.</p>
+              <div class="notes-browse-hero-top">
+                <div class="notes-browse-hero-title-group">
+                  <span class="notes-browse-tag">EPIC Notes</span>
+                  <h2>Select a notation template</h2>
+                  <span class="notes-browse-sub">Pick a pinned template or browse all approved templates below.</span>
+                </div>
+                <span class="notes-browse-count" id="notes-browse-count">49 templates</span>
+              </div>
+              <div class="notes-quick-picks" id="notes-quick-picks" role="group" aria-label="Pinned frequent templates">
+                <span class="notes-quick-label">Quick Launch:</span>
+                <button class="notes-quick-pill" type="button" data-note-id="note-pay-in-full">PAY IN FULL</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-pif-quote-pending-existing">PIF QUOTE</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-follow-up-times-numbers">FOLLOW UP TIMES / NUMBERS</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-loan-origination">LOAN ORIGINATION</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-loan-transfer">LOAN TRANSFER</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-top-up-agent-portal">TOP UP - Agent Portal</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-rescind-processed">RESCIND PROCESSED</button>
+                <button class="notes-quick-pill" type="button" data-note-id="note-general-questions">GENERAL QUESTIONS</button>
+              </div>
             </div>
             <div class="notes-browse-grid" id="notes-browse-grid">
               <!-- Dynamically populated template cards -->
@@ -830,7 +858,7 @@
                   <div class="adj-notation-box" id="adj-notation-box">
                     <div class="adj-notation-preview">
                       <span class="adj-notation-label">Managed Fee Notation:</span>
-                      <code id="adj-notation-code">—</code>
+                      <code id="adj-notation-code">-</code>
                     </div>
                     <div class="adj-notation-status" id="adj-notation-status" role="status">
                       Enter original EpicLoan interest fee to calculate adjustment.
@@ -872,24 +900,29 @@
         <!-- Header with Search & Quick Filters -->
         <header class="workbench-header faq-header">
           <div class="faq-search-wrap">
-            <div class="faq-search-box">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="faq-search-input" class="faq-search-input" placeholder="Search approved customer FAQs (e.g. legal, licensed, tribal, military, bad credit, payoff, apr)..." autocomplete="off" spellcheck="false">
-              <button id="faq-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <div class="faq-command-top-row">
+              <div class="faq-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="faq-search-input" class="faq-search-input" placeholder="Search approved customer FAQs (e.g. legal, licensed, tribal, military, bad credit, payoff, apr)..." autocomplete="off" spellcheck="false">
+                <button id="faq-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <button id="faq-cats-toggle" class="btn btn-sm btn-ghost chat-cats-toggle-btn" type="button" aria-expanded="false" aria-controls="faq-filter-chips" title="Toggle FAQ category filters">
+                <span>Quick Filters (5)</span>
               </button>
+              <div class="faq-header-meta">
+                <span class="faq-count-badge" id="faq-count-badge">23 FAQs</span>
+                <span class="faq-source-badge" title="Source: CUSTOMER_FAQ_S__7_18_25.xlsx">Doc: 7/18/25</span>
+              </div>
             </div>
-            <div class="faq-filter-chips" role="tablist" aria-label="FAQ Categories">
-              <button class="faq-filter-chip active" data-cat="all" type="button">All (18)</button>
+            <div class="faq-filter-chips" id="faq-filter-chips" role="tablist" aria-label="FAQ Categories">
+              <button class="faq-filter-chip active" data-cat="all" type="button">All (23)</button>
               <button class="faq-filter-chip" data-cat="Tribal & Licensing" type="button">Tribal & Licensing</button>
               <button class="faq-filter-chip" data-cat="Payments & Payoffs" type="button">Payments & Payoffs</button>
               <button class="faq-filter-chip" data-cat="Credit & Eligibility" type="button">Credit & Eligibility</button>
               <button class="faq-filter-chip" data-cat="Company & Call Center" type="button">Company & Portfolio</button>
             </div>
-          </div>
-          <div class="faq-header-meta">
-            <span class="faq-count-badge" id="faq-count-badge">18 FAQs</span>
-            <span class="faq-source-badge" title="Source: CUSTOMER_FAQ_S__7_18_25.xlsx">Doc: 7/18/25</span>
           </div>
         </header>
 
@@ -914,7 +947,7 @@
               <button class="btn btn-sm btn-ghost" id="faq-reset-search-btn" type="button">Reset Search</button>
             </div>
             <div class="pane-footer">
-              <span id="faq-footer-count">18 approved responses</span>
+              <span id="faq-footer-count">23 approved responses</span>
               <span>VERBATIM POLICY</span>
             </div>
           </div>
@@ -988,64 +1021,73 @@
       <!-- Unified Canned Chat Search & Script Selector Header -->
       <header class="workbench-header notes-header chat-canned-header" role="group" aria-label="Canned Chat Response Scripts">
         <div class="notes-search-and-select">
-          <div class="notes-search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="chat-canned-search" class="notes-search-input" placeholder="Search canned chat response scripts (e.g. PIF quote, payoff, debit, ACH)..." autocomplete="off" spellcheck="false">
-            <button id="chat-canned-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+          <div class="chat-canned-top-row">
+            <div class="notes-template-picker-row">
+              <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
+              <select id="chat-canned-select" class="config-select notes-picker-select" aria-label="Select Canned Chat Script">
+                <option value="payoff-pif" selected>Payoff / PIF Scripts</option>
+                <option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation</option>
+                <option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation</option>
+                <option value="rescind">Rescind Payment Disclosure - Script &amp; Notation</option>
+                <option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation</option>
+                <option value="follow-up">Follow Up Times / Numbers - EpicLoan Notation</option>
+              </select>
+            </div>
+            <div class="chat-canned-search-controls">
+              <div class="notes-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="chat-canned-search" class="notes-search-input" placeholder="Search canned chat response scripts (e.g. PIF quote, payoff, debit, ACH)..." autocomplete="off" spellcheck="false">
+                <button id="chat-canned-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <button id="chat-canned-cats-toggle" class="btn btn-sm btn-ghost chat-cats-toggle-btn" type="button" aria-expanded="false" aria-controls="chat-canned-cats" title="Toggle quick script category pills">
+                <span>Quick Filters (6)</span>
+              </button>
+            </div>
           </div>
           <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
-            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (5)</button>
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (6)</button>
             <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-transfers" type="button">Loan Transfers (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-originations" type="button">Loan Originations (1)</button>
             <button class="notes-cat-chip" data-chat-cat="rescind" type="button">Rescind (1)</button>
             <button class="notes-cat-chip" data-chat-cat="top-up" type="button">Top Up's (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="follow-up" type="button">Follow Up Times / Numbers (1)</button>
           </div>
-          <div class="notes-template-picker-row">
-            <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
-            <select id="chat-canned-select" class="config-select notes-picker-select" aria-label="Select Canned Chat Script">
-              <option value="payoff-pif" selected>Payoff / PIF Scripts</option>
-              <option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation</option>
-              <option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation</option>
-              <option value="rescind">Rescind Payment Disclosure — Script &amp; Notation</option>
-              <option value="top-up">Top Up's — Terms &amp; Conditions &amp; Notation</option>
-            </select>
+          <div id="chat-canned-empty" class="chat-canned-empty" hidden>
+            <span>No matching canned scripts found.</span>
+            <button id="chat-canned-reset-btn" class="btn btn-sm btn-ghost" type="button">Clear Search</button>
           </div>
         </div>
-        <div id="chat-canned-empty" class="chat-canned-empty" hidden>
-          <span>No matching canned scripts found.</span>
-          <button id="chat-canned-reset-btn" class="btn btn-sm btn-ghost" type="button">Clear Search</button>
+
+        <!-- Payoff Top Toolbar (Docked Active Brand + Mode Switcher) -->
+        <div id="payoff-brand-toolbar" class="workbench-header docked-brand-toolbar">
+          <div class="config-strip">
+            <div id="chat-session-brand-row" class="chat-session-brand-row">
+              <label class="config-item chat-session-brand-picker">
+                <span class="active-brand-label">Active Brand:</span>
+                <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
+                <select id="pay-brand" class="config-select active-brand-select" aria-label="Active Chat Session Brand"></select>
+              </label>
+            </div>
+            <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
+              <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
+              <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
+            </div>
+          </div>
+          <div class="toolbar-action-group">
+            <button id="chat-paste-epicloan" class="btn btn-sm btn-ghost" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+              <span>Paste EpicLoan</span>
+            </button>
+            <button id="response-clear" class="btn btn-sm btn-ghost" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+              <span>Clear Details</span>
+            </button>
+          </div>
         </div>
       </header>
-
-      <!-- Payoff Top Toolbar (Docked Active Brand + Mode Switcher) -->
-      <div id="payoff-brand-toolbar" class="workbench-header docked-brand-toolbar" style="border-radius: var(--radius-lg); margin-bottom: 4px;">
-        <div class="config-strip">
-          <div id="chat-session-brand-row" class="chat-session-brand-row">
-            <label class="config-item chat-session-brand-picker">
-              <span class="active-brand-label">Active Brand:</span>
-              <span id="chat-brand-logo-badge" class="brand-logo-badge" aria-hidden="true"></span>
-              <select id="pay-brand" class="config-select active-brand-select" aria-label="Active Chat Session Brand"></select>
-            </label>
-          </div>
-          <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
-            <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
-            <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
-          </div>
-        </div>
-        <div class="toolbar-action-group">
-          <button id="chat-paste-epicloan" class="btn btn-sm btn-ghost" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-            <span>Paste EpicLoan</span>
-          </button>
-          <button id="response-clear" class="btn btn-sm btn-ghost" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
-            <span>Clear Details</span>
-          </button>
-        </div>
-      </div>
 
       <!-- VIEW 2A: PIF Quote View -->
       <div id="quote-view" class="prompter-grid" hidden>
@@ -1339,7 +1381,7 @@
               <div class="adj-notation-box" id="pay-adj-notation-box">
                 <div class="adj-notation-preview">
                   <span class="adj-notation-label">Managed Fee Notation:</span>
-                  <code id="pay-adj-notation-code">—</code>
+                  <code id="pay-adj-notation-code">-</code>
                 </div>
                 <div class="adj-notation-status" id="pay-adj-notation-status" role="status">
                   Enter original EpicLoan interest fee to calculate adjustment.
@@ -1405,7 +1447,7 @@
         </div>
       </div>
 
-      <!-- VIEW 2C: Loan Transfers — Terms & Conditions & EpicLoan Notation -->
+      <!-- VIEW 2C: Loan Transfers - Terms & Conditions & EpicLoan Notation -->
       <div id="loan-transfer-view" class="prompter-grid" hidden>
         <div class="card">
           <div class="card-header">
@@ -1593,7 +1635,7 @@
         </div>
       </div>
 
-      <!-- VIEW 2D: Loan Originations — Terms & Conditions & EpicLoan Notation -->
+      <!-- VIEW 2D: Loan Originations - Terms & Conditions & EpicLoan Notation -->
       <div id="loan-origination-view" class="prompter-grid" hidden>
         <div class="card">
           <div class="card-header">
@@ -1717,7 +1759,7 @@
         </div>
       </div>
 
-      <!-- VIEW 2E: Rescind Payment Disclosure — Script & EpicLoan Notation -->
+      <!-- VIEW 2E: Rescind Payment Disclosure - Script & EpicLoan Notation -->
       <div id="rescind-view" class="prompter-grid" hidden>
         <div class="card">
           <div class="card-header">
@@ -1833,7 +1875,7 @@
         </div>
       </div>
 
-      <!-- VIEW 2F: Top Up's — Terms & Conditions & EpicLoan Notation -->
+      <!-- VIEW 2F: Top Up's - Terms & Conditions & EpicLoan Notation -->
       <div id="top-up-view" class="prompter-grid" hidden>
         <div class="card">
           <div class="card-header">
@@ -1952,6 +1994,67 @@
               <div id="tu-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="tu-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="TOP UP - Agent Portal EpicLoan notation" placeholder="Complete Group B required fields on the left to generate the TOP UP - Agent Portal notation."></textarea>
               <div id="tu-notation-status" class="field-hint-text" role="status">Complete Group B required fields on the left to generate the notation.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2G: Follow Up Times / Numbers - EpicLoan Notation -->
+      <div id="follow-up-view" class="prompter-grid" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Follow Up Times / Numbers Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="lt-subsection-title">EpicLoan Notation Details</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="fu-time">Follow Up Time Set to</label>
+                <select id="fu-time">
+                  <option value="">Select follow-up time</option>
+                  <option value="08:00PM">08:00PM</option>
+                  <option value="09:00PM">09:00PM</option>
+                  <option value="10:00PM">10:00PM</option>
+                  <option value="11:00PM">11:00PM</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="fu-numbers">Follow Up Numbers needed to Complete Loan</label>
+                <input id="fu-numbers" type="text" list="fu-numbers-list" placeholder="e.g. 4, 6, 8," autocomplete="off">
+                <datalist id="fu-numbers-list">
+                  <option value="4, 6, 8,"></option>
+                  <option value="4, 6, 8"></option>
+                  <option value="4, 6, 8, 9"></option>
+                  <option value="6 &amp; 8"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fu-details">Enter More Details</label>
+              <textarea id="fu-details" rows="3" placeholder="Enter more details (e.g. Cx decided to call us later as she needed time to think on it first.)" spellcheck="true"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompter-right-stack">
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>FOLLOW UP TIMES / NUMBERS EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-fu-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="fu-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="fu-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="FOLLOW UP TIMES / NUMBERS EpicLoan notation" placeholder="Complete the required fields on the left to generate the FOLLOW UP TIMES / NUMBERS notation."></textarea>
+              <div id="fu-notation-status" class="field-hint-text" role="status">Complete the required fields on the left to generate the notation.</div>
             </div>
           </div>
         </div>
@@ -2087,6 +2190,87 @@
     </section>
 
     <!-- ====================================================================
+         VIEW 4B: Five9 Worksheet (Phone Desk)
+         ==================================================================== -->
+    <section id="worksheetview" class="workspace-panel" hidden aria-labelledby="ws-step-title">
+      <div class="workbench-card ws-card">
+        <div class="ws-vars" role="group" aria-label="Call details">
+          <div class="ws-mode-switch" role="group" aria-label="Call direction">
+            <button class="btn btn-sm ws-mode-btn active" id="ws-mode-inbound" type="button" aria-pressed="true">Inbound (Default)</button>
+            <button class="btn btn-sm ws-mode-btn" id="ws-mode-outbound" type="button" aria-pressed="false">Outbound</button>
+          </div>
+          <label class="ws-field" for="ws-agent-name">
+            <span>Agent&#39;s Phone Name</span>
+            <input id="ws-agent-name" type="text" autocomplete="off" spellcheck="false" placeholder="Your name">
+          </label>
+          <label class="ws-field" for="ws-brand">
+            <span>Company name</span>
+            <select id="ws-brand"></select>
+          </label>
+          <label class="ws-field" id="ws-first-name-field" for="ws-first-name" hidden>
+            <span>Customer first name</span>
+            <input id="ws-first-name" type="text" autocomplete="off" spellcheck="false" placeholder="Not saved">
+          </label>
+        </div>
+
+        <div class="ws-body">
+          <header class="ws-step-head">
+            <p id="ws-step-counter" class="ws-step-counter">(1/107)</p>
+            <h2 id="ws-step-title" class="ws-step-title">Customer Greeting</h2>
+          </header>
+
+          <div class="ws-greeting-row">
+            <ul class="ws-script">
+              <li id="ws-greeting-line"></li>
+            </ul>
+            <button class="btn btn-sm" id="ws-copy-greeting" type="button">Copy greeting</button>
+          </div>
+
+          <p id="ws-cue" class="ws-cue">(wait for customer concerns)</p>
+
+          <ul id="ws-outbound-rapport" class="ws-script" hidden>
+            <li>&ldquo;Hello, how are you doing today? I am calling to finalize your loan application. Is now a good time for you?&rdquo;</li>
+          </ul>
+
+          <fieldset class="ws-verify">
+            <legend id="ws-verify-legend">Alright, &ldquo;For security reasons I need to verify your identity first.&rdquo;</legend>
+            <label class="ws-check" for="ws-verify-name"><input type="checkbox" id="ws-verify-name"><span>&ldquo;May I please have your <strong>First</strong> and <strong>Last</strong> name as it appears on your account?&rdquo;</span></label>
+            <label class="ws-check" for="ws-verify-email"><input type="checkbox" id="ws-verify-email"><span>&ldquo;Can you provide the email address?&rdquo;</span></label>
+            <label class="ws-check" for="ws-verify-phone"><input type="checkbox" id="ws-verify-phone"><span>&ldquo;Can you provide the cell phone number on your application?&rdquo;</span></label>
+            <label class="ws-check" for="ws-verify-ssn"><input type="checkbox" id="ws-verify-ssn"><span>&ldquo;Please confirm the last 4 digits of your SSN.&rdquo;</span></label>
+            <p id="ws-verify-progress" class="ws-verify-progress">0/4 verified</p>
+          </fieldset>
+
+          <fieldset class="ws-actions">
+            <legend>Next action</legend>
+            <div class="ws-actions-grid">
+              <label class="ws-radio" for="ws-action-next"><input type="radio" name="ws-action" id="ws-action-next" value="next"><span>Next</span></label>
+              <label class="ws-radio" for="ws-action-no-ssn"><input type="radio" name="ws-action" id="ws-action-no-ssn" value="no-ssn"><span>I dont want to give my SSN</span></label>
+              <label class="ws-radio" for="ws-action-customer-faqs"><input type="radio" name="ws-action" id="ws-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+              <label class="ws-radio" for="ws-action-fast-forward"><input type="radio" name="ws-action" id="ws-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+              <label class="ws-radio" for="ws-action-supervisor-request"><input type="radio" name="ws-action" id="ws-action-supervisor-request" value="supervisor-request"><span>Supervisor Request</span></label>
+              <label class="ws-radio" for="ws-action-tc-loan-origination"><input type="radio" name="ws-action" id="ws-action-tc-loan-origination" value="tc-loan-origination"><span>Terms &amp; Conditions - Loan Origination / New Terms</span></label>
+              <label class="ws-radio" for="ws-action-tc-loan-transfers"><input type="radio" name="ws-action" id="ws-action-tc-loan-transfers" value="tc-loan-transfers"><span>Terms &amp; Conditions - Loan Transfers</span></label>
+              <label class="ws-radio" for="ws-action-tc-top-ups"><input type="radio" name="ws-action" id="ws-action-tc-top-ups" value="tc-top-ups"><span>Terms &amp; Conditions - Top Up&#39;s</span></label>
+              <label class="ws-radio" for="ws-action-tc-auto-fund"><input type="radio" name="ws-action" id="ws-action-tc-auto-fund" value="tc-auto-fund"><span>Terms &amp; Conditions - Auto Fund</span></label>
+              <label class="ws-radio" for="ws-action-voicemail"><input type="radio" name="ws-action" id="ws-action-voicemail" value="voicemail"><span>Voicemail</span></label>
+              <label class="ws-radio" for="ws-action-wire-transfer"><input type="radio" name="ws-action" id="ws-action-wire-transfer" value="wire-transfer"><span>Wire Transfer</span></label>
+            </div>
+          </fieldset>
+
+          <div class="ws-footer">
+            <div class="ws-footer-nav">
+              <button class="btn" id="ws-back" type="button" disabled>&#9666; Back</button>
+              <button class="btn btn-primary" id="ws-next" type="button" disabled>Next &#9656;</button>
+            </div>
+            <button class="btn" id="ws-finish" type="button">Finish</button>
+          </div>
+          <p id="ws-status" class="ws-status" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
          VIEW 5: Workspace Analytics / Live Activity Modal
          ==================================================================== -->
     <section class="card usage-panel" id="usage-panel" hidden aria-labelledby="usage-heading">
@@ -2096,8 +2280,8 @@
           <h2 id="usage-heading" style="margin: 4px 0 0;">Live Tool Activity</h2>
         </div>
         <div class="usage-total">
-          <span><strong id="usage-online">—</strong>Online Now</span>
-          <span><strong id="usage-total">—</strong>Total Uses</span>
+          <span><strong id="usage-online">-</strong>Online Now</span>
+          <span><strong id="usage-total">-</strong>Total Uses</span>
         </div>
       </div>
       <div class="payroll-table-wrap">
@@ -2112,23 +2296,23 @@
           <tbody>
             <tr>
               <th scope="row">Chat Formatter</th>
-              <td id="online-chat-formatter">—</td>
-              <td id="uses-chat-formatter">—</td>
+              <td id="online-chat-formatter">-</td>
+              <td id="uses-chat-formatter">-</td>
             </tr>
             <tr>
               <th scope="row">PIF Quote</th>
-              <td id="online-pif-quote">—</td>
-              <td id="uses-pif-quote">—</td>
+              <td id="online-pif-quote">-</td>
+              <td id="uses-pif-quote">-</td>
             </tr>
             <tr>
               <th scope="row">Pay Off Script</th>
-              <td id="online-pay-off">—</td>
-              <td id="uses-pay-off">—</td>
+              <td id="online-pay-off">-</td>
+              <td id="uses-pay-off">-</td>
             </tr>
             <tr>
               <th scope="row">Payroll Deposit Finder</th>
-              <td id="online-payroll-deposits">—</td>
-              <td id="uses-payroll-deposits">—</td>
+              <td id="online-payroll-deposits">-</td>
+              <td id="uses-payroll-deposits">-</td>
             </tr>
           </tbody>
         </table>
@@ -2285,7 +2469,7 @@
         <button class="command-item" data-action="open-faqs" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span>Customer FAQs (18 Canned Responses)</span>
+            <span>Customer FAQs (23 Canned Responses)</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
         </button>

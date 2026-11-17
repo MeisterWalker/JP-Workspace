@@ -35,7 +35,7 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   const { api } = loadApp();
   assert.equal(api.epicNotesData.length, 62);
   assert.equal(api.availableEpicNotes.length, 49);
-  assert.equal(api.customerFaqsData.length, 18);
+  assert.equal(api.customerFaqsData.length, 23);
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
 test('theme controller toggles and persists both themes', () => {
@@ -88,6 +88,31 @@ test('FAQ search returns relevant results and supports category filtering', () =
   const military = api.searchFaqs('military');
   assert.ok(military.length > 0);
   assert.match(JSON.stringify(military), /military/i);
+  const installment = api.searchFaqs('installment loan');
+  assert.ok(installment.some(faq => faq.id === 'faq-installment-loan'));
+  const installmentFaq = installment.find(faq => faq.id === 'faq-installment-loan');
+  assert.match(installmentFaq.answer, /The term of the loan may vary but is typically 10-16 months\./);
+  assert.match(installmentFaq.answer, /Examples of Installment Loans: Auto Loans, Mortgage Loans, Student Loans$/);
+  const verify = api.searchFaqs('verify');
+  const verifyFaq = verify.find(faq => faq.id === 'faq-verify');
+  assert.ok(verifyFaq);
+  assert.equal(verifyFaq.question, 'Why/What is verified?');
+  assert.match(verifyFaq.answer, /Employment, Income, and Pay-dates\./);
+  assert.match(verifyFaq.answer, /"Does this help answer your question\?"$/);
+  const approvedByPhrase = api.searchFaqs('already approved').find(faq => faq.id === 'faq-already-approved');
+  const approvedByDocs = api.searchFaqs('signing the loan documents').find(faq => faq.id === 'faq-already-approved');
+  assert.ok(approvedByPhrase && approvedByDocs && approvedByPhrase.id === approvedByDocs.id);
+  assert.equal(approvedByPhrase.question, 'I thought I was already approved for the loan?');
+  assert.match(approvedByPhrase.answer, /Pre-Approved based on the information/);
+  assert.match(approvedByPhrase.answer, /The contract is not binding until your loan is finalized and processed\./);
+  const storingFaq = api.searchFaqs('storing customer information').find(faq => faq.id === 'faq-storing-customer-info');
+  assert.ok(storingFaq);
+  assert.equal(storingFaq.question, 'Storing Customer Information');
+  assert.equal(storingFaq.answer, 'Financial service companies are required to retain application information in accordance with Federal law. For this reason, we are unable to remove your information from our system.');
+  const qualificationsFaq = api.searchFaqs('qualifications').find(faq => faq.id === 'faq-qualifications');
+  assert.ok(qualificationsFaq);
+  assert.equal(qualificationsFaq.question, 'Qualifications');
+  assert.equal(qualificationsFaq.answer, 'To be eligible for a loan you need to be at least 18 years old, have a valid checking account registered in your name, and an active source of income.');
   assert.ok(api.searchFaqs('', 'Payments & Payoffs').every(faq => faq.category === 'Payments & Payoffs'));
 });
 test('financial cents and fee adjustment calculations remain exact', () => {
@@ -445,7 +470,7 @@ test('payroll finder entry lives exclusively under the Phone Desk subnav', () =>
   assert.match(phone, /id="tab-phone-payroll"/);
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
-  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
+  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 5);
   assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
   assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
@@ -548,18 +573,20 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 5, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, and Top Up\'s options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 6, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, Top Up, and Follow Up options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
-  assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers — Terms &amp; Conditions &amp; Notation<\/option>/);
-  assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations — Terms &amp; Conditions &amp; Notation<\/option>/);
-  assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure — Script &amp; Notation<\/option>/);
-  assert.match(cannedSelect[0], /<option value="top-up">Top Up's — Terms &amp; Conditions &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(5\)</);
+  assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure - Script &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation<\/option>/);
+  assert.match(cannedSelect[0], /<option value="follow-up">Follow Up Times \/ Numbers - EpicLoan Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(6\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
   assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
   assert.match(payoffSection, /data-chat-cat="top-up"[^>]*>Top Up's \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="follow-up"[^>]*>Follow Up Times \/ Numbers \(1\)</);
   assert.match(payoffSection, /<select[^>]*id="quote-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>[\s\S]*?<option value="Y">Y \(Yes\)<\/option>[\s\S]*?<option value="N">N \(No\)<\/option>[\s\S]*?<\/select>/);
   assert.match(payoffSection, /id="quote-output"[^>]*class="quote-output-textarea"/);
   assert.match(style, /\.quote-output-textarea\s*\{[^}]*min-height:\s*98px;/);
@@ -1156,7 +1183,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(5\)</);
+  assert.match(html, />All \(6\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -1882,4 +1909,542 @@ test("Top Up's Terms & Conditions script, auto-total calculation, gated notation
   assert.equal(els['top-up-view'].hidden, false);
   assert.equal(els['tu-total-new-loan'].value, '$775.00');
   assert.equal(els['tu-followup-time'].value, '10:00PM');
+});
+
+// ---------------------------------------------------------------------------
+// Five9 Worksheet (Phone Desk only)
+// ---------------------------------------------------------------------------
+function makeWsEl(extra = {}) {
+  const classes = new Set();
+  const attributes = {};
+  return {
+    hidden: true, value: '', checked: false, disabled: false, innerHTML: '', textContent: '',
+    attributes,
+    classList: {
+      toggle(c, on) { (on === undefined ? !classes.has(c) : on) ? classes.add(c) : classes.delete(c); },
+      contains: c => classes.has(c), add: c => classes.add(c), remove: c => classes.delete(c)
+    },
+    setAttribute(k, v) { attributes[k] = String(v); }, addEventListener() { }, focus() { },
+    ...extra
+  };
+}
+
+function loadWorksheetHarness() {
+  const ids = [
+    'homeview', 'bankview', 'view-bank-directory', 'notesview', 'faqview', 'formatview', 'payoffview',
+    'brandsview', 'payrollview', 'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
+    'tab-phone-notes', 'tab-phone-faqs', 'tab-phone-brands', 'tab-phone-payroll', 'tab-phone-worksheet',
+    'tab-chat-formatter', 'tab-chat-payoff', 'desk-phone-btn', 'desk-chat-btn', 'desk-home-btn',
+    'ws-mode-inbound', 'ws-mode-outbound', 'ws-first-name-field', 'ws-cue', 'ws-outbound-rapport', 'ws-verify-legend',
+    'ws-agent-name', 'ws-first-name', 'ws-greeting-line', 'ws-verify-progress', 'ws-next', 'ws-back', 'ws-finish',
+    'ws-status', 'ws-copy-greeting', 'ws-verify-name', 'ws-verify-email', 'ws-verify-phone', 'ws-verify-ssn'
+  ];
+  const els = {};
+  ids.forEach(id => { els[id] = makeWsEl(); });
+  els['ws-brand'] = makeWsEl({ options: [], add(o) { this.options.push(o); if (!this.value) this.value = o.value; } });
+  const radios = ['next', 'no-ssn', 'customer-faqs', 'fast-forward', 'supervisor-request', 'tc-loan-origination',
+    'tc-loan-transfers', 'tc-top-ups', 'tc-auto-fund', 'voicemail', 'wire-transfer']
+    .map(v => { const r = makeWsEl({ value: v }); els[`ws-action-${v}`] = r; return r; });
+  const h = loadApp(els);
+  h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
+  h.context.document.querySelector = sel => (sel.includes(':checked') ? radios.find(r => r.checked) || null : null);
+  return { ...h, els, radios };
+}
+
+test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outbound toggle, and no PII inputs', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const phone = html.slice(html.indexOf('id="subnav-phone"'), html.indexOf('id="subnav-chat"'));
+  const chat = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
+  assert.match(phone, /id="tab-phone-worksheet"[\s\S]*Five9 Worksheet/);
+  assert.doesNotMatch(chat, /worksheet/i, 'Chat Desk subnav must not expose the worksheet');
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
+
+  const start = html.indexOf('<section id="worksheetview"');
+  assert.ok(start > 0, '#worksheetview exists');
+  const view = html.slice(start, html.indexOf('</section>', start));
+  assert.match(view, /aria-labelledby="ws-step-title"/);
+  assert.match(view, /id="ws-mode-inbound"[^>]*aria-pressed="true"[^>]*>Inbound \(Default\)/);
+  assert.match(view, /id="ws-mode-outbound"[^>]*aria-pressed="false"[^>]*>Outbound/);
+  assert.match(view, /Agent&#39;s Phone Name/);
+  assert.match(view, /id="ws-first-name-field"[^>]*hidden/);
+  assert.match(view, /\(1\/107\)[\s\S]*Customer Greeting/);
+  assert.match(view, /id="ws-cue"[^>]*>\(wait for customer concerns\)/);
+  assert.match(view, /id="ws-outbound-rapport"[^>]*hidden[\s\S]*Hello, how are you doing today\? I am calling to finalize your loan application\. Is now a good time for you\?/);
+  assert.match(view, /id="ws-verify-legend">Alright, &ldquo;For security reasons I need to verify your identity first\.&rdquo;/);
+  assert.match(view, /May I please have your <strong>First<\/strong> and <strong>Last<\/strong> name as it appears on your account\?/);
+  assert.match(view, /Can you provide the email address\?/);
+  assert.match(view, /Can you provide the cell phone number on your application\?/);
+  assert.match(view, /Please confirm the last 4 digits of your SSN\./);
+  const labels = ['Next', 'I dont want to give my SSN', 'Customer FAQ&#39;s', 'Fast Forward', 'Supervisor Request',
+    'Terms &amp; Conditions - Loan Origination / New Terms', 'Terms &amp; Conditions - Loan Transfers',
+    'Terms &amp; Conditions - Top Up&#39;s', 'Terms &amp; Conditions - Auto Fund', 'Voicemail', 'Wire Transfer'];
+  for (const label of labels) assert.ok(view.includes(`<span>${label}</span>`), `disposition "${label}" present`);
+  assert.equal((view.match(/name="ws-action"/g) || []).length, 11);
+  assert.match(view, /<legend>Next action<\/legend>/);
+  assert.match(view, /id="ws-back"[^>]*disabled/);
+  assert.match(view, /id="ws-next"[^>]*disabled/);
+  assert.match(view, /id="ws-finish"/);
+  assert.match(view, /id="ws-status"[^>]*aria-live="polite"/);
+
+  // Never collect SSN / email / phone values: no text-capable input may target them.
+  for (const [, tag] of view.matchAll(/(<input[^>]*>)/g)) {
+    if (/type="(checkbox|radio)"/.test(tag)) continue;
+    assert.doesNotMatch(tag, /id="[^"]*(ssn|email|phone)/, `${tag} must not capture SSN/email/phone`);
+  }
+});
+
+test('Five9 Worksheet greeting supports Inbound (default) and Outbound modes and flags the recording disclosure', () => {
+  const { api } = loadApp();
+  assert.equal(api.getWorksheetMode(), 'inbound');
+  assert.equal(api.FIVE9_WORKSHEET_ACTIONS.length, 11);
+  assert.equal(api.FIVE9_WORKSHEET_STEP.total, 107);
+  assert.equal(api.makeWorksheetGreeting({}),
+    "Thank you for calling (brand name), please be advised that this call may be monitored or recorded for training purposes. This is (Agent's Phone Name). How are you doing today?");
+  assert.equal(api.makeWorksheetGreeting({ agentName: ' Jane ', company: 'Minto Money' }),
+    'Thank you for calling Minto Money, please be advised that this call may be monitored or recorded for training purposes. This is Jane. How are you doing today?');
+  assert.equal(api.makeWorksheetGreeting({ mode: 'outbound', agentName: ' Jane ', company: 'Minto Money', firstName: 'Alex' }),
+    'Hi, this is Jane with Minto Money, please be advised that this call may be monitored or recorded for training purposes. May I speak with Alex?');
+  assert.equal(api.makeWorksheetGreeting({ mode: 'outbound' }),
+    'Hi, this is (Agent Name) with (Company Name), please be advised that this call may be monitored or recorded for training purposes. May I speak with (First Name)?');
+
+  const inboundHtml = api.makeWorksheetGreetingHtml({ agentName: '<script>x</script>', company: '' });
+  assert.doesNotMatch(inboundHtml, /<script>/);
+  assert.match(inboundHtml, /&lt;script&gt;/);
+  assert.match(inboundHtml, /<strong class="ws-compliance"><span class="sr-only">Required disclosure: <\/span>please be advised that this call may be monitored or recorded for training purposes\.<\/strong>/);
+  assert.match(inboundHtml, /ws-var ws-var--missing">\(brand name\)<\/strong>, /);
+  assert.match(inboundHtml, /Thank you for calling/);
+  assert.match(inboundHtml, /&lt;\/script&gt;<\/strong>\. How are you doing today\?/);
+
+  const outboundHtml = api.makeWorksheetGreetingHtml({ mode: 'outbound', agentName: 'Jane', company: 'Minto Money', firstName: '' });
+  assert.match(outboundHtml, /ws-var ws-var--missing">\(First Name\)/);
+  assert.match(outboundHtml, /Hi, this is/);
+});
+
+test('Five9 Worksheet routes via Phone Desk tab and #five9-worksheet hash without exposing Chat Desk', () => {
+  const { api, els, events, context } = loadWorksheetHarness();
+  api.routeTo('phone', 'worksheet');
+  assert.equal(els.worksheetview.hidden, false);
+  for (const id of ['notesview', 'faqview', 'brandsview', 'payrollview', 'formatview', 'payoffview', 'homeview']) {
+    assert.equal(els[id].hidden, true, `${id} hidden`);
+  }
+  assert.equal(els['tab-phone-worksheet'].classList.contains('active'), true);
+  assert.equal(els['tab-phone-payroll'].classList.contains('active'), false);
+  assert.equal(els['subnav-phone'].hidden, false);
+  assert.equal(els['subnav-chat'].hidden, true);
+  assert.equal(els['chat-session-bar'].hidden, true);
+  assert.equal(context.location.hash, '#five9-worksheet');
+
+  api.routeTo('phone', 'notes');
+  assert.equal(els.worksheetview.hidden, true);
+  context.location.hash = '#phone-worksheet';
+  events.hashchange();
+  assert.equal(els.worksheetview.hidden, false);
+  assert.equal(els['tab-phone-worksheet'].classList.contains('active'), true);
+});
+
+test('Five9 Worksheet Next is gated on a disposition and routes Customer FAQs to Phone Desk', () => {
+  const { api, els, radios } = loadWorksheetHarness();
+  api.updateFive9Worksheet();
+  assert.equal(els['ws-next'].disabled, true, 'Next disabled until a disposition is chosen');
+  radios.find(r => r.value === 'wire-transfer').checked = true;
+  api.updateFive9Worksheet();
+  assert.equal(els['ws-next'].disabled, false);
+  els['ws-next'].onclick();
+  assert.equal(els['ws-status'].textContent, '"Wire Transfer" step script not captured yet.');
+  assert.equal(api.handleWorksheetAction('next'), 'Step 2 script not captured yet.');
+  assert.equal(api.handleWorksheetAction('bogus'), 'Choose a next action first.');
+
+  api.handleWorksheetAction('customer-faqs');
+  assert.equal(els.faqview.hidden, false);
+  assert.equal(els.worksheetview.hidden, true);
+  assert.equal(els['subnav-chat'].hidden, true);
+});
+
+test('Five9 Worksheet persists only the agent name, switches Inbound/Outbound modes, and Finish clears customer state', () => {
+  const { api, els, radios, stored } = loadWorksheetHarness();
+  assert.equal(els['ws-brand'].options.length, 8, 'all 8 brands available as Company Name');
+  assert.equal(api.getWorksheetMode(), 'inbound');
+  assert.equal(els['ws-mode-inbound'].classList.contains('active'), true);
+  assert.equal(els['ws-mode-inbound'].attributes['aria-pressed'], 'true');
+  assert.equal(els['ws-mode-outbound'].classList.contains('active'), false);
+  assert.equal(els['ws-mode-outbound'].attributes['aria-pressed'], 'false');
+  assert.equal(els['ws-first-name-field'].hidden, true);
+  assert.equal(els['ws-outbound-rapport'].hidden, true);
+  assert.equal(els['ws-cue'].textContent, '(wait for customer concerns)');
+  assert.equal(els['ws-verify-legend'].textContent, 'Alright, \u201CFor security reasons I need to verify your identity first.\u201D');
+
+  els['ws-agent-name'].value = 'Jane';
+  els['ws-first-name'].value = 'Alexandria';
+  els['ws-verify-name'].checked = true;
+  els['ws-verify-ssn'].checked = true;
+  radios[0].checked = true;
+  const state = api.updateFive9Worksheet();
+  assert.equal(state.mode, 'inbound');
+  assert.equal(state.verified, 2);
+  assert.equal(els['ws-verify-progress'].textContent, '2/4 verified');
+  assert.match(els['ws-greeting-line'].innerHTML, /Thank you for calling[\s\S]*Minto Money<\/strong>,[\s\S]*This is[\s\S]*Jane<\/strong>\. How are you doing today\?/);
+  assert.equal(stored.jp_workspace_five9_ws_agent_v1, 'Jane');
+  assert.ok(!Object.values(stored).some(v => String(v).includes('Alexandria')), 'customer first name never persisted');
+
+  api.setWorksheetMode('outbound');
+  assert.equal(api.getWorksheetMode(), 'outbound');
+  assert.equal(els['ws-mode-inbound'].classList.contains('active'), false);
+  assert.equal(els['ws-mode-outbound'].classList.contains('active'), true);
+  assert.equal(els['ws-mode-outbound'].attributes['aria-pressed'], 'true');
+  assert.equal(els['ws-first-name-field'].hidden, false);
+  assert.equal(els['ws-outbound-rapport'].hidden, false);
+  assert.equal(els['ws-cue'].textContent, 'Once customer is on the line:');
+  assert.equal(els['ws-verify-legend'].textContent, '\u201CFor security reasons I need to verify your identity.\u201D');
+  assert.match(els['ws-greeting-line'].innerHTML, /Hi, this is[\s\S]*Jane[\s\S]*Minto Money[\s\S]*Alexandria/);
+
+  api.setWorksheetMode('inbound');
+  assert.equal(api.getWorksheetMode(), 'inbound');
+  assert.equal(els['ws-first-name-field'].hidden, true);
+  assert.equal(els['ws-outbound-rapport'].hidden, true);
+  assert.equal(els['ws-cue'].textContent, '(wait for customer concerns)');
+
+  assert.equal(api.resetFive9Worksheet(), 'Worksheet reset.');
+  assert.equal(els['ws-first-name'].value, '');
+  assert.equal(els['ws-verify-name'].checked, false);
+  assert.equal(els['ws-verify-ssn'].checked, false);
+  assert.equal(radios[0].checked, false);
+  assert.equal(els['ws-next'].disabled, true);
+  assert.equal(els['ws-agent-name'].value, 'Jane', 'agent name kept after Finish');
+  assert.equal(els['ws-verify-progress'].textContent, '0/4 verified');
+});
+
+
+test('Chat Desk Follow Up Times / Numbers notation includes extra details field box and 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'follow-up-view', 'fu-time', 'fu-numbers', 'fu-details',
+    'copy-fu-notation', 'fu-notation-blocker-banner', 'fu-notation-output', 'fu-notation-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const listeners = {};
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'INPUT') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, hidden: false, disabled: false, dataset: {}, textContent: '', innerHTML: '',
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener(name, fn) { (listeners[id] ||= {})[name] = fn; },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('follow-up-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-search', '', 'INPUT');
+  makeNode('chat-canned-search-clear', '', 'BUTTON');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+  makeNode('fu-time', '', 'SELECT');
+  makeNode('fu-numbers', '', 'INPUT');
+  makeNode('fu-details', '', 'TEXTAREA');
+  makeNode('copy-fu-notation', '', 'BUTTON');
+  makeNode('fu-notation-blocker-banner', '', 'DIV');
+  makeNode('fu-notation-output', '', 'TEXTAREA');
+  makeNode('fu-notation-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'follow-up'), true);
+  assert.equal(api.makeFollowUpNotation({
+    followUpTime: '09:00PM',
+    followUpNumbers: '4, 6, 8,',
+    details: 'Cx decided to call us later as she needed time to think on it first.'
+  }), [
+    'FOLLOW UP TIMES / NUMBERS',
+    'Follow Up Time Set to: 09:00PM',
+    'Follow Up Numbers needed to Complete Loan: 4, 6, 8,',
+    'Cx decided to call us later as she needed time to think on it first.'
+  ].join('\n'));
+
+  api.setChatActiveScript('follow-up');
+  assert.equal(els['follow-up-view'].hidden, false);
+  assert.equal(els['copy-fu-notation'].disabled, true);
+  assert.equal(els['fu-time'].classList.contains('is-field-guided'), true);
+  assert.equal(els['fu-numbers'].classList.contains('is-field-missing'), true);
+
+  els['fu-time'].value = '09:00PM';
+  api.updateFollowUp();
+  assert.equal(els['copy-fu-notation'].disabled, true);
+  assert.equal(els['fu-numbers'].classList.contains('is-field-guided'), true);
+
+  els['fu-numbers'].value = '4, 6, 8,';
+  api.updateFollowUp();
+  assert.equal(els['copy-fu-notation'].disabled, false);
+  assert.deepEqual(els['fu-notation-output'].value.split('\n'), [
+    'FOLLOW UP TIMES / NUMBERS',
+    'Follow Up Time Set to: 09:00PM',
+    'Follow Up Numbers needed to Complete Loan: 4, 6, 8,'
+  ]);
+
+  els['fu-details'].value = 'Cx decided to call us later as she needed time to think on it first.';
+  api.updateFollowUp();
+  assert.deepEqual(els['fu-notation-output'].value.split('\n'), [
+    'FOLLOW UP TIMES / NUMBERS',
+    'Follow Up Time Set to: 09:00PM',
+    'Follow Up Numbers needed to Complete Loan: 4, 6, 8,',
+    'Cx decided to call us later as she needed time to think on it first.'
+  ]);
+
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 keeps Follow Up data
+  api.switchChatSlot(1);
+  assert.equal(els['fu-time'].value, '');
+  assert.equal(els['fu-numbers'].value, '');
+  assert.equal(els['fu-details'].value, '');
+
+  api.switchChatSlot(0);
+  assert.equal(els['follow-up-view'].hidden, false);
+  assert.equal(els['fu-time'].value, '09:00PM');
+  assert.equal(els['fu-numbers'].value, '4, 6, 8,');
+  assert.equal(els['fu-details'].value, 'Cx decided to call us later as she needed time to think on it first.');
+});
+
+
+test('EPIC Notes browse view spans full workbench width, exposes Quick Launch pills, and updates template count', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  assert.match(style, /\.notes-browse-view\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*max-height:/s);
+  assert.match(style, /\.notes-browse-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(235px,\s*1fr\)\);/s);
+
+  for (const id of ['notes-quick-picks', 'notes-browse-count']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  for (const noteId of [
+    'note-pay-in-full', 'note-pif-quote-pending-existing', 'note-follow-up-times-numbers',
+    'note-loan-origination', 'note-loan-transfer', 'note-top-up-agent-portal',
+    'note-rescind-processed', 'note-general-questions'
+  ]) {
+    assert.match(html, new RegExp(`class="notes-quick-pill"[^>]*data-note-id="${noteId}"`));
+  }
+
+  const cards = [];
+  const makeSimpleEl = (extra = {}) => ({
+    hidden: false, value: '', textContent: '', innerHTML: '', children: [],
+    classList: { toggle() { }, add() { }, remove() { }, contains() { return false; } },
+    setAttribute() { }, addEventListener() { }, scrollTo() { },
+    replaceChildren() { this.children.length = 0; },
+    appendChild(el) { this.children.push(el); return el; },
+    ...extra
+  });
+  const els = {
+    'notes-browse-view': makeSimpleEl(),
+    'notes-browse-empty': makeSimpleEl({ hidden: true }),
+    'notes-browse-count': makeSimpleEl(),
+    'notes-input-pane': makeSimpleEl(),
+    'notes-output-pane': makeSimpleEl(),
+    'btn-notes-back-browse': makeSimpleEl(),
+    'note-example': makeSimpleEl(),
+    'note-copy-title-top': makeSimpleEl(),
+    'note-reset': makeSimpleEl()
+  };
+  const { api, context } = loadApp(els);
+  context.document.createElement = () => makeSimpleEl({ dataset: {} });
+  els['notes-browse-grid'] = { hidden: false, replaceChildren() { cards.length = 0; }, appendChild(c) { cards.push(c); } };
+  els['notes-template-select'] = makeSimpleEl();
+
+  api.showNotesBrowseView(api.availableEpicNotes);
+  assert.equal(els['notes-browse-count'].textContent, '49 templates');
+  assert.equal(cards.length, 49);
+
+  api.showNotesBrowseView([api.availableEpicNotes[0]]);
+  assert.equal(els['notes-browse-count'].textContent, '1 template');
+  assert.equal(cards.length, 1);
+});
+
+
+test('Switching to Chat Desk defaults to Script/Canned Response & Epic Notes (#payoffview)', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const chatSubnav = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
+  assert.ok(chatSubnav.indexOf('id="tab-chat-payoff"') < chatSubnav.indexOf('id="tab-chat-formatter"'),
+    '#tab-chat-payoff must appear first in #subnav-chat');
+  assert.match(chatSubnav, /<button class="subnav-tab active" id="tab-chat-payoff"/);
+  assert.match(chatSubnav, /<button class="subnav-tab" id="tab-chat-formatter"/);
+
+  const { api, els, events, context } = loadWorksheetHarness();
+  assert.equal(api.getChatSessionState().slots[0].section, 'payoff');
+
+  els['desk-chat-btn'].onclick();
+  assert.equal(els.payoffview.hidden, false);
+  assert.equal(els.formatview.hidden, true);
+  assert.equal(els['tab-chat-payoff'].classList.contains('active'), true);
+  assert.equal(els['tab-chat-formatter'].classList.contains('active'), false);
+  assert.equal(context.location.hash, '#pay-off');
+
+  context.location.hash = '#chat-formatter';
+  events.hashchange();
+  assert.equal(els.formatview.hidden, false);
+  assert.equal(els.payoffview.hidden, true);
+  assert.equal(els['tab-chat-formatter'].classList.contains('active'), true);
+
+  context.location.hash = '#chat-desk';
+  events.hashchange();
+  assert.equal(els.payoffview.hidden, false);
+  assert.equal(els.formatview.hidden, true);
+  assert.equal(els['tab-chat-payoff'].classList.contains('active'), true);
+});
+
+test('Website source files contain zero em-dash characters', () => {
+  const sourceFiles = [
+    'index.html',
+    'app.js',
+    'style.css',
+    'bank-lookup-ui.js',
+    'bank-lookup-service.js'
+  ];
+  const emDashPattern = /\u2014|&mdash;|&#8212;|&#x2014;/i;
+  for (const relPath of sourceFiles) {
+    const content = fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
+    assert.equal(emDashPattern.test(content), false, `${relPath} must not contain em-dash characters`);
+  }
+});
+
+test('Chat Desk header unifies script selector, search, collapsible category pills, and brand toolbar', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  const subnavMetaSlice = html.slice(html.indexOf('class="subnav-meta"'), html.indexOf('id="chat-session-bar"'));
+  assert.match(subnavMetaSlice, /id="tool-activity"/);
+  const mainTopSlice = html.slice(html.indexOf('id="main-content"'), html.indexOf('id="homeview"'));
+  assert.doesNotMatch(mainTopSlice, /id="tool-activity"/);
+
+  const headerStart = html.indexOf('class="workbench-header notes-header chat-canned-header"');
+  assert.ok(headerStart !== -1, 'Unified .chat-canned-header must exist');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  assert.match(headerSlice, /class="chat-canned-top-row"[\s\S]*id="chat-canned-select"[\s\S]*class="chat-canned-search-controls"[\s\S]*id="chat-canned-search"[\s\S]*id="chat-canned-cats-toggle"/);
+  assert.match(headerSlice, /id="chat-canned-cats-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="chat-canned-cats"/);
+  assert.match(headerSlice, /id="payoff-brand-toolbar"[\s\S]*id="pay-brand"/);
+
+  assert.match(style, /\.chat-canned-header\s+\.notes-cat-chips\s*\{[^}]*display:\s*none;/s);
+  assert.match(style, /\.chat-canned-header\s+\.notes-cat-chips\.is-open\s*\{[^}]*display:\s*flex;/s);
+  assert.match(style, /\.chat-canned-header\s+\.docked-brand-toolbar\s*\{/);
+
+  const makeToggleNode = (initialAttrs = {}) => {
+    const classes = new Set();
+    const attrs = { ...initialAttrs };
+    return {
+      dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; }
+    };
+  };
+
+  const els = {
+    'chat-canned-cats': makeToggleNode(),
+    'chat-canned-cats-toggle': makeToggleNode({ 'aria-expanded': 'false' })
+  };
+
+  loadApp(els);
+
+  assert.equal(typeof els['chat-canned-cats-toggle'].onclick, 'function');
+  assert.equal(els['chat-canned-cats'].classList.contains('is-open'), false);
+  assert.equal(els['chat-canned-cats-toggle'].getAttribute('aria-expanded'), 'false');
+
+  els['chat-canned-cats-toggle'].onclick();
+  assert.equal(els['chat-canned-cats'].classList.contains('is-open'), true);
+  assert.equal(els['chat-canned-cats-toggle'].getAttribute('aria-expanded'), 'true');
+  assert.equal(els['chat-canned-cats-toggle'].classList.contains('active'), true);
+
+  els['chat-canned-cats-toggle'].onclick();
+  assert.equal(els['chat-canned-cats'].classList.contains('is-open'), false);
+  assert.equal(els['chat-canned-cats-toggle'].getAttribute('aria-expanded'), 'false');
+  assert.equal(els['chat-canned-cats-toggle'].classList.contains('active'), false);
+});
+
+test('Phone Desk EPIC Notes and Customer FAQs headers use compact command bar with collapsible category pills', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  const notesHeaderStart = html.indexOf('class="workbench-header notes-header phone-notes-header"');
+  assert.ok(notesHeaderStart !== -1, 'Compact .phone-notes-header must exist');
+  const notesHeaderSlice = html.slice(notesHeaderStart, html.indexOf('</header>', notesHeaderStart));
+  assert.match(notesHeaderSlice, /class="notes-command-top-row"[\s\S]*id="notes-template-select"[\s\S]*class="notes-search-controls"[\s\S]*id="notes-search-input"[\s\S]*id="notes-cats-toggle"[\s\S]*class="pane-actions notes-top-actions"[\s\S]*id="notes-paste-epicloan"/);
+  assert.match(notesHeaderSlice, /id="notes-cats-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="notes-cat-chips"/);
+  assert.match(notesHeaderSlice, /id="notes-cat-chips"/);
+
+  const faqHeaderStart = html.indexOf('<header class="workbench-header faq-header">');
+  assert.ok(faqHeaderStart !== -1, '.faq-header must exist');
+  const faqHeaderSlice = html.slice(faqHeaderStart, html.indexOf('</header>', faqHeaderStart));
+  assert.match(faqHeaderSlice, /class="faq-command-top-row"[\s\S]*id="faq-search-input"[\s\S]*id="faq-cats-toggle"[\s\S]*class="faq-header-meta"/);
+  assert.match(faqHeaderSlice, /id="faq-cats-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="faq-filter-chips"/);
+  assert.match(faqHeaderSlice, /id="faq-filter-chips"/);
+
+  assert.match(style, /\.phone-notes-header\s+\.notes-cat-chips\s*\{[^}]*display:\s*none;/s);
+  assert.match(style, /\.phone-notes-header\s+\.notes-cat-chips\.is-open\s*\{[^}]*display:\s*flex;/s);
+  assert.match(style, /\.faq-header\s+\.faq-filter-chips\s*\{[^}]*display:\s*none;/s);
+  assert.match(style, /\.faq-header\s+\.faq-filter-chips\.is-open\s*\{[^}]*display:\s*flex;/s);
+
+  const makeToggleNode = (initialAttrs = {}) => {
+    const classes = new Set();
+    const attrs = { ...initialAttrs };
+    return {
+      dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; }
+    };
+  };
+
+  const els = {
+    'notes-cat-chips': makeToggleNode(),
+    'notes-cats-toggle': makeToggleNode({ 'aria-expanded': 'false' }),
+    'faq-filter-chips': makeToggleNode(),
+    'faq-cats-toggle': makeToggleNode({ 'aria-expanded': 'false' })
+  };
+
+  loadApp(els);
+
+  for (const [btnId, drawerId] of [
+    ['notes-cats-toggle', 'notes-cat-chips'],
+    ['faq-cats-toggle', 'faq-filter-chips']
+  ]) {
+    assert.equal(typeof els[btnId].onclick, 'function');
+    assert.equal(els[drawerId].classList.contains('is-open'), false);
+    assert.equal(els[btnId].getAttribute('aria-expanded'), 'false');
+
+    els[btnId].onclick();
+    assert.equal(els[drawerId].classList.contains('is-open'), true);
+    assert.equal(els[btnId].getAttribute('aria-expanded'), 'true');
+    assert.equal(els[btnId].classList.contains('active'), true);
+
+    els[btnId].onclick();
+    assert.equal(els[drawerId].classList.contains('is-open'), false);
+    assert.equal(els[btnId].getAttribute('aria-expanded'), 'false');
+    assert.equal(els[btnId].classList.contains('active'), false);
+  }
 });
