@@ -354,6 +354,17 @@ function formatCurrencyOnBlur(value) {
   return normalized;
 }
 
+function normalizeManagedFeeInput(value) {
+  const stripped = String(value ?? '').trim().replace(/^\$\s*/, '');
+  if (/^n\/?a$/i.test(stripped)) return 'NA';
+  return normalizeCurrencyInput(value);
+}
+
+function isValidManagedFeeValue(value) {
+  const normalized = normalizeManagedFeeInput(value);
+  return normalized === 'NA' || hasCurrencyDigits(normalized);
+}
+
 function attachCurrencyInput(input) {
   if (!input || input.dataset?.currencyAttached === 'true') return;
   if (input.dataset) input.dataset.currencyAttached = 'true';
@@ -1135,6 +1146,7 @@ function responseMode(mode) {
   if ($('rescind-view')) $('rescind-view').hidden = true;
   if ($('top-up-view')) $('top-up-view').hidden = true;
   if ($('follow-up-view')) $('follow-up-view').hidden = true;
+  if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -1161,13 +1173,14 @@ const CHAT_CANNED_SCRIPTS = [
   { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
   { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
   { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
-  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' }
+  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' },
+  { id: 'skip-payment', label: 'Skip Payment - Courtesy Script & Notation', category: 'skip-payment', keywords: 'skip payment courtesy deferment schedule final payment next scheduled payment skip payment email sent' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -1180,6 +1193,7 @@ function setChatActiveScript(scriptId) {
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = false;
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
@@ -1191,6 +1205,7 @@ function setChatActiveScript(scriptId) {
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = false;
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
@@ -1202,6 +1217,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = false;
     if (typeof updateRescind === 'function') updateRescind();
@@ -1213,6 +1229,7 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = false;
     if (typeof updateTopUp === 'function') updateTopUp();
@@ -1224,10 +1241,23 @@ function setChatActiveScript(scriptId) {
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = false;
     if (typeof updateFollowUp === 'function') updateFollowUp();
     globalThis.JPUsage?.setTool('follow-up');
+  } else if (target === 'skip-payment') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = false;
+    if (typeof updateSkipPayment === 'function') updateSkipPayment();
+    globalThis.JPUsage?.setTool('skip-payment');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -1261,7 +1291,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
+      if (filtered[0].id === 'skip-payment' || /\bskip[\s-]*payment\b|\bskip\b|\bcourtesy\b/i.test(q)) {
+        setChatActiveScript('skip-payment');
+      } else if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
         setChatActiveScript('follow-up');
       } else if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
         setChatActiveScript('top-up');
@@ -1276,6 +1308,8 @@ function filterChatCannedScripts() {
       } else if (/\bpayoff\b|\bpay\s*off\b/i.test(q)) {
         responseMode('pay');
       }
+    } else if (activeChatCannedCat === 'skip-payment') {
+      setChatActiveScript('skip-payment');
     } else if (activeChatCannedCat === 'follow-up') {
       setChatActiveScript('follow-up');
     } else if (activeChatCannedCat === 'top-up') {
@@ -2343,6 +2377,252 @@ for (const id of ['fu-time', 'fu-numbers', 'fu-details']) {
 if ($('copy-fu-notation')) {
   $('copy-fu-notation').onclick = () => copyNotationOutput('fu-notation-output', 'copy-fu-notation', 'Copy Notation', 'follow-up');
 }
+
+// ─── Skip Payment - Courtesy Script & EpicLoan Notation Controller ───────────
+function formatSkipPaymentDate(dateStr) {
+  const raw = String(dateStr || '').trim();
+  if (!raw) return '';
+  if (responseDate(raw)) return responseDate(raw);
+  const usMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (usMatch) {
+    const month = Number(usMatch[1]);
+    const day = Number(usMatch[2]);
+    const rawYear = usMatch[3];
+    const year = rawYear.length === 2 ? 2000 + Number(rawYear) : Number(rawYear);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${String(year).slice(-2)}`;
+    }
+  }
+  return '';
+}
+
+function makeSkipPaymentScript({
+  origDate,
+  finalDate,
+  finalAmount,
+  nextDate,
+  nextAmount,
+  phone
+} = {}) {
+  const origFormatted = formatSkipPaymentDate(origDate);
+  const finalFormatted = formatSkipPaymentDate(finalDate);
+  const finalMoney = responseAmount(finalAmount);
+  const nextFormatted = formatSkipPaymentDate(nextDate);
+  const nextMoney = responseAmount(nextAmount);
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+
+  if (!origFormatted || !finalFormatted || !finalMoney || !nextFormatted || !nextMoney || !resolvedPhone) {
+    return '';
+  }
+
+  return `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. Your confirmation is required in order to process this request. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone}`;
+}
+
+function makeSkipPaymentNotation({
+  origDate,
+  courtesy = 'Y',
+  addedFinal = 'Y',
+  finalDate,
+  finalAmount,
+  advisedNext = 'Y',
+  emailSent = 'Y'
+} = {}) {
+  const origFormatted = formatSkipPaymentDate(origDate);
+  const finalFormatted = formatSkipPaymentDate(finalDate);
+  const finalMoney = responseAmount(finalAmount);
+  const courtesyVal = String(courtesy || '').trim();
+  const addedFinalVal = String(addedFinal || '').trim();
+  const advisedNextVal = String(advisedNext || '').trim();
+  const emailSentVal = String(emailSent || '').trim();
+
+  if (!origFormatted || !finalFormatted || !finalMoney || !courtesyVal || !addedFinalVal || !advisedNextVal || !emailSentVal) {
+    return '';
+  }
+
+  const lines = [
+    `Customer Requested to Skip Payment Date of: ${origFormatted}.`,
+    `Advised Payment Skipped is a one-time courtesy: ${courtesyVal}`,
+    `Advised Skip Payment is being Added to the Final Payment on: ${addedFinalVal} ${finalFormatted} for the amount of ${finalMoney}`,
+    `Advised Customer of the Next Payment Due Date and Amount: ${advisedNextVal}`,
+    `SKIP PAYMENT EMAIL SENT: ${emailSentVal}`
+  ];
+
+  return formatNotationWithTitle('SKIP PAYMENT', lines.join('\n'));
+}
+
+let spFinalOverridden = false;
+let spFinalAutoPopulated = false;
+
+function calculateSkipFinalPayment(lastRegInput, nextPaymentInput) {
+  const hasLast = hasCurrencyDigits(lastRegInput);
+  const hasNext = hasCurrencyDigits(nextPaymentInput);
+  const lastCents = hasLast ? parseCents(lastRegInput) : 0;
+  const nextCents = hasNext ? parseCents(nextPaymentInput) : 0;
+  const totalCents = lastCents + nextCents;
+  return {
+    hasLast,
+    hasNext,
+    hasAny: hasLast || hasNext,
+    lastCents,
+    nextCents,
+    totalCents,
+    formattedTotal: totalCents > 0 ? formatCurrency(totalCents) : '$'
+  };
+}
+
+function syncSkipPaymentFinalAmount() {
+  const finalEl = $('sp-final-amount');
+  const hintEl = $('sp-final-calc-hint');
+  const lastRegVal = $('sp-last-reg-amount')?.value;
+  const nextVal = $('sp-next-amount')?.value;
+  const calc = calculateSkipFinalPayment(lastRegVal, nextVal);
+
+  if (hintEl) {
+    hintEl.textContent = calc.hasLast
+      ? `Auto-sum: Last Reg (${formatCurrency(calc.lastCents)}) + Next Payment (${formatCurrency(calc.nextCents)}) = ${formatCurrency(calc.totalCents)}`
+      : 'Enter Last Regular Payment ($) to auto-add Next Scheduled Payment ($), or type Final Payment directly.';
+  }
+
+  if (!finalEl || spFinalOverridden) return;
+  if (calc.hasLast) {
+    finalEl.value = calc.formattedTotal;
+    spFinalAutoPopulated = true;
+  } else if (spFinalAutoPopulated) {
+    finalEl.value = '$';
+    spFinalAutoPopulated = false;
+  }
+}
+
+attachCurrencyInput($('sp-last-reg-amount'));
+attachCurrencyInput($('sp-final-amount'));
+attachCurrencyInput($('sp-next-amount'));
+
+function updateSkipPayment() {
+  syncSkipPaymentFinalAmount();
+
+  const origDate = $('sp-orig-date')?.value || '';
+  const finalDate = $('sp-final-date')?.value || '';
+  const finalAmount = $('sp-final-amount')?.value || '';
+  const nextDate = $('sp-next-date')?.value || '';
+  const nextAmount = $('sp-next-amount')?.value || '';
+  const phone = $('sp-phone')?.value || '';
+  const courtesy = $('sp-courtesy')?.value || 'Y';
+  const addedFinal = $('sp-added-final')?.value || 'Y';
+  const advisedNext = $('sp-advised-next')?.value || 'Y';
+  const emailSent = $('sp-email-sent')?.value || 'Y';
+
+  const script = makeSkipPaymentScript({
+    origDate,
+    finalDate,
+    finalAmount,
+    nextDate,
+    nextAmount,
+    phone
+  });
+  const notation = makeSkipPaymentNotation({
+    origDate,
+    courtesy,
+    addedFinal,
+    finalDate,
+    finalAmount,
+    advisedNext,
+    emailSent
+  });
+
+  if ($('sp-script-text')) {
+    $('sp-script-text').textContent = script || 'Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.';
+  }
+  if ($('copy-sp-script')) $('copy-sp-script').disabled = !script;
+
+  if ($('sp-notation-output')) $('sp-notation-output').value = notation;
+  if ($('copy-sp-notation')) $('copy-sp-notation').disabled = !notation;
+  if ($('sp-notation-status')) {
+    $('sp-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete the Skip Payment fields on the left to generate the notation.';
+  }
+
+  const requiredFields = [
+    { el: $('sp-orig-date'), label: 'Original / Requested Skip Payment Date', valid: Boolean(formatSkipPaymentDate(origDate)) },
+    { el: $('sp-final-date'), label: 'Last / Final Payment Date on Schedule', valid: Boolean(formatSkipPaymentDate(finalDate)) },
+    { el: $('sp-final-amount'), label: 'Final Payment Amount ($)', valid: Boolean(responseAmount(finalAmount)) },
+    { el: $('sp-next-date'), label: 'Next Scheduled Payment Date', valid: Boolean(formatSkipPaymentDate(nextDate)) },
+    { el: $('sp-next-amount'), label: 'Next Scheduled Payment Amount ($)', valid: Boolean(responseAmount(nextAmount)) },
+    { el: $('sp-phone'), label: 'Customer Service Phone', valid: Boolean(String(phone || '').trim()) },
+    { el: $('sp-courtesy'), label: 'Advised Payment Skipped is a one-time courtesy', valid: Boolean(courtesy) },
+    { el: $('sp-added-final'), label: 'Advised Skip Payment is being Added to the Final Payment', valid: Boolean(addedFinal) },
+    { el: $('sp-advised-next'), label: 'Advised Customer of the Next Payment Due Date and Amount', valid: Boolean(advisedNext) },
+    { el: $('sp-email-sent'), label: 'SKIP PAYMENT EMAIL SENT', valid: Boolean(emailSent) }
+  ];
+  const missing = syncRequiredFieldHighlights($('skip-payment-view'), requiredFields);
+  const scriptElSet = new Set([
+    $('sp-orig-date'), $('sp-final-date'), $('sp-final-amount'),
+    $('sp-next-date'), $('sp-next-amount'), $('sp-phone')
+  ]);
+  const notationElSet = new Set([
+    $('sp-orig-date'), $('sp-final-date'), $('sp-final-amount'),
+    $('sp-courtesy'), $('sp-added-final'), $('sp-advised-next'), $('sp-email-sent')
+  ]);
+  renderBlockerBanner($('sp-script-blocker-banner'), missing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('sp-notation-blocker-banner'), missing.filter(m => notationElSet.has(m.el)));
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+if ($('sp-last-reg-amount')) {
+  const handleSpLastRegChange = () => {
+    spFinalOverridden = false;
+    updateSkipPayment();
+  };
+  $('sp-last-reg-amount').addEventListener('input', handleSpLastRegChange);
+  $('sp-last-reg-amount').addEventListener('change', handleSpLastRegChange);
+}
+
+if ($('sp-next-amount')) {
+  const handleSpNextAmountChange = () => {
+    if (hasCurrencyDigits($('sp-last-reg-amount')?.value)) {
+      spFinalOverridden = false;
+    }
+    updateSkipPayment();
+  };
+  $('sp-next-amount').addEventListener('input', handleSpNextAmountChange);
+  $('sp-next-amount').addEventListener('change', handleSpNextAmountChange);
+}
+
+if ($('sp-final-amount')) {
+  $('sp-final-amount').addEventListener('input', () => {
+    spFinalOverridden = hasCurrencyDigits($('sp-final-amount')?.value);
+    spFinalAutoPopulated = false;
+    updateSkipPayment();
+  });
+  $('sp-final-amount').addEventListener('change', updateSkipPayment);
+}
+
+for (const id of [
+  'sp-orig-date', 'sp-final-date', 'sp-next-date',
+  'sp-phone', 'sp-courtesy', 'sp-added-final', 'sp-advised-next', 'sp-email-sent'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateSkipPayment);
+    $(id).addEventListener('change', updateSkipPayment);
+  }
+}
+
+if ($('copy-sp-script')) {
+  $('copy-sp-script').onclick = async () => {
+    const text = $('sp-script-text')?.textContent?.trim();
+    if (!text || $('copy-sp-script').disabled) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy('skip-payment');
+    $('copy-sp-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-sp-script')) $('copy-sp-script').textContent = 'Copy Script'; }, 1600);
+  };
+}
+if ($('copy-sp-notation')) {
+  $('copy-sp-notation').onclick = () => copyNotationOutput('sp-notation-output', 'copy-sp-notation', 'Copy Notation', 'skip-payment');
+}
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
@@ -2708,7 +2988,9 @@ function syncBrandQuickRefStrips(brand) {
   const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
+  if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
+  if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
@@ -3080,7 +3362,20 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     tuFollowUpTime: '',
     fuTime: '',
     fuNumbers: '',
-    fuDetails: ''
+    fuDetails: '',
+    spOrigDate: '',
+    spFinalDate: '',
+    spLastRegAmount: '$',
+    spFinalAmount: '$',
+    spFinalOverridden: false,
+    spFinalAutoPopulated: false,
+    spNextDate: '',
+    spNextAmount: '$',
+    spPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    spCourtesy: 'Y',
+    spAddedFinal: 'Y',
+    spAdvisedNext: 'Y',
+    spEmailSent: 'Y'
   };
 }
 
@@ -3142,7 +3437,14 @@ function isChatSlotPopulated(slot) {
     slot.activeScript === 'follow-up' ||
     String(slot.fuTime || '').trim() ||
     String(slot.fuNumbers || '').trim() ||
-    String(slot.fuDetails || '').trim()
+    String(slot.fuDetails || '').trim() ||
+    slot.activeScript === 'skip-payment' ||
+    String(slot.spOrigDate || '').trim() ||
+    String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spLastRegAmount) ||
+    hasCurrencyDigits(slot.spFinalAmount) ||
+    String(slot.spNextDate || '').trim() ||
+    hasCurrencyDigits(slot.spNextAmount)
   );
 }
 
@@ -3171,24 +3473,32 @@ function formatChatSlotSummary(slot) {
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
     Boolean(slot.payAdjustmentConfirmed) ||
-    String(slot.raw || '').trim()
+    String(slot.raw || '').trim() ||
+    String(slot.spOrigDate || '').trim() ||
+    String(slot.spFinalDate || '').trim() ||
+    hasCurrencyDigits(slot.spLastRegAmount) ||
+    hasCurrencyDigits(slot.spFinalAmount) ||
+    String(slot.spNextDate || '').trim() ||
+    hasCurrencyDigits(slot.spNextAmount)
   );
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'follow-up'
-    ? 'Follow Up'
-    : slot.activeScript === 'top-up'
-      ? "Top Up's"
-      : slot.activeScript === 'rescind'
-        ? 'Rescind'
-        : slot.activeScript === 'loan-originations'
-          ? 'Loan Origination'
-          : slot.activeScript === 'loan-transfers'
-            ? 'Loan Transfer'
-            : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
-              ? 'Formatter'
-              : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
+  const modeLabel = slot.activeScript === 'skip-payment'
+    ? 'Skip Payment'
+    : slot.activeScript === 'follow-up'
+      ? 'Follow Up'
+      : slot.activeScript === 'top-up'
+        ? "Top Up's"
+        : slot.activeScript === 'rescind'
+          ? 'Rescind'
+          : slot.activeScript === 'loan-originations'
+            ? 'Loan Origination'
+            : slot.activeScript === 'loan-transfers'
+              ? 'Loan Transfer'
+              : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
+                ? 'Formatter'
+                : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
   const name = String(slot.payName || '').trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
@@ -3298,7 +3608,20 @@ function snapshotActiveChatSlot() {
     tuFollowUpTime: $('tu-followup-time') ? $('tu-followup-time').value : prev.tuFollowUpTime,
     fuTime: $('fu-time') ? $('fu-time').value : prev.fuTime,
     fuNumbers: $('fu-numbers') ? $('fu-numbers').value : prev.fuNumbers,
-    fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails
+    fuDetails: $('fu-details') ? $('fu-details').value : prev.fuDetails,
+    spOrigDate: $('sp-orig-date') ? $('sp-orig-date').value : prev.spOrigDate,
+    spFinalDate: $('sp-final-date') ? $('sp-final-date').value : prev.spFinalDate,
+    spLastRegAmount: $('sp-last-reg-amount') ? $('sp-last-reg-amount').value : prev.spLastRegAmount,
+    spFinalAmount: $('sp-final-amount') ? $('sp-final-amount').value : prev.spFinalAmount,
+    spFinalOverridden: Boolean(spFinalOverridden),
+    spFinalAutoPopulated: Boolean(spFinalAutoPopulated),
+    spNextDate: $('sp-next-date') ? $('sp-next-date').value : prev.spNextDate,
+    spNextAmount: $('sp-next-amount') ? $('sp-next-amount').value : prev.spNextAmount,
+    spPhone: $('sp-phone') ? $('sp-phone').value : prev.spPhone,
+    spCourtesy: $('sp-courtesy') ? $('sp-courtesy').value : (prev.spCourtesy || 'Y'),
+    spAddedFinal: $('sp-added-final') ? $('sp-added-final').value : (prev.spAddedFinal || 'Y'),
+    spAdvisedNext: $('sp-advised-next') ? $('sp-advised-next').value : (prev.spAdvisedNext || 'Y'),
+    spEmailSent: $('sp-email-sent') ? $('sp-email-sent').value : (prev.spEmailSent || 'Y')
   };
   persistChatSlots();
 }
@@ -3404,7 +3727,21 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('fu-numbers')) $('fu-numbers').value = slot.fuNumbers ?? '';
     if ($('fu-details')) $('fu-details').value = slot.fuDetails ?? '';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up') && typeof setChatActiveScript === 'function') {
+    spFinalOverridden = Boolean(slot.spFinalOverridden);
+    spFinalAutoPopulated = Boolean(slot.spFinalAutoPopulated);
+    if ($('sp-orig-date')) $('sp-orig-date').value = slot.spOrigDate ?? '';
+    if ($('sp-final-date')) $('sp-final-date').value = slot.spFinalDate ?? '';
+    if ($('sp-last-reg-amount')) $('sp-last-reg-amount').value = slot.spLastRegAmount || '$';
+    if ($('sp-final-amount')) $('sp-final-amount').value = slot.spFinalAmount || '$';
+    if ($('sp-next-date')) $('sp-next-date').value = slot.spNextDate ?? '';
+    if ($('sp-next-amount')) $('sp-next-amount').value = slot.spNextAmount || '$';
+    if ($('sp-phone')) $('sp-phone').value = slot.spPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('sp-courtesy')) $('sp-courtesy').value = slot.spCourtesy || 'Y';
+    if ($('sp-added-final')) $('sp-added-final').value = slot.spAddedFinal || 'Y';
+    if ($('sp-advised-next')) $('sp-advised-next').value = slot.spAdvisedNext || 'Y';
+    if ($('sp-email-sent')) $('sp-email-sent').value = slot.spEmailSent || 'Y';
+
+    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -3424,6 +3761,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateRescind === 'function') updateRescind();
     if (typeof updateTopUp === 'function') updateTopUp();
     if (typeof updateFollowUp === 'function') updateFollowUp();
+    if (typeof updateSkipPayment === 'function') updateSkipPayment();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -4764,7 +5102,7 @@ const epicNotesData = [
     "category": "Payments & Banking",
     "kbLink": "https://operations.helpdocsonline.com/skip-a-payment-process",
     "kbText": "https://operations.helpdocsonline.com/skip-a-payment-process",
-    "instructions": "",
+    "instructions": "How to get Final Payment: Enter the Last Regular Payment Amount and the Next Scheduled Payment Amount in the calculator below to automatically sum and fill Total of Final Payment ($), or type the total directly.",
     "body": "Customer Requested to Skip Payment Date of: (Insert Date of Payment Requested to Skip MM/DD/YY).\nAdvised Payment Skipped is a one-time courtesy: (Y/N)\nAdvised Skip Payment is being Added to the Final Payment on: (Y/N) (Insert Final Payment Date MM/DD/YY) for the amount of (Insert Total of Final Payment $XXX.XX)\nAdvised Customer of the Next Payment Due Date and Amount: (Y/N)\nSKIP PAYMENT EMAIL SENT: (Y/N)",
     "aliases": [
       "skip payment",
@@ -4988,15 +5326,13 @@ const availableEpicNotes = epicNotesData.filter(n => !COLLECTIONS_EXCLUDED_IDS.h
 
 // Financial & Note Helper Functions
 function formatNoteDate(dateStr) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    const today = new Date();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const yyyy = today.getFullYear();
-    return `${mm}/${dd}/${yyyy}`;
-  }
-  const [yyyy, mm, dd] = dateStr.split('-');
-  return `${mm.padStart(2, '0')}/${dd.padStart(2, '0')}/${yyyy}`;
+  const formatted = formatSkipPaymentDate(dateStr);
+  if (formatted) return formatted;
+  const today = new Date();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const yy = String(today.getFullYear()).slice(-2);
+  return `${mm}/${dd}/${yy}`;
 }
 
 
@@ -5414,7 +5750,7 @@ function formatNotationWithTitle(subjectTitle, bodyText) {
 
 function generatePifQuoteNote({ amount, date, decision, pendingNotify = 'NA' }) {
   const money = responseAmount(amount);
-  const quoteDate = responseDate(date) ? formatDateMMDDYYYY(date) : '';
+  const quoteDate = responseDate(date);
   const decisionValue = decision === 'Accepted' || decision === 'Declined' ? decision : '';
   if (!money || !quoteDate || !decisionValue) return '';
   const pending = String(pendingNotify ?? '').trim() || 'NA';
@@ -6323,25 +6659,160 @@ function renderDynamicForm(note) {
       hint.textContent = val ? `Selected: ${val}` : 'Customer decision (Accepted enables PAY IN FULL transfer)';
       group.appendChild(hint);
     } else {
+      const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
       const input = document.createElement('input');
       input.id = fieldId;
       input.type = p.type === 'date' ? 'date' : 'text';
-      if (p.type === 'currency') {
-        input.inputMode = 'decimal';
-        input.value = val ? normalizeCurrencyInput(val) : '$';
-        input.placeholder = '$0.00';
-        attachCurrencyInput(input);
-      } else {
-        input.value = val;
-        input.placeholder = `Enter ${p.label.toLowerCase()}`;
-      }
       input.autocomplete = 'off';
-      input.addEventListener('input', e => {
-        setTemplateValue(note.id, p.raw, e.target.value);
-        updateDynamicNote(note);
-        if (isPifQuote) syncProceedButtonState(note);
-      });
-      group.appendChild(input);
+
+      if (isManagedFee) {
+        input.inputMode = 'text';
+        input.value = val ? normalizeManagedFeeInput(val) : '$';
+        input.placeholder = '$0.00 or NA';
+        group.appendChild(input);
+
+        const quickRow = document.createElement('div');
+        quickRow.className = 'managed-fee-quick-row';
+        quickRow.setAttribute('role', 'group');
+        quickRow.setAttribute('aria-label', `${p.label} quick options`);
+
+        const naBtn = document.createElement('button');
+        naBtn.type = 'button';
+        naBtn.id = `${fieldId}-na-btn`;
+        naBtn.className = 'btn btn-sm btn-ghost managed-fee-quick-btn';
+        naBtn.textContent = 'NA';
+
+        const syncNaBtn = () => {
+          const isNa = normalizeManagedFeeInput(input.value) === 'NA';
+          naBtn.classList.toggle('active', isNa);
+          naBtn.setAttribute('aria-pressed', String(isNa));
+        };
+        syncNaBtn();
+
+        naBtn.onclick = () => {
+          const nextVal = normalizeManagedFeeInput(input.value) === 'NA' ? '$' : 'NA';
+          input.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        };
+
+        input.addEventListener('focus', () => {
+          if (!input.value) input.value = '$';
+        });
+        input.addEventListener('input', e => {
+          const nextVal = normalizeManagedFeeInput(e.target.value);
+          if (e.target.value !== nextVal) e.target.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        });
+        input.addEventListener('blur', () => {
+          const nextVal = normalizeManagedFeeInput(input.value) === 'NA'
+            ? 'NA'
+            : formatCurrencyOnBlur(input.value);
+          if (input.value !== nextVal) input.value = nextVal;
+          setTemplateValue(note.id, p.raw, nextVal);
+          syncNaBtn();
+          updateDynamicNote(note);
+        });
+
+        quickRow.appendChild(naBtn);
+        group.appendChild(quickRow);
+      } else {
+        const isSkipFinalTotal = note.id === 'note-skip-payment' && p.raw === '(Insert Total of Final Payment $XXX.XX)';
+        if (isSkipFinalTotal) {
+          const calcBox = document.createElement('div');
+          calcBox.id = 'skip-note-calc-box';
+          calcBox.className = 'skip-calc-box';
+
+          const calcInstruction = document.createElement('div');
+          calcInstruction.id = 'skip-note-calc-instruction';
+          calcInstruction.className = 'skip-calc-instruction';
+          calcInstruction.setAttribute('role', 'note');
+          calcInstruction.textContent = 'How to get Final Payment: Enter Last Regular Payment ($) and Next Scheduled Payment Amount ($) below to auto-fill Total of Final Payment ($).';
+          calcBox.appendChild(calcInstruction);
+
+          const calcRow = document.createElement('div');
+          calcRow.className = 'form-row';
+
+          const lastRegGroup = document.createElement('div');
+          lastRegGroup.className = 'form-group';
+          const lastRegLabel = document.createElement('label');
+          lastRegLabel.htmlFor = 'skip-note-last-reg';
+          lastRegLabel.textContent = 'Last Regular Payment Amount ($)';
+          const lastRegInput = document.createElement('input');
+          lastRegInput.id = 'skip-note-last-reg';
+          lastRegInput.type = 'text';
+          lastRegInput.inputMode = 'decimal';
+          lastRegInput.autocomplete = 'off';
+          lastRegInput.placeholder = '$0.00';
+          const storedLastReg = getTemplateValue(note.id, '__lastRegPayment');
+          lastRegInput.value = storedLastReg ? normalizeCurrencyInput(storedLastReg) : '$';
+          attachCurrencyInput(lastRegInput);
+          lastRegGroup.appendChild(lastRegLabel);
+          lastRegGroup.appendChild(lastRegInput);
+
+          const nextAmtGroup = document.createElement('div');
+          nextAmtGroup.className = 'form-group';
+          const nextAmtLabel = document.createElement('label');
+          nextAmtLabel.htmlFor = 'skip-note-next-amt';
+          nextAmtLabel.textContent = 'Next Scheduled Payment Amount ($)';
+          const nextAmtInput = document.createElement('input');
+          nextAmtInput.id = 'skip-note-next-amt';
+          nextAmtInput.type = 'text';
+          nextAmtInput.inputMode = 'decimal';
+          nextAmtInput.autocomplete = 'off';
+          nextAmtInput.placeholder = '$0.00';
+          const storedNextAmt = getTemplateValue(note.id, '__nextSchedPayment');
+          nextAmtInput.value = storedNextAmt ? normalizeCurrencyInput(storedNextAmt) : '$';
+          attachCurrencyInput(nextAmtInput);
+          nextAmtGroup.appendChild(nextAmtLabel);
+          nextAmtGroup.appendChild(nextAmtInput);
+
+          calcRow.appendChild(lastRegGroup);
+          calcRow.appendChild(nextAmtGroup);
+          calcBox.appendChild(calcRow);
+
+          const summaryEl = document.createElement('span');
+          summaryEl.id = 'skip-note-calc-summary';
+          summaryEl.className = 'field-hint-text skip-calc-summary';
+          calcBox.appendChild(summaryEl);
+
+          const syncPhoneSkipNoteCalc = (applyToTarget = false) => {
+            setTemplateValue(note.id, '__lastRegPayment', lastRegInput.value);
+            setTemplateValue(note.id, '__nextSchedPayment', nextAmtInput.value);
+            const calc = calculateSkipFinalPayment(lastRegInput.value, nextAmtInput.value);
+            summaryEl.textContent = `Auto-sum: Last Reg (${formatCurrency(calc.lastCents)}) + Next Scheduled (${formatCurrency(calc.nextCents)}) = ${formatCurrency(calc.totalCents)}`;
+            if (applyToTarget) {
+              input.value = calc.formattedTotal;
+              setTemplateValue(note.id, p.raw, calc.formattedTotal);
+              updateDynamicNote(note);
+            }
+          };
+
+          syncPhoneSkipNoteCalc(false);
+          lastRegInput.addEventListener('input', () => syncPhoneSkipNoteCalc(true));
+          nextAmtInput.addEventListener('input', () => syncPhoneSkipNoteCalc(true));
+          group.appendChild(calcBox);
+        }
+
+        if (p.type === 'currency') {
+          input.inputMode = 'decimal';
+          input.value = val ? normalizeCurrencyInput(val) : '$';
+          input.placeholder = '$0.00';
+          attachCurrencyInput(input);
+        } else {
+          input.value = val;
+          input.placeholder = `Enter ${p.label.toLowerCase()}`;
+        }
+        input.addEventListener('input', e => {
+          setTemplateValue(note.id, p.raw, e.target.value);
+          updateDynamicNote(note);
+          if (isPifQuote) syncProceedButtonState(note);
+        });
+        group.appendChild(input);
+      }
     }
 
     container.appendChild(group);
@@ -6381,9 +6852,22 @@ function updateDynamicNote(note) {
   placeholders.forEach((p, idx) => {
     const val = getTemplateValue(note.id, p.raw);
     const strVal = String(val ?? '').trim();
-    const isValid = p.type === 'currency' ? hasCurrencyDigits(strVal) : Boolean(strVal);
+    const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
+    const isDateField = p.type === 'date';
+    const formattedDateVal = isDateField ? formatSkipPaymentDate(strVal) : '';
+    const isValid = isManagedFee
+      ? isValidManagedFeeValue(strVal)
+      : (p.type === 'currency'
+        ? hasCurrencyDigits(strVal)
+        : (isDateField ? Boolean(formattedDateVal) : Boolean(strVal)));
     if (isValid) {
-      text = text.replaceAll(p.raw, val);
+      let resolvedVal = val;
+      if (isManagedFee && normalizeManagedFeeInput(strVal) === 'NA') {
+        resolvedVal = 'NA';
+      } else if (isDateField) {
+        resolvedVal = formattedDateVal;
+      }
+      text = text.replaceAll(p.raw, resolvedVal);
     }
     const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
     fields.push({
@@ -6899,6 +7383,12 @@ function updateNotes() {
   renderBlockerBanner($('note-blocker-banner'), pifMissing);
 
   const managedFees = $('note-managedfees')?.value || '';
+  const noAmendmentsBtn = $('note-managedfees-no-amendments');
+  if (noAmendmentsBtn) {
+    const isNoAmendments = managedFees.trim() === 'No amendments were necessary';
+    noAmendmentsBtn.classList?.toggle('active', isNoAmendments);
+    noAmendmentsBtn.setAttribute?.('aria-pressed', String(isNoAmendments));
+  }
   const notation = pifBlocked ? '' : formatNotationWithTitle('PAY IN FULL', generatePifNote({
     requestDate: reqDate,
     processDate: procDate,
@@ -6945,6 +7435,18 @@ for (const id of [
       updateNotes();
     });
   }
+}
+
+if ($('note-managedfees-no-amendments')) {
+  $('note-managedfees-no-amendments').onclick = () => {
+    const input = $('note-managedfees');
+    if (!input) return;
+    const targetText = 'No amendments were necessary';
+    input.value = input.value.trim() === targetText ? '' : targetText;
+    adjustmentConfirmed = false;
+    if (input.dataset) delete input.dataset.autoPopulated;
+    updateNotes();
+  };
 }
 
 // Confirm & Apply Adjustment Button
@@ -9053,13 +9555,17 @@ window.addEventListener('keydown', e => {
       else message('Complete required fields before copying.');
     } else if (currentSection === 'payoff') {
       e.preventDefault();
+      const inSkipPayment = $('skip-payment-view') && !$('skip-payment-view').hidden;
       const inFollowUp = $('follow-up-view') && !$('follow-up-view').hidden;
       const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
       const inRescind = $('rescind-view') && !$('rescind-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
-      if (inFollowUp) {
+      if (inSkipPayment) {
+        if (!$('copy-sp-notation')?.disabled) $('copy-sp-notation')?.click();
+        else if ($('sp-notation-status')) $('sp-notation-status').textContent = 'Complete Skip Payment fields before copying notation.';
+      } else if (inFollowUp) {
         if (!$('copy-fu-notation')?.disabled) $('copy-fu-notation')?.click();
         else if ($('fu-notation-status')) $('fu-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inTopUp) {
@@ -9499,6 +10005,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTemplatePlaceholders,
     generatePifNote,
     generatePifQuoteNote,
+    normalizeManagedFeeInput,
+    isValidManagedFeeValue,
     responseMode,
     updatePayoffNotation,
     payoffQuestion,
@@ -9570,6 +10078,12 @@ if (typeof module !== 'undefined' && module.exports) {
     updateTopUp,
     makeFollowUpNotation,
     updateFollowUp,
+    formatSkipPaymentDate,
+    calculateSkipFinalPayment,
+    syncSkipPaymentFinalAmount,
+    makeSkipPaymentScript,
+    makeSkipPaymentNotation,
+    updateSkipPayment,
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,
