@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (**95/95** unit tests passing; merged from `feature/chat-skip-payment`).
+Last verified: `2026-11-17` on `main` (**96/96** unit tests passing; merged from `feature/additional-notes`).
 
 ---
 
@@ -115,6 +115,10 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 ---
 
 ## 6. Completed Milestones & Next Steps
+
+- **Completed & Merged from `feature/additional-notes` into `main`**:
+  - Added Phone Desk `ADDITIONAL NOTES` (`note-additional-notes`) under the new `Others` category (`Others (1)` filter chip and `Others (1)` optgroup in `#notes-template-select`, bringing active templates to 50 and total `epicNotesData` to 63).
+  - Implemented 9 selectable checklist items (`VQ'S & VBT done by the prev representative`, `Cx's name can be found under the transaction history`, `Verbally verified the last 4 digits of the account`, `Verified cx's DD & other info's through 3WC`, `Routing # verified through google.com`, `T&C read by the last representative`, `Bank is a joint account`, `Cx's payroll name is:` with name input, and `1 DD approved by Sup:` with supervisor name input) outputting only checked lines under `ADDITIONAL NOTES` (**96/96** passing unit tests).
 
 - **Completed & Merged from `feature/chat-skip-payment` into `main`**:
   - Added Chat Desk `Skip Payment - Courtesy Script & Notation` (`#skip-payment-view`, `skip-payment`) generating both the customer courtesy script (`makeSkipPaymentScript()`) and `SKIP PAYMENT` EpicLoan notation (`makeSkipPaymentNotation()`), with Quick Filters (`All (7)`), brand phone auto-sync (`#sp-phone`), blocker banners, and 4-slot session isolation.
