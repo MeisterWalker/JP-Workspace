@@ -2116,12 +2116,21 @@ test('Five9 Worksheet persists only the agent name, switches Inbound/Outbound mo
 
 test('Chat Desk Follow Up Times / Numbers notation includes extra details field box and 4-slot isolation', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
   for (const id of [
     'follow-up-view', 'fu-time', 'fu-numbers', 'fu-details',
     'copy-fu-notation', 'fu-notation-blocker-banner', 'fu-notation-output', 'fu-notation-status'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
+  assert.doesNotMatch(html, /<datalist\s+id="fu-numbers-list"/);
+  assert.doesNotMatch(html, /class="fu-quick-chips"/);
+  const fuViewStart = html.indexOf('id="follow-up-view"');
+  const fuViewSlice = html.slice(fuViewStart, html.indexOf('id="brandsview"'));
+  assert.match(fuViewSlice, /<select[^>]*id="fu-time"[^>]*class="config-select dynamic-select"/);
+  assert.match(fuViewSlice, /<select[^>]*id="fu-numbers"[^>]*class="config-select dynamic-select"[\s\S]*?<option value="4, 6, 8,">4, 6, 8,<\/option>/);
+  assert.match(fuViewSlice, /<textarea[^>]*id="fu-details"[^>]*class="fu-details-textarea"/);
+  assert.match(style, /\.form-group\s+textarea\s*\{[^}]*border-radius:\s*var\(--radius-md\)/s);
 
   const listeners = {};
   const els = {};
@@ -2160,7 +2169,7 @@ test('Chat Desk Follow Up Times / Numbers notation includes extra details field 
   makeNode('chat-canned-search-clear', '', 'BUTTON');
   makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
   makeNode('fu-time', '', 'SELECT');
-  makeNode('fu-numbers', '', 'INPUT');
+  makeNode('fu-numbers', '', 'SELECT');
   makeNode('fu-details', '', 'TEXTAREA');
   makeNode('copy-fu-notation', '', 'BUTTON');
   makeNode('fu-notation-blocker-banner', '', 'DIV');
@@ -2447,4 +2456,150 @@ test('Phone Desk EPIC Notes and Customer FAQs headers use compact command bar wi
     assert.equal(els[btnId].getAttribute('aria-expanded'), 'false');
     assert.equal(els[btnId].classList.contains('active'), false);
   }
+});
+
+test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot screen work cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  for (const id of [
+    'workspace-boot-screen', 'boot-skip-btn', 'boot-progress-fill', 'boot-steps-list', 'boot-status-text',
+    'home-replay-boot-btn', 'home-interactive-demo', 'home-demo-tabs', 'home-demo-option-btn',
+    'home-demo-caption', 'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
+    'story-compare-card', 'story-compare-before', 'story-compare-after', 'story-compare-list',
+    'story-chapters', 'story-chapter-spotlight', 'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
+
+  assert.match(style, /\.workspace-boot-screen\s*\{/);
+  assert.match(style, /\.workspace-boot-screen\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(style, /\.home-example\s*\{[^}]*transform:\s*none;/s);
+  assert.match(style, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.workspace-boot-screen/s);
+
+  const faviconSvg = fs.readFileSync(path.resolve(__dirname, '../favicon.svg'), 'utf8');
+  assert.match(faviconSvg, /id="jp-fav-grad"/);
+  assert.equal((html.match(/class="brand-logo-svg"/g) || []).length, 3, 'All 3 brand badges render the vector monogram');
+  for (const gradId of ['jp-logo-grad-boot', 'jp-logo-grad-top', 'jp-logo-grad-footer']) {
+    assert.equal((html.match(new RegExp(`id="${gradId}"`, 'g')) || []).length, 1, `${gradId} must be unique`);
+  }
+
+  const sessionStored = {};
+  const els = {};
+  const selectorNodes = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, hidden: id === 'workspace-boot-screen', textContent: '', innerHTML: '',
+      value: '', children: [], dataset: {},
+      style: { width: '' },
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      addEventListener() { }
+    };
+    els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'workspace-boot-screen', 'boot-skip-btn', 'boot-progress-fill', 'boot-status-text',
+    'home-replay-boot-btn', 'home-demo-tag', 'home-demo-option-btn', 'home-demo-caption',
+    'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
+    'story-compare-before', 'story-compare-after', 'story-compare-list',
+    'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
+  ]) {
+    makeNode(id);
+  }
+
+  selectorNodes['#home-demo-tabs [data-home-demo]'] = ['formatter', 'pif', 'notes'].map(m => {
+    const n = makeNode(`tab-${m}`, 'BUTTON');
+    n.dataset.homeDemo = m;
+    return n;
+  });
+  selectorNodes['#story-chapters [data-story-chapter]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
+    const n = makeNode(`ch-${c}`, 'BUTTON');
+    n.dataset.storyChapter = c;
+    return n;
+  });
+  selectorNodes['#boot-steps-list [data-boot-step]'] = ['0', '1', '2', '3'].map(i => {
+    const n = makeNode(`step-${i}`, 'DIV');
+    n.dataset.bootStep = i;
+    return n;
+  });
+
+  const ctx = {
+    document: {
+      documentElement: { dataset: {}, style: {} },
+      getElementById: id => els[id] || null,
+      querySelectorAll: sel => selectorNodes[sel] || [],
+      querySelector: () => null,
+      createElement: tag => makeNode(`dyn-${tag}`, tag.toUpperCase()),
+      createTextNode: text => ({ textContent: String(text) }),
+      addEventListener() { }
+    },
+    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: false, addEventListener() { } }) },
+    location: { protocol: 'file:', hash: '#home', search: '' },
+    localStorage: { getItem() { return undefined; }, setItem() { } },
+    sessionStorage: { getItem: k => sessionStored[k], setItem: (k, v) => { sessionStored[k] = String(v); } },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
+    fetch() { throw Error('No network'); },
+    module: { exports: {} }
+  };
+  ctx.window.location = ctx.location;
+  vm.createContext(ctx);
+  vm.runInContext(source, ctx);
+  const api = ctx.module.exports;
+
+  // Fresh visit triggers boot screen until dismissed or skipped
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  assert.equal(els['boot-progress-fill'].style.width, '25%');
+  api.dismissWorkspaceBootScreen();
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(sessionStored.jp_workspace_booted_v1, '1');
+
+  // Replay works cleanly even after sessionStorage marks it booted
+  assert.equal(api.runWorkspaceBootSequence({ force: false }), false);
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(api.runWorkspaceBootSequence({ force: true }), true);
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  els['boot-skip-btn'].onclick();
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+
+  // Interactive Hero Demo modes & option toggles
+  assert.equal(els['home-demo-option-btn'].textContent, 'Timestamps: OFF');
+  assert.equal(els['home-demo-convo'].children.length, 3);
+  api.toggleHomeDemoOption();
+  assert.equal(els['home-demo-option-btn'].textContent, 'Timestamps: ON');
+  assert.match(els['home-demo-convo'].children[0].children[0].textContent, /8:22 AM/);
+  api.setHomeDemoMode('pif', false);
+  assert.equal(els['home-demo-tag'].textContent, 'PAYOFF / FEE CALC');
+  assert.equal(els['home-demo-launch-btn'].textContent, 'Open Payoff & Quote');
+  api.setHomeDemoMode('notes', true);
+  assert.equal(els['home-demo-launch-btn'].textContent, 'Open Customer FAQs');
+
+  // Interactive Founder Story chapters & workflow comparison
+  api.setStoryChapter('spark');
+  assert.equal(els['story-chapter-metric'].textContent, 'Zero server uploads');
+  assert.equal(selectorNodes['#story-chapters [data-story-chapter]'][1].getAttribute('aria-selected'), 'true');
+  api.setStoryChapter('system');
+  assert.equal(els['story-chapter-metric'].textContent, '8 brands & 62 notes');
+
+  api.setStoryCompareMode('before');
+  assert.equal(els['story-compare-before'].getAttribute('aria-pressed'), 'true');
+  assert.match(els['story-compare-list'].children[0].textContent, /6\+ separate browser tabs/);
+  api.setStoryCompareMode('after');
+  assert.equal(els['story-compare-after'].getAttribute('aria-pressed'), 'true');
+  assert.match(els['story-compare-list'].children[0].textContent, /1 browser tab/);
 });

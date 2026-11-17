@@ -14,13 +14,80 @@
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
 
+  <!-- Fresh-Visit Workstation Boot / Loading Screen -->
+  <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace" hidden>
+    <div class="boot-card">
+      <div class="boot-header">
+        <div class="boot-brand">
+          <span class="brand-badge boot-badge" aria-hidden="true">
+            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-boot)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <defs>
+                <linearGradient id="jp-logo-grad-boot" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="100%" stop-color="#d43518"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <div class="boot-brand-text">
+            <span class="boot-title">JP Workspace</span>
+            <span class="boot-subtitle">Agent Workstation &bull; Built by John Paul Lacaron</span>
+          </div>
+        </div>
+        <button id="boot-skip-btn" class="btn btn-sm btn-ghost boot-skip-btn" type="button">Skip Intro (Esc)</button>
+      </div>
+      <div class="boot-progress-track" aria-hidden="true">
+        <div id="boot-progress-fill" class="boot-progress-fill" style="width: 25%;"></div>
+      </div>
+      <div class="boot-steps" id="boot-steps-list">
+        <div class="boot-step active" data-boot-step="0">
+          <span class="boot-step-dot"></span>
+          <span>Loading 62 EPIC required note templates &amp; 23 Customer FAQs</span>
+        </div>
+        <div class="boot-step" data-boot-step="1">
+          <span class="boot-step-dot"></span>
+          <span>Mounting 8 brand routing profiles &amp; 183 U.S. bank directories</span>
+        </div>
+        <div class="boot-step" data-boot-step="2">
+          <span class="boot-step-dot"></span>
+          <span>Initializing 4-slot Five9 Chat Desk &amp; DecisionLogic Payroll Finder</span>
+        </div>
+        <div class="boot-step" data-boot-step="3">
+          <span class="boot-step-dot"></span>
+          <span>Workstation ready &bull; 100% client-side privacy active</span>
+        </div>
+      </div>
+      <div class="boot-footer">
+        <span id="boot-status-text">Preparing workstation modules...</span>
+        <span class="boot-shortcut-hint">Press <kbd class="kbd">Ctrl K</kbd> anytime to jump tools</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Top Navigation Bar (Raycast Style) -->
   <header class="topbar">
     <div class="topbar-left">
       <a class="brand" href="#home" id="brand" title="JP Workspace Home">
-        <span class="brand-badge">jp</span>
+        <span class="brand-badge" aria-hidden="true">
+          <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-top)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+            <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+            <defs>
+              <linearGradient id="jp-logo-grad-top" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ff6647"/>
+                <stop offset="100%" stop-color="#d43518"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
         <div class="brand-title">
-          <span class="brand-name">Workspace</span>
+          <span class="brand-name"><span class="sr-only">JP </span>Workspace</span>
           <span class="brand-sub">by John Paul Lacaron</span>
         </div>
       </a>
@@ -207,24 +274,32 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </a>
             <a class="home-about-link" href="#why-built">Why I built this</a>
+            <button id="home-replay-boot-btn" class="btn btn-sm btn-ghost home-replay-boot-btn" type="button">Replay Intro</button>
           </div>
         </div>
 
-        <!-- Illustrative Five9 Formatted Transcript Preview (Preserved Original) -->
-        <div class="home-example" aria-label="Example formatted chat">
+        <!-- Interactive Live Workstation Preview -->
+        <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
           <header>
-            <span>Chat formatter</span>
-            <span class="home-example-tag">FIVE9 / EPICLOAN</span>
+            <div class="home-demo-tabs" id="home-demo-tabs" role="tablist" aria-label="Homepage preview modes">
+              <button type="button" class="home-demo-tab active" data-home-demo="formatter" role="tab" aria-selected="true">Chat Formatter</button>
+              <button type="button" class="home-demo-tab" data-home-demo="pif" role="tab" aria-selected="false">PIF &amp; Fee Calc</button>
+              <button type="button" class="home-demo-tab" data-home-demo="notes" role="tab" aria-selected="false">EPIC Notes</button>
+            </div>
+            <span class="home-example-tag" id="home-demo-tag">FIVE9 / EPICLOAN</span>
           </header>
-          <p class="example-caption">A clean record, ready to paste.</p>
-          <div class="example-convo">
+          <div class="home-demo-toolbar">
+            <p class="example-caption" id="home-demo-caption">A clean record, ready to paste.</p>
+            <button type="button" class="home-demo-option-btn" id="home-demo-option-btn">Timestamps: OFF</button>
+          </div>
+          <div class="example-convo" id="home-demo-convo" aria-live="polite">
             <p><b>Customer:</b> Can you check my payment?</p>
             <p><b>Advice:</b> I can help with that.</p>
             <p><b>System:</b> Chat terminated by the agent</p>
           </div>
           <footer>
-            <span>Illustrative example</span>
-            <span>Original message order preserved</span>
+            <span id="home-demo-status">Original message order preserved</span>
+            <button type="button" class="home-demo-launch-btn" id="home-demo-launch-btn">Open Chat Formatter</button>
           </footer>
         </div>
       </div>
@@ -339,23 +414,47 @@
             <span class="story-quote-mark">&ldquo;</span>
             <p class="story-quote-text">Spend less time managing tools and more time helping customers.</p>
           </div>
+          <div class="story-compare-card" id="story-compare-card">
+            <div class="story-compare-head">
+              <span class="story-compare-label">SHIFT WORKFLOW IMPACT</span>
+              <div class="story-compare-switch" role="group" aria-label="Compare shift workflows">
+                <button id="story-compare-before" class="story-compare-btn" type="button" aria-pressed="false">Before</button>
+                <button id="story-compare-after" class="story-compare-btn active" type="button" aria-pressed="true">With JP</button>
+              </div>
+            </div>
+            <ul class="story-compare-list" id="story-compare-list">
+              <li>1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8 Brands</li>
+              <li>Exact cent-math calculators &amp; hard gates catch missing fields before copy</li>
+              <li>Zero external servers: customer info stays inside your active tab only</li>
+            </ul>
+          </div>
         </div>
         <div class="home-story-body">
+          <div class="story-chapters" id="story-chapters" role="tablist" aria-label="John Paul story chapters">
+            <button type="button" class="story-chapter-btn active" data-story-chapter="bottleneck" role="tab" aria-selected="true">01. Queue Bottleneck</button>
+            <button type="button" class="story-chapter-btn" data-story-chapter="spark" role="tab" aria-selected="false">02. First Browser Tool</button>
+            <button type="button" class="story-chapter-btn" data-story-chapter="system" role="tab" aria-selected="false">03. Unified 8-Brand Hub</button>
+            <button type="button" class="story-chapter-btn" data-story-chapter="impact" role="tab" aria-selected="false">04. Built for Every Agent</button>
+          </div>
+          <div class="story-chapter-spotlight" id="story-chapter-spotlight" aria-live="polite">
+            <div class="story-chapter-top">
+              <h3 id="story-chapter-title">Juggling high-volume chats, calls, and portals at once</h3>
+              <span class="story-chapter-metric" id="story-chapter-metric">4+ concurrent queues</span>
+            </div>
+            <p id="story-chapter-detail">During peak shifts, handling multiple Five9 chats or back-to-back phone calls meant bouncing between EpicLoan, DecisionLogic statements, Notepad scratchpads, and stale docs on limited shift hardware.</p>
+          </div>
           <p class="story-lead">
             JP Workspace was created by <strong>John Paul Lacaron</strong>, a loan processing and customer support representative who wanted to simplify repetitive daily tasks.
           </p>
           <p>
-            Working with multiple systems, limited computer resources, and simultaneous customer interactions made switching between tools inefficient during high-volume shifts.
+            Instead of relying on numerous tabs and scattered resources, John Paul began developing practical client-side utilities between shifts to streamline Five9 chat formatting, payroll deposit averages, payoff quotes, and EPIC required notes.
           </p>
           <p>
-            Instead of relying on numerous tabs and scattered resources, JP began developing practical utilities to streamline common tasks, including Five9 chat formatting, payroll deposit identification, payoff responses, and customer support workflows.
-          </p>
-          <p>
-            What started as a personal productivity solution evolved into a shared workspace designed to help fellow agents work more efficiently.
+            What started as a personal productivity tool evolved into a full dual-desk workstation designed so fellow agents can verify faster, avoid notation errors, and stay focused on the customer.
           </p>
           <div class="story-signature">
             <span class="signature-name">John Paul Lacaron</span>
-            <small>Loan Processing & Customer Support Representative &middot; Creator of JP Workspace</small>
+            <small>Loan Processing &amp; Customer Support Representative &middot; Creator of JP Workspace</small>
           </div>
         </div>
       </section>
@@ -369,8 +468,21 @@
       <!-- Public Footer Attribution -->
       <footer class="home-footer">
         <div class="home-footer-brand">
-          <span class="brand-badge">jp</span>
-          <span>Workspace</span>
+          <span class="brand-badge" aria-hidden="true">
+            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <defs>
+                <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="100%" stop-color="#d43518"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span><span class="sr-only">JP </span>Workspace</span>
         </div>
         <div class="home-footer-meta">
           <span>Created by John Paul Lacaron</span>
@@ -2012,8 +2124,10 @@
             <div class="lt-subsection-title">EpicLoan Notation Details</div>
             <div class="form-row">
               <div class="form-group">
-                <label for="fu-time">Follow Up Time Set to</label>
-                <select id="fu-time">
+                <label for="fu-time">
+                  <span>Follow Up Time Set to <span class="req-star">*</span></span>
+                </label>
+                <select id="fu-time" class="config-select dynamic-select">
                   <option value="">Select follow-up time</option>
                   <option value="08:00PM">08:00PM</option>
                   <option value="09:00PM">09:00PM</option>
@@ -2022,20 +2136,26 @@
                 </select>
               </div>
               <div class="form-group">
-                <label for="fu-numbers">Follow Up Numbers needed to Complete Loan</label>
-                <input id="fu-numbers" type="text" list="fu-numbers-list" placeholder="e.g. 4, 6, 8," autocomplete="off">
-                <datalist id="fu-numbers-list">
-                  <option value="4, 6, 8,"></option>
-                  <option value="4, 6, 8"></option>
-                  <option value="4, 6, 8, 9"></option>
-                  <option value="6 &amp; 8"></option>
-                </datalist>
+                <label for="fu-numbers">
+                  <span>Follow Up Numbers needed to Complete Loan <span class="req-star">*</span></span>
+                </label>
+                <select id="fu-numbers" class="config-select dynamic-select">
+                  <option value="">Select follow-up numbers</option>
+                  <option value="4, 6, 8,">4, 6, 8,</option>
+                  <option value="4, 6, 8">4, 6, 8</option>
+                  <option value="4, 6, 8, 9">4, 6, 8, 9</option>
+                  <option value="6 &amp; 8">6 &amp; 8</option>
+                </select>
               </div>
             </div>
 
             <div class="form-group">
-              <label for="fu-details">Enter More Details</label>
-              <textarea id="fu-details" rows="3" placeholder="Enter more details (e.g. Cx decided to call us later as she needed time to think on it first.)" spellcheck="true"></textarea>
+              <label for="fu-details">
+                <span>Enter More Details</span>
+                <span class="field-optional">Optional</span>
+              </label>
+              <textarea id="fu-details" class="fu-details-textarea" rows="3" placeholder="Enter more details (e.g. Cx decided to call us later as she needed time to think on it first.)" spellcheck="true"></textarea>
+              <span class="field-hint-text">Optional context appended below the follow-up numbers in the generated notation.</span>
             </div>
           </div>
         </div>

@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#292b25"/><text x="10" y="43" fill="#f6f2e7" font-family="Georgia,serif" font-size="38" font-style="italic">jp</text><circle cx="52" cy="45" r="3" fill="#c26942"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#jp-fav-grad)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <rect x="3" y="3" width="58" height="28" rx="14" fill="url(#jp-fav-shine)" opacity="0.22"/>
+  <path d="M25.8 20.4V37.7C25.8 41.6 22.9 44.4 19 44.4C16.5 44.4 14.6 43.2 13.7 41.2" stroke="#ffffff" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34.7 44.4V20.4H43C47.5 20.4 50.5 23.3 50.5 27.6C50.5 31.8 47.5 34.7 43 34.7H34.7" stroke="#ffffff" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48.4" cy="43" r="3.4" fill="#ffe4dc"/>
+  <defs>
+    <linearGradient id="jp-fav-grad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6647"/>
+      <stop offset="100%" stop-color="#d43518"/>
+    </linearGradient>
+    <linearGradient id="jp-fav-shine" x1="32" y1="3" x2="32" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+</svg>

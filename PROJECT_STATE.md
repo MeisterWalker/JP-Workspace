@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (merged from `feature/phone-desk-five9-worksheet`; **86/86** unit tests passing, deployed to Vercel Production).
+Last verified: `2026-11-17` on `main` (merged from `feature/chat-follow-up-ui-polish`; **87/87** unit tests passing, deployed to Vercel Production).
 
 ---
 
@@ -8,7 +8,7 @@ Last verified: `2026-11-17` on `main` (merged from `feature/phone-desk-five9-wor
 
 - **Single Source of Truth**: `main` is the unified source of truth, containing all features merged from `feature/chat-desk-pif-notation` (`b44bb5e`) plus the revised Chat Desk Pay Off Script wording (`6ae7d83`), and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM `api/usage.mjs`).
 - **Git Snapshot**:
-  - `main` == `origin/main` (includes merged `feature/phone-desk-five9-worksheet`), clean and synced.
+  - `main` == `origin/main` (includes merged `feature/chat-follow-up-ui-polish` and `1e720d9`), clean and synced.
   - Active feature branch: none (all changes merged into `main`).
   - `git log -n 3` (main):
     - `7e28a20` - `updated project md`
@@ -50,7 +50,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript (zero frameworks, zero bundlers, zero run
 node -c app.js
 node --test
 ```
-(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **86 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
+(`node --test` executes `test/bank-lookup.test.cjs` and `test/workspace-regression.test.cjs`; latest verified result: **87 passed, 0 failed** for the unit suites. Node also picks up the optional `test/bank-lookup.browser.cjs`, which fails with `Cannot find module 'puppeteer'` when Puppeteer is not installed; pre-existing and unrelated to app code.)
 
 ---
 
@@ -120,7 +120,10 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
   - Unified `feature/chat-desk-pif-notation` (`b44bb5e`) and `6ae7d83` cleanly onto `main` with zero remaining merge conflicts.
   - Chat Desk Pay Off Script Stage 2 (Verbal Consent) and Stage 3 (Follow-up & Contact) updated exclusively for Chat Desk while preserving Phone Desk scripts.
   - All 5 Chat Desk canned script workflows (`Payoff / PIF`, `Loan Transfers`, `Loan Originations`, `Rescind`, `Top Up's`), 4-slot Chat Sessions, docked Active Brand styling + SVG badges, Bank Lookup, Bank Directory, and Phone Desk Brand Directory verified with **75/75** passing tests (`node --test`).
-- **Completed & Merged from `feature/phone-desk-five9-worksheet` into `main`**:
+- **Completed & Merged from `feature/chat-follow-up-ui-polish` into `main`**:
+  - Polished Chat Desk `Follow Up Times / Numbers` (`#follow-up-view`) UI/UX: replaced the native `<datalist id="fu-numbers-list">` input with clean `<select class="config-select dynamic-select">` dropdowns for both `#fu-time` and `#fu-numbers` (inline `*` required stars inside labels), styled `.form-group textarea` (`#fu-details`) to match design tokens, and kept `Optional` label/hint parity.
+  - Upgraded the Homepage (`#homeview`) with a fresh-visit Raycast workstation boot screen (`#workspace-boot-screen`, `sessionStorage`-gated, ~3.1s cadence, `Skip Intro (Esc)` and `Replay Intro`), an interactive 3-mode hero preview (`#home-interactive-demo`), an interactive "Why John Paul built JP Workspace" journey (`#story-chapters` 4-chapter switcher + `#story-compare-card` Before/With JP workflow toggle), and a unified sleek geometric JP vector monogram across `favicon.svg` and all 3 `.brand-badge` lockups (**87/87** unit tests passing).
+- **Completed & Merged from `feature/phone-desk-five9-worksheet` into `main` (`1e720d9`)**:
   - Phone Desk Five9 Worksheet step 1 (`Customer Greeting`) with Inbound default + Outbound toggle, Chat Desk `Follow Up Times / Numbers` notation (`#follow-up-view`) with `Enter More Details` field box, Phone Desk EPIC Notes full-width browse layout + Quick Launch pills (`#notes-quick-picks`, `#notes-browse-count`), Chat Desk defaulting to `Script/Canned Response & Epic Notes` (`#payoffview`) on switch, unified compact command headers with collapsible `Quick Filters` across both Chat Desk and Phone Desk (`#notesview`, `#faqview`) + docked `.subnav-meta` presence indicator (`#tool-activity`), added Phone Desk Customer FAQs (`faq-installment-loan`, `faq-verify`, `faq-already-approved`, `faq-storing-customer-info`, and `faq-qualifications`, 23 total), and em-dash (`\u2014`) removal across website source files and docs with a regression test guard (86/86 unit tests passing).
 - **Next Steps**:
   - Capture remaining Five9 worksheet steps (2–107 and the 10 disposition branches) and add them as data entries.

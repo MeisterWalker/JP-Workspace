@@ -8685,6 +8685,11 @@ window.addEventListener('keydown', e => {
   }
   // Escape closes overlays only (does NOT wipe user data)
   if (e.key === 'Escape') {
+    if ($('workspace-boot-screen') && !$('workspace-boot-screen').hidden) {
+      e.preventDefault();
+      dismissWorkspaceBootScreen();
+      return;
+    }
     if (commandModal && !commandModal.hidden) {
       e.preventDefault();
       closeCommandPalette();
@@ -8805,9 +8810,342 @@ function updateCategoryChipCounts() {
 }
 updateCategoryChipCounts();
 
+// --- 13. INTERACTIVE HOMEPAGE, CREATOR STORY & FRESH-VISIT BOOT SCREEN ---
+const WORKSPACE_BOOT_KEY = 'jp_workspace_booted_v1';
+const BOOT_STEPS_CONFIG = [
+  { width: '25%', status: 'Loading 62 EPIC required note templates & 23 Customer FAQs...' },
+  { width: '55%', status: 'Mounting 8 brand routing profiles & 183 U.S. bank directories...' },
+  { width: '85%', status: 'Initializing 4-slot Five9 Chat Desk & DecisionLogic Payroll Finder...' },
+  { width: '100%', status: 'Workstation ready. Client-side privacy active.' }
+];
+
+const HOME_DEMO_MODES = {
+  formatter: {
+    tag: 'FIVE9 / EPICLOAN',
+    desk: 'chat',
+    section: 'formatter',
+    launchLabel: 'Open Chat Formatter',
+    default: {
+      optionLabel: 'Timestamps: OFF',
+      caption: 'A clean record, ready to paste.',
+      status: 'Original message order preserved',
+      lines: [
+        ['Customer:', 'Can you check my payment?'],
+        ['Advice:', 'I can help with that.'],
+        ['System:', 'Chat terminated by the agent']
+      ]
+    },
+    alt: {
+      optionLabel: 'Timestamps: ON',
+      caption: 'Timestamps included when your team needs audit timing.',
+      status: 'Formatted in 1 click without retyping',
+      lines: [
+        ['Customer (8:22 AM):', 'Can you check my payment?'],
+        ['Advice (8:23 AM):', 'I can help with that.'],
+        ['System (8:24 AM):', 'Chat terminated by the agent']
+      ]
+    }
+  },
+  pif: {
+    tag: 'PAYOFF / FEE CALC',
+    desk: 'chat',
+    section: 'payoff',
+    launchLabel: 'Open Payoff & Quote',
+    default: {
+      optionLabel: 'Scenario: Exact Match',
+      caption: 'Automatic cent math & disclosure checks before you paste.',
+      status: 'Difference: $0.00 | Required gate: Ready',
+      lines: [
+        ['Quote PIF:', '$1,265.18 on next U.S. business day'],
+        ['Stage 2:', 'Processing takes 1-2 business days to reflect'],
+        ['Notation:', 'PAY IN FULL | Pending Payment: NA | Disclosure: Y']
+      ]
+    },
+    alt: {
+      optionLabel: 'Scenario: Managed Fee',
+      caption: 'Instantly computes EpicLoan processing difference & fee adjustment.',
+      status: 'Difference: +$8.74 calculated automatically',
+      lines: [
+        ['EpicLoan vs PIF:', '$761.04 - $752.30 = +$8.74 difference'],
+        ['Adjusted Fee:', 'Fee adjustment calculated to the exact cent'],
+        ['Notation:', 'Subject title prepended + 1-click copy unlocked']
+      ]
+    }
+  },
+  notes: {
+    tag: '62 TEMPLATES / 23 FAQS',
+    desk: 'phone',
+    section: 'notes',
+    altSection: 'faqs',
+    launchLabel: 'Open EPIC Notes',
+    altLaunchLabel: 'Open Customer FAQs',
+    default: {
+      optionLabel: 'View: EPIC Notes',
+      caption: 'Guided placeholders & instant live output.',
+      status: '62 templates ready offline in your browser',
+      lines: [
+        ['FOLLOW UP:', 'Time: 09:00PM | Numbers needed: 4, 6, 8,'],
+        ['PAY IN FULL:', 'Request Date + Process Date + 9-line format'],
+        ['HelpDoc:', 'Direct knowledge link attached per template']
+      ]
+    },
+    alt: {
+      optionLabel: 'View: Customer FAQs',
+      caption: '23 approved verbatim responses searchable in milliseconds.',
+      status: 'Verbatim policy copy with keyword highlights',
+      lines: [
+        ['Verification:', 'Employment, Income, and Pay-dates required'],
+        ['Pre-Approved:', 'Contract is not binding until loan is finalized'],
+        ['Early Payoff:', 'No prepayment penalties; save on interest']
+      ]
+    }
+  }
+};
+
+const STORY_CHAPTERS = {
+  bottleneck: {
+    title: 'Juggling high-volume chats, calls, and portals at once',
+    metric: '4+ concurrent queues',
+    detail: 'During peak shifts, handling multiple Five9 chats or back-to-back phone calls meant bouncing between EpicLoan, DecisionLogic statements, Notepad scratchpads, and stale docs on limited shift hardware.'
+  },
+  spark: {
+    title: 'A single-file browser utility built between live queues',
+    metric: 'Zero server uploads',
+    detail: 'To cut dead air without risking customer privacy, John Paul wrote pure HTML and JavaScript tools that run entirely inside one browser tab: formatting Five9 transcripts cleanly without leaving the queue.'
+  },
+  system: {
+    title: 'Scaling to dual desks, 8 brands, and guarded calculations',
+    metric: '8 brands & 62 notes',
+    detail: 'Each recurring pain point became a guarded workflow: exact integer-cent PIF fee calculators, U.S. business-day date checks skipping federal holidays, 4 isolated Chat Desk tabs, 23 verbatim Customer FAQs, and 183 U.S. bank lines.'
+  },
+  impact: {
+    title: 'Shared with the floor so every agent works with confidence',
+    metric: '1-click accuracy',
+    detail: 'Required-field blockers stop incomplete notes before copying, Ctrl+K jumps across desks in milliseconds, and every shift runs lighter so representatives focus on the customer instead of fighting tabs.'
+  }
+};
+
+const STORY_COMPARE_MODES = {
+  before: [
+    '6+ separate browser tabs and local scratchpads slowing down shift PCs',
+    'Manual timestamp cleanup, fragile PIF math, and scattered fee rules',
+    'Digging through spreadsheets for brand phone lines and bank CS numbers'
+  ],
+  after: [
+    '1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8 Brands',
+    'Exact cent-math calculators & hard gates catch missing fields before copy',
+    'Zero external servers: customer info stays inside your active tab only'
+  ]
+};
+
+let activeHomeDemoMode = 'formatter';
+let activeHomeDemoAlt = false;
+let activeStoryChapterId = 'bottleneck';
+let activeStoryCompareMode = 'after';
+let bootStepTimers = [];
+
+function getBootSessionStorage() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) return sessionStorage;
+  } catch { }
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
+  } catch { }
+  return null;
+}
+
+function setHomeDemoMode(mode = 'formatter', alt = false) {
+  const safeMode = HOME_DEMO_MODES[mode] ? mode : 'formatter';
+  activeHomeDemoMode = safeMode;
+  activeHomeDemoAlt = Boolean(alt);
+  const spec = HOME_DEMO_MODES[safeMode];
+  const variant = activeHomeDemoAlt ? spec.alt : spec.default;
+
+  if ($('home-demo-tag')) $('home-demo-tag').textContent = spec.tag;
+  if ($('home-demo-option-btn')) {
+    $('home-demo-option-btn').textContent = variant.optionLabel;
+    $('home-demo-option-btn').classList.toggle('active', activeHomeDemoAlt);
+    $('home-demo-option-btn').setAttribute('aria-pressed', activeHomeDemoAlt ? 'true' : 'false');
+  }
+  if ($('home-demo-caption')) $('home-demo-caption').textContent = variant.caption;
+  if ($('home-demo-status')) $('home-demo-status').textContent = variant.status;
+  if ($('home-demo-launch-btn')) {
+    $('home-demo-launch-btn').textContent = (activeHomeDemoAlt && spec.altLaunchLabel) ? spec.altLaunchLabel : spec.launchLabel;
+  }
+
+  const convoEl = $('home-demo-convo');
+  if (convoEl && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    convoEl.replaceChildren();
+    variant.lines.forEach(([speaker, text]) => {
+      const p = document.createElement('p');
+      const b = document.createElement('b');
+      b.textContent = speaker + ' ';
+      p.appendChild(b);
+      p.appendChild(document.createTextNode(text));
+      convoEl.appendChild(p);
+    });
+  }
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
+      const isSelected = tab.dataset.homeDemo === safeMode;
+      tab.classList.toggle('active', isSelected);
+      tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    });
+  }
+  return { mode: safeMode, alt: activeHomeDemoAlt };
+}
+
+function toggleHomeDemoOption() {
+  return setHomeDemoMode(activeHomeDemoMode, !activeHomeDemoAlt);
+}
+
+function setStoryChapter(chapterId = 'bottleneck') {
+  const safeId = STORY_CHAPTERS[chapterId] ? chapterId : 'bottleneck';
+  activeStoryChapterId = safeId;
+  const ch = STORY_CHAPTERS[safeId];
+
+  if ($('story-chapter-title')) $('story-chapter-title').textContent = ch.title;
+  if ($('story-chapter-metric')) $('story-chapter-metric').textContent = ch.metric;
+  if ($('story-chapter-detail')) $('story-chapter-detail').textContent = ch.detail;
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#story-chapters [data-story-chapter]').forEach(btn => {
+      const isSelected = btn.dataset.storyChapter === safeId;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    });
+  }
+  return safeId;
+}
+
+function setStoryCompareMode(mode = 'after') {
+  const safeMode = mode === 'before' ? 'before' : 'after';
+  activeStoryCompareMode = safeMode;
+
+  if ($('story-compare-before')) {
+    $('story-compare-before').classList.toggle('active', safeMode === 'before');
+    $('story-compare-before').setAttribute('aria-pressed', safeMode === 'before' ? 'true' : 'false');
+  }
+  if ($('story-compare-after')) {
+    $('story-compare-after').classList.toggle('active', safeMode === 'after');
+    $('story-compare-after').setAttribute('aria-pressed', safeMode === 'after' ? 'true' : 'false');
+  }
+
+  const listEl = $('story-compare-list');
+  if (listEl && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    listEl.replaceChildren();
+    STORY_COMPARE_MODES[safeMode].forEach(itemText => {
+      const li = document.createElement('li');
+      li.textContent = itemText;
+      listEl.appendChild(li);
+    });
+  }
+  return safeMode;
+}
+
+function clearBootTimers() {
+  bootStepTimers.forEach(t => clearTimeout(t));
+  bootStepTimers = [];
+}
+
+function applyBootStage(stepIndex) {
+  const idx = Math.max(0, Math.min(BOOT_STEPS_CONFIG.length - 1, stepIndex));
+  const stage = BOOT_STEPS_CONFIG[idx];
+  if ($('boot-progress-fill')) $('boot-progress-fill').style.width = stage.width;
+  if ($('boot-status-text')) $('boot-status-text').textContent = stage.status;
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#boot-steps-list [data-boot-step]').forEach(stepEl => {
+      const n = Number(stepEl.dataset.bootStep);
+      stepEl.classList.toggle('done', n < idx);
+      stepEl.classList.toggle('active', n === idx);
+    });
+  }
+}
+
+function dismissWorkspaceBootScreen() {
+  clearBootTimers();
+  const screen = $('workspace-boot-screen');
+  if (screen) {
+    screen.classList?.remove('is-exiting');
+    screen.hidden = true;
+  }
+  const bootStorage = getBootSessionStorage();
+  if (bootStorage) {
+    try { bootStorage.setItem(WORKSPACE_BOOT_KEY, '1'); } catch { }
+  }
+  return true;
+}
+
+function runWorkspaceBootSequence({ force = false } = {}) {
+  const screen = $('workspace-boot-screen');
+  if (!screen) return false;
+  const bootStorage = getBootSessionStorage();
+  if (!force && bootStorage) {
+    try {
+      if (bootStorage.getItem(WORKSPACE_BOOT_KEY) === '1') {
+        screen.hidden = true;
+        return false;
+      }
+    } catch { }
+  }
+
+  clearBootTimers();
+  screen.classList?.remove('is-exiting');
+  screen.hidden = false;
+  applyBootStage(0);
+
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reducedMotion) {
+    applyBootStage(3);
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 600));
+    return true;
+  }
+
+  bootStepTimers.push(setTimeout(() => applyBootStage(1), 650));
+  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1350));
+  bootStepTimers.push(setTimeout(() => applyBootStage(3), 2050));
+  bootStepTimers.push(setTimeout(() => {
+    screen.classList?.add('is-exiting');
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 380));
+  }, 2750));
+  return true;
+}
+
+function initHomeExperience() {
+  if ($('home-demo-option-btn')) $('home-demo-option-btn').onclick = toggleHomeDemoOption;
+  if ($('home-demo-launch-btn')) {
+    $('home-demo-launch-btn').onclick = () => {
+      const spec = HOME_DEMO_MODES[activeHomeDemoMode] || HOME_DEMO_MODES.formatter;
+      const targetSection = (activeHomeDemoAlt && spec.altSection) ? spec.altSection : spec.section;
+      routeTo(spec.desk, targetSection);
+    };
+  }
+  if ($('boot-skip-btn')) $('boot-skip-btn').onclick = dismissWorkspaceBootScreen;
+  if ($('home-replay-boot-btn')) $('home-replay-boot-btn').onclick = () => runWorkspaceBootSequence({ force: true });
+  if ($('story-compare-before')) $('story-compare-before').onclick = () => setStoryCompareMode('before');
+  if ($('story-compare-after')) $('story-compare-after').onclick = () => setStoryCompareMode('after');
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
+      tab.addEventListener('click', () => setHomeDemoMode(tab.dataset.homeDemo, false));
+    });
+    document.querySelectorAll('#story-chapters [data-story-chapter]').forEach(btn => {
+      btn.addEventListener('click', () => setStoryChapter(btn.dataset.storyChapter));
+    });
+  }
+
+  setHomeDemoMode('formatter', false);
+  setStoryChapter('bottleneck');
+  setStoryCompareMode('after');
+}
+
 // Restore Route on Init
 restoreRoute();
 restoreChatSlots();
+initHomeExperience();
+runWorkspaceBootSequence();
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -8910,6 +9248,12 @@ if (typeof module !== 'undefined' && module.exports) {
     handleWorksheetAction,
     resetFive9Worksheet,
     initFive9Worksheet,
+    setHomeDemoMode,
+    toggleHomeDemoOption,
+    setStoryChapter,
+    setStoryCompareMode,
+    runWorkspaceBootSequence,
+    dismissWorkspaceBootScreen,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
