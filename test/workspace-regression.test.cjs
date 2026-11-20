@@ -139,7 +139,7 @@ test('PAY IN FULL notation keeps exact amount, date, and nine-line format', () =
   const { api } = loadApp();
   const note = api.generatePifNote({ requestDate: '2026-11-15', processDate: '2026-11-16', pifAmount: '100.25' });
   assert.equal(note.split('\n').length, 9);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/15\/26/);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/15\/26/);
   assert.match(note, /PIF Processing Date: 11\/16\/26\nPIF Amount: \$100.25/);
 });
 test('PIF QUOTE notation reuses entered values and defaults pending payment to NA', () => {
@@ -179,7 +179,7 @@ test('Pay in Full notation preserves entered method, disclosure, fees, and autho
     authEmailSent: 'Y'
   });
   assert.equal(note.split('\n').length, 9);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
   const no = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '752.30', disclosureRead: 'N', authEmailSent: 'N' });
   assert.match(no, /PAYMENT DISCLOSURE READ: N/);
   assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
@@ -3325,7 +3325,10 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
 
   // 3. PAY IN FULL Phone Desk form formats Request Date and Processing Date as MM/DD/YY
   h.api.selectEpicNote('note-pay-in-full');
-  assert.match(els['note-output'].value, /Customer requested to Pay in Full on 11\/17\/26/);
+  els['note-reqdate'].value = '2026-11-17';
+  els['note-procdate'].value = '2026-11-18';
+  h.context.updateNotes();
+  assert.match(els['note-output'].value, /Customer requested to Pay in Full on: 11\/17\/26/);
   assert.match(els['note-output'].value, /PIF Processing Date: 11\/18\/26/);
   assert.doesNotMatch(els['note-output'].value, /11\/17\/2026|11\/18\/2026|2026-11-/);
 });
@@ -3630,5 +3633,435 @@ test('Phone Desk ADDITIONAL NOTES under Others category renders 9 checklist opti
     'Bank is a joint account',
     "Cx's payroll name is: ACME PAYROLL",
     '1 DD approved by Sup: Supervisor Jane'
+  ].join('\n'));
+});
+
+test('Phone Desk CUSTOMER REQUESTED SETTLEMENT renders Reason for Settlement, Settlement Offer ($), and Yes/No supervisor review dropdown', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-customer-requested-settlement');
+  assert.ok(els['dyn-field-0'], 'Reason for Settlement input rendered');
+  assert.ok(els['dyn-field-1'], 'Settlement Offer currency input rendered');
+  assert.ok(els['dyn-field-2'], 'Supervisor review Yes/No dropdown rendered');
+  assert.equal(els['dyn-field-2'].tagName, 'SELECT');
+  assert.deepEqual(
+    els['dyn-field-2'].children.map(o => o.value),
+    ['', 'Yes', 'No']
+  );
+
+  // Output stays gated until all 3 fields are populated
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-output'].value, '');
+
+  els['dyn-field-0'].value = 'Financial hardship';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-1'].value = '450.00';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'Yes';
+  fire(els['dyn-field-2'], 'change');
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CUSTOMER REQUESTED SETTLEMENT',
+    '• Reason for the settlement: Financial hardship',
+    '• Settlement offer: $450.00',
+    '• Request submitted to supervisor for review: Yes'
+  ].join('\n'));
+});
+
+test('Phone Desk CLIENT BANKING INFO. - NOT UNIQUE renders 5 independent fields including investigation description and 3 separate Y/N toggles', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-client-banking-not-unique');
+  assert.equal(els['note-field-count'].textContent, '5 fields ready');
+  assert.ok(els['dyn-field-0'], 'Loan number input rendered');
+  assert.ok(els['dyn-field-3'], 'Brief Description of the Investigation input rendered');
+
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(ynGroups.length, 3, 'Renders 3 independent Y/N toggle groups');
+
+  els['dyn-field-0'].value = '2465454545';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-3'].value = 'Verified joint bank ownership with customer';
+  fire(els['dyn-field-3'], 'input');
+
+  // Select Y, N, Y independently across the 3 Y/N groups
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[0].children[0].onclick();
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[1].children[1].onclick();
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[2].children[0].onclick();
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CLIENT BANKING INFO. - NOT UNIQUE',
+    'Alert received for Bank Account info Not Unique.',
+    'This account is related to loan #: 2465454545',
+    'Both Accounts share both the same Routing and Account Number: Y',
+    'Both Accounts only share the Account Number: N',
+    'Brief Description of the investigation (See Client Does Not Have Unique Info. Process for examples): Verified joint bank ownership with customer',
+    'Did the Investigation Require Supervisor Approval: Y'
+  ].join('\n'));
+});
+
+test('Phone Desk CLIENT CELL PHONE # - NOT UNIQUE renders 4 fields including Brief Description of the Investigation and Y/N supervisor approval', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-client-cell-not-unique');
+  assert.equal(els['note-field-count'].textContent, '4 fields ready');
+  assert.ok(els['dyn-field-0'], 'Loan number input rendered');
+  assert.ok(els['dyn-field-1'], 'Alternate phone number input rendered');
+  assert.ok(els['dyn-field-2'], 'Brief Description of the Investigation input rendered');
+
+  els['dyn-field-0'].value = '2121';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-1'].value = 'NA';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'Confirmed shared family mobile plan';
+  fire(els['dyn-field-2'], 'input');
+
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(ynGroups.length, 1);
+  ynGroups[0].children[0].onclick();
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CLIENT CELL PHONE # - NOT UNIQUE',
+    'Alert received for Cell Phone Number Not Unique.',
+    'This account is related to loan #: 2121',
+    'Requested the newest account to provide an alternate phone number: NA',
+    'Brief Description of the Investigation: (See Client Does Not Have Unique Info. Process for examples): Confirmed shared family mobile plan',
+    'Did the Investigation Require Supervisor Approval: Y'
+  ].join('\n'));
+});
+
+test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional Debit Card checks and updated wording', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'note-debit-checks-wrap', 'note-dc-dispute', 'note-ach-policy',
+    'pay-debit-checks-wrap', 'pay-dc-dispute', 'pay-ach-policy'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, tagName = 'INPUT', extra = {}) => {
+    const classes = new Set();
+    els[id] = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute() { },
+      addEventListener() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'SELECT', { value: 'Minto Money' });
+  makeNode('pay-name', 'INPUT', { value: 'Jane Doe' });
+  makeNode('pay-amount', 'INPUT', { value: '$500.00' });
+  makeNode('pay-epicamount', 'INPUT', { value: '$500.00' });
+  makeNode('pay-originterest', 'INPUT', { value: '$' });
+  makeNode('pay-authdate', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-date', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-lastfour', 'INPUT', { value: '4242' });
+  makeNode('pay-phone', 'INPUT', { value: '(844) 456-4686' });
+  makeNode('pay-method', 'SELECT', { value: 'ACH' });
+  makeNode('pay-debit-checks-wrap', 'DIV', { hidden: true });
+  makeNode('pay-dc-dispute', 'SELECT', { value: '' });
+  makeNode('pay-ach-policy', 'SELECT', { value: '' });
+  makeNode('pay-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('pay-pending', 'SELECT', { value: 'NA' });
+  makeNode('pay-authemail', 'SELECT', { value: 'Y' });
+  makeNode('payoff-notation-output', 'TEXTAREA');
+  makeNode('copy-payoff-notation', 'BUTTON');
+  makeNode('payoff-notation-status', 'DIV');
+  makeNode('payoff-notation-blocker-banner', 'DIV');
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+  makeNode('note-reqdate', 'INPUT', { value: '2026-11-20' });
+  makeNode('note-procdate', 'INPUT', { value: '2026-11-20' });
+  makeNode('note-pifamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-epicamount', 'INPUT', { value: '$500.00' });
+  makeNode('note-originterest', 'INPUT', { value: '$' });
+  makeNode('note-paymethod', 'SELECT', { value: 'ACH' });
+  makeNode('note-debit-checks-wrap', 'DIV', { hidden: true });
+  makeNode('note-dc-dispute', 'SELECT', { value: '' });
+  makeNode('note-ach-policy', 'SELECT', { value: '' });
+  makeNode('note-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('note-managedfees', 'INPUT', { value: 'No amendments were necessary' });
+  makeNode('note-managedfees-no-amendments', 'BUTTON');
+  makeNode('note-pendingnotify', 'SELECT', { value: 'Y' });
+  makeNode('note-authemail', 'SELECT', { value: 'Y' });
+
+  const h = loadApp(els);
+
+  // 1. Chat Desk: ACH omits Debit Card checks; Debit Card reveals & gates until Y/N chosen
+  els['pay-authdate'].value = '2026-11-20';
+  els['pay-date'].value = '2026-11-20';
+  h.api.updatePayoffNotation();
+  assert.equal(els['pay-debit-checks-wrap'].hidden, true);
+  assert.equal(els['copy-payoff-notation'].disabled, false);
+  assert.doesNotMatch(els['payoff-notation-output'].value, /If Payment Method is Debit Card:/);
+
+  els['pay-method'].value = 'Debit Card';
+  h.api.updatePayoffNotation();
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
+  assert.equal(els['copy-payoff-notation'].disabled, true);
+  assert.equal(els['payoff-notation-output'].value, '');
+
+  els['pay-dc-dispute'].value = 'Y';
+  els['pay-ach-policy'].value = 'Y';
+  h.api.updatePayoffNotation();
+  assert.equal(els['copy-payoff-notation'].disabled, false);
+  assert.equal(els['payoff-notation-output'].value, [
+    'PAY IN FULL',
+    'Customer requested to Pay in Full on: 11/20/26',
+    'PIF Processing Date: 11/20/26',
+    'PIF Amount: $500.00',
+    'Payment Method: Debit Card',
+    'If Payment Method is Debit Card:',
+    '• Agent validated there is no DC Dispute Flag on the account: Y',
+    '• Agent reviewed the Policy for utilizing bank account on file via ACH Y',
+    'PAYMENT DISCLOSURE READ: Y',
+    'Managed Fee(s) (if applicable): ',
+    'Notified Customer of Pending Payment (if applicable): NA',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y'
+  ].join('\n'));
+
+  // 4-slot isolation preserves Debit Card Y/N answers
+  h.api.switchChatSlot(1);
+  assert.equal(els['pay-dc-dispute'].value, '');
+  assert.equal(els['pay-debit-checks-wrap'].hidden, true);
+  h.api.switchChatSlot(0);
+  assert.equal(els['pay-dc-dispute'].value, 'Y');
+  assert.equal(els['pay-ach-policy'].value, 'Y');
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
+
+  // 2. Phone Desk: PAY IN FULL Debit Card reveals & gates on DC Dispute & ACH Policy checks
+  h.api.selectEpicNote('note-pay-in-full');
+  els['note-reqdate'].value = '2026-11-20';
+  els['note-procdate'].value = '2026-11-20';
+  els['note-paymethod'].value = 'Debit Card';
+  h.context.updateNotes();
+  assert.equal(els['note-debit-checks-wrap'].hidden, false);
+  assert.equal(els['copy-note'].disabled, true);
+
+  els['note-dc-dispute'].value = 'Y';
+  els['note-ach-policy'].value = 'N';
+  h.context.updateNotes();
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'PAY IN FULL',
+    'Customer requested to Pay in Full on: 11/20/26',
+    'PIF Processing Date: 11/20/26',
+    'PIF Amount: $500.00',
+    'Payment Method: Debit Card',
+    'If Payment Method is Debit Card:',
+    '• Agent validated there is no DC Dispute Flag on the account: Y',
+    '• Agent reviewed the Policy for utilizing bank account on file via ACH N',
+    'PAYMENT DISCLOSURE READ: Y',
+    'Managed Fee(s) (if applicable): No amendments were necessary',
+    'Notified Customer of Pending Payment (if applicable): Y',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y'
   ].join('\n'));
 });
