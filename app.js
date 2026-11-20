@@ -5978,6 +5978,13 @@ const DENIAL_REASONS = [
 ];
 
 const NOTE_CUSTOM_DROPDOWNS = {
+  'note-rescind-pending': {
+    '(Insert Communications Method Email or SMS)': {
+      placeholder: 'Select communications method',
+      label: 'Communications Method',
+      options: ['SMS', 'CHAT', 'EMAIL'],
+    },
+  },
   'note-customer-requested-settlement': {
     '(YES/NO)': {
       placeholder: 'Select Yes or No',

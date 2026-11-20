@@ -4063,3 +4063,87 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
     'PAYMENT AUTHORIZATION EMAIL SENT: Y'
   ].join('\n'));
 });
+
+test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS, CHAT, EMAIL', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-rescind-pending');
+  assert.ok(els['dyn-field-0'], 'Communications Method select rendered');
+  assert.equal(els['dyn-field-0'].tagName, 'SELECT');
+  assert.deepEqual(
+    els['dyn-field-0'].children.map(o => o.value),
+    ['', 'SMS', 'CHAT', 'EMAIL']
+  );
+
+  els['dyn-field-0'].value = 'SMS';
+  fire(els['dyn-field-0'], 'change');
+  els['dyn-field-1'].value = 'NA';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'No longer needed';
+  fire(els['dyn-field-2'], 'input');
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  ynGroups.forEach(group => group.children[0].onclick());
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: SMS\n/);
+});
