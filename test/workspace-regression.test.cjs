@@ -582,16 +582,17 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 7, 'Unified Payoff / PIF Scripts, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, and Skip Payment options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 8, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, and Skip Payment options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
+  assert.match(cannedSelect[0], /<option value="pending-pif">Pending Payment \+ Pay in Full Payment Disclosure<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="rescind">Rescind Payment Disclosure - Script &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="follow-up">Follow Up Times \/ Numbers - EpicLoan Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(7\)</);
-  assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(1\)</);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(8\)</);
+  assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(2\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
   assert.match(payoffSection, /data-chat-cat="rescind"[^>]*>Rescind \(1\)</);
@@ -1194,7 +1195,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(7\)</);
+  assert.match(html, />All \(8\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -4146,4 +4147,120 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
 
   assert.equal(els['copy-note'].disabled, false);
   assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: SMS\n/);
+});
+
+test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage 1, Stage 2, combined output, syncs brand, and isolates across 4 chat slots', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
+    'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
+    'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-full-output',
+    'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-full', 'pp-blocker-banner', 'pp-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'INPUT') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, tagName, hidden: false, disabled: false, dataset: {}, textContent: '', innerHTML: '',
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('follow-up-view', '', 'DIV');
+  makeNode('skip-payment-view', '', 'DIV');
+  makeNode('pending-pif-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+  makeNode('pp-salutation', 'Mrs.', 'SELECT');
+  makeNode('pp-name', '', 'INPUT');
+  makeNode('pp-pif-amount', '$', 'INPUT');
+  makeNode('pp-pending-amount', '$', 'INPUT');
+  makeNode('pp-pay-amount', '$', 'INPUT');
+  makeNode('pp-debit-date', '', 'INPUT');
+  makeNode('pp-pay-type', 'bank account', 'SELECT');
+  makeNode('pp-lastfour', '', 'INPUT');
+  makeNode('pp-auth-date', '2026-11-20', 'INPUT');
+  makeNode('pp-dba', 'Minto Money', 'INPUT');
+  makeNode('pp-phone', '(844) 456-4686', 'INPUT');
+  makeNode('pp-stage1-text', '', 'P');
+  makeNode('pp-stage2-text', '', 'P');
+  makeNode('pp-full-output', '', 'TEXTAREA');
+  makeNode('copy-pp-stage1', '', 'BUTTON');
+  makeNode('copy-pp-stage2', '', 'BUTTON');
+  makeNode('copy-pp-full', '', 'BUTTON');
+  makeNode('pp-blocker-banner', '', 'DIV');
+  makeNode('pp-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+  assert.equal(api.CHAT_CANNED_SCRIPTS.some(s => s.id === 'pending-pif'), true);
+
+  api.setChatActiveScript('pending-pif');
+  assert.equal(els['pending-pif-view'].hidden, false);
+  assert.equal(els['copy-pp-stage1'].disabled, true);
+  assert.equal(els['copy-pp-stage2'].disabled, true);
+  assert.equal(els['copy-pp-full'].disabled, true);
+
+  els['pp-name'].value = 'Jane Doe';
+  els['pp-pif-amount'].value = '$752.30';
+  els['pp-pending-amount'].value = '$89.66';
+  els['pp-pay-amount'].value = '$752.30';
+  els['pp-debit-date'].value = '2026-11-23';
+  els['pp-pay-type'].value = 'debit card';
+  els['pp-lastfour'].value = '4242';
+  els['pp-auth-date'].value = '2026-11-20';
+  api.updatePendingPif();
+
+  assert.equal(els['copy-pp-stage1'].disabled, false);
+  assert.equal(els['copy-pp-stage2'].disabled, false);
+  assert.equal(els['copy-pp-full'].disabled, false);
+  assert.equal(
+    els['pp-stage1-text'].textContent,
+    'Mrs. Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised there is a regular scheduled payment that is currently pending in the amount of $89.66. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.'
+  );
+  assert.equal(
+    els['pp-stage2-text'].textContent,
+    'ACH/Debit Payment Disclosure: You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686'
+  );
+  assert.match(els['pp-full-output'].value, /^Pending Payment \+ Pay in Full Payment Disclosure\nMrs\. Jane Doe/);
+
+  // Brand sync updates DBA and phone
+  api.syncBrandQuickRefStrips('Birch Lending');
+  assert.equal(els['pp-dba'].value, 'Birch Lending');
+  assert.equal(els['pp-phone'].value, '(833) 742-4724');
+  assert.match(els['pp-stage2-text'].textContent, /Birch Lending[\s\S]*\(833\) 742-4724/);
+
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 preserves values
+  api.switchChatSlot(1);
+  assert.equal(els['pp-name'].value, '');
+  assert.equal(els['pp-pif-amount'].value, '$');
+  assert.equal(els['copy-pp-full'].disabled, true);
+
+  api.switchChatSlot(0);
+  assert.equal(els['pending-pif-view'].hidden, false);
+  assert.equal(els['pp-name'].value, 'Jane Doe');
+  assert.equal(els['pp-lastfour'].value, '4242');
 });

@@ -1147,6 +1147,7 @@ function responseMode(mode) {
   if ($('top-up-view')) $('top-up-view').hidden = true;
   if ($('follow-up-view')) $('follow-up-view').hidden = true;
   if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
+  if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
@@ -1169,6 +1170,7 @@ if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
   { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
+  { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
   { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
   { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
   { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
@@ -1180,15 +1182,29 @@ let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
     if (hasOpt) $('chat-canned-select').value = target;
   }
-  if (target === 'loan-transfers') {
+  if (target === 'pending-pif') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = false;
+    if (typeof updatePendingPif === 'function') updatePendingPif();
+    globalThis.JPUsage?.setTool('pending-pif');
+  } else if (target === 'loan-transfers') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
@@ -1201,6 +1217,7 @@ function setChatActiveScript(scriptId) {
   } else if (target === 'loan-originations') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
@@ -1213,6 +1230,7 @@ function setChatActiveScript(scriptId) {
   } else if (target === 'rescind') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('top-up-view')) $('top-up-view').hidden = true;
@@ -1225,6 +1243,7 @@ function setChatActiveScript(scriptId) {
   } else if (target === 'top-up') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
@@ -1237,6 +1256,7 @@ function setChatActiveScript(scriptId) {
   } else if (target === 'follow-up') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
@@ -1249,6 +1269,7 @@ function setChatActiveScript(scriptId) {
   } else if (target === 'skip-payment') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
     if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
     if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
     if ($('rescind-view')) $('rescind-view').hidden = true;
@@ -1291,7 +1312,9 @@ function filterChatCannedScripts() {
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0) {
     if (q) {
-      if (filtered[0].id === 'skip-payment' || /\bskip[\s-]*payment\b|\bskip\b|\bcourtesy\b/i.test(q)) {
+      if (filtered[0].id === 'pending-pif' || /\bpending[\s+]*payment\b|\bpending\s*pif\b/i.test(q)) {
+        setChatActiveScript('pending-pif');
+      } else if (filtered[0].id === 'skip-payment' || /\bskip[\s-]*payment\b|\bskip\b|\bcourtesy\b/i.test(q)) {
         setChatActiveScript('skip-payment');
       } else if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
         setChatActiveScript('follow-up');
@@ -2634,6 +2657,147 @@ if ($('copy-sp-script')) {
 if ($('copy-sp-notation')) {
   $('copy-sp-notation').onclick = () => copyNotationOutput('sp-notation-output', 'copy-sp-notation', 'Copy Notation', 'skip-payment');
 }
+
+// ─── Pending Payment + Pay in Full Payment Disclosure Controller ────────────
+function makePendingPifStage1({
+  salutation = '',
+  name,
+  pifAmount,
+  pendingAmount
+} = {}) {
+  const fullCustomer = formatRescindCustomerName(salutation, name);
+  const pifMoney = responseAmount(pifAmount);
+  const pendingMoney = responseAmount(pendingAmount);
+  if (!fullCustomer || !pifMoney || !pendingMoney) return '';
+  return `${fullCustomer}, your request to pay this loan in full will be processed today in the amount of ${pifMoney}. Please be advised there is a regular scheduled payment that is currently pending in the amount of ${pendingMoney}. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.`;
+}
+
+function makePendingPifStage2({
+  name,
+  dbaName,
+  paymentAmount,
+  debitDate,
+  payType = 'bank account',
+  lastFour,
+  authDate,
+  phone
+} = {}) {
+  const customer = String(name || '').trim().replace(/\s+/g, ' ');
+  const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
+  const payMoney = responseAmount(paymentAmount);
+  const debitFormatted = formatSkipPaymentDate(debitDate);
+  const authFormatted = formatSkipPaymentDate(authDate);
+  const methodType = payType === 'debit card' ? 'debit card' : 'bank account';
+  const digits = String(lastFour || '').replace(/\D/g, '');
+  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
+
+  if (!customer || !dba || !payMoney || !debitFormatted || !/^\d{4}$/.test(digits) || !authFormatted || !resolvedPhone) {
+    return '';
+  }
+
+  return `ACH/Debit Payment Disclosure: You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
+}
+
+function makePendingPifFull(params = {}) {
+  const stage1 = makePendingPifStage1(params);
+  const stage2 = makePendingPifStage2(params);
+  if (!stage1 || !stage2) return '';
+  return [
+    'Pending Payment + Pay in Full Payment Disclosure',
+    stage1,
+    '',
+    stage2
+  ].join('\n');
+}
+
+for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-pay-amount']) {
+  attachCurrencyInput($(id));
+}
+if ($('pp-auth-date') && !$('pp-auth-date').value) {
+  $('pp-auth-date').value = getUsBusinessToday();
+}
+
+function updatePendingPif() {
+  const salutation = $('pp-salutation')?.value || '';
+  const name = $('pp-name')?.value || '';
+  const pifAmount = $('pp-pif-amount')?.value || '';
+  const pendingAmount = $('pp-pending-amount')?.value || '';
+  const paymentAmount = $('pp-pay-amount')?.value || '';
+  const debitDate = $('pp-debit-date')?.value || '';
+  const payType = $('pp-pay-type')?.value || 'bank account';
+  const lastFour = $('pp-lastfour')?.value || '';
+  const authDate = $('pp-auth-date')?.value || '';
+  const dbaName = $('pp-dba')?.value || ($('pay-brand')?.value || payoffBrands[0]);
+  const phone = $('pp-phone')?.value || defaultBrandPhones[dbaName] || '';
+
+  const stage1 = makePendingPifStage1({ salutation, name, pifAmount, pendingAmount });
+  const stage2 = makePendingPifStage2({ name, dbaName, paymentAmount, debitDate, payType, lastFour, authDate, phone });
+  const full = stage1 && stage2 ? ['Pending Payment + Pay in Full Payment Disclosure', stage1, '', stage2].join('\n') : '';
+
+  if ($('pp-stage1-text')) {
+    $('pp-stage1-text').textContent = stage1 || 'Complete the customer and payoff details on the left to generate Stage 1.';
+  }
+  if ($('copy-pp-stage1')) $('copy-pp-stage1').disabled = !stage1;
+
+  if ($('pp-stage2-text')) {
+    $('pp-stage2-text').textContent = stage2 || 'Complete the ACH/Debit disclosure details on the left to generate Stage 2.';
+  }
+  if ($('copy-pp-stage2')) $('copy-pp-stage2').disabled = !stage2;
+
+  if ($('pp-full-output')) $('pp-full-output').value = full;
+  if ($('copy-pp-full')) $('copy-pp-full').disabled = !full;
+  if ($('pp-status')) {
+    $('pp-status').textContent = full
+      ? `Disclosure ready (${full.split('\n').length} lines). Verify every value before sending.`
+      : 'Complete the required fields on the left to generate the disclosure.';
+  }
+
+  const requiredFields = [
+    { el: $('pp-name'), label: 'Customer Name', valid: Boolean(String(name).trim()) },
+    { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
+    { el: $('pp-pending-amount'), label: 'Pending Payment Amount ($)', valid: Boolean(responseAmount(pendingAmount)) },
+    { el: $('pp-pay-amount'), label: 'Payment Amount ($)', valid: Boolean(responseAmount(paymentAmount)) },
+    { el: $('pp-debit-date'), label: 'Date Account Will Be Debited', valid: Boolean(formatSkipPaymentDate(debitDate)) },
+    { el: $('pp-lastfour'), label: 'Account / Card Last 4 Digits', valid: /^\d{4}$/.test(String(lastFour).replace(/\D/g, '')) },
+    { el: $('pp-auth-date'), label: "Today's Date (Authorization Date)", valid: Boolean(formatSkipPaymentDate(authDate)) },
+    { el: $('pp-dba'), label: 'DBA Name', valid: Boolean(String(dbaName).trim()) },
+    { el: $('pp-phone'), label: 'DBA Customer Service Phone #', valid: Boolean(String(phone).trim()) }
+  ];
+  const missing = syncRequiredFieldHighlights($('pending-pif-view'), requiredFields);
+  renderBlockerBanner($('pp-blocker-banner'), missing);
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
+  'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour',
+  'pp-auth-date', 'pp-dba', 'pp-phone'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updatePendingPif);
+    $(id).addEventListener('change', updatePendingPif);
+  }
+}
+
+for (const [btnId, textId, defaultLabel] of [
+  ['copy-pp-stage1', 'pp-stage1-text', 'Copy Stage 1'],
+  ['copy-pp-stage2', 'pp-stage2-text', 'Copy Stage 2']
+]) {
+  if ($(btnId)) {
+    $(btnId).onclick = async () => {
+      const text = $(textId)?.textContent?.trim();
+      if (!text || $(btnId).disabled) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      globalThis.JPUsage?.trackCopy('pending-pif');
+      $(btnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
+    };
+  }
+}
+if ($('copy-pp-full')) {
+  $('copy-pp-full').onclick = () => copyNotationOutput('pp-full-output', 'copy-pp-full', 'Copy Full Disclosure', 'pending-pif');
+}
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-dc-dispute', 'pay-ach-policy', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
@@ -3000,8 +3164,11 @@ function syncBrandQuickRefStrips(brand) {
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
   if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
+  if ($('pp-dba')) $('pp-dba').value = activeBrand;
+  if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
   if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
+  if (typeof updatePendingPif === 'function' && $('pending-pif-view') && !$('pending-pif-view').hidden) updatePendingPif();
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
@@ -3388,7 +3555,18 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     spCourtesy: 'Y',
     spAddedFinal: 'Y',
     spAdvisedNext: 'Y',
-    spEmailSent: 'Y'
+    spEmailSent: 'Y',
+    ppSalutation: '',
+    ppName: '',
+    ppPifAmount: '$',
+    ppPendingAmount: '$',
+    ppPayAmount: '$',
+    ppDebitDate: '',
+    ppPayType: 'bank account',
+    ppLastFour: '',
+    ppAuthDate: today,
+    ppDba: defaultBrand,
+    ppPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || ''
   };
 }
 
@@ -3457,7 +3635,14 @@ function isChatSlotPopulated(slot) {
     hasCurrencyDigits(slot.spLastRegAmount) ||
     hasCurrencyDigits(slot.spFinalAmount) ||
     String(slot.spNextDate || '').trim() ||
-    hasCurrencyDigits(slot.spNextAmount)
+    hasCurrencyDigits(slot.spNextAmount) ||
+    slot.activeScript === 'pending-pif' ||
+    String(slot.ppName || '').trim() ||
+    hasCurrencyDigits(slot.ppPifAmount) ||
+    hasCurrencyDigits(slot.ppPendingAmount) ||
+    hasCurrencyDigits(slot.ppPayAmount) ||
+    String(slot.ppDebitDate || '').trim() ||
+    String(slot.ppLastFour || '').trim()
   );
 }
 
@@ -3492,12 +3677,21 @@ function formatChatSlotSummary(slot) {
     hasCurrencyDigits(slot.spLastRegAmount) ||
     hasCurrencyDigits(slot.spFinalAmount) ||
     String(slot.spNextDate || '').trim() ||
-    hasCurrencyDigits(slot.spNextAmount)
+    hasCurrencyDigits(slot.spNextAmount) ||
+    slot.activeScript === 'pending-pif' ||
+    String(slot.ppName || '').trim() ||
+    hasCurrencyDigits(slot.ppPifAmount) ||
+    hasCurrencyDigits(slot.ppPendingAmount) ||
+    hasCurrencyDigits(slot.ppPayAmount) ||
+    String(slot.ppDebitDate || '').trim() ||
+    String(slot.ppLastFour || '').trim()
   );
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
-  const modeLabel = slot.activeScript === 'skip-payment'
+  const modeLabel = slot.activeScript === 'pending-pif'
+    ? 'Pending + PIF'
+    : slot.activeScript === 'skip-payment'
     ? 'Skip Payment'
     : slot.activeScript === 'follow-up'
       ? 'Follow Up'
@@ -3636,7 +3830,18 @@ function snapshotActiveChatSlot() {
     spCourtesy: $('sp-courtesy') ? $('sp-courtesy').value : (prev.spCourtesy || 'Y'),
     spAddedFinal: $('sp-added-final') ? $('sp-added-final').value : (prev.spAddedFinal || 'Y'),
     spAdvisedNext: $('sp-advised-next') ? $('sp-advised-next').value : (prev.spAdvisedNext || 'Y'),
-    spEmailSent: $('sp-email-sent') ? $('sp-email-sent').value : (prev.spEmailSent || 'Y')
+    spEmailSent: $('sp-email-sent') ? $('sp-email-sent').value : (prev.spEmailSent || 'Y'),
+    ppSalutation: $('pp-salutation') ? $('pp-salutation').value : prev.ppSalutation,
+    ppName: $('pp-name') ? $('pp-name').value : prev.ppName,
+    ppPifAmount: $('pp-pif-amount') ? $('pp-pif-amount').value : prev.ppPifAmount,
+    ppPendingAmount: $('pp-pending-amount') ? $('pp-pending-amount').value : prev.ppPendingAmount,
+    ppPayAmount: $('pp-pay-amount') ? $('pp-pay-amount').value : prev.ppPayAmount,
+    ppDebitDate: $('pp-debit-date') ? $('pp-debit-date').value : prev.ppDebitDate,
+    ppPayType: $('pp-pay-type') ? $('pp-pay-type').value : (prev.ppPayType || 'bank account'),
+    ppLastFour: $('pp-lastfour') ? $('pp-lastfour').value : prev.ppLastFour,
+    ppAuthDate: $('pp-auth-date') ? $('pp-auth-date').value : prev.ppAuthDate,
+    ppDba: $('pp-dba') ? $('pp-dba').value : prev.ppDba,
+    ppPhone: $('pp-phone') ? $('pp-phone').value : prev.ppPhone
   };
   persistChatSlots();
 }
@@ -3758,7 +3963,19 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('sp-advised-next')) $('sp-advised-next').value = slot.spAdvisedNext || 'Y';
     if ($('sp-email-sent')) $('sp-email-sent').value = slot.spEmailSent || 'Y';
 
-    if ((slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment') && typeof setChatActiveScript === 'function') {
+    if ($('pp-salutation')) $('pp-salutation').value = slot.ppSalutation ?? '';
+    if ($('pp-name')) $('pp-name').value = slot.ppName ?? '';
+    if ($('pp-pif-amount')) $('pp-pif-amount').value = slot.ppPifAmount || '$';
+    if ($('pp-pending-amount')) $('pp-pending-amount').value = slot.ppPendingAmount || '$';
+    if ($('pp-pay-amount')) $('pp-pay-amount').value = slot.ppPayAmount || '$';
+    if ($('pp-debit-date')) $('pp-debit-date').value = slot.ppDebitDate ?? '';
+    if ($('pp-pay-type')) $('pp-pay-type').value = slot.ppPayType || 'bank account';
+    if ($('pp-lastfour')) $('pp-lastfour').value = slot.ppLastFour ?? '';
+    if ($('pp-auth-date')) $('pp-auth-date').value = slot.ppAuthDate || getUsBusinessToday();
+    if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
+    if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+
+    if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -3779,6 +3996,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateTopUp === 'function') updateTopUp();
     if (typeof updateFollowUp === 'function') updateFollowUp();
     if (typeof updateSkipPayment === 'function') updateSkipPayment();
+    if (typeof updatePendingPif === 'function') updatePendingPif();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -10287,6 +10505,10 @@ if (typeof module !== 'undefined' && module.exports) {
     makeSkipPaymentScript,
     makeSkipPaymentNotation,
     updateSkipPayment,
+    makePendingPifStage1,
+    makePendingPifStage2,
+    makePendingPifFull,
+    updatePendingPif,
     US_BANK_CS_DIRECTORY,
     filterBankCsDirectory,
     renderBankCsDirectory,
