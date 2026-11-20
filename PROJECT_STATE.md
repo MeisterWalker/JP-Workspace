@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-20` on `main` (**100/100** unit tests passing; merged from `feature/settlement-fields`).
+Last verified: `2026-11-20` on `main` (**102/102** unit tests passing; merged from `feature/rescind-pending-dropdown`).
 
 ---
 
@@ -115,6 +115,10 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 ---
 
 ## 6. Completed Milestones & Next Steps
+
+- **Completed & Merged from `feature/rescind-pending-dropdown` into `main`**:
+  - Converted Phone Desk `RESCIND PENDING` (`note-rescind-pending`) `(Insert Communications Method Email or SMS)` into a `<select>` dropdown (`SMS`, `CHAT`, `EMAIL`) via `NOTE_CUSTOM_DROPDOWNS`.
+  - Added Chat Desk `Pending Payment + Pay in Full Payment Disclosure` (`pending-pif`, `#pending-pif-view`) with Stage 1, Stage 2 (`ACH/Debit Payment Disclosure`), combined disclosure output, `MM/DD/YY` dates, Active Brand DBA/phone sync, and 4-slot Chat Session isolation (**102/102** passing unit tests).
 
 - **Completed & Merged from `feature/settlement-fields` into `main`**:
   - Updated Phone Desk `CUSTOMER REQUESTED SETTLEMENT` (`note-customer-requested-settlement`) with `Reason for Settlement`, `Settlement Offer ($)`, and a `Yes` / `No` supervisor review dropdown (`#dyn-field-2`).
