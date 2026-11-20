@@ -2710,7 +2710,7 @@ function makePendingPifFull(params = {}) {
   ].join('\n');
 }
 
-for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-pay-amount']) {
+for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-pay-amount', 'pp-epicamount', 'pp-originterest']) {
   attachCurrencyInput($(id));
 }
 if ($('pp-auth-date') && !$('pp-auth-date').value) {
@@ -2746,6 +2746,8 @@ function updatePendingPif() {
 
   if ($('pp-full-output')) $('pp-full-output').value = full;
   if ($('copy-pp-full')) $('copy-pp-full').disabled = !full;
+  if (typeof updatePendingPifFeeCalculator === 'function') updatePendingPifFeeCalculator();
+  if (typeof updatePendingPifNotation === 'function') updatePendingPifNotation();
   if ($('pp-status')) {
     $('pp-status').textContent = full
       ? `Disclosure ready (${full.split('\n').length} lines). Verify every value before sending.`
@@ -2797,6 +2799,328 @@ for (const [btnId, textId, defaultLabel] of [
 }
 if ($('copy-pp-full')) {
   $('copy-pp-full').onclick = () => copyNotationOutput('pp-full-output', 'copy-pp-full', 'Copy Full Disclosure', 'pending-pif');
+}
+
+let ppAdjustmentConfirmed = false;
+let ppCurrentAdjustmentNotation = '';
+let ppAppliedManagedFee = '';
+let ppAdjManualState = null; // null = auto, true = expanded, false = collapsed
+let prevPpDiffNonZero = false;
+
+function updatePendingPifFeeCalculator() {
+  const pifAmount = $('pp-pif-amount')?.value;
+  const epicAmount = $('pp-epicamount')?.value;
+  const origInterest = $('pp-originterest')?.value;
+
+  const pifCents = parseCents(pifAmount);
+  const epicCents = parseCents(epicAmount);
+  const diffCents = (pifCents !== null && epicCents !== null) ? (epicCents - pifCents) : 0;
+
+  const diffBadge = $('pp-diff-badge');
+  const diffFormula = $('pp-diff-calc-formula');
+  const diffNote = $('pp-diff-calc-note');
+  const jumpBtn = $('pp-calc-fee-jump');
+  const adjBox = $('pp-interest-adj-box');
+
+  if (diffBadge && diffFormula && diffNote) {
+    if (pifCents !== null && epicCents !== null) {
+      diffBadge.textContent = formatCurrency(diffCents);
+      diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
+      if (diffCents === 0) {
+        diffBadge.className = 'diff-badge diff-zero';
+        diffNote.textContent = 'Amounts match';
+        diffNote.className = 'diff-calc-status';
+        if (jumpBtn) jumpBtn.hidden = true;
+      } else if (diffCents > 0) {
+        diffBadge.className = 'diff-badge diff-over';
+        diffNote.textContent = 'EpicLoan is higher (Adjustment needed)';
+        diffNote.className = 'diff-calc-status status-over';
+        if (jumpBtn) jumpBtn.hidden = false;
+      } else {
+        diffBadge.className = 'diff-badge diff-under';
+        diffNote.textContent = 'EpicLoan is lower';
+        diffNote.className = 'diff-calc-status status-under';
+        if (jumpBtn) jumpBtn.hidden = true;
+      }
+    } else if (pifCents !== null) {
+      diffBadge.textContent = '$0.00';
+      diffBadge.className = 'diff-badge';
+      diffFormula.textContent = `Today's PIF (${formatCurrency(pifCents)}) - Enter EpicLoan amount to compare`;
+      diffNote.textContent = 'Awaiting EpicLoan amount';
+      diffNote.className = 'diff-calc-status';
+      if (jumpBtn) jumpBtn.hidden = true;
+    } else {
+      diffBadge.textContent = '$0.00';
+      diffBadge.className = 'diff-badge';
+      diffFormula.textContent = `EpicLoan ($0.00) − Today's PIF ($0.00)`;
+      diffNote.textContent = 'Enter amounts above';
+      diffNote.className = 'diff-calc-status';
+      if (jumpBtn) jumpBtn.hidden = true;
+    }
+  }
+
+  const isDiffNonZero = (pifCents !== null && epicCents !== null && diffCents > 0);
+  if (adjBox) {
+    if (isDiffNonZero && !prevPpDiffNonZero && ppAdjManualState === null) {
+      adjBox.open = true;
+    } else if (!isDiffNonZero && prevPpDiffNonZero && ppAdjManualState === null) {
+      adjBox.open = false;
+    }
+  }
+  prevPpDiffNonZero = isDiffNonZero;
+
+  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+  const procDiffEl = $('pp-adj-proc-diff');
+  const adjInterestEl = $('pp-adj-interest-val');
+  const adjBadgeEl = $('pp-adj-interest-badge');
+  const redIndicator = $('pp-adj-red-indicator');
+  const redGuidanceBox = $('pp-adj-red-guidance-box');
+  const redFeeEl = $('pp-adj-red-fee');
+  const redDiffEl = $('pp-adj-red-diff');
+  const guidanceAmtEl = $('pp-adj-guidance-amount-val');
+  const notationCodeEl = $('pp-adj-notation-code');
+  const notationStatusEl = $('pp-adj-notation-status');
+  const copyFeeBtn = $('pp-copy-fee-notation');
+  const copyAdjFeeIconBtn = $('pp-copy-adj-fee-btn');
+  const applyBtn = $('pp-adj-apply-btn');
+  const applyLabel = $('pp-adj-apply-label');
+  const clearBtn = $('pp-adj-clear-btn');
+
+  if (procDiffEl) {
+    procDiffEl.textContent = (pifCents !== null && epicCents !== null) ? formatCurrency(diffCents) : '$0.00';
+  }
+
+  if (adjResult.valid) {
+    ppCurrentAdjustmentNotation = adjResult.notation;
+    const formattedAdj = formatCurrency(adjResult.adjCents);
+    if (adjInterestEl) adjInterestEl.textContent = formattedAdj;
+    if (adjBadgeEl) {
+      adjBadgeEl.textContent = formattedAdj;
+      adjBadgeEl.className = `diff-badge ${adjResult.statusClass === 'red' ? 'adj-red' : 'adj-green'}`;
+    }
+    if (redIndicator) redIndicator.hidden = adjResult.statusClass !== 'red';
+
+    if (adjResult.statusClass === 'red') {
+      const origCents = parseCents(origInterest);
+      if (redGuidanceBox) redGuidanceBox.hidden = false;
+      if (guidanceAmtEl) guidanceAmtEl.textContent = formattedAdj;
+      if (redFeeEl && origCents !== null) redFeeEl.textContent = formatCurrency(origCents);
+      if (redDiffEl) redDiffEl.textContent = formatCurrency(adjResult.diffCents);
+      if (adjBox) adjBox.classList.add('adj-state-red');
+      if (adjBox) adjBox.classList.remove('adj-state-green');
+    } else {
+      if (redGuidanceBox) redGuidanceBox.hidden = true;
+      if (adjBox) adjBox.classList.add('adj-state-green');
+      if (adjBox) adjBox.classList.remove('adj-state-red');
+    }
+
+    if (notationCodeEl) {
+      notationCodeEl.textContent = `Adjusted Fee: ${adjResult.notation}`;
+      notationCodeEl.className = `adj-notation-pill ${adjResult.statusClass}`;
+    }
+    if (notationStatusEl) notationStatusEl.textContent = adjResult.message;
+    if (copyFeeBtn) copyFeeBtn.disabled = false;
+    if (copyAdjFeeIconBtn) copyAdjFeeIconBtn.disabled = false;
+    if (applyBtn) applyBtn.disabled = false;
+  } else {
+    ppCurrentAdjustmentNotation = '';
+    if (ppAdjustmentConfirmed) {
+      ppAdjustmentConfirmed = false;
+      ppAppliedManagedFee = '';
+    }
+    if (adjInterestEl) adjInterestEl.textContent = '$0.00';
+    if (adjBadgeEl) {
+      adjBadgeEl.textContent = '$0.00';
+      adjBadgeEl.className = 'diff-badge adj-neutral';
+    }
+    if (redIndicator) redIndicator.hidden = true;
+    if (redGuidanceBox) redGuidanceBox.hidden = true;
+    if (adjBox) adjBox.classList.remove('adj-state-red', 'adj-state-green');
+    if (notationCodeEl) {
+      notationCodeEl.textContent = adjResult.hasInput ? adjResult.message : 'Enter original interest fee';
+      notationCodeEl.className = 'adj-notation-pill neutral';
+    }
+    if (notationStatusEl) {
+      notationStatusEl.textContent = adjResult.hasInput
+        ? 'Check your EpicLoan and Original Interest inputs above.'
+        : 'Notation rule: Enter EpicLoan amount & Original Interest Fee to compute adjustment';
+    }
+    if (copyFeeBtn) copyFeeBtn.disabled = true;
+    if (copyAdjFeeIconBtn) copyAdjFeeIconBtn.disabled = true;
+    if (applyBtn) applyBtn.disabled = true;
+  }
+
+  if (ppAdjustmentConfirmed && adjResult.valid) {
+    ppAppliedManagedFee = adjResult.notation;
+    if (applyBtn) applyBtn.classList.add('applied');
+    if (applyLabel) applyLabel.textContent = 'Applied to Notation ✓';
+    if (clearBtn) clearBtn.hidden = false;
+  } else {
+    if (applyBtn) applyBtn.classList.remove('applied');
+    if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
+    if (clearBtn) clearBtn.hidden = Boolean(!origInterest || origInterest === '$');
+  }
+
+  return adjResult;
+}
+
+function updatePendingPifNotation() {
+  updatePendingPifFeeCalculator();
+
+  const requestDate = $('pp-auth-date')?.value || '';
+  const processDate = $('pp-debit-date')?.value || '';
+  const pifAmount = $('pp-pif-amount')?.value || '';
+  const method = $('pp-method')?.value || '';
+  const dcDispute = $('pp-dc-dispute')?.value || 'NA';
+  const achPolicy = $('pp-ach-policy')?.value || 'NA';
+  const disclosure = $('pp-disclosure')?.value || '';
+  const pendingNotify = $('pp-pending-notify')?.value || 'NA';
+  const authEmail = $('pp-authemail')?.value || '';
+
+  const outputEl = $('pp-pif-notation-output');
+  const copyBtn = $('copy-pp-pif-notation');
+  const bannerEl = $('pp-pif-notation-blocker-banner');
+  const statusEl = $('pp-pif-notation-status');
+
+  const rawNotation = generatePifNote({
+    requestDate,
+    processDate,
+    pifAmount,
+    paymentMethod: method,
+    dcDisputeValidated: dcDispute,
+    achPolicyReviewed: achPolicy,
+    disclosureRead: disclosure,
+    managedFees: ppAppliedManagedFee,
+    pendingNotify,
+    authEmailSent: authEmail
+  });
+  const notationText = formatNotationWithTitle('PAY IN FULL', rawNotation);
+
+  const requiredChecks = [
+    { el: $('pp-auth-date'), label: 'Authorization Date', valid: Boolean(requestDate) },
+    { el: $('pp-debit-date'), label: 'Debit Date', valid: Boolean(processDate) },
+    { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
+    { el: $('pp-method'), label: 'Payment Method', valid: Boolean(method) },
+    { el: $('pp-dc-dispute'), label: 'DC Dispute Flag Validated', valid: Boolean(dcDispute) },
+    { el: $('pp-ach-policy'), label: 'ACH Bank Account Policy Reviewed', valid: Boolean(achPolicy) },
+    { el: $('pp-disclosure'), label: 'Payment Disclosure Read', valid: Boolean(disclosure) },
+    { el: $('pp-authemail'), label: 'Payment Authorization Email Sent', valid: Boolean(authEmail) }
+  ];
+
+  const missingLabels = requiredChecks.filter(c => !c.valid).map(c => c.label);
+  const isComplete = missingLabels.length === 0;
+
+  if (outputEl) {
+    outputEl.value = isComplete ? notationText : '';
+  }
+  if (copyBtn) copyBtn.disabled = !isComplete;
+  if (bannerEl) {
+    if (isComplete) {
+      bannerEl.hidden = true;
+      bannerEl.textContent = '';
+    } else {
+      bannerEl.hidden = false;
+      bannerEl.textContent = `Missing required fields for PAY IN FULL notation: ${missingLabels.join(', ')}`;
+    }
+  }
+  if (statusEl) {
+    statusEl.textContent = isComplete
+      ? 'Ready to copy PAY IN FULL EpicLoan notation.'
+      : 'Complete the Pay in Full notation fields on the left to generate the notation.';
+  }
+}
+
+for (const id of ['pp-epicamount', 'pp-originterest', 'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail']) {
+  if ($(id)) {
+    $(id).addEventListener('input', updatePendingPifNotation);
+    $(id).addEventListener('change', updatePendingPifNotation);
+  }
+}
+
+if ($('pp-calc-fee-jump')) {
+  $('pp-calc-fee-jump').onclick = () => {
+    const box = $('pp-interest-adj-box');
+    if (box) {
+      box.open = true;
+      ppAdjManualState = true;
+    }
+    const origEl = $('pp-originterest');
+    if (origEl) {
+      origEl.focus();
+      origEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+}
+
+if ($('pp-interest-adj-box')) {
+  $('pp-interest-adj-box').addEventListener('toggle', () => {
+    if (!isRestoringChatSlot) {
+      ppAdjManualState = $('pp-interest-adj-box').open;
+    }
+  });
+}
+
+if ($('pp-adj-apply-btn')) {
+  $('pp-adj-apply-btn').onclick = () => {
+    const origInterest = $('pp-originterest')?.value;
+    const pifAmount = $('pp-pif-amount')?.value;
+    const epicAmount = $('pp-epicamount')?.value;
+    const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+    if (!adjResult.valid) return;
+
+    ppAdjustmentConfirmed = !ppAdjustmentConfirmed;
+    ppAppliedManagedFee = ppAdjustmentConfirmed ? adjResult.notation : '';
+    updatePendingPifNotation();
+  };
+}
+
+if ($('pp-adj-clear-btn')) {
+  $('pp-adj-clear-btn').onclick = () => {
+    if ($('pp-originterest')) $('pp-originterest').value = '$';
+    ppAdjustmentConfirmed = false;
+    ppAppliedManagedFee = '';
+    ppAdjManualState = null;
+    updatePendingPifNotation();
+    $('pp-originterest')?.focus();
+  };
+}
+
+async function copyPendingPifAdjustedFeeAmount(btnEl, labelEl, defaultLabel) {
+  const amtEl = $('pp-adj-interest-val');
+  const amtText = amtEl ? amtEl.textContent.trim() : '';
+  if (!amtText || amtText === '$0.00' || !ppCurrentAdjustmentNotation) return;
+  try {
+    await navigator.clipboard.writeText(amtText);
+  } catch {
+    const tempInput = document.createElement('input');
+    tempInput.value = amtText;
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    document.execCommand('copy');
+    document.body.removeChild(tempInput);
+  }
+  if (labelEl) {
+    labelEl.textContent = 'Copied!';
+    setTimeout(() => {
+      if (labelEl) labelEl.textContent = defaultLabel;
+    }, 1800);
+  } else if (btnEl) {
+    btnEl.classList.add('copied');
+    setTimeout(() => btnEl.classList.remove('copied'), 1500);
+  }
+}
+
+if ($('pp-copy-fee-notation')) {
+  $('pp-copy-fee-notation').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-fee-notation'), $('pp-copy-fee-label'), 'Copy Fee Notation');
+}
+if ($('pp-copy-adj-fee-btn')) {
+  $('pp-copy-adj-fee-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-btn'), $('pp-copy-adj-fee-label'), 'Copy');
+}
+if ($('pp-copy-adj-fee-direct-btn')) {
+  $('pp-copy-adj-fee-direct-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-direct-btn'), $('pp-copy-adj-direct-label'), 'Copy Adjusted Fee');
+}
+if ($('copy-pp-pif-notation')) {
+  $('copy-pp-pif-notation').onclick = () => copyNotationOutput('pp-pif-notation-output', 'copy-pp-pif-notation', 'Copy Notation', 'pending-pif');
 }
 for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-dc-dispute', 'pay-ach-policy', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
@@ -3566,7 +3890,20 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppLastFour: '',
     ppAuthDate: today,
     ppDba: defaultBrand,
-    ppPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || ''
+    ppPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    ppEpicAmount: '$',
+    ppOrigInterest: '$',
+    ppMethod: '',
+    ppDcDispute: 'NA',
+    ppAchPolicy: 'NA',
+    ppDisclosure: 'Y',
+    ppPendingNotify: 'Y',
+    ppAuthEmail: 'Y',
+    ppAdjustmentConfirmed: false,
+    ppCurrentAdjustmentNotation: '',
+    ppAppliedManagedFee: '',
+    ppAdjManualState: null,
+    prevPpDiffNonZero: false
   };
 }
 
@@ -3589,6 +3926,10 @@ function isChatSlotPopulated(slot) {
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
     Boolean(slot.payAdjustmentConfirmed) ||
+    hasCurrencyDigits(slot.ppEpicAmount) ||
+    hasCurrencyDigits(slot.ppOrigInterest) ||
+    String(slot.ppMethod || '').trim() ||
+    Boolean(slot.ppAdjustmentConfirmed) ||
     String(slot.raw || '').trim() ||
     slot.activeScript === 'loan-transfers' ||
     String(slot.ltUpdateReason || '').trim() ||
@@ -3671,6 +4012,10 @@ function formatChatSlotSummary(slot) {
     (String(slot.payPending || 'NA').trim() && String(slot.payPending).trim() !== 'NA') ||
     (String(slot.quotePending || 'NA').trim() && String(slot.quotePending).trim() !== 'NA') ||
     Boolean(slot.payAdjustmentConfirmed) ||
+    hasCurrencyDigits(slot.ppEpicAmount) ||
+    hasCurrencyDigits(slot.ppOrigInterest) ||
+    String(slot.ppMethod || '').trim() ||
+    Boolean(slot.ppAdjustmentConfirmed) ||
     String(slot.raw || '').trim() ||
     String(slot.spOrigDate || '').trim() ||
     String(slot.spFinalDate || '').trim() ||
@@ -3841,7 +4186,20 @@ function snapshotActiveChatSlot() {
     ppLastFour: $('pp-lastfour') ? $('pp-lastfour').value : prev.ppLastFour,
     ppAuthDate: $('pp-auth-date') ? $('pp-auth-date').value : prev.ppAuthDate,
     ppDba: $('pp-dba') ? $('pp-dba').value : prev.ppDba,
-    ppPhone: $('pp-phone') ? $('pp-phone').value : prev.ppPhone
+    ppPhone: $('pp-phone') ? $('pp-phone').value : prev.ppPhone,
+    ppEpicAmount: $('pp-epicamount') ? $('pp-epicamount').value : prev.ppEpicAmount,
+    ppOrigInterest: $('pp-originterest') ? $('pp-originterest').value : prev.ppOrigInterest,
+    ppMethod: $('pp-method') ? $('pp-method').value : prev.ppMethod,
+    ppDcDispute: $('pp-dc-dispute') ? $('pp-dc-dispute').value : (prev.ppDcDispute || 'NA'),
+    ppAchPolicy: $('pp-ach-policy') ? $('pp-ach-policy').value : (prev.ppAchPolicy || 'NA'),
+    ppDisclosure: $('pp-disclosure') ? $('pp-disclosure').value : (prev.ppDisclosure || 'Y'),
+    ppPendingNotify: $('pp-pending-notify') ? $('pp-pending-notify').value : (prev.ppPendingNotify || 'Y'),
+    ppAuthEmail: $('pp-authemail') ? $('pp-authemail').value : (prev.ppAuthEmail || 'Y'),
+    ppAdjustmentConfirmed: Boolean(ppAdjustmentConfirmed),
+    ppCurrentAdjustmentNotation: ppCurrentAdjustmentNotation || '',
+    ppAppliedManagedFee: ppAppliedManagedFee || '',
+    ppAdjManualState: ppAdjManualState ?? null,
+    prevPpDiffNonZero: Boolean(prevPpDiffNonZero)
   };
   persistChatSlots();
 }
@@ -3974,6 +4332,23 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-auth-date')) $('pp-auth-date').value = slot.ppAuthDate || getUsBusinessToday();
     if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
     if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
+    if ($('pp-originterest')) $('pp-originterest').value = slot.ppOrigInterest || '$';
+    if ($('pp-method')) $('pp-method').value = slot.ppMethod ?? '';
+    if ($('pp-dc-dispute')) $('pp-dc-dispute').value = slot.ppDcDispute || 'NA';
+    if ($('pp-ach-policy')) $('pp-ach-policy').value = slot.ppAchPolicy || 'NA';
+    if ($('pp-disclosure')) $('pp-disclosure').value = slot.ppDisclosure || 'Y';
+    if ($('pp-pending-notify')) $('pp-pending-notify').value = slot.ppPendingNotify || 'Y';
+    if ($('pp-authemail')) $('pp-authemail').value = slot.ppAuthEmail || 'Y';
+
+    ppAdjustmentConfirmed = Boolean(slot.ppAdjustmentConfirmed);
+    ppCurrentAdjustmentNotation = slot.ppCurrentAdjustmentNotation || '';
+    ppAppliedManagedFee = slot.ppAppliedManagedFee || '';
+    ppAdjManualState = slot.ppAdjManualState ?? null;
+    prevPpDiffNonZero = Boolean(slot.prevPpDiffNonZero);
+    if ($('pp-interest-adj-box') && ppAdjManualState !== null) {
+      $('pp-interest-adj-box').open = Boolean(ppAdjManualState);
+    }
 
     if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
@@ -10430,6 +10805,9 @@ if (typeof module !== 'undefined' && module.exports) {
     isValidManagedFeeValue,
     responseMode,
     updatePayoffNotation,
+    updatePendingPif,
+    updatePendingPifFeeCalculator,
+    updatePendingPifNotation,
     payoffQuestion,
     makePayoff,
     calculateInterestAdjustment,
