@@ -4574,7 +4574,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
     "kbText": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
     "instructions": "",
-    "body": "Alert received for Bank Account info Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the bank account info.)\nBoth Accounts share both the same Routing and Account Number: (Y/N)\nBoth Accounts only share the Account Number: (Y/N)\nBrief Description of the investigation (See Client Does Not Have Unique Info. Process for examples):\nDid the Investigation Require Supervisor Approval: (Y/N)",
+    "body": "Alert received for Bank Account info Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the bank account info.)\nBoth Accounts share both the same Routing and Account Number: (Insert Both Accounts Share Routing and Account Number Y/N)\nBoth Accounts only share the Account Number: (Insert Both Accounts Only Share Account Number Y/N)\nBrief Description of the investigation (See Client Does Not Have Unique Info. Process for examples): (Insert Brief Description of the Investigation)\nDid the Investigation Require Supervisor Approval: (Insert Investigation Required Supervisor Approval Y/N)",
     "aliases": [
       "duplicate bank",
       "shared account",
@@ -6245,7 +6245,7 @@ function parseTemplatePlaceholders(body) {
       let type = 'text';
       if (/^y\/n\/na$/i.test(inner)) {
         type = 'ynna';
-      } else if (/^y\/n$/i.test(inner)) {
+      } else if (/(?:^|\s)y\/n$/i.test(inner)) {
         type = 'yn';
       } else if (/accepted\/declined/i.test(inner)) {
         type = 'decision';

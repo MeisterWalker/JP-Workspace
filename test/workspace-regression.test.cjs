@@ -3728,3 +3728,96 @@ test('Phone Desk CUSTOMER REQUESTED SETTLEMENT renders Reason for Settlement, Se
     '• Request submitted to supervisor for review: Yes'
   ].join('\n'));
 });
+
+test('Phone Desk CLIENT BANKING INFO. - NOT UNIQUE renders 5 independent fields including investigation description and 3 separate Y/N toggles', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-client-banking-not-unique');
+  assert.equal(els['note-field-count'].textContent, '5 fields ready');
+  assert.ok(els['dyn-field-0'], 'Loan number input rendered');
+  assert.ok(els['dyn-field-3'], 'Brief Description of the Investigation input rendered');
+
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(ynGroups.length, 3, 'Renders 3 independent Y/N toggle groups');
+
+  els['dyn-field-0'].value = '2465454545';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-3'].value = 'Verified joint bank ownership with customer';
+  fire(els['dyn-field-3'], 'input');
+
+  // Select Y, N, Y independently across the 3 Y/N groups
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[0].children[0].onclick();
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[1].children[1].onclick();
+  createdNodes.filter(n => n.className === 'dynamic-yn-group')[2].children[0].onclick();
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CLIENT BANKING INFO. - NOT UNIQUE',
+    'Alert received for Bank Account info Not Unique.',
+    'This account is related to loan #: 2465454545',
+    'Both Accounts share both the same Routing and Account Number: Y',
+    'Both Accounts only share the Account Number: N',
+    'Brief Description of the investigation (See Client Does Not Have Unique Info. Process for examples): Verified joint bank ownership with customer',
+    'Did the Investigation Require Supervisor Approval: Y'
+  ].join('\n'));
+});
