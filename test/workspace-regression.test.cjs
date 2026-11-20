@@ -3821,3 +3821,94 @@ test('Phone Desk CLIENT BANKING INFO. - NOT UNIQUE renders 5 independent fields 
     'Did the Investigation Require Supervisor Approval: Y'
   ].join('\n'));
 });
+
+test('Phone Desk CLIENT CELL PHONE # - NOT UNIQUE renders 4 fields including Brief Description of the Investigation and Y/N supervisor approval', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-client-cell-not-unique');
+  assert.equal(els['note-field-count'].textContent, '4 fields ready');
+  assert.ok(els['dyn-field-0'], 'Loan number input rendered');
+  assert.ok(els['dyn-field-1'], 'Alternate phone number input rendered');
+  assert.ok(els['dyn-field-2'], 'Brief Description of the Investigation input rendered');
+
+  els['dyn-field-0'].value = '2121';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-1'].value = 'NA';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'Confirmed shared family mobile plan';
+  fire(els['dyn-field-2'], 'input');
+
+  const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(ynGroups.length, 1);
+  ynGroups[0].children[0].onclick();
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CLIENT CELL PHONE # - NOT UNIQUE',
+    'Alert received for Cell Phone Number Not Unique.',
+    'This account is related to loan #: 2121',
+    'Requested the newest account to provide an alternate phone number: NA',
+    'Brief Description of the Investigation: (See Client Does Not Have Unique Info. Process for examples): Confirmed shared family mobile plan',
+    'Did the Investigation Require Supervisor Approval: Y'
+  ].join('\n'));
+});

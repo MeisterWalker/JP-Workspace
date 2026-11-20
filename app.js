@@ -4589,7 +4589,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
     "kbText": "https://operations.helpdocsonline.com/client-does-not-have-unique-info.",
     "instructions": "",
-    "body": "Alert received for Cell Phone Number Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the cell phone # info.)\nRequested the newest account to provide an alternate phone number: (Insert New Cell Phone Number Provided)\nBrief Description of the Investigation: (See Client Does Not Have Unique Info. Process for examples):\nDid the Investigation Require Supervisor Approval: (Y/N)",
+    "body": "Alert received for Cell Phone Number Not Unique.\nThis account is related to loan #: (Insert Loan Number sharing the cell phone # info.)\nRequested the newest account to provide an alternate phone number: (Insert New Cell Phone Number Provided)\nBrief Description of the Investigation: (See Client Does Not Have Unique Info. Process for examples): (Insert Brief Description of the Investigation)\nDid the Investigation Require Supervisor Approval: (Insert Investigation Required Supervisor Approval Y/N)",
     "aliases": [
       "duplicate phone",
       "shared cell",
