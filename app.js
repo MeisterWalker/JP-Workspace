@@ -705,10 +705,11 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
   const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
-  const v2Disclosure = `ACH/Debit Payment Disclosure: Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.`;
+  const v2Disclosure = `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}.`;
+  const v2Stage2 = 'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
   const v2Followup = `If you have any additional questions, please contact our Customer Care Team at ${String(phone).trim()}.`;
-  const v2Full = `${v2Disclosure}\n\n${v2Followup}`;
-  return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Followup, v2Full };
+  const v2Full = `${v2Disclosure}\n\n${v2Stage2}\n\n${v2Followup}`;
+  return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
 }
 
 // --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER ---
@@ -1116,15 +1117,17 @@ function updateResponses() {
   if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value);
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
   if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
-  if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 ACH/Debit Payment Disclosure.';
+  if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 Stage 1.';
+  if ($('pay-v2-stage2-text')) $('pay-v2-stage2-text').textContent = generatedPayoff?.v2Stage2 || 'Complete details on the left to generate Version 2 Stage 2.';
   if ($('pay-v2-followup-text')) $('pay-v2-followup-text').textContent = generatedPayoff?.v2Followup || 'Complete details on the left to generate the Customer Care contact line.';
 
   for (const [id, text] of [
     ['copy-question', 'Copy Question'],
     ['copy-consent', 'Copy Consent'],
     ['copy-followup', 'Copy Follow-up'],
-    ['copy-pay-v2-disclosure', 'Copy Disclosure'],
-    ['copy-pay-v2-followup', 'Copy Follow-up'],
+    ['copy-pay-v2-disclosure', 'Copy Stage 1'],
+    ['copy-pay-v2-stage2', 'Copy Stage 2'],
+    ['copy-pay-v2-followup', 'Copy Stage 3'],
     ['copy-pay-v2-full', 'Copy Full Script']
   ]) {
     if ($(id)) {
@@ -4624,6 +4627,7 @@ for (const [id, section] of [
   ['copy-consent', 'consent'],
   ['copy-followup', 'followup'],
   ['copy-pay-v2-disclosure', 'v2Disclosure'],
+  ['copy-pay-v2-stage2', 'v2Stage2'],
   ['copy-pay-v2-followup', 'v2Followup'],
   ['copy-pay-v2-full', 'v2Full']
 ]) {
