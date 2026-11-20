@@ -2775,6 +2775,7 @@ if ($('pp-auth-date') && !$('pp-auth-date').value) {
 }
 
 let ppScriptVersion = 'v1';
+let ppFullDisclosureText = '';
 
 function setPendingPifScriptVersion(version = 'v1') {
   ppScriptVersion = version === 'v2' ? 'v2' : 'v1';
@@ -2846,8 +2847,10 @@ function updatePendingPif() {
   }
   if ($('copy-pp-v2-stage3')) $('copy-pp-v2-stage3').disabled = !v2Stage3;
 
+  ppFullDisclosureText = full;
   if ($('pp-full-output')) $('pp-full-output').value = full;
   if ($('copy-pp-full')) $('copy-pp-full').disabled = !full;
+  if ($('copy-pp-v2-full')) $('copy-pp-v2-full').disabled = !full;
   if (typeof updatePendingPifFeeCalculator === 'function') updatePendingPifFeeCalculator();
   if (typeof updatePendingPifNotation === 'function') updatePendingPifNotation();
   if ($('pp-status')) {
@@ -2910,8 +2913,16 @@ for (const [btnId, textId, defaultLabel] of [
     };
   }
 }
-if ($('copy-pp-full')) {
-  $('copy-pp-full').onclick = () => copyNotationOutput('pp-full-output', 'copy-pp-full', 'Copy Full Disclosure', 'pending-pif');
+for (const fullBtnId of ['copy-pp-full', 'copy-pp-v2-full']) {
+  if ($(fullBtnId)) {
+    $(fullBtnId).onclick = async () => {
+      if (!ppFullDisclosureText || $(fullBtnId).disabled) return;
+      try { await navigator.clipboard.writeText(ppFullDisclosureText); } catch { }
+      globalThis.JPUsage?.trackCopy('pending-pif');
+      $(fullBtnId).textContent = 'Copied!';
+      setTimeout(() => { if ($(fullBtnId)) $(fullBtnId).textContent = 'Copy Full Script'; }, 1600);
+    };
+  }
 }
 
 let ppAdjustmentConfirmed = false;

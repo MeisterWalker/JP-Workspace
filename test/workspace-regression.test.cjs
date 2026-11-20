@@ -4154,8 +4154,8 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   for (const id of [
     'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
     'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
-    'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-full-output',
-    'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-full', 'pp-blocker-banner', 'pp-status'
+    'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-stage3-text',
+    'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3', 'copy-pp-full', 'copy-pp-v2-full'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -4589,7 +4589,7 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
     'pp-script-version-toggle', 'pp-script-v1-btn', 'pp-script-v2-btn',
     'pp-v1-stages', 'pp-v2-stages',
     'pp-v2-stage1-text', 'pp-v2-stage2-text', 'pp-v2-stage3-text',
-    'copy-pp-v2-stage1', 'copy-pp-v2-stage2', 'copy-pp-v2-stage3'
+    'copy-pp-v2-stage1', 'copy-pp-v2-stage2', 'copy-pp-v2-stage3', 'copy-pp-v2-full'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -4656,6 +4656,7 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
   makeNode('copy-pp-v2-stage1', '', 'BUTTON');
   makeNode('copy-pp-v2-stage2', '', 'BUTTON');
   makeNode('copy-pp-v2-stage3', '', 'BUTTON');
+  makeNode('copy-pp-v2-full', '', 'BUTTON');
   makeNode('copy-pp-full', '', 'BUTTON');
 
   const { api } = loadApp(els);
@@ -4684,6 +4685,7 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
     els['pp-v2-stage3-text'].textContent,
     'If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
   );
+  assert.equal(els['copy-pp-v2-full'].disabled, false);
   assert.match(els['pp-full-output'].value, /^Today I am scheduling your request to pay this loan in full\.[\s\S]*\n\nPlease say \(Yes\) if you agree to this payment[\s\S]*\n\nIf you have any additional questions, please contact our Customer Care Team at \(844\) 456-4686\.$/);
 
   // 4-slot isolation: Chat 2 defaults to v1 while Chat 1 stays v2
