@@ -698,13 +698,17 @@ function payoffQuestion(lastFour) {
   const digits = /^\d{4}$/.test(lastFour) ? lastFour : '[Account Last 4]';
   return `Alright, will you be using your checking account information on file ending in ${digits} to make the payment?`;
 }
-function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, today = localDateValue() }) {
+function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '', today = localDateValue() }) {
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || !/^\d{4}$/.test(lastFour) || !responsePhone(phone)) return null;
   const question = payoffQuestion(lastFour);
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
   const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
-  return { question, consent, followup, full: [question, consent, followup].join('\n\n') };
+  const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
+  const v2Disclosure = `ACH/Debit Payment Disclosure: Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.`;
+  const v2Followup = `If you have any additional questions, please contact our Customer Care Team at ${String(phone).trim()}.`;
+  const v2Full = `${v2Disclosure}\n\n${v2Followup}`;
+  return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Followup, v2Full };
 }
 
 // --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER ---
@@ -1105,17 +1109,23 @@ function updateResponses() {
     paymentDate: $('pay-date')?.value,
     authorizationDate: $('pay-authdate')?.value,
     lastFour: $('pay-lastfour')?.value,
-    phone: $('pay-phone')?.value
+    phone: $('pay-phone')?.value,
+    paymentMethod: $('pay-method')?.value || ''
   });
 
   if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value);
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
   if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
+  if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 ACH/Debit Payment Disclosure.';
+  if ($('pay-v2-followup-text')) $('pay-v2-followup-text').textContent = generatedPayoff?.v2Followup || 'Complete details on the left to generate the Customer Care contact line.';
 
   for (const [id, text] of [
     ['copy-question', 'Copy Question'],
     ['copy-consent', 'Copy Consent'],
-    ['copy-followup', 'Copy Follow-up']
+    ['copy-followup', 'Copy Follow-up'],
+    ['copy-pay-v2-disclosure', 'Copy Disclosure'],
+    ['copy-pay-v2-followup', 'Copy Follow-up'],
+    ['copy-pay-v2-full', 'Copy Full Script']
   ]) {
     if ($(id)) {
       $(id).disabled = !generatedPayoff;
@@ -3806,6 +3816,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payLastFour: '',
     payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
     payMethod: '',
+    payScriptVersion: 'v1',
     payDcDispute: 'NA',
     payAchPolicy: 'NA',
     payDisclosure: 'Y',
@@ -4102,6 +4113,7 @@ function snapshotActiveChatSlot() {
     payLastFour: $('pay-lastfour') ? $('pay-lastfour').value : prev.payLastFour,
     payPhone: $('pay-phone') ? $('pay-phone').value : prev.payPhone,
     payMethod: $('pay-method') ? $('pay-method').value : prev.payMethod,
+    payScriptVersion: payScriptVersion || 'v1',
     payDcDispute: $('pay-dc-dispute') ? $('pay-dc-dispute').value : prev.payDcDispute,
     payAchPolicy: $('pay-ach-policy') ? $('pay-ach-policy').value : prev.payAchPolicy,
     payDisclosure: $('pay-disclosure') ? $('pay-disclosure').value : prev.payDisclosure,
@@ -4237,6 +4249,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     manualPayDateSelected = Boolean(slot.manualPayDateSelected);
     if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
     if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
+    if (typeof setPayScriptVersion === 'function') setPayScriptVersion(slot.payScriptVersion || 'v1');
     if ($('pay-dc-dispute')) $('pay-dc-dispute').value = slot.payDcDispute || 'NA';
     if ($('pay-ach-policy')) $('pay-ach-policy').value = slot.payAchPolicy || 'NA';
     if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
@@ -4609,9 +4622,41 @@ for (const [id, section] of [
   ['copy-quote', 'full'],
   ['copy-question', 'question'],
   ['copy-consent', 'consent'],
-  ['copy-followup', 'followup']
+  ['copy-followup', 'followup'],
+  ['copy-pay-v2-disclosure', 'v2Disclosure'],
+  ['copy-pay-v2-followup', 'v2Followup'],
+  ['copy-pay-v2-full', 'v2Full']
 ]) {
   if ($(id)) $(id).onclick = () => copyResponse(id, section);
+}
+
+let payScriptVersion = 'v1';
+
+function setPayScriptVersion(version = 'v1') {
+  payScriptVersion = version === 'v2' ? 'v2' : 'v1';
+  const isV2 = payScriptVersion === 'v2';
+  if ($('pay-script-v1-btn')) {
+    $('pay-script-v1-btn').classList.toggle('active', !isV2);
+    $('pay-script-v1-btn').setAttribute('aria-pressed', String(!isV2));
+  }
+  if ($('pay-script-v2-btn')) {
+    $('pay-script-v2-btn').classList.toggle('active', isV2);
+    $('pay-script-v2-btn').setAttribute('aria-pressed', String(isV2));
+  }
+  if ($('pay-v1-stages')) $('pay-v1-stages').hidden = isV2;
+  if ($('pay-v2-stage-card')) $('pay-v2-stage-card').hidden = !isV2;
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+if ($('pay-script-v1-btn')) {
+  $('pay-script-v1-btn').onclick = () => setPayScriptVersion('v1');
+}
+if ($('pay-script-v2-btn')) {
+  $('pay-script-v2-btn').onclick = () => setPayScriptVersion('v2');
+}
+setPayScriptVersion('v1');
+if ($('pay-method')) {
+  $('pay-method').addEventListener('change', updateResponses);
 }
 phoneNote();
 updateResponses();
@@ -10820,6 +10865,8 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizeManagedFeeInput,
     isValidManagedFeeValue,
     responseMode,
+    setPayScriptVersion,
+    updateResponses,
     updatePayoffNotation,
     updatePendingPif,
     updatePendingPifFeeCalculator,
