@@ -42,8 +42,8 @@ function loadApp(customEls = null, initialStorage = null) {
 
 test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   const { api } = loadApp();
-  assert.equal(api.epicNotesData.length, 63);
-  assert.equal(api.availableEpicNotes.length, 50);
+  assert.equal(api.epicNotesData.length, 64);
+  assert.equal(api.availableEpicNotes.length, 51);
   assert.equal(api.customerFaqsData.length, 23);
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
@@ -1672,7 +1672,7 @@ test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work
   };
   api.updateCategoryChipCounts();
   api.updateBankDirectoryPillCounts();
-  assert.equal(phonePills[0].textContent, 'All (50)');
+  assert.equal(phonePills[0].textContent, 'All (51)');
   assert.equal(dirPills.map(p => p.textContent).join(' | '), 'All (183) | Major National & Mega (8) | Online & Fintech (18) | Regional & Mid-Size (59) | Credit Unions (98)');
   assert.equal(api.filterBankCsDirectory({ category: 'Major National & Mega Banks' }).length, 8);
   assert.equal(api.filterBankCsDirectory({ category: 'Online, Fintech & Specialty Banks' }).length, 18);
@@ -2311,8 +2311,8 @@ test('EPIC Notes browse view spans full workbench width, exposes Quick Launch pi
   els['notes-template-select'] = makeSimpleEl();
 
   api.showNotesBrowseView(api.availableEpicNotes);
-  assert.equal(els['notes-browse-count'].textContent, '50 templates');
-  assert.equal(cards.length, 50);
+  assert.equal(els['notes-browse-count'].textContent, '51 templates');
+  assert.equal(cards.length, 51);
 
   api.showNotesBrowseView([api.availableEpicNotes[0]]);
   assert.equal(els['notes-browse-count'].textContent, '1 template');
@@ -2979,6 +2979,8 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
       setAttribute() { },
       appendChild(c) { this.children.push(c); return c; },
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
       addEventListener() { },
       add() { }
     };
@@ -3584,11 +3586,11 @@ test('Phone Desk ADDITIONAL NOTES under Others category renders 9 checklist opti
   assert.equal(addNote.title, 'ADDITIONAL NOTES');
   assert.equal(addNote.checklistItems.length, 9);
 
-  // Active Template dropdown includes Others (1) -> ADDITIONAL NOTES
+  // Active Template dropdown includes Others (2) -> ADDITIONAL NOTES, GHOST CALL
   makeNode('notes-template-select', 'SELECT');
   h.context.populateNotesTemplateSelect();
-  const othersGroup = els['notes-template-select'].children.find(g => g.tagName === 'OPTGROUP' && g.label === 'Others (1)');
-  assert.ok(othersGroup, 'Active Template dropdown renders Others (1) optgroup');
+  const othersGroup = els['notes-template-select'].children.find(g => g.tagName === 'OPTGROUP' && g.label === 'Others (2)');
+  assert.ok(othersGroup, 'Active Template dropdown renders Others (2) optgroup');
   assert.equal(othersGroup.children.some(o => o.value === 'note-additional-notes' && o.textContent === 'ADDITIONAL NOTES'), true);
 
   // Blocked initially until at least one checkbox is selected
@@ -4176,6 +4178,8 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
       setAttribute() { },
       appendChild(c) { this.children.push(c); return c; },
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
       addEventListener() { },
       add() { }
     };
@@ -4323,6 +4327,8 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
       setAttribute() { },
       appendChild(c) { this.children.push(c); return c; },
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
       addEventListener() { },
       focus() { },
       scrollIntoView() { },
@@ -4503,6 +4509,8 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
       setAttribute(k, v) { this.attrs[k] = String(v); },
       appendChild(c) { this.children.push(c); return c; },
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
       addEventListener() { },
       add() { }
     };
@@ -4619,6 +4627,8 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
       setAttribute(k, v) { this.attrs[k] = String(v); },
       appendChild(c) { this.children.push(c); return c; },
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
       addEventListener() { },
       add() { }
     };
@@ -4696,4 +4706,84 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
   api.switchChatSlot(0);
   assert.equal(els['pp-v1-stages'].hidden, true);
   assert.equal(els['pp-v2-stages'].hidden, false);
+});
+
+test('Phone Desk GHOST CALL note renders Y/N toggle, AGENT/CUSTOMER dropdown, and account info field', () => {
+  const createdNodes = [];
+  const els = {};
+  const makeGhostNode = (id, value = '', tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value,
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      addEventListener() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeGhostNode('notes-dynamic-form', '', 'DIV');
+  makeGhostNode('notes-pif-form', '', 'DIV');
+  makeGhostNode('notes-browse-view', '', 'DIV');
+  makeGhostNode('notes-input-pane', '', 'DIV');
+  makeGhostNode('notes-output-pane', '', 'DIV');
+  makeGhostNode('note-output', '', 'TEXTAREA');
+  makeGhostNode('copy-note', '', 'BUTTON');
+  makeGhostNode('note-ready-status', '', 'SPAN');
+  makeGhostNode('note-output-subject', '', 'SPAN');
+  makeGhostNode('note-line-count', '', 'SPAN');
+  makeGhostNode('note-field-count', '', 'SPAN');
+  makeGhostNode('note-blocker-banner', '', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeGhostNode('', '', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-ghost-call');
+  const ghostNote = h.api.availableEpicNotes.find(n => n.id === 'note-ghost-call');
+  assert.ok(ghostNote);
+  assert.equal(ghostNote.title, 'GHOST CALL');
+  assert.equal(ghostNote.category, 'Others');
+  const disconnectSelect = createdNodes.find(n => n.tagName === 'SELECT');
+  assert.ok(disconnectSelect);
+  assert.deepEqual(disconnectSelect.children.map(o => o.value), ['', 'AGENT', 'CUSTOMER']);
+
+  const ynGroup = createdNodes.find(n => n.className === 'dynamic-yn-group');
+  assert.ok(ynGroup);
+  ynGroup.children[0].onclick();
+  disconnectSelect.value = 'AGENT';
+  h.api.setTemplateValue('note-ghost-call', '(AGENT OR CUSTOMER)', 'AGENT');
+  h.api.setTemplateValue('note-ghost-call', '(Insert information related to the call)', 'Verified loan balance');
+  h.context.updateNotes();
+
+  assert.equal(
+    els['note-output'].value,
+    'GHOST CALL\nCall connected successfully; however, no response was received from the customer after multiple attempts to establish communication.\nGhost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Verified loan balance'
+  );
 });

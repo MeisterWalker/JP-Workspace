@@ -6099,6 +6099,22 @@ const epicNotesData = [
       "payroll name",
       "1 dd approved by sup"
     ]
+  },
+  {
+    "id": "note-ghost-call",
+    "title": "GHOST CALL",
+    "category": "Others",
+    "kbLink": null,
+    "kbText": "N/A",
+    "instructions": "Select whether Ghost Call Script was provided (Y/N), who disconnected the call (AGENT or CUSTOMER), and enter any account information discussed.",
+    "body": "Call connected successfully; however, no response was received from the customer after multiple attempts to establish communication.\nGhost Call Script was provided: (Y/N)\nCall was disconnected by: (AGENT OR CUSTOMER)\nAccount information discussed: (Insert information related to the call)",
+    "aliases": [
+      "ghost call",
+      "no response",
+      "disconnected",
+      "agent or customer",
+      "ghost call script"
+    ]
   }
 ];
 
@@ -6735,6 +6751,13 @@ const DENIAL_REASONS = [
 ];
 
 const NOTE_CUSTOM_DROPDOWNS = {
+  'note-ghost-call': {
+    '(AGENT OR CUSTOMER)': {
+      placeholder: 'Select Agent or Customer',
+      label: 'Call was disconnected by',
+      options: ['AGENT', 'CUSTOMER'],
+    },
+  },
   'note-rescind-pending': {
     '(Insert Communications Method Email or SMS)': {
       placeholder: 'Select communications method',
