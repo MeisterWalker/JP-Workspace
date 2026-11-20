@@ -2689,78 +2689,89 @@
 
           <!-- Interest Fee Adjustment (Managed Fee) Calculator -->
           <details class="diff-calc-card interest-adj-card interest-adj-collapsible" id="pp-interest-adj-box">
-            <summary class="interest-adj-summary">
+            <summary class="diff-calc-header interest-adj-summary">
               <div class="diff-calc-title">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-                <span class="diff-calc-label">Interest Fee Adjustment (Managed Fee)</span>
-                <span id="pp-adj-red-indicator" class="adj-red-dot" hidden title="Red notation active: Managed Fee exceeds difference"></span>
+                <svg class="adj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v12"/><path d="M17 10h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H7"/></svg>
+                <span>Interest Fee Adjustment (Managed Fee)</span>
+                <span id="pp-adj-red-indicator" class="adj-red-dot" hidden title="Red notation active"></span>
               </div>
-              <div class="interest-adj-summary-right">
-                <span class="diff-badge adj-neutral" id="pp-adj-interest-badge">$0.00</span>
-                <svg class="interest-adj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-              </div>
+              <span class="diff-badge" id="pp-adj-interest-badge">$0.00</span>
             </summary>
 
             <div class="interest-adj-body">
-              <div class="interest-adj-grid">
-                <div class="form-group" style="margin-bottom:0;">
-                  <label for="pp-originterest">
-                    <span>Original EpicLoan Interest Fee ($)</span>
-                  </label>
-                  <input id="pp-originterest" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-                  <span class="field-hint-text">Interest fee before adjustment</span>
-                </div>
+              <div class="form-group">
+                <label for="pp-originterest">
+                  <span>Original EpicLoan Interest Fee ($)</span>
+                  <span class="field-hint-text">Current interest fee displayed in EpicLoan</span>
+                </label>
+                <input id="pp-originterest" type="text" inputmode="decimal" value="$" placeholder="e.g. $104.91" autocomplete="off">
+              </div>
 
-                <div class="interest-adj-result-box">
-                  <span class="field-hint-text">Calculated Difference</span>
-                  <strong id="pp-adj-proc-diff">$0.00</strong>
-                  <div class="adj-interest-row">
-                    <span class="field-hint-text">Adjusted Interest Fee:</span>
-                    <strong id="pp-adj-interest-val" class="adj-interest-highlight">$0.00</strong>
-                    <button id="pp-copy-adj-fee-btn" class="btn-icon-copy" type="button" title="Copy Adjusted Fee Amount" aria-label="Copy Adjusted Fee Amount" disabled>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <div class="adj-results-grid">
+                <div class="adj-result-item">
+                  <span class="adj-result-label">Waived Interest Difference:</span>
+                  <strong class="adj-result-val" id="pp-adj-proc-diff">$0.00</strong>
+                </div>
+                <div class="adj-result-item">
+                  <span class="adj-result-label">Adjusted Interest Fee (Manage Payment):</span>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <strong class="adj-result-val" id="pp-adj-interest-val">$0.00</strong>
+                    <button id="pp-copy-adj-fee-btn" class="btn btn-sm btn-ghost" type="button" title="Copy adjusted interest fee amount" style="padding: 2px 6px; font-size: 11px;" disabled>
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span id="pp-copy-adj-fee-label">Copy</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              <!-- Red Notation Visual Guidance Callout -->
-              <div id="pp-adj-red-guidance-box" class="adj-red-guidance-box" hidden>
-                <div class="adj-red-guidance-head">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  <strong>Notice: Managed Fee Exceeds Difference</strong>
+              <!-- Prominent Adjusted Fee & Red EpicLoan Action Guidance -->
+              <div class="adj-red-guidance-box" id="pp-adj-red-guidance-box" hidden>
+                <div class="adj-guidance-amount-row">
+                  <div class="adj-guidance-amount-left">
+                    <span class="adj-guidance-amount-label">ADJUSTED INTEREST FEE:</span>
+                    <strong class="adj-guidance-amount-value" id="pp-adj-guidance-amount-val">$0.00</strong>
+                  </div>
+                  <button id="pp-copy-adj-fee-direct-btn" class="copy-adj-pill-btn" type="button" title="Copy adjusted fee amount">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    <span id="pp-copy-adj-direct-label">Copy Adjusted Fee</span>
+                  </button>
                 </div>
-                <p class="adj-red-guidance-desc">
-                  In EpicLoan, reduce the Interest Fee to <strong id="pp-adj-guidance-amount-val">$0.00</strong>
-                  <button id="pp-copy-adj-fee-direct-btn" class="btn-inline-copy" type="button" title="Copy Adjusted Interest Fee">Copy</button>
-                  so the customer is not overcharged.
-                </p>
-                <div class="adj-red-breakdown">
-                  <span class="adj-red-pill">Managed Fee: <strong id="pp-adj-red-fee">$0.00</strong></span>
-                  <span class="adj-red-pill">Processing Diff: <strong id="pp-adj-red-diff">$0.00</strong></span>
+                <div class="adj-red-guidance-text">
+                  <div class="adj-red-guidance-heading">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <strong>EPICLOAN ACTION REQUIRED:</strong>
+                  </div>
+                  <p class="adj-red-guidance-msg">
+                    Review the <strong>Interest Fee</strong> row in Manage Payment. Enter the adjusted interest fee (<strong id="pp-adj-red-fee">$0.00</strong>) in the <strong>Current</strong> field and select <strong>Amendment</strong> when applicable. The waived interest difference is <strong id="pp-adj-red-diff">$0.00</strong>. Do not enter the difference as the adjusted fee.
+                  </p>
                 </div>
               </div>
 
-              <div class="interest-adj-actions">
-                <div class="adj-notation-wrap">
-                  <span id="pp-adj-notation-code" class="adj-notation-pill neutral">Enter original interest fee</span>
-                  <span id="pp-adj-notation-status" class="field-hint-text">Notation rule: Enter EpicLoan amount &amp; Original Interest Fee to compute adjustment</span>
+              <div class="adj-notation-box" id="pp-adj-notation-box">
+                <div class="adj-notation-preview">
+                  <span class="adj-notation-label">Managed Fee Notation:</span>
+                  <code id="pp-adj-notation-code">-</code>
                 </div>
-                <div class="adj-btn-group">
-                  <button id="pp-adj-apply-btn" class="btn btn-sm btn-primary" type="button" disabled title="Confirm adjustment and insert Adjusted Fee into PAY IN FULL notation">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                    <span id="pp-adj-apply-label">Confirm &amp; Apply</span>
-                  </button>
-                  <button id="pp-copy-fee-notation" class="btn btn-sm btn-ghost" type="button" disabled title="Copy Adjusted Fee Amount">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    <span id="pp-copy-fee-label">Copy Fee</span>
-                  </button>
-                  <button id="pp-adj-clear-btn" class="btn btn-sm btn-ghost" type="button" hidden title="Clear applied Managed Fee from notation">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                    <span>Clear Fee</span>
-                  </button>
+                <div class="adj-notation-status" id="pp-adj-notation-status" role="status">
+                  Enter original EpicLoan interest fee to calculate adjustment.
                 </div>
               </div>
+
+              <div class="adj-actions">
+                <button id="pp-adj-apply-btn" class="btn btn-sm btn-primary" disabled type="button" title="Confirm adjustment and populate Managed Fee(s) in notation">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span id="pp-adj-apply-label">Confirm &amp; Apply to Note</span>
+                </button>
+                <button id="pp-copy-fee-notation" class="btn btn-sm btn-ghost" disabled type="button" title="Copy only the Managed Fee notation string">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span id="pp-copy-fee-label">Copy Fee Notation</span>
+                </button>
+                <button id="pp-adj-clear-btn" class="btn btn-sm btn-ghost" type="button" hidden title="Clear interest fee input and remove from note">
+                  <span>Clear Fee</span>
+                </button>
+              </div>
+              <span class="field-hint-text" style="font-size: 9.5px; opacity: 0.8;">Calculation &amp; notation assistance only. Verify all adjustments in EpicLoan according to company procedures.</span>
             </div>
           </details>
 

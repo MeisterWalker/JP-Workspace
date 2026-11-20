@@ -2957,7 +2957,7 @@ function updatePendingPifFeeCalculator() {
     if (clearBtn) clearBtn.hidden = false;
   } else {
     if (applyBtn) applyBtn.classList.remove('applied');
-    if (applyLabel) applyLabel.textContent = 'Confirm & Apply';
+    if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
     if (clearBtn) clearBtn.hidden = Boolean(!origInterest || origInterest === '$');
   }
 
@@ -3111,13 +3111,13 @@ async function copyPendingPifAdjustedFeeAmount(btnEl, labelEl, defaultLabel) {
 }
 
 if ($('pp-copy-fee-notation')) {
-  $('pp-copy-fee-notation').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-fee-notation'), $('pp-copy-fee-label'), 'Copy Fee');
+  $('pp-copy-fee-notation').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-fee-notation'), $('pp-copy-fee-label'), 'Copy Fee Notation');
 }
 if ($('pp-copy-adj-fee-btn')) {
-  $('pp-copy-adj-fee-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-btn'), null, '');
+  $('pp-copy-adj-fee-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-btn'), $('pp-copy-adj-fee-label'), 'Copy');
 }
 if ($('pp-copy-adj-fee-direct-btn')) {
-  $('pp-copy-adj-fee-direct-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-direct-btn'), $('pp-copy-adj-fee-direct-btn'), 'Copy');
+  $('pp-copy-adj-fee-direct-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-direct-btn'), $('pp-copy-adj-direct-label'), 'Copy Adjusted Fee');
 }
 if ($('copy-pp-pif-notation')) {
   $('copy-pp-pif-notation').onclick = () => copyNotationOutput('pp-pif-notation-output', 'copy-pp-pif-notation', 'Copy Notation', 'pending-pif');
