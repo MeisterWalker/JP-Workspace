@@ -4208,9 +4208,11 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   makeNode('pp-phone', '(844) 456-4686', 'INPUT');
   makeNode('pp-stage1-text', '', 'P');
   makeNode('pp-stage2-text', '', 'P');
+  makeNode('pp-stage3-text', '', 'P');
   makeNode('pp-full-output', '', 'TEXTAREA');
   makeNode('copy-pp-stage1', '', 'BUTTON');
   makeNode('copy-pp-stage2', '', 'BUTTON');
+  makeNode('copy-pp-stage3', '', 'BUTTON');
   makeNode('copy-pp-full', '', 'BUTTON');
   makeNode('pp-blocker-banner', '', 'DIV');
   makeNode('pp-status', '', 'DIV');
@@ -4250,6 +4252,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
 
   assert.equal(els['copy-pp-stage1'].disabled, false);
   assert.equal(els['copy-pp-stage2'].disabled, false);
+  assert.equal(els['copy-pp-stage3'].disabled, false);
   assert.equal(els['copy-pp-full'].disabled, false);
   assert.equal(
     els['pp-stage1-text'].textContent,
@@ -4257,16 +4260,21 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   );
   assert.equal(
     els['pp-stage2-text'].textContent,
-    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686'
+    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes)'
   );
-  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment/);
+  assert.equal(
+    els['pp-stage3-text'].textContent,
+    'If you have any additional questions, please contact our customer care team at (844) 456-4686'
+  );
+  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment[\s\S]*Do you agree to this payment\?\(say yes\)\n\nIf you have any additional questions, please contact our customer care team at \(844\) 456-4686$/);
   assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure|ACH\/Debit Payment Disclosure:/);
 
-  // Brand sync updates DBA and phone
+  // Brand sync updates DBA and phone across Stage 2 and Stage 3
   api.syncBrandQuickRefStrips('Birch Lending');
   assert.equal(els['pp-dba'].value, 'Birch Lending');
   assert.equal(els['pp-phone'].value, '(833) 742-4724');
-  assert.match(els['pp-stage2-text'].textContent, /Birch Lending[\s\S]*\(833\) 742-4724/);
+  assert.match(els['pp-stage2-text'].textContent, /Birch Lending/);
+  assert.match(els['pp-stage3-text'].textContent, /\(833\) 742-4724/);
 
   // 4-slot isolation: Chat 2 starts fresh while Chat 1 preserves values
   api.switchChatSlot(1);
@@ -4350,9 +4358,11 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-phone', '(844) 456-4686', 'INPUT');
   makeNode('pp-stage1-text', '', 'P');
   makeNode('pp-stage2-text', '', 'P');
+  makeNode('pp-stage3-text', '', 'P');
   makeNode('pp-full-output', '', 'TEXTAREA');
   makeNode('copy-pp-stage1', '', 'BUTTON');
   makeNode('copy-pp-stage2', '', 'BUTTON');
+  makeNode('copy-pp-stage3', '', 'BUTTON');
   makeNode('copy-pp-full', '', 'BUTTON');
   makeNode('pp-blocker-banner', '', 'DIV');
   makeNode('pp-status', '', 'DIV');

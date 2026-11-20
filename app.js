@@ -2691,21 +2691,31 @@ function makePendingPifStage2({
   const digits = String(lastFour || '').replace(/\D/g, '');
   const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
 
-  if (!customer || !dba || !payMoney || !debitFormatted || !/^\d{4}$/.test(digits) || !authFormatted || !resolvedPhone) {
+  if (!customer || !dba || !payMoney || !debitFormatted || !/^\d{4}$/.test(digits) || !authFormatted) {
     return '';
   }
 
-  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
+  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes)`;
+}
+
+function makePendingPifStage3({ dbaName, phone } = {}) {
+  const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
+  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
+  if (!resolvedPhone) return '';
+  return `If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
 }
 
 function makePendingPifFull(params = {}) {
   const stage1 = makePendingPifStage1(params);
   const stage2 = makePendingPifStage2(params);
-  if (!stage1 || !stage2) return '';
+  const stage3 = makePendingPifStage3(params);
+  if (!stage1 || !stage2 || !stage3) return '';
   return [
     stage1,
     '',
-    stage2
+    stage2,
+    '',
+    stage3
   ].join('\n');
 }
 
@@ -2731,7 +2741,8 @@ function updatePendingPif() {
 
   const stage1 = makePendingPifStage1({ salutation, name, pifAmount, pendingAmount });
   const stage2 = makePendingPifStage2({ name, dbaName, paymentAmount, debitDate, payType, lastFour, authDate, phone });
-  const full = stage1 && stage2 ? [stage1, '', stage2].join('\n') : '';
+  const stage3 = makePendingPifStage3({ dbaName, phone });
+  const full = stage1 && stage2 && stage3 ? [stage1, '', stage2, '', stage3].join('\n') : '';
 
   if ($('pp-stage1-text')) {
     $('pp-stage1-text').textContent = stage1 || 'Complete the customer and payoff details on the left to generate Stage 1.';
@@ -2742,6 +2753,11 @@ function updatePendingPif() {
     $('pp-stage2-text').textContent = stage2 || 'Complete the ACH/Debit disclosure details on the left to generate Stage 2.';
   }
   if ($('copy-pp-stage2')) $('copy-pp-stage2').disabled = !stage2;
+
+  if ($('pp-stage3-text')) {
+    $('pp-stage3-text').textContent = stage3 || 'Select a brand or enter Customer Service Phone # on the left to generate Stage 3.';
+  }
+  if ($('copy-pp-stage3')) $('copy-pp-stage3').disabled = !stage3;
 
   if ($('pp-full-output')) $('pp-full-output').value = full;
   if ($('copy-pp-full')) $('copy-pp-full').disabled = !full;
@@ -2783,7 +2799,8 @@ for (const id of [
 
 for (const [btnId, textId, defaultLabel] of [
   ['copy-pp-stage1', 'pp-stage1-text', 'Copy Stage 1'],
-  ['copy-pp-stage2', 'pp-stage2-text', 'Copy Stage 2']
+  ['copy-pp-stage2', 'pp-stage2-text', 'Copy Stage 2'],
+  ['copy-pp-stage3', 'pp-stage3-text', 'Copy Stage 3']
 ]) {
   if ($(btnId)) {
     $(btnId).onclick = async () => {
