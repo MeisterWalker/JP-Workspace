@@ -4154,8 +4154,8 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   for (const id of [
     'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
     'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
-    'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-full-output',
-    'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-full', 'pp-blocker-banner', 'pp-status'
+    'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-stage3-text',
+    'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3', 'copy-pp-full', 'copy-pp-v2-full'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -4581,4 +4581,119 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
   api.switchChatSlot(0);
   assert.equal(els['pay-v1-stages'].hidden, true);
   assert.equal(els['pay-v2-stage-card'].hidden, false);
+});
+
+test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 toggle, 3-stage Version 2 wording, and 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'pp-script-version-toggle', 'pp-script-v1-btn', 'pp-script-v2-btn',
+    'pp-v1-stages', 'pp-v2-stages',
+    'pp-v2-stage1-text', 'pp-v2-stage2-text', 'pp-v2-stage3-text',
+    'copy-pp-v2-stage1', 'copy-pp-v2-stage2', 'copy-pp-v2-stage3', 'copy-pp-v2-full'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="pp-script-v1-btn"[^>]*>Version 1<\/button>/);
+  assert.match(html, /id="pp-script-v2-btn"[^>]*>Version 2<\/button>/);
+
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value,
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('pending-pif-view', '', 'DIV');
+  makeNode('pp-script-v1-btn', '', 'BUTTON');
+  makeNode('pp-script-v2-btn', '', 'BUTTON');
+  makeNode('pp-v1-stages', '', 'DIV');
+  makeNode('pp-v2-stages', '', 'DIV');
+  makeNode('pp-salutation', '', 'SELECT');
+  makeNode('pp-name', 'Jane Doe', 'INPUT');
+  makeNode('pp-pif-amount', '$255.00', 'INPUT');
+  makeNode('pp-pending-amount', '$50.00', 'INPUT');
+  makeNode('pp-pay-amount', '$752.30', 'INPUT');
+  makeNode('pp-debit-date', '2026-11-23', 'INPUT');
+  makeNode('pp-pay-type', 'bank account', 'SELECT');
+  makeNode('pp-lastfour', '4242', 'INPUT');
+  makeNode('pp-auth-date', '2026-11-20', 'INPUT');
+  makeNode('pp-dba', 'Minto Money', 'INPUT');
+  makeNode('pp-phone', '(844) 456-4686', 'INPUT');
+  makeNode('pp-stage1-text', '', 'P');
+  makeNode('pp-stage2-text', '', 'P');
+  makeNode('pp-stage3-text', '', 'P');
+  makeNode('pp-v2-stage1-text', '', 'P');
+  makeNode('pp-v2-stage2-text', '', 'P');
+  makeNode('pp-v2-stage3-text', '', 'P');
+  makeNode('pp-full-output', '', 'TEXTAREA');
+  makeNode('copy-pp-stage1', '', 'BUTTON');
+  makeNode('copy-pp-stage2', '', 'BUTTON');
+  makeNode('copy-pp-stage3', '', 'BUTTON');
+  makeNode('copy-pp-v2-stage1', '', 'BUTTON');
+  makeNode('copy-pp-v2-stage2', '', 'BUTTON');
+  makeNode('copy-pp-v2-stage3', '', 'BUTTON');
+  makeNode('copy-pp-v2-full', '', 'BUTTON');
+  makeNode('copy-pp-full', '', 'BUTTON');
+
+  const { api } = loadApp(els);
+  api.setChatActiveScript('pending-pif');
+
+  // Default is Version 1
+  assert.equal(els['pp-v1-stages'].hidden, false);
+  assert.equal(els['pp-v2-stages'].hidden, true);
+  assert.equal(els['pp-script-v1-btn'].classList.contains('active'), true);
+
+  // Switch to Version 2
+  els['pp-script-v2-btn'].onclick();
+  assert.equal(els['pp-v1-stages'].hidden, true);
+  assert.equal(els['pp-v2-stages'].hidden, false);
+  assert.equal(els['pp-script-v2-btn'].classList.contains('active'), true);
+
+  assert.equal(
+    els['pp-v2-stage1-text'].textContent,
+    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26.'
+  );
+  assert.equal(
+    els['pp-v2-stage2-text'].textContent,
+    'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
+  );
+  assert.equal(
+    els['pp-v2-stage3-text'].textContent,
+    'If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
+  );
+  assert.equal(els['copy-pp-v2-full'].disabled, false);
+  assert.match(els['pp-full-output'].value, /^Today I am scheduling your request to pay this loan in full\.[\s\S]*\n\nPlease say \(Yes\) if you agree to this payment[\s\S]*\n\nIf you have any additional questions, please contact our Customer Care Team at \(844\) 456-4686\.$/);
+
+  // 4-slot isolation: Chat 2 defaults to v1 while Chat 1 stays v2
+  api.switchChatSlot(1);
+  assert.equal(els['pp-v1-stages'].hidden, false);
+  assert.equal(els['pp-v2-stages'].hidden, true);
+
+  api.switchChatSlot(0);
+  assert.equal(els['pp-v1-stages'].hidden, true);
+  assert.equal(els['pp-v2-stages'].hidden, false);
 });

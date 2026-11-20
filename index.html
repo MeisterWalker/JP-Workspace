@@ -2550,6 +2550,8 @@
                 <select id="pp-pay-type" class="config-select dynamic-select">
                   <option value="bank account" selected>Bank Account</option>
                   <option value="debit card">Debit Card</option>
+                  <option value="cashier's check">Cashier's Check</option>
+                  <option value="money order">Money Order</option>
                 </select>
               </div>
               <div class="form-group">
@@ -2702,47 +2704,6 @@
         </div>
 
         <div class="prompter-right-stack">
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 1 &bull; Pending Payment + Pay in Full Payment Disclosure</span>
-              <button id="copy-pp-stage1" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
-            </div>
-            <p class="stage-text" id="pp-stage1-text" aria-live="polite">Complete the customer and payoff details on the left to generate Stage 1.</p>
-          </div>
-
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 2 &bull; ACH/Debit Payment Disclosure</span>
-              <button id="copy-pp-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
-            </div>
-            <p class="stage-text" id="pp-stage2-text" aria-live="polite">Complete the ACH/Debit disclosure details on the left to generate Stage 2.</p>
-          </div>
-
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 3 &bull; Follow Up</span>
-              <button id="copy-pp-stage3" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 3</button>
-            </div>
-            <p class="stage-text" id="pp-stage3-text" aria-live="polite">Select a brand or enter Customer Service Phone # on the left to generate Stage 3.</p>
-          </div>
-
-          <div class="card pay-output-card">
-            <div class="card-header">
-              <h2>
-                <span class="pane-badge">02</span>
-                <span>Complete Combined Disclosure</span>
-              </h2>
-              <div class="pane-actions">
-                <button id="copy-pp-full" class="btn btn-sm btn-primary" disabled type="button">Copy Full Disclosure</button>
-              </div>
-            </div>
-            <div class="card-body">
-              <div id="pp-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
-              <textarea id="pp-full-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Complete Pending Payment and Pay in Full disclosure" placeholder="Complete the required fields on the left to generate the full disclosure."></textarea>
-              <div id="pp-status" class="field-hint-text" role="status">Complete the required fields on the left to generate the disclosure.</div>
-            </div>
-          </div>
-
           <!-- Interest Fee Adjustment (Managed Fee) Calculator -->
           <details class="diff-calc-card interest-adj-card interest-adj-collapsible" id="pp-interest-adj-box">
             <summary class="diff-calc-header interest-adj-summary">
@@ -2831,10 +2792,80 @@
             </div>
           </details>
 
+          <!-- Script Version Toggle (Version 1 vs Version 2) -->
+          <div class="pay-version-toggle-bar" id="pp-script-version-toggle" role="group" aria-label="Pending Payment + PIF Script Version">
+            <div class="pay-version-toggle-label">
+              <span class="stage-pill">Script Version</span>
+              <span class="field-hint-text">Choose script version</span>
+            </div>
+            <div class="pay-version-toggle-pills">
+              <button id="pp-script-v1-btn" class="pay-version-btn active" type="button" aria-pressed="true">Version 1</button>
+              <button id="pp-script-v2-btn" class="pay-version-btn" type="button" aria-pressed="false">Version 2</button>
+            </div>
+          </div>
+
+          <div id="pp-v1-stages">
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 1 &bull; Pending Payment + Pay in Full Payment Disclosure</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="copy-pp-stage1" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
+                  <button id="copy-pp-full" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
+                </div>
+              </div>
+              <p class="stage-text" id="pp-stage1-text" aria-live="polite">Complete the customer and payoff details on the left to generate Stage 1.</p>
+            </div>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 2 &bull; ACH/Debit Payment Disclosure</span>
+                <button id="copy-pp-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
+              </div>
+              <p class="stage-text" id="pp-stage2-text" aria-live="polite">Complete the ACH/Debit disclosure details on the left to generate Stage 2.</p>
+            </div>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 3 &bull; Follow Up</span>
+                <button id="copy-pp-stage3" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 3</button>
+              </div>
+              <p class="stage-text" id="pp-stage3-text" aria-live="polite">Select a brand or enter Customer Service Phone # on the left to generate Stage 3.</p>
+            </div>
+          </div>
+
+          <div id="pp-v2-stages" hidden>
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 1</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="copy-pp-v2-stage1" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
+                  <button id="copy-pp-v2-full" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
+                </div>
+              </div>
+              <p class="stage-text" id="pp-v2-stage1-text" aria-live="polite">Complete the disclosure details on the left to generate Version 2 Stage 1.</p>
+            </div>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 2</span>
+                <button id="copy-pp-v2-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
+              </div>
+              <p class="stage-text" id="pp-v2-stage2-text" aria-live="polite">Complete the disclosure details on the left to generate Version 2 Stage 2.</p>
+            </div>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 3</span>
+                <button id="copy-pp-v2-stage3" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 3</button>
+              </div>
+              <p class="stage-text" id="pp-v2-stage3-text" aria-live="polite">Select a brand or enter Customer Service Phone # on the left to generate Version 2 Stage 3.</p>
+            </div>
+          </div>
+
           <div class="card pay-output-card">
             <div class="card-header">
               <h2>
-                <span class="pane-badge">03</span>
+                <span class="pane-badge">02</span>
                 <span>PAY IN FULL EpicLoan Notation</span>
               </h2>
               <div class="pane-actions">
