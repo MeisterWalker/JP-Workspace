@@ -4603,7 +4603,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/agent-settlement-process",
     "kbText": "https://operations.helpdocsonline.com/agent-settlement-process",
     "instructions": "",
-    "body": "• Reason for the settlement:\n• Settlement offer:\n• Request submitted to supervisor for review: (YES/NO)",
+    "body": "• Reason for the settlement: (Insert Reason for Settlement)\n• Settlement offer: (Insert Settlement Offer $XXX.XX)\n• Request submitted to supervisor for review: (YES/NO)",
     "aliases": [
       "settle",
       "settlement offer",
@@ -5954,6 +5954,13 @@ const DENIAL_REASONS = [
 ];
 
 const NOTE_CUSTOM_DROPDOWNS = {
+  'note-customer-requested-settlement': {
+    '(YES/NO)': {
+      placeholder: 'Select Yes or No',
+      label: 'Request submitted to supervisor for review',
+      options: ['Yes', 'No'],
+    },
+  },
   'note-take-a-payment': {
     '(Insert Payment Method ACH/Debit)': {
       placeholder: 'Select payment method',

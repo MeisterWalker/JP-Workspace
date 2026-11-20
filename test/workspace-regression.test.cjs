@@ -3325,6 +3325,9 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
 
   // 3. PAY IN FULL Phone Desk form formats Request Date and Processing Date as MM/DD/YY
   h.api.selectEpicNote('note-pay-in-full');
+  els['note-reqdate'].value = '2026-11-17';
+  els['note-procdate'].value = '2026-11-18';
+  h.context.updateNotes();
   assert.match(els['note-output'].value, /Customer requested to Pay in Full on 11\/17\/26/);
   assert.match(els['note-output'].value, /PIF Processing Date: 11\/18\/26/);
   assert.doesNotMatch(els['note-output'].value, /11\/17\/2026|11\/18\/2026|2026-11-/);
@@ -3630,5 +3633,98 @@ test('Phone Desk ADDITIONAL NOTES under Others category renders 9 checklist opti
     'Bank is a joint account',
     "Cx's payroll name is: ACME PAYROLL",
     '1 DD approved by Sup: Supervisor Jane'
+  ].join('\n'));
+});
+
+test('Phone Desk CUSTOMER REQUESTED SETTLEMENT renders Reason for Settlement, Settlement Offer ($), and Yes/No supervisor review dropdown', () => {
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'SPAN');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-field-count', 'SPAN');
+  makeNode('note-blocker-banner', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-customer-requested-settlement');
+  assert.ok(els['dyn-field-0'], 'Reason for Settlement input rendered');
+  assert.ok(els['dyn-field-1'], 'Settlement Offer currency input rendered');
+  assert.ok(els['dyn-field-2'], 'Supervisor review Yes/No dropdown rendered');
+  assert.equal(els['dyn-field-2'].tagName, 'SELECT');
+  assert.deepEqual(
+    els['dyn-field-2'].children.map(o => o.value),
+    ['', 'Yes', 'No']
+  );
+
+  // Output stays gated until all 3 fields are populated
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-output'].value, '');
+
+  els['dyn-field-0'].value = 'Financial hardship';
+  fire(els['dyn-field-0'], 'input');
+  els['dyn-field-1'].value = '450.00';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'Yes';
+  fire(els['dyn-field-2'], 'change');
+
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-output'].value, [
+    'CUSTOMER REQUESTED SETTLEMENT',
+    '• Reason for the settlement: Financial hardship',
+    '• Settlement offer: $450.00',
+    '• Request submitted to supervisor for review: Yes'
   ].join('\n'));
 });
