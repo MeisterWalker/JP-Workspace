@@ -4164,6 +4164,21 @@ mark.search-highlight {
   width: 100%;
 }
 
+.pif-debit-checks {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--accent-subtle);
+}
+
+.pif-debit-checks-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
 
 /* Dynamic Select Input Styling */
 select.dynamic-select {
