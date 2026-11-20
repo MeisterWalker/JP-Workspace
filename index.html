@@ -1467,6 +1467,8 @@
                   <option value="Credit Card">Credit Card</option>
                   <option value="Direct Deposit">Direct Deposit</option>
                   <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="Cashier's Check">Cashier's Check</option>
+                  <option value="Money Order">Money Order</option>
                   <option value="MoneyGram">MoneyGram</option>
                 </select>
                 <span class="field-hint-text">Notation only. Not used by the script above.</span>
@@ -1632,31 +1634,75 @@
             </div>
           </details>
 
-          <!-- Stage 1 -->
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 1 &bull; Payment Method</span>
-              <button id="copy-question" class="btn btn-sm btn-ghost" disabled type="button">Copy Question</button>
+          <!-- Script Version Toggle (Version 1 vs Version 2) -->
+          <div class="pay-version-toggle-bar" id="pay-script-version-toggle" role="group" aria-label="Pay Off Script Version">
+            <div class="pay-version-toggle-label">
+              <span class="stage-pill">Script Version</span>
+              <span class="field-hint-text">Choose script version</span>
             </div>
-            <p class="stage-text" id="question-prompt-text" aria-live="polite">Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?</p>
+            <div class="pay-version-toggle-pills">
+              <button id="pay-script-v1-btn" class="pay-version-btn active" type="button" aria-pressed="true">Version 1</button>
+              <button id="pay-script-v2-btn" class="pay-version-btn" type="button" aria-pressed="false">Version 2</button>
+            </div>
           </div>
 
-          <!-- Stage 2 -->
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 2 &bull; Verbal Consent Script</span>
-              <button id="copy-consent" class="btn btn-sm btn-ghost" disabled type="button">Copy Consent</button>
+          <div id="pay-v1-stages">
+            <!-- Stage 1 -->
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 1 &bull; Payment Method</span>
+                <button id="copy-question" class="btn btn-sm btn-ghost" disabled type="button">Copy Question</button>
+              </div>
+              <p class="stage-text" id="question-prompt-text" aria-live="polite">Alright, will you be using your checking account information on file ending in [Account Last 4] to make the payment?</p>
             </div>
-            <p class="stage-text" id="consent-prompt-text">Complete details on the left to generate the authorization consent script.</p>
+
+            <!-- Stage 2 -->
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 2 &bull; Verbal Consent Script</span>
+                <button id="copy-consent" class="btn btn-sm btn-ghost" disabled type="button">Copy Consent</button>
+              </div>
+              <p class="stage-text" id="consent-prompt-text">Complete details on the left to generate the authorization consent script.</p>
+            </div>
+
+            <!-- Stage 3 -->
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Stage 3 &bull; Follow-Up & Contact</span>
+                <button id="copy-followup" class="btn btn-sm btn-ghost" disabled type="button">Copy Follow-up</button>
+              </div>
+              <p class="stage-text" id="followup-prompt-text">Complete details on the left to generate the follow-up &amp; contact script.</p>
+            </div>
           </div>
 
-          <!-- Stage 3 -->
-          <div class="stage-card">
-            <div class="stage-head">
-              <span class="stage-pill">Stage 3 &bull; Follow-Up & Contact</span>
-              <button id="copy-followup" class="btn btn-sm btn-ghost" disabled type="button">Copy Follow-up</button>
+          <!-- Version 2 Script -->
+          <div id="pay-v2-stage-card" hidden>
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 1</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="copy-pay-v2-disclosure" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
+                  <button id="copy-pay-v2-full" class="btn btn-sm btn-primary" disabled type="button">Copy Full Script</button>
+                </div>
+              </div>
+              <p class="stage-text" id="pay-v2-disclosure-text" aria-live="polite">Complete details on the left to generate Version 2 Stage 1.</p>
             </div>
-            <p class="stage-text" id="followup-prompt-text">Complete details on the left to generate the follow-up &amp; contact script.</p>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 2</span>
+                <button id="copy-pay-v2-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
+              </div>
+              <p class="stage-text" id="pay-v2-stage2-text" aria-live="polite">Complete details on the left to generate Version 2 Stage 2.</p>
+            </div>
+
+            <div class="stage-card" style="margin-top: 12px;">
+              <div class="stage-head">
+                <span class="stage-pill">Version 2 &bull; Stage 3</span>
+                <button id="copy-pay-v2-followup" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 3</button>
+              </div>
+              <p class="stage-text" id="pay-v2-followup-text" aria-live="polite">Complete details on the left to generate the Customer Care contact line.</p>
+            </div>
           </div>
 
           <!-- Pay in Full EpicLoan notation, generated live from the Pay Off Script details -->
@@ -2576,6 +2622,8 @@
                   <option value="Credit Card">Credit Card</option>
                   <option value="Direct Deposit">Direct Deposit</option>
                   <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="Cashier's Check">Cashier's Check</option>
+                  <option value="Money Order">Money Order</option>
                   <option value="MoneyGram">MoneyGram</option>
                 </select>
                 <span class="field-hint-text">Notation only.</span>

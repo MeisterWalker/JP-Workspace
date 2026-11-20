@@ -4466,3 +4466,119 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   assert.equal(els['pp-method'].value, 'ACH');
   assert.equal(els['copy-pp-pif-notation'].disabled, false);
 });
+
+test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Version 2 wording, and 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'pay-script-version-toggle', 'pay-script-v1-btn', 'pay-script-v2-btn',
+    'pay-v1-stages', 'pay-v2-stage-card',
+    'pay-v2-disclosure-text', 'pay-v2-stage2-text', 'pay-v2-followup-text',
+    'copy-pay-v2-disclosure', 'copy-pay-v2-stage2', 'copy-pay-v2-followup', 'copy-pay-v2-full'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(html, /id="pay-script-v1-btn"[^>]*>Version 1<\/button>/);
+  assert.match(html, /id="pay-script-v2-btn"[^>]*>Version 2<\/button>/);
+
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value,
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-name', 'Jane Doe', 'INPUT');
+  makeNode('pay-amount', '$752.30', 'INPUT');
+  makeNode('pay-date', '2026-11-23', 'INPUT');
+  makeNode('pay-authdate', '2026-11-20', 'INPUT');
+  makeNode('pay-lastfour', '4242', 'INPUT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('pay-method', 'ACH', 'SELECT');
+  makeNode('pay-script-v1-btn', '', 'BUTTON');
+  makeNode('pay-script-v2-btn', '', 'BUTTON');
+  makeNode('pay-v1-stages', '', 'DIV');
+  makeNode('pay-v2-stage-card', '', 'DIV');
+  makeNode('question-prompt-text', '', 'P');
+  makeNode('consent-prompt-text', '', 'P');
+  makeNode('followup-prompt-text', '', 'P');
+  makeNode('pay-v2-disclosure-text', '', 'P');
+  makeNode('pay-v2-stage2-text', '', 'P');
+  makeNode('pay-v2-followup-text', '', 'P');
+  makeNode('copy-question', '', 'BUTTON');
+  makeNode('copy-consent', '', 'BUTTON');
+  makeNode('copy-followup', '', 'BUTTON');
+  makeNode('copy-pay-v2-disclosure', '', 'BUTTON');
+  makeNode('copy-pay-v2-stage2', '', 'BUTTON');
+  makeNode('copy-pay-v2-followup', '', 'BUTTON');
+  makeNode('copy-pay-v2-full', '', 'BUTTON');
+
+  const { api } = loadApp(els);
+
+  // Default is Version 1
+  assert.equal(els['pay-v1-stages'].hidden, false);
+  assert.equal(els['pay-v2-stage-card'].hidden, true);
+  assert.equal(els['pay-script-v1-btn'].classList.contains('active'), true);
+  assert.equal(els['pay-script-v2-btn'].classList.contains('active'), false);
+
+  // Toggle to Version 2
+  els['pay-script-v2-btn'].onclick();
+  assert.equal(els['pay-v1-stages'].hidden, true);
+  assert.equal(els['pay-v2-stage-card'].hidden, false);
+  assert.equal(els['pay-script-v2-btn'].classList.contains('active'), true);
+  assert.equal(els['pay-script-v2-btn'].attrs['aria-pressed'], 'true');
+
+  api.updateResponses();
+  assert.equal(els['copy-pay-v2-disclosure'].disabled, false);
+  assert.equal(els['copy-pay-v2-stage2'].disabled, false);
+  assert.equal(els['copy-pay-v2-followup'].disabled, false);
+  assert.equal(els['copy-pay-v2-full'].disabled, false);
+  assert.equal(
+    els['pay-v2-disclosure-text'].textContent,
+    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26.'
+  );
+  assert.equal(
+    els['pay-v2-stage2-text'].textContent,
+    'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
+  );
+  assert.equal(
+    els['pay-v2-followup-text'].textContent,
+    'If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
+  );
+
+  // Switching payment method to Debit Card updates Version 2 payment type
+  els['pay-method'].value = 'Debit Card';
+  api.updateResponses();
+  assert.match(els['pay-v2-disclosure-text'].textContent, /via your Debit Card\./);
+
+  // 4-slot isolation: Chat 2 defaults to v1 while Chat 1 stays v2
+  api.switchChatSlot(1);
+  assert.equal(els['pay-v1-stages'].hidden, false);
+  assert.equal(els['pay-v2-stage-card'].hidden, true);
+
+  api.switchChatSlot(0);
+  assert.equal(els['pay-v1-stages'].hidden, true);
+  assert.equal(els['pay-v2-stage-card'].hidden, false);
+});
