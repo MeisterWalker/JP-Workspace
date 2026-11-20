@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-17` on `main` (**96/96** unit tests passing; merged from `feature/additional-notes`).
+Last verified: `2026-11-20` on `main` (**100/100** unit tests passing; merged from `feature/settlement-fields`).
 
 ---
 
@@ -115,6 +115,12 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 ---
 
 ## 6. Completed Milestones & Next Steps
+
+- **Completed & Merged from `feature/settlement-fields` into `main`**:
+  - Updated Phone Desk `CUSTOMER REQUESTED SETTLEMENT` (`note-customer-requested-settlement`) with `Reason for Settlement`, `Settlement Offer ($)`, and a `Yes` / `No` supervisor review dropdown (`#dyn-field-2`).
+  - Updated Phone Desk `CLIENT BANKING INFO. - NOT UNIQUE` (`note-client-banking-not-unique`) to render 5 independent fields (`Loan Number sharing the bank account info.`, `Brief Description of the Investigation`, and 3 separate `Y/N` toggles).
+  - Updated Phone Desk `CLIENT CELL PHONE # - NOT UNIQUE` (`note-client-cell-not-unique`) to include `Brief Description of the Investigation` alongside loan number, alternate phone number, and `Y/N` supervisor approval.
+  - Updated `PAY IN FULL` notations across both Phone Desk and Chat Desk (`generatePifNote`, `note-pay-in-full`) to `Customer requested to Pay in Full on:` and added conditional `If Payment Method is Debit Card:` verification dropdowns (`#note-debit-checks-wrap` / `#note-dc-dispute` / `#note-ach-policy` and `#pay-debit-checks-wrap` / `#pay-dc-dispute` / `#pay-ach-policy` with 4-slot Chat Session isolation) (**100/100** passing unit tests).
 
 - **Completed & Merged from `feature/additional-notes` into `main`**:
   - Added Phone Desk `ADDITIONAL NOTES` (`note-additional-notes`) under the new `Others` category (`Others (1)` filter chip and `Others (1)` optgroup in `#notes-template-select`, bringing active templates to 50 and total `epicNotesData` to 63).
