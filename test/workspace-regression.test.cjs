@@ -4224,6 +4224,20 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['copy-pp-stage2'].disabled, true);
   assert.equal(els['copy-pp-full'].disabled, true);
 
+  // Stage 1 appears immediately once Customer Name, PIF Amount, and Pending Payment Amount are filled (even with None title and before Stage 2 fields)
+  els['pp-salutation'].value = '';
+  els['pp-name'].value = 'Jane Doe';
+  els['pp-pif-amount'].value = '$752.30';
+  els['pp-pending-amount'].value = '$89.66';
+  api.updatePendingPif();
+  assert.equal(els['copy-pp-stage1'].disabled, false);
+  assert.equal(els['copy-pp-stage2'].disabled, true);
+  assert.equal(
+    els['pp-stage1-text'].textContent,
+    'Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised there is a regular scheduled payment that is currently pending in the amount of $89.66. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.'
+  );
+
+  els['pp-salutation'].value = 'Mrs.';
   els['pp-name'].value = 'Jane Doe';
   els['pp-pif-amount'].value = '$752.30';
   els['pp-pending-amount'].value = '$89.66';
@@ -4243,10 +4257,10 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   );
   assert.equal(
     els['pp-stage2-text'].textContent,
-    'ACH/Debit Payment Disclosure: You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686'
+    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686'
   );
-  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nACH\/Debit Payment Disclosure:/);
-  assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure/);
+  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment/);
+  assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure|ACH\/Debit Payment Disclosure:/);
 
   // Brand sync updates DBA and phone
   api.syncBrandQuickRefStrips('Birch Lending');

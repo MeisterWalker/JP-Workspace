@@ -2695,7 +2695,7 @@ function makePendingPifStage2({
     return '';
   }
 
-  return `ACH/Debit Payment Disclosure: You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
+  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
 }
 
 function makePendingPifFull(params = {}) {
