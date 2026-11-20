@@ -2884,7 +2884,7 @@ test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeho
   assert.ok(view.includes('<span>Store 40 - Light Verify Process</span>'));
 
   const { api, els, radios, allGroupRadios, stored } = loadWorksheetHarness();
-  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 9);
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 15);
   assert.equal(api.getWorksheetStep(), 1);
   assert.equal(els['ws-step-1-panel'].hidden, false);
   assert.equal(els['ws-step-2-panel'].hidden, true);
@@ -4840,7 +4840,7 @@ test('Five9 Worksheet Steps 6 to 9 render Online Banking, Verify Employment, Int
   makeNode('ws-step9-action-confirmed', 'INPUT');
 
   const { api } = loadApp(els);
-  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 9);
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 15);
 
   api.setWorksheetStep(5);
   els['ws-step5-action-dd-yes'].checked = true;
@@ -4870,4 +4870,103 @@ test('Five9 Worksheet Steps 6 to 9 render Online Banking, Verify Employment, Int
 
   api.stepBackWorksheet();
   assert.equal(api.getWorksheetStep(), 8);
+});
+
+test('Five9 Worksheet Steps 10-12 and 16-18 render Banking Wrap-Up through Closing and navigate cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'ws-step-tab-10', 'ws-step-tab-11', 'ws-step-tab-12', 'ws-step-tab-16', 'ws-step-tab-17', 'ws-step-tab-18',
+    'ws-step-10-panel', 'ws-step-11-panel', 'ws-step-12-panel', 'ws-step-16-panel', 'ws-step-17-panel', 'ws-step-18-panel',
+    'ws-step10-action-approved', 'ws-step11-action-approve-loan', 'ws-step12-action-no-questions',
+    'ws-step16-action-signed', 'ws-step17-action-ach-opted-in', 'ws-step18-action-customer-faqs'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  makeNode('ws-step-counter', 'P');
+  makeNode('ws-step-title', 'H2');
+  makeNode('ws-status', 'P');
+  makeNode('ws-back', 'BUTTON');
+  makeNode('ws-next', 'BUTTON');
+  for (const s of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 18]) {
+    makeNode(`ws-step-${s}-panel`, 'DIV');
+    makeNode(`ws-step-tab-${s}`, 'BUTTON');
+  }
+  makeNode('ws-step9-action-confirmed', 'INPUT');
+  makeNode('ws-step10-action-approved', 'INPUT');
+  makeNode('ws-step11-action-approve-loan', 'INPUT');
+  makeNode('ws-step12-action-no-questions', 'INPUT');
+  makeNode('ws-step16-action-signed', 'INPUT');
+  makeNode('ws-step17-action-ach-opted-in', 'INPUT');
+
+  const { api } = loadApp(els);
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 15);
+
+  api.setWorksheetStep(9);
+  els['ws-step9-action-confirmed'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 10);
+  assert.equal(els['ws-step-counter'].textContent, '(10/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Banking Wrap-Up');
+
+  els['ws-step10-action-approved'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 11);
+  assert.equal(els['ws-step-counter'].textContent, '(11/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Approval');
+
+  els['ws-step11-action-approve-loan'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 12);
+  assert.equal(els['ws-step-counter'].textContent, '(12/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Terms & Conditions - Loan Origination / New Terms');
+
+  els['ws-step12-action-no-questions'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 16);
+  assert.equal(els['ws-step-counter'].textContent, '(16/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Esignature');
+
+  api.stepBackWorksheet();
+  assert.equal(api.getWorksheetStep(), 12);
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 16);
+
+  els['ws-step16-action-signed'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 17);
+  assert.equal(els['ws-step-counter'].textContent, '(17/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Verify Signature');
+
+  els['ws-step17-action-ach-opted-in'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 18);
+  assert.equal(els['ws-step-counter'].textContent, '(18/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Closing');
+  assert.equal(els['ws-step-18-panel'].hidden, false);
 });

@@ -9784,6 +9784,87 @@ const FIVE9_WORKSHEET_STEPS = Object.freeze([
       { id: 'fast-forward', label: 'Fast Forward' },
       { id: 'close', label: 'Close' }
     ].map(Object.freeze))
+  },
+  {
+    step: 10,
+    counter: '(10/108)',
+    title: 'Banking Wrap-Up',
+    radioName: 'ws-step10-action',
+    radioIdPrefix: 'ws-step10-action-',
+    actions: Object.freeze([
+      { id: 'approved', label: 'Approved' },
+      { id: 'denied', label: 'Denied' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 11,
+    counter: '(11/108)',
+    title: 'Approval',
+    radioName: 'ws-step11-action',
+    radioIdPrefix: 'ws-step11-action-',
+    actions: Object.freeze([
+      { id: 'approve-loan', label: 'Approve Loan' },
+      { id: 'more-money', label: 'I Need More Money' },
+      { id: 'reject-loan', label: 'Reject Loan' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 12,
+    counter: '(12/108)',
+    title: 'Terms & Conditions - Loan Origination / New Terms',
+    radioName: 'ws-step12-action',
+    radioIdPrefix: 'ws-step12-action-',
+    actions: Object.freeze([
+      { id: 'no-questions', label: 'No Questions - Continue' },
+      { id: 'apr-high', label: 'APR is too High' },
+      { id: 'decline-loan', label: 'Decline Loan' },
+      { id: 'loan-rebuttal', label: 'Loan Rebuttal' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 16,
+    counter: '(16/108)',
+    title: 'Esignature',
+    radioName: 'ws-step16-action',
+    radioIdPrefix: 'ws-step16-action-',
+    actions: Object.freeze([
+      { id: 'signed', label: 'Loan Documents Signed' },
+      { id: 'how-to-login', label: 'How to log in to sign docs' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 17,
+    counter: '(17/108)',
+    title: 'Verify Signature',
+    radioName: 'ws-step17-action',
+    radioIdPrefix: 'ws-step17-action-',
+    actions: Object.freeze([
+      { id: 'ach-opted-in', label: 'Loan is ACH and opted in' },
+      { id: 'sign-later', label: 'Customer will sign later' },
+      { id: 'personal-check', label: 'Personal Check Payment' },
+      { id: 'opted-out', label: 'Opted out' },
+      { id: 'customer-faqs', label: "Customer FAQ's" }
+    ].map(Object.freeze))
+  },
+  {
+    step: 18,
+    counter: '(18/108)',
+    title: 'Closing',
+    radioName: 'ws-step18-action',
+    radioIdPrefix: 'ws-step18-action-',
+    actions: Object.freeze([
+      { id: 'customer-faqs', label: "Customer FAQ's" }
+    ].map(Object.freeze))
   }
 ].map(Object.freeze));
 const FIVE9_WS_AGENT_KEY = 'jp_workspace_five9_ws_agent_v1';
@@ -9822,7 +9903,8 @@ function stepBackWorksheet() {
     updateFive9Worksheet();
     return worksheetStep;
   }
-  const nextStep = worksheetStep - 1;
+  const idx = FIVE9_WORKSHEET_STEPS.findIndex(s => s.step === worksheetStep);
+  const nextStep = idx > 0 ? FIVE9_WORKSHEET_STEPS[idx - 1].step : 1;
   setWorksheetStep(nextStep);
   const cfg = getWorksheetStepConfig(nextStep);
   setWorksheetStatus(`Returned to ${cfg.counter} ${cfg.title}.`);
@@ -9991,6 +10073,30 @@ function handleWorksheetAction(id) {
   if (worksheetStep === 8 && id === 'yes-dl') {
     setWorksheetStep(9);
     return setWorksheetStatus('Advanced to (9/108) DecisionLogic.');
+  }
+  if (worksheetStep === 9 && id === 'confirmed') {
+    setWorksheetStep(10);
+    return setWorksheetStatus('Advanced to (10/108) Banking Wrap-Up.');
+  }
+  if (worksheetStep === 10 && id === 'approved') {
+    setWorksheetStep(11);
+    return setWorksheetStatus('Advanced to (11/108) Approval.');
+  }
+  if (worksheetStep === 11 && id === 'approve-loan') {
+    setWorksheetStep(12);
+    return setWorksheetStatus('Advanced to (12/108) Terms & Conditions - Loan Origination / New Terms.');
+  }
+  if (worksheetStep === 12 && id === 'no-questions') {
+    setWorksheetStep(16);
+    return setWorksheetStatus('Advanced to (16/108) Esignature.');
+  }
+  if (worksheetStep === 16 && id === 'signed') {
+    setWorksheetStep(17);
+    return setWorksheetStatus('Advanced to (17/108) Verify Signature.');
+  }
+  if (worksheetStep === 17 && id === 'ach-opted-in') {
+    setWorksheetStep(18);
+    return setWorksheetStatus('Advanced to (18/108) Closing.');
   }
   return setWorksheetStatus(`"${action.label}" step script not captured yet.`);
 }
