@@ -4245,7 +4245,8 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
     els['pp-stage2-text'].textContent,
     'ACH/Debit Payment Disclosure: You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686'
   );
-  assert.match(els['pp-full-output'].value, /^Pending Payment \+ Pay in Full Payment Disclosure\nMrs\. Jane Doe/);
+  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nACH\/Debit Payment Disclosure:/);
+  assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure/);
 
   // Brand sync updates DBA and phone
   api.syncBrandQuickRefStrips('Birch Lending');

@@ -2703,7 +2703,6 @@ function makePendingPifFull(params = {}) {
   const stage2 = makePendingPifStage2(params);
   if (!stage1 || !stage2) return '';
   return [
-    'Pending Payment + Pay in Full Payment Disclosure',
     stage1,
     '',
     stage2
@@ -2732,7 +2731,7 @@ function updatePendingPif() {
 
   const stage1 = makePendingPifStage1({ salutation, name, pifAmount, pendingAmount });
   const stage2 = makePendingPifStage2({ name, dbaName, paymentAmount, debitDate, payType, lastFour, authDate, phone });
-  const full = stage1 && stage2 ? ['Pending Payment + Pay in Full Payment Disclosure', stage1, '', stage2].join('\n') : '';
+  const full = stage1 && stage2 ? [stage1, '', stage2].join('\n') : '';
 
   if ($('pp-stage1-text')) {
     $('pp-stage1-text').textContent = stage1 || 'Complete the customer and payoff details on the left to generate Stage 1.';
