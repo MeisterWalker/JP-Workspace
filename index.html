@@ -2535,6 +2535,121 @@
               </label>
               <input id="pp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
             </div>
+
+            <div class="form-group">
+              <label for="pp-epicamount">
+                <span>EpicLoan Processing Amount ($)</span>
+                <span class="field-optional">Optional</span>
+              </label>
+              <input id="pp-epicamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              <span class="field-hint-text">Amount entered into EpicLoan</span>
+            </div>
+
+            <!-- Difference Calculator Callout -->
+            <div class="diff-calc-card" id="pp-diff-calc-box">
+              <div class="diff-calc-header">
+                <div class="diff-calc-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+                  <span class="diff-calc-label">Processing Amount Difference</span>
+                </div>
+                <span class="diff-badge" id="pp-diff-badge">$0.00</span>
+              </div>
+              <div class="diff-calc-detail">
+                <span id="pp-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
+                <div class="diff-calc-actions">
+                  <span id="pp-diff-calc-note" class="diff-calc-status">Amounts match</span>
+                  <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pp-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pp-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+              <div class="form-group">
+                <label for="pp-disclosure">
+                  <span>Payment Disclosure Read</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pp-disclosure" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y" selected>Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+            </div>
+
+            <!-- Debit Card Checks (Always Included) -->
+            <div id="pp-debit-checks-wrap" class="pif-debit-checks">
+              <div class="pif-debit-checks-heading">If Payment Method is Debit Card:</div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="pp-dc-dispute">
+                    <span>Agent validated there is no DC Dispute Flag on the account</span>
+                    <span class="req-star">*</span>
+                  </label>
+                  <select id="pp-dc-dispute" class="config-select">
+                    <option value="">Select Y/N/NA</option>
+                    <option value="NA">NA (Not Applicable)</option>
+                    <option value="Y">Y (Yes)</option>
+                    <option value="N">N (No)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="pp-ach-policy">
+                    <span>Agent reviewed the Policy for utilizing bank account on file via ACH</span>
+                    <span class="req-star">*</span>
+                  </label>
+                  <select id="pp-ach-policy" class="config-select">
+                    <option value="">Select Y/N/NA</option>
+                    <option value="NA">NA (Not Applicable)</option>
+                    <option value="Y">Y (Yes)</option>
+                    <option value="N">N (No)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pp-pending-notify">
+                  <span>Notified Customer of Pending Payment</span>
+                </label>
+                <select id="pp-pending-notify" class="config-select">
+                  <option value="NA">NA (Not Applicable)</option>
+                  <option value="Y" selected>Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+              <div class="form-group">
+                <label for="pp-authemail">
+                  <span>Payment Authorization Email Sent</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pp-authemail" class="config-select">
+                  <option value="">Select Yes or No</option>
+                  <option value="Y" selected>Y (Yes)</option>
+                  <option value="N">N (No)</option>
+                </select>
+                <span class="field-hint-text">Notation only.</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2569,6 +2684,100 @@
               <div id="pp-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <textarea id="pp-full-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="Complete Pending Payment and Pay in Full disclosure" placeholder="Complete the required fields on the left to generate the full disclosure."></textarea>
               <div id="pp-status" class="field-hint-text" role="status">Complete the required fields on the left to generate the disclosure.</div>
+            </div>
+          </div>
+
+          <!-- Interest Fee Adjustment (Managed Fee) Calculator -->
+          <details class="diff-calc-card interest-adj-card interest-adj-collapsible" id="pp-interest-adj-box">
+            <summary class="interest-adj-summary">
+              <div class="diff-calc-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+                <span class="diff-calc-label">Interest Fee Adjustment (Managed Fee)</span>
+                <span id="pp-adj-red-indicator" class="adj-red-dot" hidden title="Red notation active: Managed Fee exceeds difference"></span>
+              </div>
+              <div class="interest-adj-summary-right">
+                <span class="diff-badge adj-neutral" id="pp-adj-interest-badge">$0.00</span>
+                <svg class="interest-adj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+            </summary>
+
+            <div class="interest-adj-body">
+              <div class="interest-adj-grid">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="pp-originterest">
+                    <span>Original EpicLoan Interest Fee ($)</span>
+                  </label>
+                  <input id="pp-originterest" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                  <span class="field-hint-text">Interest fee before adjustment</span>
+                </div>
+
+                <div class="interest-adj-result-box">
+                  <span class="field-hint-text">Calculated Difference</span>
+                  <strong id="pp-adj-proc-diff">$0.00</strong>
+                  <div class="adj-interest-row">
+                    <span class="field-hint-text">Adjusted Interest Fee:</span>
+                    <strong id="pp-adj-interest-val" class="adj-interest-highlight">$0.00</strong>
+                    <button id="pp-copy-adj-fee-btn" class="btn-icon-copy" type="button" title="Copy Adjusted Fee Amount" aria-label="Copy Adjusted Fee Amount" disabled>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Red Notation Visual Guidance Callout -->
+              <div id="pp-adj-red-guidance-box" class="adj-red-guidance-box" hidden>
+                <div class="adj-red-guidance-head">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <strong>Notice: Managed Fee Exceeds Difference</strong>
+                </div>
+                <p class="adj-red-guidance-desc">
+                  In EpicLoan, reduce the Interest Fee to <strong id="pp-adj-guidance-amount-val">$0.00</strong>
+                  <button id="pp-copy-adj-fee-direct-btn" class="btn-inline-copy" type="button" title="Copy Adjusted Interest Fee">Copy</button>
+                  so the customer is not overcharged.
+                </p>
+                <div class="adj-red-breakdown">
+                  <span class="adj-red-pill">Managed Fee: <strong id="pp-adj-red-fee">$0.00</strong></span>
+                  <span class="adj-red-pill">Processing Diff: <strong id="pp-adj-red-diff">$0.00</strong></span>
+                </div>
+              </div>
+
+              <div class="interest-adj-actions">
+                <div class="adj-notation-wrap">
+                  <span id="pp-adj-notation-code" class="adj-notation-pill neutral">Enter original interest fee</span>
+                  <span id="pp-adj-notation-status" class="field-hint-text">Notation rule: Enter EpicLoan amount &amp; Original Interest Fee to compute adjustment</span>
+                </div>
+                <div class="adj-btn-group">
+                  <button id="pp-adj-apply-btn" class="btn btn-sm btn-primary" type="button" disabled title="Confirm adjustment and insert Adjusted Fee into PAY IN FULL notation">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span id="pp-adj-apply-label">Confirm &amp; Apply</span>
+                  </button>
+                  <button id="pp-copy-fee-notation" class="btn btn-sm btn-ghost" type="button" disabled title="Copy Adjusted Fee Amount">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    <span id="pp-copy-fee-label">Copy Fee</span>
+                  </button>
+                  <button id="pp-adj-clear-btn" class="btn btn-sm btn-ghost" type="button" hidden title="Clear applied Managed Fee from notation">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    <span>Clear Fee</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="card pay-output-card">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">03</span>
+                <span>PAY IN FULL EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <button id="copy-pp-pif-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="pp-pif-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <textarea id="pp-pif-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="PAY IN FULL EpicLoan Notation" placeholder="Complete the Pay in Full notation fields on the left to generate the EpicLoan notation."></textarea>
+              <div id="pp-pif-notation-status" class="field-hint-text" role="status">SUBJECT TITLE: PAY IN FULL</div>
             </div>
           </div>
         </div>

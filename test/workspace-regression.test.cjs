@@ -4264,3 +4264,180 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['pp-name'].value, 'Jane Doe');
   assert.equal(els['pp-lastfour'].value, '4242');
 });
+
+test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan notation, Processing Difference, Managed Fee adjustment, and 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'pp-epicamount', 'pp-diff-badge', 'pp-diff-calc-formula', 'pp-diff-calc-note', 'pp-calc-fee-jump',
+    'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail',
+    'pp-interest-adj-box', 'pp-originterest', 'pp-adj-proc-diff', 'pp-adj-interest-val', 'pp-adj-interest-badge',
+    'pp-adj-red-guidance-box', 'pp-adj-notation-code', 'pp-adj-apply-btn', 'pp-copy-fee-notation', 'pp-adj-clear-btn',
+    'pp-pif-notation-output', 'copy-pp-pif-notation', 'pp-pif-notation-blocker-banner', 'pp-pif-notation-status'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, value = '', tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value,
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      open: false,
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute() { },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      focus() { },
+      scrollIntoView() { },
+      add() { }
+    };
+    return els[id];
+  };
+
+  makeNode('pay-brand', 'Minto Money', 'SELECT');
+  makeNode('pay-phone', '(844) 456-4686', 'INPUT');
+  makeNode('quote-view', '', 'DIV');
+  makeNode('pay-view', '', 'DIV');
+  makeNode('loan-transfer-view', '', 'DIV');
+  makeNode('loan-origination-view', '', 'DIV');
+  makeNode('rescind-view', '', 'DIV');
+  makeNode('top-up-view', '', 'DIV');
+  makeNode('follow-up-view', '', 'DIV');
+  makeNode('skip-payment-view', '', 'DIV');
+  makeNode('pending-pif-view', '', 'DIV');
+  makeNode('payoff-mode-switcher', '', 'DIV');
+  makeNode('chat-canned-select', 'payoff-pif', 'SELECT');
+
+  makeNode('pp-salutation', 'Mrs.', 'SELECT');
+  makeNode('pp-name', 'Jane Doe', 'INPUT');
+  makeNode('pp-pif-amount', '$255.00', 'INPUT');
+  makeNode('pp-pending-amount', '$50.00', 'INPUT');
+  makeNode('pp-pay-amount', '$255.00', 'INPUT');
+  makeNode('pp-debit-date', '2026-11-23', 'INPUT');
+  makeNode('pp-pay-type', 'debit card', 'SELECT');
+  makeNode('pp-lastfour', '4242', 'INPUT');
+  makeNode('pp-auth-date', '2026-11-20', 'INPUT');
+  makeNode('pp-dba', 'Minto Money', 'INPUT');
+  makeNode('pp-phone', '(844) 456-4686', 'INPUT');
+  makeNode('pp-stage1-text', '', 'P');
+  makeNode('pp-stage2-text', '', 'P');
+  makeNode('pp-full-output', '', 'TEXTAREA');
+  makeNode('copy-pp-stage1', '', 'BUTTON');
+  makeNode('copy-pp-stage2', '', 'BUTTON');
+  makeNode('copy-pp-full', '', 'BUTTON');
+  makeNode('pp-blocker-banner', '', 'DIV');
+  makeNode('pp-status', '', 'DIV');
+
+  makeNode('pp-epicamount', '$', 'INPUT');
+  makeNode('pp-diff-badge', '$0.00', 'SPAN');
+  makeNode('pp-diff-calc-formula', '', 'SPAN');
+  makeNode('pp-diff-calc-note', '', 'SPAN');
+  makeNode('pp-calc-fee-jump', '', 'BUTTON');
+  makeNode('pp-method', '', 'SELECT');
+  makeNode('pp-dc-dispute', 'NA', 'SELECT');
+  makeNode('pp-ach-policy', 'NA', 'SELECT');
+  makeNode('pp-disclosure', 'Y', 'SELECT');
+  makeNode('pp-pending-notify', 'Y', 'SELECT');
+  makeNode('pp-authemail', 'Y', 'SELECT');
+
+  makeNode('pp-interest-adj-box', '', 'DETAILS');
+  makeNode('pp-originterest', '$', 'INPUT');
+  makeNode('pp-adj-proc-diff', '$0.00', 'STRONG');
+  makeNode('pp-adj-interest-val', '$0.00', 'STRONG');
+  makeNode('pp-adj-interest-badge', '$0.00', 'SPAN');
+  makeNode('pp-adj-red-indicator', '', 'SPAN');
+  makeNode('pp-adj-red-guidance-box', '', 'DIV');
+  makeNode('pp-adj-red-fee', '$0.00', 'STRONG');
+  makeNode('pp-adj-red-diff', '$0.00', 'STRONG');
+  makeNode('pp-adj-guidance-amount-val', '$0.00', 'STRONG');
+  makeNode('pp-adj-notation-code', '', 'SPAN');
+  makeNode('pp-adj-notation-status', '', 'SPAN');
+  makeNode('pp-adj-apply-btn', '', 'BUTTON');
+  makeNode('pp-adj-apply-label', '', 'SPAN');
+  makeNode('pp-copy-fee-notation', '', 'BUTTON');
+  makeNode('pp-copy-adj-fee-btn', '', 'BUTTON');
+  makeNode('pp-copy-fee-label', 'Copy Fee', 'SPAN');
+  makeNode('pp-adj-clear-btn', '', 'BUTTON');
+  makeNode('pp-pif-notation-output', '', 'TEXTAREA');
+  makeNode('copy-pp-pif-notation', '', 'BUTTON');
+  makeNode('pp-pif-notation-blocker-banner', '', 'DIV');
+  makeNode('pp-pif-notation-status', '', 'DIV');
+
+  const { api } = loadApp(els);
+  api.setChatActiveScript('pending-pif');
+  api.updatePendingPif();
+
+  // Payment method is required for PAY IN FULL notation
+  assert.equal(els['copy-pp-pif-notation'].disabled, true);
+  assert.match(els['pp-pif-notation-blocker-banner'].textContent, /Payment Method/);
+
+  // Enter Debit Card + EpicLoan higher than PIF ($270.00 vs $255.00 => +$15.00 diff)
+  els['pp-method'].value = 'Debit Card';
+  els['pp-dc-dispute'].value = 'Y';
+  els['pp-ach-policy'].value = 'Y';
+  els['pp-epicamount'].value = '$270.00';
+  els['pp-originterest'].value = '$45.00';
+  api.updatePendingPifNotation();
+
+  assert.equal(els['pp-diff-badge'].textContent, '$15.00');
+  assert.equal(els['pp-adj-proc-diff'].textContent, '$15.00');
+  assert.equal(els['pp-adj-interest-val'].textContent, '$30.00');
+  assert.equal(els['pp-interest-adj-box'].open, true);
+  assert.equal(els['pp-adj-apply-btn'].disabled, false);
+
+  // Confirm & Apply Managed Fee into PAY IN FULL notation
+  els['pp-adj-apply-btn'].onclick();
+  assert.match(els['pp-pif-notation-output'].value, /^PAY IN FULL\n/);
+  assert.match(els['pp-pif-notation-output'].value, /Customer requested to Pay in Full on: 11\/20\/26/);
+  assert.match(els['pp-pif-notation-output'].value, /PIF Processing Date: 11\/23\/26/);
+  assert.match(els['pp-pif-notation-output'].value, /PIF Amount: \$255\.00/);
+  assert.match(els['pp-pif-notation-output'].value, /Payment Method: Debit Card/);
+  assert.match(els['pp-pif-notation-output'].value, /Agent validated there is no DC Dispute Flag on the account: Y/);
+  assert.match(els['pp-pif-notation-output'].value, /Agent reviewed the Policy for utilizing bank account on file via ACH Y/);
+  assert.match(els['pp-pif-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$45\.00 - \$30\.00= Y \$15\.00/);
+  assert.match(els['pp-pif-notation-output'].value, /Notified Customer of Pending Payment \(if applicable\): Y/);
+  assert.match(els['pp-pif-notation-output'].value, /PAYMENT AUTHORIZATION EMAIL SENT: Y/);
+
+  // Error guidance triggers when difference exceeds original fee ($10.00 vs $15.00)
+  els['pp-originterest'].value = '$10.00';
+  api.updatePendingPifNotation();
+  assert.equal(els['pp-adj-apply-btn'].disabled, true);
+  assert.match(els['pp-adj-notation-code'].textContent, /exceeds original interest fee/i);
+
+  // Clear Fee resets Managed Fee line
+  els['pp-adj-clear-btn'].onclick();
+  assert.equal(els['pp-originterest'].value, '$');
+  assert.match(els['pp-pif-notation-output'].value, /Managed Fee\(s\) \(if applicable\): $/m);
+
+  // Switch to ACH with NA checks and verify 4-slot isolation
+  els['pp-method'].value = 'ACH';
+  els['pp-dc-dispute'].value = 'NA';
+  els['pp-ach-policy'].value = 'NA';
+  api.updatePendingPifNotation();
+  assert.match(els['pp-pif-notation-output'].value, /Payment Method: ACH/);
+  assert.match(els['pp-pif-notation-output'].value, /Agent validated there is no DC Dispute Flag on the account: NA/);
+
+  api.switchChatSlot(1);
+  assert.equal(els['pp-epicamount'].value, '$');
+  assert.equal(els['pp-method'].value, '');
+  assert.equal(els['copy-pp-pif-notation'].disabled, true);
+
+  api.switchChatSlot(0);
+  assert.equal(els['pp-epicamount'].value, '$270.00');
+  assert.equal(els['pp-method'].value, 'ACH');
+  assert.equal(els['copy-pp-pif-notation'].disabled, false);
+});
