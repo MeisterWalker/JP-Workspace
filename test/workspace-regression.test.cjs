@@ -2884,7 +2884,7 @@ test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeho
   assert.ok(view.includes('<span>Store 40 - Light Verify Process</span>'));
 
   const { api, els, radios, allGroupRadios, stored } = loadWorksheetHarness();
-  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 5);
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 9);
   assert.equal(api.getWorksheetStep(), 1);
   assert.equal(els['ws-step-1-panel'].hidden, false);
   assert.equal(els['ws-step-2-panel'].hidden, true);
@@ -4786,4 +4786,88 @@ test('Phone Desk GHOST CALL note renders Y/N toggle, AGENT/CUSTOMER dropdown, an
     els['note-output'].value,
     'GHOST CALL\nCall connected successfully; however, no response was received from the customer after multiple attempts to establish communication.\nGhost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Verified loan balance'
   );
+});
+
+test('Five9 Worksheet Steps 6 to 9 render Online Banking, Verify Employment, Internet Access, DecisionLogic and navigate cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'ws-step-tab-6', 'ws-step-tab-7', 'ws-step-tab-8', 'ws-step-tab-9',
+    'ws-step-6-panel', 'ws-step-7-panel', 'ws-step-8-panel', 'ws-step-9-panel',
+    'ws-step6-action-yes-continue', 'ws-step7-action-matches-epic',
+    'ws-step8-action-yes-dl', 'ws-step9-action-confirmed'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      tagName,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      addEventListener() { }
+    };
+    return els[id];
+  };
+
+  makeNode('ws-step-counter', 'P');
+  makeNode('ws-step-title', 'H2');
+  makeNode('ws-status', 'P');
+  makeNode('ws-back', 'BUTTON');
+  makeNode('ws-next', 'BUTTON');
+  for (let i = 1; i <= 9; i++) {
+    makeNode(`ws-step-${i}-panel`, 'DIV');
+    makeNode(`ws-step-tab-${i}`, 'BUTTON');
+  }
+  makeNode('ws-step5-action-dd-yes', 'INPUT');
+  makeNode('ws-step6-action-yes-continue', 'INPUT');
+  makeNode('ws-step7-action-matches-epic', 'INPUT');
+  makeNode('ws-step8-action-yes-dl', 'INPUT');
+  makeNode('ws-step9-action-confirmed', 'INPUT');
+
+  const { api } = loadApp(els);
+  assert.equal(api.FIVE9_WORKSHEET_STEPS.length, 9);
+
+  api.setWorksheetStep(5);
+  els['ws-step5-action-dd-yes'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 6);
+  assert.equal(els['ws-step-counter'].textContent, '(6/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Online Banking');
+
+  els['ws-step6-action-yes-continue'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 7);
+  assert.equal(els['ws-step-counter'].textContent, '(7/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Verify Employment');
+
+  els['ws-step7-action-matches-epic'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 8);
+  assert.equal(els['ws-step-counter'].textContent, '(8/108)');
+  assert.equal(els['ws-step-title'].textContent, 'Internet Access');
+
+  els['ws-step8-action-yes-dl'].checked = true;
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 9);
+  assert.equal(els['ws-step-counter'].textContent, '(9/108)');
+  assert.equal(els['ws-step-title'].textContent, 'DecisionLogic');
+  assert.equal(els['ws-step-9-panel'].hidden, false);
+
+  api.stepBackWorksheet();
+  assert.equal(api.getWorksheetStep(), 8);
 });

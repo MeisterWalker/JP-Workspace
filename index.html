@@ -3045,6 +3045,10 @@
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-3" type="button" role="tab" aria-selected="false">3. Loan Questions</button>
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-4" type="button" role="tab" aria-selected="false">4. Bank Verify</button>
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-5" type="button" role="tab" aria-selected="false">5. Direct Deposits</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-6" type="button" role="tab" aria-selected="false">6. Online Banking</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-7" type="button" role="tab" aria-selected="false">7. Verify Employment</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-8" type="button" role="tab" aria-selected="false">8. Internet Access</button>
+            <button class="btn btn-sm ws-step-tab" id="ws-step-tab-9" type="button" role="tab" aria-selected="false">9. DecisionLogic</button>
           </div>
 
           <header class="ws-step-head">
@@ -3184,6 +3188,96 @@
                 <label class="ws-radio" for="ws-step5-action-fast-forward"><input type="radio" name="ws-step5-action" id="ws-step5-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
                 <label class="ws-radio" for="ws-step5-action-store-40-lv"><input type="radio" name="ws-step5-action" id="ws-step5-action-store-40-lv" value="store-40-lv"><span>Store 40 - Light Verify Process</span></label>
                 <label class="ws-radio" for="ws-step5-action-close"><input type="radio" name="ws-step5-action" id="ws-step5-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-6-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;Do you have Online Banking?&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step6-action-yes-continue"><input type="radio" name="ws-step6-action" id="ws-step6-action-yes-continue" value="yes-continue"><span>Yes - Continue Verification Process</span></label>
+                <label class="ws-radio" for="ws-step6-action-no-3way"><input type="radio" name="ws-step6-action" id="ws-step6-action-no-3way" value="no-3way"><span>No - 3 Way Call with Bank</span></label>
+                <label class="ws-radio" for="ws-step6-action-customer-faqs"><input type="radio" name="ws-step6-action" id="ws-step6-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step6-action-fast-forward"><input type="radio" name="ws-step6-action" id="ws-step6-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step6-action-close"><input type="radio" name="ws-step6-action" id="ws-step6-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-7-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;What is your source of income?&rdquo; <span class="ws-cue">(Employed, Social Security, Pension, etc.)</span></li>
+            </ul>
+
+            <p class="ws-note"><strong>If Employed:</strong></p>
+            <ul class="ws-script">
+              <li>&ldquo;Who is your Current Employer?&rdquo;</li>
+              <li>&ldquo;What is your Position/Job Title?&rdquo;</li>
+              <li>&ldquo;Can you verify your Work Phone Number? Do you have an Extension?&rdquo;</li>
+              <li>&ldquo;How often do you get paid?&rdquo; <span class="ws-cue">(Weekly, Bi-Weekly, Semi-Monthly or Monthly)</span></li>
+              <li>&ldquo;What is your (Next Paydate)? And the following paydate will be (XX/XX)?&rdquo;</li>
+              <li>&ldquo;What is the amount of your take-home pay each paycheck?&rdquo;</li>
+            </ul>
+
+            <p class="ws-note"><strong>If Receives Benefits:</strong></p>
+            <ul class="ws-script">
+              <li>&ldquo;How often do you get paid?&rdquo; <span class="ws-cue">(Weekly, Bi-Weekly, Semi-Monthly or Monthly)</span></li>
+              <li>&ldquo;What is your (Next Paydate)? And the following paydate will be (XX/XX)?&rdquo;</li>
+              <li>&ldquo;What is the amount of your take-home pay each paycheck?&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step7-action-matches-epic"><input type="radio" name="ws-step7-action" id="ws-step7-action-matches-epic" value="matches-epic"><span>Employer Info. matches EPIC</span></label>
+                <label class="ws-radio" for="ws-step7-action-customer-faqs"><input type="radio" name="ws-step7-action" id="ws-step7-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step7-action-fast-forward"><input type="radio" name="ws-step7-action" id="ws-step7-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step7-action-close"><input type="radio" name="ws-step7-action" id="ws-step7-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-8-panel" class="ws-step-panel" hidden>
+            <ul class="ws-script">
+              <li>&ldquo;Do you have access to the internet on your phone or computer to receive an email while we are on the line?&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step8-action-yes-dl"><input type="radio" name="ws-step8-action" id="ws-step8-action-yes-dl" value="yes-dl"><span>Yes - Proceed to Decision Logic</span></label>
+                <label class="ws-radio" for="ws-step8-action-no"><input type="radio" name="ws-step8-action" id="ws-step8-action-no" value="no"><span>No</span></label>
+                <label class="ws-radio" for="ws-step8-action-customer-faqs"><input type="radio" name="ws-step8-action" id="ws-step8-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step8-action-fast-forward"><input type="radio" name="ws-step8-action" id="ws-step8-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step8-action-close"><input type="radio" name="ws-step8-action" id="ws-step8-action-close" value="close"><span>Close</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div id="ws-step-9-panel" class="ws-step-panel" hidden>
+            <p class="ws-note"><strong class="ws-compliance">*NOTE:</strong> First check to see if the customer has completed a Decision Logic.</p>
+            <p class="ws-note"><strong>If a DL has not been completed, proceed below:</strong></p>
+            <ul class="ws-script">
+              <li>&ldquo;To verify your banking information I will be sending you an email with a confidential and secure link that will allow us to view a (Read Only) copy of your bank statement.&rdquo;</li>
+              <li>&ldquo;If email is not convenient I can also send the secure link via text.&rdquo;</li>
+              <li>&ldquo;Verifying your account through this secure method may allow us to expedite the loan process.&rdquo;</li>
+              <li>&ldquo;Once you receive this, click on the &ldquo;Click this link to continue&rdquo; and it will take you through the process.&rdquo;</li>
+            </ul>
+
+            <fieldset class="ws-actions">
+              <legend>Next action</legend>
+              <div class="ws-actions-grid">
+                <label class="ws-radio" for="ws-step9-action-confirmed"><input type="radio" name="ws-step9-action" id="ws-step9-action-confirmed" value="confirmed"><span>Confirmed access to bank statement</span></label>
+                <label class="ws-radio" for="ws-step9-action-unable"><input type="radio" name="ws-step9-action" id="ws-step9-action-unable" value="unable"><span>Unable to access Statement</span></label>
+                <label class="ws-radio" for="ws-step9-action-email-issue"><input type="radio" name="ws-step9-action" id="ws-step9-action-email-issue" value="email-issue"><span>Issue with email</span></label>
+                <label class="ws-radio" for="ws-step9-action-customer-faqs"><input type="radio" name="ws-step9-action" id="ws-step9-action-customer-faqs" value="customer-faqs"><span>Customer FAQ&#39;s</span></label>
+                <label class="ws-radio" for="ws-step9-action-fast-forward"><input type="radio" name="ws-step9-action" id="ws-step9-action-fast-forward" value="fast-forward"><span>Fast Forward</span></label>
+                <label class="ws-radio" for="ws-step9-action-close"><input type="radio" name="ws-step9-action" id="ws-step9-action-close" value="close"><span>Close</span></label>
               </div>
             </fieldset>
           </div>

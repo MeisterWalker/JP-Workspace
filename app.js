@@ -9728,6 +9728,62 @@ const FIVE9_WORKSHEET_STEPS = Object.freeze([
       { id: 'store-40-lv', label: 'Store 40 - Light Verify Process' },
       { id: 'close', label: 'Close' }
     ].map(Object.freeze))
+  },
+  {
+    step: 6,
+    counter: '(6/108)',
+    title: 'Online Banking',
+    radioName: 'ws-step6-action',
+    radioIdPrefix: 'ws-step6-action-',
+    actions: Object.freeze([
+      { id: 'yes-continue', label: 'Yes - Continue Verification Process' },
+      { id: 'no-3way', label: 'No - 3 Way Call with Bank' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 7,
+    counter: '(7/108)',
+    title: 'Verify Employment',
+    radioName: 'ws-step7-action',
+    radioIdPrefix: 'ws-step7-action-',
+    actions: Object.freeze([
+      { id: 'matches-epic', label: 'Employer Info. matches EPIC' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 8,
+    counter: '(8/108)',
+    title: 'Internet Access',
+    radioName: 'ws-step8-action',
+    radioIdPrefix: 'ws-step8-action-',
+    actions: Object.freeze([
+      { id: 'yes-dl', label: 'Yes - Proceed to Decision Logic' },
+      { id: 'no', label: 'No' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
+  },
+  {
+    step: 9,
+    counter: '(9/108)',
+    title: 'DecisionLogic',
+    radioName: 'ws-step9-action',
+    radioIdPrefix: 'ws-step9-action-',
+    actions: Object.freeze([
+      { id: 'confirmed', label: 'Confirmed access to bank statement' },
+      { id: 'unable', label: 'Unable to access Statement' },
+      { id: 'email-issue', label: 'Issue with email' },
+      { id: 'customer-faqs', label: "Customer FAQ's" },
+      { id: 'fast-forward', label: 'Fast Forward' },
+      { id: 'close', label: 'Close' }
+    ].map(Object.freeze))
   }
 ].map(Object.freeze));
 const FIVE9_WS_AGENT_KEY = 'jp_workspace_five9_ws_agent_v1';
@@ -9919,6 +9975,22 @@ function handleWorksheetAction(id) {
   if (worksheetStep === 4 && id === 'account-correct') {
     setWorksheetStep(5);
     return setWorksheetStatus('Advanced to (5/108) Direct Deposits.');
+  }
+  if (worksheetStep === 5 && id === 'dd-yes') {
+    setWorksheetStep(6);
+    return setWorksheetStatus('Advanced to (6/108) Online Banking.');
+  }
+  if (worksheetStep === 6 && id === 'yes-continue') {
+    setWorksheetStep(7);
+    return setWorksheetStatus('Advanced to (7/108) Verify Employment.');
+  }
+  if (worksheetStep === 7 && id === 'matches-epic') {
+    setWorksheetStep(8);
+    return setWorksheetStatus('Advanced to (8/108) Internet Access.');
+  }
+  if (worksheetStep === 8 && id === 'yes-dl') {
+    setWorksheetStep(9);
+    return setWorksheetStatus('Advanced to (9/108) DecisionLogic.');
   }
   return setWorksheetStatus(`"${action.label}" step script not captured yet.`);
 }
