@@ -1571,10 +1571,9 @@ function updatePayoffNotation() {
   const procDate = $('pay-date')?.value;
   const amount = $('pay-amount')?.value;
   const method = $('pay-method')?.value || '';
-  const dcDispute = $('pay-dc-dispute')?.value || '';
-  const achPolicy = $('pay-ach-policy')?.value || '';
-  const isDebitCard = /^(?:debit card|debit)$/i.test(String(method).trim());
-  if ($('pay-debit-checks-wrap')) $('pay-debit-checks-wrap').hidden = !isDebitCard;
+  const dcDispute = $('pay-dc-dispute')?.value || 'NA';
+  const achPolicy = $('pay-ach-policy')?.value || 'NA';
+  if ($('pay-debit-checks-wrap')) $('pay-debit-checks-wrap').hidden = false;
   const disclosure = $('pay-disclosure')?.value || '';
   const authEmail = $('pay-authemail')?.value || '';
 
@@ -1586,8 +1585,8 @@ function updatePayoffNotation() {
   if (!procValid) missing.push('ACH debit date');
   if (!responseAmount(amount)) missing.push('valid amount');
   if (!method) missing.push('payment method');
-  if (isDebitCard && dcDispute !== 'Y' && dcDispute !== 'N') missing.push('DC Dispute Flag validation (Yes or No)');
-  if (isDebitCard && achPolicy !== 'Y' && achPolicy !== 'N') missing.push('ACH Policy review (Yes or No)');
+  if (!['Y', 'N', 'NA'].includes(dcDispute)) missing.push('DC Dispute Flag validation (Y, N, or NA)');
+  if (!['Y', 'N', 'NA'].includes(achPolicy)) missing.push('ACH Policy review (Y, N, or NA)');
   if (disclosure !== 'Y' && disclosure !== 'N') missing.push('payment disclosure read (Yes or No)');
   if (authEmail !== 'Y' && authEmail !== 'N') missing.push('payment authorization email sent (Yes or No)');
   if (reqValid && procValid && reqDate > procDate) missing.push('ACH debit date on or after the authorization date');
@@ -1619,8 +1618,8 @@ function updatePayoffNotation() {
     ...(!procValid || (reqValid && procValid && reqDate > procDate) ? [{ el: $('pay-date'), label: 'ACH Debit Date' }] : []),
     ...(!responseAmount(amount) ? [{ el: $('pay-amount'), label: "Today's PIF Amount ($)" }] : []),
     ...(!method ? [{ el: $('pay-method'), label: 'Payment Method' }] : []),
-    ...(isDebitCard && dcDispute !== 'Y' && dcDispute !== 'N' ? [{ el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account' }] : []),
-    ...(isDebitCard && achPolicy !== 'Y' && achPolicy !== 'N' ? [{ el: $('pay-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH' }] : []),
+    ...(!['Y', 'N', 'NA'].includes(dcDispute) ? [{ el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account' }] : []),
+    ...(!['Y', 'N', 'NA'].includes(achPolicy) ? [{ el: $('pay-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH' }] : []),
     ...(disclosure !== 'Y' && disclosure !== 'N' ? [{ el: $('pay-disclosure'), label: 'Payment Disclosure Read' }] : []),
     ...(authEmail !== 'Y' && authEmail !== 'N' ? [{ el: $('pay-authemail'), label: 'Payment Authorization Email Sent' }] : [])
   ];
@@ -1634,10 +1633,8 @@ function updatePayoffNotation() {
     { el: $('pay-lastfour'), label: 'Account Last 4', valid: /^\d{4}$/.test($('pay-lastfour')?.value || '') },
     { el: $('pay-phone'), label: 'Customer Care Phone', valid: Boolean(responsePhone($('pay-phone')?.value || '')) },
     { el: $('pay-method'), label: 'Payment Method', valid: Boolean(method) },
-    ...(isDebitCard ? [
-      { el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account', valid: dcDispute === 'Y' || dcDispute === 'N' },
-      { el: $('pay-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH', valid: achPolicy === 'Y' || achPolicy === 'N' }
-    ] : []),
+    { el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account', valid: ['Y', 'N', 'NA'].includes(dcDispute) },
+    { el: $('pay-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH', valid: ['Y', 'N', 'NA'].includes(achPolicy) },
     { el: $('pay-disclosure'), label: 'Payment Disclosure Read', valid: disclosure === 'Y' || disclosure === 'N' },
     { el: $('pay-authemail'), label: 'Payment Authorization Email Sent', valid: authEmail === 'Y' || authEmail === 'N' }
   ]);
@@ -3302,8 +3299,8 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payLastFour: '',
     payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
     payMethod: '',
-    payDcDispute: '',
-    payAchPolicy: '',
+    payDcDispute: 'NA',
+    payAchPolicy: 'NA',
     payDisclosure: 'Y',
     payPending: 'NA',
     payAuthEmail: 'Y',
@@ -3661,8 +3658,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     manualPayDateSelected = Boolean(slot.manualPayDateSelected);
     if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
     if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
-    if ($('pay-dc-dispute')) $('pay-dc-dispute').value = slot.payDcDispute ?? '';
-    if ($('pay-ach-policy')) $('pay-ach-policy').value = slot.payAchPolicy ?? '';
+    if ($('pay-dc-dispute')) $('pay-dc-dispute').value = slot.payDcDispute || 'NA';
+    if ($('pay-ach-policy')) $('pay-ach-policy').value = slot.payAchPolicy || 'NA';
     if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
     if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
     if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
@@ -5821,8 +5818,8 @@ function generatePifNote({
   processDate,
   pifAmount,
   paymentMethod = 'ACH',
-  dcDisputeValidated = '',
-  achPolicyReviewed = '',
+  dcDisputeValidated = 'NA',
+  achPolicyReviewed = 'NA',
   disclosureRead = 'Y',
   managedFees = '',
   pendingNotify = 'NA',
@@ -5833,30 +5830,23 @@ function generatePifNote({
   const pifCents = parseCents(pifAmount);
   const pifFormatted = formatCurrency(pifCents);
   const feesText = String(managedFees || '').trim();
-  const isDebitCard = /^(?:debit card|debit)$/i.test(String(paymentMethod || '').trim());
+  const dcDisputeText = String(dcDisputeValidated || '').trim() || 'NA';
+  const achPolicyText = String(achPolicyReviewed || '').trim() || 'NA';
 
-  const lines = [
+  return [
     'PAY IN FULL',
     `Customer requested to Pay in Full on: ${reqFormatted}`,
     `PIF Processing Date: ${procFormatted}`,
     `PIF Amount: ${pifFormatted}`,
-    `Payment Method: ${paymentMethod}`
-  ];
-
-  if (isDebitCard) {
-    lines.push('If Payment Method is Debit Card:');
-    lines.push(`• Agent validated there is no DC Dispute Flag on the account: ${dcDisputeValidated}`);
-    lines.push(`• Agent reviewed the Policy for utilizing bank account on file via ACH ${achPolicyReviewed}`);
-  }
-
-  lines.push(
+    `Payment Method: ${paymentMethod}`,
+    'If Payment Method is Debit Card:',
+    `• Agent validated there is no DC Dispute Flag on the account: ${dcDisputeText}`,
+    `• Agent reviewed the Policy for utilizing bank account on file via ACH ${achPolicyText}`,
     `PAYMENT DISCLOSURE READ: ${disclosureRead}`,
     `Managed Fee(s) (if applicable): ${feesText}`,
     `Notified Customer of Pending Payment (if applicable): ${pendingNotify}`,
     `PAYMENT AUTHORIZATION EMAIL SENT: ${authEmailSent}`
-  );
-
-  return lines.join('\n');
+  ].join('\n');
 }
 
 /**
@@ -7423,10 +7413,9 @@ function updateNotes() {
   const pifAmount = $('note-pifamount')?.value;
   const epicAmount = $('note-epicamount')?.value;
   const payMethod = $('note-paymethod')?.value || 'ACH';
-  const dcDispute = $('note-dc-dispute')?.value || '';
-  const achPolicy = $('note-ach-policy')?.value || '';
-  const isDebitCard = /^(?:debit card|debit)$/i.test(String(payMethod).trim());
-  if ($('note-debit-checks-wrap')) $('note-debit-checks-wrap').hidden = !isDebitCard;
+  const dcDispute = $('note-dc-dispute')?.value || 'NA';
+  const achPolicy = $('note-ach-policy')?.value || 'NA';
+  if ($('note-debit-checks-wrap')) $('note-debit-checks-wrap').hidden = false;
   const disclosure = $('note-disclosure')?.value || 'Y';
   const pendingNotify = $('note-pendingnotify')?.value || 'NA';
   const authEmail = $('note-authemail')?.value || 'Y';
@@ -7579,10 +7568,8 @@ function updateNotes() {
     { el: $('note-procdate'), label: 'PIF Processing Date', valid: Boolean(responseDate(procDate)) },
     { el: $('note-pifamount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount(pifAmount)) },
     { el: $('note-epicamount'), label: 'EpicLoan Processing Amount ($)', valid: Boolean(responseAmount(epicAmount)) },
-    ...(isDebitCard ? [
-      { el: $('note-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account', valid: dcDispute === 'Y' || dcDispute === 'N' },
-      { el: $('note-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH', valid: achPolicy === 'Y' || achPolicy === 'N' }
-    ] : [])
+    { el: $('note-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account', valid: ['Y', 'N', 'NA'].includes(dcDispute) },
+    { el: $('note-ach-policy'), label: 'Agent reviewed the Policy for utilizing bank account on file via ACH', valid: ['Y', 'N', 'NA'].includes(achPolicy) }
   ]);
   const pifBlocked = pifMissing.length > 0;
   renderBlockerBanner($('note-blocker-banner'), pifMissing);
@@ -7766,8 +7753,8 @@ if ($('note-reset')) {
       noteAdjManualState = null;
       prevNoteDiffNonZero = false;
       if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
-      if ($('note-dc-dispute')) $('note-dc-dispute').value = '';
-      if ($('note-ach-policy')) $('note-ach-policy').value = '';
+      if ($('note-dc-dispute')) $('note-dc-dispute').value = 'NA';
+      if ($('note-ach-policy')) $('note-ach-policy').value = 'NA';
       if ($('note-disclosure')) $('note-disclosure').value = 'Y';
       if ($('note-managedfees')) {
         $('note-managedfees').value = '';

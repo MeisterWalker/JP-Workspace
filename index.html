@@ -882,26 +882,26 @@
                 </div>
               </div>
 
-              <!-- Conditional Debit Card Checks -->
-              <div id="note-debit-checks-wrap" class="pif-debit-checks" hidden>
+              <!-- Debit Card Checks (Always Included) -->
+              <div id="note-debit-checks-wrap" class="pif-debit-checks">
                 <div class="pif-debit-checks-title">If Payment Method is Debit Card:</div>
                 <div class="form-row">
                   <div class="form-group">
                     <label for="note-dc-dispute">
-                      <span>Agent validated there is no DC Dispute Flag on the account <span class="req-star">*</span></span>
+                      <span>Agent validated there is no DC Dispute Flag on the account</span>
                     </label>
                     <select id="note-dc-dispute" class="config-select">
-                      <option value="">Select Y/N</option>
+                      <option value="NA" selected>NA (Not Applicable)</option>
                       <option value="Y">Y (Yes)</option>
                       <option value="N">N (No)</option>
                     </select>
                   </div>
                   <div class="form-group">
                     <label for="note-ach-policy">
-                      <span>Agent reviewed the Policy for utilizing bank account on file via ACH <span class="req-star">*</span></span>
+                      <span>Agent reviewed the Policy for utilizing bank account on file via ACH</span>
                     </label>
                     <select id="note-ach-policy" class="config-select">
-                      <option value="">Select Y/N</option>
+                      <option value="NA" selected>NA (Not Applicable)</option>
                       <option value="Y">Y (Yes)</option>
                       <option value="N">N (No)</option>
                     </select>
@@ -1484,17 +1484,16 @@
               </div>
             </div>
 
-            <!-- Conditional Debit Card Checks -->
-            <div id="pay-debit-checks-wrap" class="pif-debit-checks" hidden>
+            <!-- Debit Card Checks (Always Included) -->
+            <div id="pay-debit-checks-wrap" class="pif-debit-checks">
               <div class="pif-debit-checks-title">If Payment Method is Debit Card:</div>
               <div class="form-row">
                 <div class="form-group">
                   <label for="pay-dc-dispute">
                     <span>Agent validated there is no DC Dispute Flag on the account</span>
-                    <span class="req-star">*</span>
                   </label>
                   <select id="pay-dc-dispute" class="config-select">
-                    <option value="">Select Y/N</option>
+                    <option value="NA" selected>NA (Not Applicable)</option>
                     <option value="Y">Y (Yes)</option>
                     <option value="N">N (No)</option>
                   </select>
@@ -1502,10 +1501,9 @@
                 <div class="form-group">
                   <label for="pay-ach-policy">
                     <span>Agent reviewed the Policy for utilizing bank account on file via ACH</span>
-                    <span class="req-star">*</span>
                   </label>
                   <select id="pay-ach-policy" class="config-select">
-                    <option value="">Select Y/N</option>
+                    <option value="NA" selected>NA (Not Applicable)</option>
                     <option value="Y">Y (Yes)</option>
                     <option value="N">N (No)</option>
                   </select>

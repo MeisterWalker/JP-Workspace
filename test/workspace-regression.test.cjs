@@ -135,10 +135,10 @@ test('financial cents and fee adjustment calculations remain exact', () => {
   assert.equal(api.calculateInterestAdjustment('100', '100', '10').valid, false);
   assert.equal(api.calculateInterestAdjustment('100', '120', '10').valid, false);
 });
-test('PAY IN FULL notation keeps exact amount, date, and nine-line format', () => {
+test('PAY IN FULL notation keeps exact amount, date, and twelve-line format', () => {
   const { api } = loadApp();
   const note = api.generatePifNote({ requestDate: '2026-11-15', processDate: '2026-11-16', pifAmount: '100.25' });
-  assert.equal(note.split('\n').length, 9);
+  assert.equal(note.split('\n').length, 12);
   assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/15\/26/);
   assert.match(note, /PIF Processing Date: 11\/16\/26\nPIF Amount: \$100.25/);
 });
@@ -178,8 +178,8 @@ test('Pay in Full notation preserves entered method, disclosure, fees, and autho
     pendingNotify: 'NA',
     authEmailSent: 'Y'
   });
-  assert.equal(note.split('\n').length, 9);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
+  assert.equal(note.split('\n').length, 12);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nIf Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
   const no = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '752.30', disclosureRead: 'N', authEmailSent: 'N' });
   assert.match(no, /PAYMENT DISCLOSURE READ: N/);
   assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
@@ -206,12 +206,12 @@ test('updatePayoffNotation normalizes empty and whitespace-only pending payment 
   field('pay-pending', 'NA'); field('pay-authemail', 'Y');
   field('payoff-notation-output', ''); field('copy-payoff-notation', ''); field('payoff-notation-status', '');
   context.document.getElementById = id => els[id] || null;
-  const pendingLine = () => els['payoff-notation-output'].value.split('\n')[7];
+  const pendingLine = () => els['payoff-notation-output'].value.split('\n')[10];
   for (const [input, expected] of [['', 'NA'], ['   ', 'NA'], ['\t \n', 'NA'], ['NA', 'NA'], ['Card ending 4242', 'Card ending 4242'], ['  Card ending 4242  ', 'Card ending 4242']]) {
     els['pay-pending'].value = input;
     context.updatePayoffNotation();
     assert.equal(pendingLine(), `Notified Customer of Pending Payment (if applicable): ${expected}`, JSON.stringify(input));
-    assert.equal(els['payoff-notation-output'].value.split('\n').length, 9);
+    assert.equal(els['payoff-notation-output'].value.split('\n').length, 12);
     assert.equal(els['copy-payoff-notation'].disabled, false);
   }
   // The shared helper itself is unchanged: it does not trim or default on its own for whitespace.
@@ -3995,23 +3995,19 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
 
   const h = loadApp(els);
 
-  // 1. Chat Desk: ACH omits Debit Card checks; Debit Card reveals & gates until Y/N chosen
+  // 1. Chat Desk: Debit Card section is always visible, defaults to NA for ACH, and supports Y/N/NA
   els['pay-authdate'].value = '2026-11-20';
   els['pay-date'].value = '2026-11-20';
   h.api.updatePayoffNotation();
-  assert.equal(els['pay-debit-checks-wrap'].hidden, true);
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   assert.equal(els['copy-payoff-notation'].disabled, false);
-  assert.doesNotMatch(els['payoff-notation-output'].value, /If Payment Method is Debit Card:/);
+  assert.match(els['payoff-notation-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA/);
 
   els['pay-method'].value = 'Debit Card';
-  h.api.updatePayoffNotation();
-  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
-  assert.equal(els['copy-payoff-notation'].disabled, true);
-  assert.equal(els['payoff-notation-output'].value, '');
-
   els['pay-dc-dispute'].value = 'Y';
   els['pay-ach-policy'].value = 'Y';
   h.api.updatePayoffNotation();
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   assert.equal(els['copy-payoff-notation'].disabled, false);
   assert.equal(els['payoff-notation-output'].value, [
     'PAY IN FULL',
@@ -4028,24 +4024,26 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
     'PAYMENT AUTHORIZATION EMAIL SENT: Y'
   ].join('\n'));
 
-  // 4-slot isolation preserves Debit Card Y/N answers
+  // 4-slot isolation preserves Debit Card Y/N/NA answers
   h.api.switchChatSlot(1);
-  assert.equal(els['pay-dc-dispute'].value, '');
-  assert.equal(els['pay-debit-checks-wrap'].hidden, true);
+  assert.equal(els['pay-dc-dispute'].value, 'NA');
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   h.api.switchChatSlot(0);
   assert.equal(els['pay-dc-dispute'].value, 'Y');
   assert.equal(els['pay-ach-policy'].value, 'Y');
   assert.equal(els['pay-debit-checks-wrap'].hidden, false);
 
-  // 2. Phone Desk: PAY IN FULL Debit Card reveals & gates on DC Dispute & ACH Policy checks
+  // 2. Phone Desk: PAY IN FULL always shows Debit Card checks with NA option and Y/N support
   h.api.selectEpicNote('note-pay-in-full');
   els['note-reqdate'].value = '2026-11-20';
   els['note-procdate'].value = '2026-11-20';
-  els['note-paymethod'].value = 'Debit Card';
+  els['note-paymethod'].value = 'ACH';
   h.context.updateNotes();
   assert.equal(els['note-debit-checks-wrap'].hidden, false);
-  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['copy-note'].disabled, false);
+  assert.match(els['note-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA/);
 
+  els['note-paymethod'].value = 'Debit Card';
   els['note-dc-dispute'].value = 'Y';
   els['note-ach-policy'].value = 'N';
   h.context.updateNotes();
