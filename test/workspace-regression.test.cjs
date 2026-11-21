@@ -5089,3 +5089,139 @@ test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mi
   fire(infoInput, 'input');
   assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n[\s\S]*Ghost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Balance inquiry$/);
 });
+
+test('Phone Desk EPIC Notes output revamp supports Formatted/Plain toggle, clickable Pending rows, blocker cap +N more, and KB link visibility', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'note-progress-pill', 'note-preview-formatted-btn', 'note-preview-plain-btn',
+    'note-structured-preview', 'note-plain-wrap'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const createdNodes = [];
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const listeners = {};
+    const node = {
+      id,
+      tagName,
+      value: '',
+      href: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      focus() { },
+      addEventListener(type, fn) {
+        if (!listeners[type]) listeners[type] = [];
+        listeners[type].push(fn);
+      },
+      click() {
+        (listeners.click || []).forEach(fn => fn({ target: node }));
+      },
+      add() { }
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'CODE');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-progress-pill', 'SPAN');
+  makeNode('note-preview-formatted-btn', 'BUTTON');
+  makeNode('note-preview-plain-btn', 'BUTTON');
+  makeNode('note-structured-preview', 'DIV');
+  makeNode('note-plain-wrap', 'DIV');
+  makeNode('note-blocker-banner', 'DIV');
+  makeNode('note-kb-row', 'DIV');
+  makeNode('note-kb-link', 'A');
+  makeNode('note-kb-na', 'SPAN');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // 1. Formatted vs Plain Text toggle
+  h.api.setNotePreviewMode('plain');
+  assert.equal(els['note-structured-preview'].hidden, true);
+  assert.equal(els['note-plain-wrap'].hidden, false);
+  assert.equal(els['note-preview-plain-btn'].attrs['aria-pressed'], 'true');
+
+  h.api.setNotePreviewMode('formatted');
+  assert.equal(els['note-structured-preview'].hidden, false);
+  assert.equal(els['note-plain-wrap'].hidden, true);
+  assert.equal(els['note-preview-formatted-btn'].attrs['aria-pressed'], 'true');
+
+  // 2. Empty KB link is hidden on GHOST CALL, real KB link shows on ACH REINSTATEMENT
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['note-kb-row'].hidden, true);
+
+  h.api.selectEpicNote('note-ach-reinstatement');
+  assert.equal(els['note-kb-row'].hidden, false);
+  assert.match(els['note-kb-link'].href, /operations\.helpdocsonline\.com\/ach-reinstatement-procedure-2/);
+
+  // 3. Blocker banner caps at 3 chips + "+N more" when > 3 fields missing, and expands on click
+  h.api.renderBlockerBanner(els['note-blocker-banner'], [
+    { label: 'Field A' },
+    { label: 'Field B' },
+    { label: 'Field C' },
+    { label: 'Field D' },
+    { label: 'Field E' }
+  ]);
+  assert.equal(els['note-blocker-banner'].hidden, false);
+  const chipContainer = els['note-blocker-banner'].children[1];
+  assert.equal(chipContainer.children.length, 4);
+  assert.equal(chipContainer.children[3].textContent, '+2 more');
+  chipContainer.children[3].click();
+  assert.equal(els['note-blocker-banner'].children[1].children.length, 5);
+
+  // 4. Structured preview renders Pending rows on incomplete GHOST CALL and completes when filled
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-output'].value, '');
+  assert.equal(els['note-progress-pill'].textContent, '0 / 3 complete');
+  assert.equal(els['note-progress-pill'].classList.contains('is-complete'), false);
+  const pendingBtns = createdNodes.filter(n => n.className === 'note-preview-pending-btn');
+  assert.equal(pendingBtns.length, 3);
+
+  h.api.setTemplateValue('note-ghost-call', '(Y/N)', 'Y');
+  h.api.setTemplateValue('note-ghost-call', '(AGENT OR CUSTOMER)', 'CUSTOMER');
+  h.api.setTemplateValue('note-ghost-call', '(Insert information related to the call)', 'Callback requested');
+  h.context.updateNotes();
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-progress-pill'].textContent, '3 / 3 complete');
+  assert.equal(els['note-progress-pill'].classList.contains('is-complete'), true);
+});

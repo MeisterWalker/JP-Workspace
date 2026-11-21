@@ -1538,19 +1538,20 @@ svg {
 
 .note-output-textarea {
   width: 100%;
-  height: 100%;
-  min-height: 480px;
-  padding: 18px;
+  height: auto;
+  min-height: 240px;
+  padding: 14px 16px;
   border: 0;
   outline: 0;
-  resize: none;
+  resize: vertical;
   font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 2.0;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--text-primary);
   background: transparent;
   tab-size: 2;
-  white-space: pre;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ==========================================================================
@@ -3924,6 +3925,33 @@ mark.search-highlight {
   margin-top: 1px;
 }
 
+.note-instruction-card.is-quiet {
+  margin: 10px 16px 2px;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  color: var(--text-secondary);
+}
+
+.note-instruction-card.is-quiet svg {
+  color: var(--accent);
+}
+
+.note-instruction-card[hidden],
+.note-kb-row[hidden] {
+  display: none !important;
+}
+
+.notes-top-copy-title-dedup {
+  display: none !important;
+}
+
+.blocker-chip-more {
+  border-style: dashed;
+  opacity: 0.9;
+}
+
 /* KB Reference Row */
 .note-kb-row {
   display: flex;
@@ -4434,6 +4462,258 @@ select.dynamic-select:focus {
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: 12px;
+}
+
+/* Balanced 55/45 Sticky Output & Calm Structured Preview (#notesview) */
+#notesview .workbench-body {
+  grid-template-columns: minmax(0, 1.18fr) minmax(360px, 0.92fr);
+  align-items: start;
+}
+
+#notesview .notes-output-pane {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  background: var(--bg-subtle);
+}
+
+#notesview .note-output-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#notesview .note-output-head-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#notesview .note-output-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+#notesview .note-output-subject-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  background: transparent;
+  padding: 0;
+}
+
+#notesview .note-progress-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+#notesview .note-progress-pill.is-complete {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #15803d;
+}
+
+:root[data-theme="dark"] #notesview .note-progress-pill.is-complete {
+  color: #4ade80;
+}
+
+#notesview .note-output-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#notesview .note-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+#notesview .note-mode-pill {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+#notesview .note-mode-pill.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+#notesview .note-output-subbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#notesview .note-meta-lines {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+#notesview .note-blocker-compact {
+  margin: 10px 14px 0;
+  padding: 8px 12px;
+}
+
+#notesview .note-output-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#notesview .note-structured-preview {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100vh - 240px);
+  overflow-y: auto;
+}
+
+#notesview .note-structured-preview[hidden],
+#notesview .note-plain-wrap[hidden] {
+  display: none !important;
+}
+
+#notesview .note-preview-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+#notesview .note-preview-heading {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding: 4px 2px 0;
+}
+
+#notesview .note-preview-prose {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+#notesview .note-preview-prose.is-pending {
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+
+#notesview .note-preview-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 44%) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#notesview .note-preview-row.is-pending {
+  border-style: dashed;
+}
+
+#notesview .note-preview-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+#notesview .note-preview-val {
+  color: var(--text-primary);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+#notesview .note-preview-val.is-yn {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+#notesview .note-preview-val.is-money {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+#notesview .note-preview-pending-btn {
+  justify-self: start;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px dashed rgba(210, 153, 34, 0.55);
+  background: rgba(210, 153, 34, 0.1);
+  color: #b45309;
+  cursor: pointer;
+}
+
+:root[data-theme="dark"] #notesview .note-preview-pending-btn {
+  color: #fbbf24;
+}
+
+#notesview .note-preview-pending-btn:hover {
+  background: rgba(210, 153, 34, 0.2);
+}
+
+@media (max-width: 960px) {
+  #notesview .workbench-body {
+    grid-template-columns: 1fr;
+  }
+
+  #notesview .notes-output-pane {
+    position: static;
+  }
 }
 
 /* ==========================================================================

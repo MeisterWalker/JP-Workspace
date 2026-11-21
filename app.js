@@ -653,25 +653,38 @@ function renderBlockerBanner(bannerEl, missing) {
   }
   bannerEl.hidden = false;
   if (typeof bannerEl.replaceChildren === 'function' && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-    bannerEl.replaceChildren();
-    const title = document.createElement('div');
-    title.className = 'blocker-banner-title';
-    title.textContent = 'Cannot generate output yet. Complete the highlighted required fields:';
-    const chips = document.createElement('div');
-    chips.className = 'blocker-chips';
-    for (const item of missing) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'blocker-chip';
-      btn.textContent = item.label;
-      btn.addEventListener('click', () => {
-        if (!item.el) return;
-        smoothCenterElement(item.el, { shouldFocus: true });
-      });
-      chips.appendChild(btn);
-    }
-    bannerEl.appendChild(title);
-    bannerEl.appendChild(chips);
+    const buildChips = expanded => {
+      bannerEl.replaceChildren();
+      const title = document.createElement('div');
+      title.className = 'blocker-banner-title';
+      title.textContent = `Still needed (${missing.length}):`;
+      const chips = document.createElement('div');
+      chips.className = 'blocker-chips';
+      const maxVisible = 3;
+      const shown = expanded || missing.length <= maxVisible ? missing : missing.slice(0, maxVisible);
+      for (const item of shown) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'blocker-chip';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+          if (!item.el) return;
+          smoothCenterElement(item.el, { shouldFocus: true });
+        });
+        chips.appendChild(btn);
+      }
+      if (!expanded && missing.length > maxVisible) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'blocker-chip blocker-chip-more';
+        moreBtn.textContent = `+${missing.length - maxVisible} more`;
+        moreBtn.addEventListener('click', () => buildChips(true));
+        chips.appendChild(moreBtn);
+      }
+      bannerEl.appendChild(title);
+      bannerEl.appendChild(chips);
+    };
+    buildChips(false);
   }
 }
 
@@ -7122,18 +7135,21 @@ function selectEpicNote(noteId, preserveSearch = false) {
     }
   }
 
-  // KB link pill
+  // KB link pill (hide row completely when template has no KB link)
   const kbRow = $('note-kb-row');
   const kbLink = $('note-kb-link');
   const kbNa = $('note-kb-na');
+  const kbHref = (note.kbUrl || note.kbLink || '').trim();
   if (kbRow && kbLink && kbNa) {
-    if (note.kbUrl && note.kbUrl.trim()) {
-      kbLink.href = note.kbUrl;
+    if (kbHref) {
+      kbLink.href = kbHref;
       kbLink.hidden = false;
       kbNa.hidden = true;
+      kbRow.hidden = false;
     } else {
       kbLink.hidden = true;
-      kbNa.hidden = false;
+      kbNa.hidden = true;
+      kbRow.hidden = true;
     }
   }
 
@@ -7773,6 +7789,109 @@ function renderDynamicForm(note) {
   syncProceedButtonState(note);
 }
 
+let notePreviewMode = 'formatted';
+
+function setNotePreviewMode(mode = 'formatted') {
+  notePreviewMode = mode === 'plain' ? 'plain' : 'formatted';
+  const isPlain = notePreviewMode === 'plain';
+  if ($('note-preview-formatted-btn')) {
+    $('note-preview-formatted-btn').classList?.toggle('active', !isPlain);
+    $('note-preview-formatted-btn').setAttribute?.('aria-pressed', String(!isPlain));
+  }
+  if ($('note-preview-plain-btn')) {
+    $('note-preview-plain-btn').classList?.toggle('active', isPlain);
+    $('note-preview-plain-btn').setAttribute?.('aria-pressed', String(isPlain));
+  }
+  if ($('note-structured-preview')) $('note-structured-preview').hidden = isPlain;
+  if ($('note-plain-wrap')) $('note-plain-wrap').hidden = !isPlain;
+  return notePreviewMode;
+}
+
+if ($('note-preview-formatted-btn')) {
+  $('note-preview-formatted-btn').onclick = () => setNotePreviewMode('formatted');
+}
+if ($('note-preview-plain-btn')) {
+  $('note-preview-plain-btn').onclick = () => setNotePreviewMode('plain');
+}
+
+function renderNoteStructuredPreview({ rows = [], totalCount = 0, filledCount = 0, blocked = false, emptyHint = '' } = {}) {
+  const pill = $('note-progress-pill');
+  if (pill) {
+    if (totalCount > 0) {
+      pill.textContent = `${filledCount} / ${totalCount} complete`;
+    } else {
+      pill.textContent = emptyHint || (blocked ? 'Select 1+ items' : `${filledCount} selected`);
+    }
+    pill.classList?.toggle('is-complete', !blocked);
+  }
+
+  const container = $('note-structured-preview');
+  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return;
+  }
+  container.replaceChildren();
+
+  if (!rows.length && emptyHint) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'note-preview-empty';
+    emptyEl.textContent = emptyHint;
+    container.appendChild(emptyEl);
+    return;
+  }
+
+  for (const row of rows) {
+    if (row.type === 'heading') {
+      const hEl = document.createElement('div');
+      hEl.className = 'note-preview-heading';
+      hEl.textContent = row.text;
+      container.appendChild(hEl);
+      continue;
+    }
+    if (row.type === 'prose') {
+      const pEl = document.createElement('div');
+      pEl.className = 'note-preview-prose' + (row.pending ? ' is-pending' : '');
+      pEl.textContent = row.text;
+      container.appendChild(pEl);
+      continue;
+    }
+
+    const rowEl = document.createElement('div');
+    rowEl.className = 'note-preview-row' + (row.pending ? ' is-pending' : '') + (!row.label ? ' is-plain-line' : '');
+
+    if (row.label) {
+      const labelEl = document.createElement('span');
+      labelEl.className = 'note-preview-label';
+      labelEl.textContent = row.label;
+      rowEl.appendChild(labelEl);
+    }
+
+    if (row.pending) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-preview-pending-btn';
+      btn.textContent = 'Pending';
+      btn.title = row.el ? `Jump to ${row.label || 'field'}` : 'Required field pending';
+      btn.addEventListener('click', () => {
+        if (row.el) smoothCenterElement(row.el, { shouldFocus: true });
+      });
+      rowEl.appendChild(btn);
+    } else {
+      const valText = String(row.value ?? '').trim();
+      const valEl = document.createElement('span');
+      valEl.className = 'note-preview-val';
+      if (/^(Y|N|NA|Yes|No|AGENT|CUSTOMER|SMS|CHAT|EMAIL)$/i.test(valText)) {
+        valEl.classList.add('is-yn');
+      } else if (/^\$[\d,]/.test(valText)) {
+        valEl.classList.add('is-money');
+      }
+      valEl.textContent = valText || '-';
+      rowEl.appendChild(valEl);
+    }
+
+    container.appendChild(rowEl);
+  }
+}
+
 function updateDynamicNote(note) {
   if (Array.isArray(note.checklistItems) && note.checklistItems.length > 0) {
     const selectedLines = [];
@@ -7817,12 +7936,26 @@ function updateDynamicNote(note) {
       const lines = formattedText ? formattedText.split('\n').length : 0;
       $('note-line-count').textContent = `${lines} lines`;
     }
+    const checklistRows = selectedLines.map(line => {
+      const cIdx = line.indexOf(':');
+      return cIdx > 0
+        ? { label: line.slice(0, cIdx).trim(), value: line.slice(cIdx + 1).trim(), pending: false }
+        : { type: 'prose', text: line, pending: false };
+    });
+    renderNoteStructuredPreview({
+      rows: checklistRows,
+      totalCount: 0,
+      filledCount: selectedLines.length,
+      blocked,
+      emptyHint: blocked && selectedLines.length === 0 ? 'Check one or more items on the left to build your note.' : ''
+    });
     return;
   }
 
   let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
   const fields = [];
+  const placeholderInfo = new Map();
   placeholders.forEach((p, idx) => {
     const val = getTemplateValue(note.id, p.raw);
     const strVal = String(val ?? '').trim();
@@ -7834,8 +7967,9 @@ function updateDynamicNote(note) {
       : (p.type === 'currency'
         ? hasCurrencyDigits(strVal)
         : (isDateField ? Boolean(formattedDateVal) : Boolean(strVal)));
+    let resolvedVal = '';
     if (isValid) {
-      let resolvedVal = val;
+      resolvedVal = val;
       if (isManagedFee && normalizeManagedFeeInput(strVal) === 'NA') {
         resolvedVal = 'NA';
       } else if (isDateField) {
@@ -7844,11 +7978,13 @@ function updateDynamicNote(note) {
       text = text.replaceAll(p.raw, resolvedVal);
     }
     const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
+    const fieldEl = $(`dyn-field-${idx}`);
     fields.push({
-      el: $(`dyn-field-${idx}`),
+      el: fieldEl,
       label: cleanLabel,
       valid: isValid
     });
+    placeholderInfo.set(p.raw, { valid: isValid, resolvedVal, el: fieldEl });
   });
 
   const missing = syncRequiredFieldHighlights($('notes-dynamic-form'), fields);
@@ -7867,6 +8003,51 @@ function updateDynamicNote(note) {
     const lines = formattedText ? formattedText.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
+
+  const dynRows = [];
+  for (const rawLine of String(note.body || '').split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const linePlaceholders = parseTemplatePlaceholders(trimmed);
+    const firstPIdx = linePlaceholders.length ? trimmed.indexOf(linePlaceholders[0].raw) : -1;
+    const colonIdx = trimmed.indexOf(':');
+    const firstMissingP = linePlaceholders.find(p => {
+      const info = placeholderInfo.get(p.raw);
+      return info && !info.valid;
+    });
+    const missingEl = firstMissingP ? placeholderInfo.get(firstMissingP.raw)?.el : null;
+
+    if (colonIdx > 0 && (firstPIdx === -1 || colonIdx < firstPIdx)) {
+      const label = trimmed.slice(0, colonIdx).trim();
+      let right = trimmed.slice(colonIdx + 1).trim();
+      if (!right) {
+        dynRows.push({ type: 'heading', text: trimmed });
+        continue;
+      }
+      if (firstMissingP) {
+        dynRows.push({ label, pending: true, el: missingEl });
+      } else {
+        for (const p of linePlaceholders) {
+          const info = placeholderInfo.get(p.raw);
+          if (info?.valid) right = right.replaceAll(p.raw, info.resolvedVal);
+        }
+        dynRows.push({ label, value: right, pending: false });
+      }
+    } else {
+      let resolvedLine = trimmed;
+      for (const p of linePlaceholders) {
+        const info = placeholderInfo.get(p.raw);
+        if (info?.valid) resolvedLine = resolvedLine.replaceAll(p.raw, info.resolvedVal);
+      }
+      dynRows.push({ type: 'prose', text: resolvedLine, pending: Boolean(firstMissingP) });
+    }
+  }
+  renderNoteStructuredPreview({
+    rows: dynRows,
+    totalCount: fields.length,
+    filledCount: fields.length - missing.length,
+    blocked
+  });
 }
 
 function scoreNoteSearch(note, query) {
@@ -8392,6 +8573,27 @@ function updateNotes() {
     const lines = notation ? notation.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
+
+  const pifReqTotal = 6;
+  const pifRows = [
+    { label: 'Customer requested to Pay in Full on', value: responseDate(reqDate), pending: !responseDate(reqDate), el: $('note-reqdate') },
+    { label: 'PIF Processing Date', value: responseDate(procDate), pending: !responseDate(procDate), el: $('note-procdate') },
+    { label: 'PIF Amount', value: responseAmount(pifAmount), pending: !responseAmount(pifAmount), el: $('note-pifamount') },
+    { label: 'Payment Method', value: payMethod, pending: !payMethod, el: $('note-paymethod') },
+    { type: 'heading', text: 'If Payment Method is Debit Card:' },
+    { label: 'No DC Dispute Flag Validated', value: dcDispute, pending: !['Y', 'N', 'NA'].includes(dcDispute), el: $('note-dc-dispute') },
+    { label: 'ACH Bank Account Policy Reviewed', value: achPolicy, pending: !['Y', 'N', 'NA'].includes(achPolicy), el: $('note-ach-policy') },
+    { label: 'PAYMENT DISCLOSURE READ', value: disclosure, pending: false, el: $('note-disclosure') },
+    { label: 'Managed Fee(s) (if applicable)', value: managedFees.trim() || 'None', pending: false, el: $('note-managedfees') },
+    { label: 'Notified Customer of Pending Payment', value: pendingNotify, pending: false, el: $('note-pendingnotify') },
+    { label: 'PAYMENT AUTHORIZATION EMAIL SENT', value: authEmail, pending: false, el: $('note-authemail') }
+  ];
+  renderNoteStructuredPreview({
+    rows: pifRows,
+    totalCount: pifReqTotal,
+    filledCount: pifReqTotal - pifMissing.length,
+    blocked: pifBlocked
+  });
 }
 
 // Event Listeners for PIF inputs
@@ -11583,6 +11785,8 @@ if (typeof module !== 'undefined' && module.exports) {
     hasCurrencyDigits,
     syncRequiredFieldHighlights,
     renderBlockerBanner,
+    setNotePreviewMode,
+    renderNoteStructuredPreview,
     smoothCenterElement,
     handleRequiredFieldCompletion,
     parseEpicLoanSummary,
