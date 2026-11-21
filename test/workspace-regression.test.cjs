@@ -2504,10 +2504,15 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
     'home-replay-boot-btn', 'home-interactive-demo', 'home-demo-tabs', 'home-demo-option-btn',
     'home-demo-caption', 'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
     'story-compare-card', 'story-compare-before', 'story-compare-after', 'story-compare-list',
-    'story-chapters', 'story-chapter-spotlight', 'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
+    'story-chapters', 'story-carousel-prev', 'story-carousel-next', 'story-carousel-counter',
+    'story-chapter-spotlight', 'story-carousel-viewport', 'story-carousel-track', 'story-carousel-dots',
+    'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
+  assert.equal((html.match(/data-story-slide="/g) || []).length, 4, 'Ticket deck must contain all 4 story slide cards');
+  assert.equal((html.match(/data-story-next="/g) || []).length, 4, 'Ticket deck must contain all 4 next-chapter pill CTAs');
+  assert.match(style, /\.story-ticket-spine-title\s*\{[^}]*writing-mode:\s*vertical-rl;/s);
   assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
   assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
   assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);
@@ -2531,10 +2536,15 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   const makeNode = (id, tagName = 'DIV') => {
     const classes = new Set();
     const attrs = {};
+    const styleProps = {};
     const node = {
       id, tagName, hidden: false, textContent: '', innerHTML: '',
       value: '', children: [], dataset: {},
-      style: { width: '' },
+      style: {
+        width: '',
+        setProperty(k, v) { styleProps[k] = String(v); },
+        getPropertyValue(k) { return styleProps[k] || ''; }
+      },
       classList: {
         add: (...cs) => cs.forEach(c => classes.add(c)),
         remove: (...cs) => cs.forEach(c => classes.delete(c)),
@@ -2556,6 +2566,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
     'home-replay-boot-btn', 'home-demo-tag', 'home-demo-option-btn', 'home-demo-caption',
     'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
     'story-compare-before', 'story-compare-after', 'story-compare-list',
+    'story-carousel-prev', 'story-carousel-next', 'story-carousel-counter', 'story-carousel-viewport',
     'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
   ]) {
     makeNode(id);
@@ -2569,6 +2580,16 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   selectorNodes['#story-chapters [data-story-chapter]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
     const n = makeNode(`ch-${c}`, 'BUTTON');
     n.dataset.storyChapter = c;
+    return n;
+  });
+  selectorNodes['#story-carousel-track [data-story-slide]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
+    const n = makeNode(`slide-${c}`, 'ARTICLE');
+    n.dataset.storySlide = c;
+    return n;
+  });
+  selectorNodes['#story-carousel-dots [data-story-dot]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
+    const n = makeNode(`dot-${c}`, 'BUTTON');
+    n.dataset.storyDot = c;
     return n;
   });
   selectorNodes['#boot-steps-list [data-boot-step]'] = ['0', '1', '2', '3'].map(i => {
@@ -2630,12 +2651,27 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   api.setHomeDemoMode('notes', true);
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Customer FAQs');
 
-  // Interactive Founder Story chapters & workflow comparison
+  // Interactive Founder Story horizontal carousel & workflow comparison
+  assert.equal(els['story-carousel-counter'].textContent, '01 / 04');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '0');
   api.setStoryChapter('spark');
   assert.equal(els['story-chapter-metric'].textContent, 'Zero server uploads');
   assert.equal(selectorNodes['#story-chapters [data-story-chapter]'][1].getAttribute('aria-selected'), 'true');
-  api.setStoryChapter('system');
+  assert.equal(selectorNodes['#story-carousel-track [data-story-slide]'][1].classList.contains('is-active'), true);
+  assert.equal(selectorNodes['#story-carousel-dots [data-story-dot]'][1].classList.contains('is-active'), true);
+  assert.equal(els['story-carousel-counter'].textContent, '02 / 04');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '1');
+
+  assert.equal(api.stepStoryChapter(1), 'system');
   assert.equal(els['story-chapter-metric'].textContent, '8 brands & 62 notes');
+  assert.equal(els['story-carousel-counter'].textContent, '03 / 04');
+
+  assert.equal(api.stepStoryChapter(1), 'impact');
+  assert.equal(els['story-carousel-counter'].textContent, '04 / 04');
+  assert.equal(api.stepStoryChapter(1), 'bottleneck');
+  assert.equal(els['story-carousel-counter'].textContent, '01 / 04');
+  assert.equal(api.stepStoryChapter(-1), 'impact');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '3');
 
   api.setStoryCompareMode('before');
   assert.equal(els['story-compare-before'].getAttribute('aria-pressed'), 'true');
@@ -5452,4 +5488,366 @@ test('Chat Desk UX revamp supports Script/Note/Both tabs, 4-slot isolation, smar
   assert.equal(els['pay-wrapup-drawer'].open, false);
   assert.equal(els['pay-diff-drawer-pill'].textContent, '$0.00 (Match)');
   assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+});
+
+test('Compact density preference defaults to Comfortable, toggles Compact mode, persists in localStorage, and syncs across storage events', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  for (const id of ['density-toggle', 'density-comfortable-btn', 'density-compact-btn']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(css, /:root\[data-density="compact"\]\s+\.form-group input/);
+
+  const makeToggleBtn = () => {
+    const classes = new Set();
+    const attrs = {};
+    const handlers = {};
+    return {
+      attrs,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      click() { handlers.click?.(); }
+    };
+  };
+
+  const comfortBtn = makeToggleBtn();
+  const compactBtn = makeToggleBtn();
+  const h = loadApp({
+    'density-comfortable-btn': comfortBtn,
+    'density-compact-btn': compactBtn
+  });
+
+  assert.deepEqual([...h.api.WORKSPACE_DENSITIES], ['comfortable', 'compact']);
+  assert.equal(h.root.dataset.density, 'comfortable');
+  assert.equal(h.api.getWorkspaceDensity(), 'comfortable');
+  assert.equal(comfortBtn.classList.contains('active'), true);
+  assert.equal(comfortBtn.attrs['aria-pressed'], 'true');
+  assert.equal(compactBtn.classList.contains('active'), false);
+
+  compactBtn.click();
+  assert.equal(h.root.dataset.density, 'compact');
+  assert.equal(h.api.getWorkspaceDensity(), 'compact');
+  assert.equal(h.stored['jp-workspace.density.v1'], 'compact');
+  assert.equal(compactBtn.classList.contains('active'), true);
+  assert.equal(compactBtn.attrs['aria-pressed'], 'true');
+  assert.equal(comfortBtn.attrs['aria-pressed'], 'false');
+
+  assert.equal(h.api.setWorkspaceDensity('unknown'), 'comfortable');
+  assert.equal(h.root.dataset.density, 'comfortable');
+  assert.equal(h.stored['jp-workspace.density.v1'], 'comfortable');
+
+  const restored = loadApp(
+    { 'density-comfortable-btn': makeToggleBtn(), 'density-compact-btn': makeToggleBtn() },
+    { 'jp-workspace.density.v1': 'compact' }
+  );
+  assert.equal(restored.root.dataset.density, 'compact');
+  assert.equal(restored.api.getWorkspaceDensity(), 'compact');
+
+  restored.events.storage({ key: 'jp-workspace.density.v1', newValue: 'comfortable' });
+  assert.equal(restored.root.dataset.density, 'comfortable');
+});
+
+test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist local pins/recent, rank Redis team counts safely, and sync with Five9 Worksheet Mini Pad', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const usageMjs = fs.readFileSync(path.resolve(__dirname, '../api/usage.mjs'), 'utf8');
+
+  for (const id of [
+    'note-pin-active-btn', 'note-pin-active-label',
+    'notes-smart-bar', 'notes-pinned-row', 'notes-pinned-list',
+    'notes-recent-row', 'notes-recent-list',
+    'notes-trending-row', 'notes-trending-label', 'notes-trending-list',
+    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(style, /\.notes-smart-pill\.is-pinned/);
+  assert.match(style, /\.notes-card-pin-btn\.is-pinned/);
+  assert.match(usageMjs, /const NOTE_ID\s*=\s*\/\^note-\[a-z0-9-\]\{2,64\}\$\//);
+  assert.match(usageMjs, /if\s*\(action==='note-use'/);
+  assert.match(usageMjs, /note-counts/);
+  assert.match(usageMjs, /noteCounts=noteCounts/);
+  assert.match(usageMjs, /Array\.isArray\(stats\.noteCounts\)/);
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      className: '', dataset: {}, children: [], attrs,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'notes-browse-view', 'notes-input-pane', 'notes-output-pane', 'btn-notes-back-browse',
+    'note-pin-active-btn', 'note-pin-active-label', 'note-copy-title-top', 'note-reset',
+    'notes-pinned-row', 'notes-pinned-list', 'notes-recent-row', 'notes-recent-list',
+    'notes-trending-row', 'notes-trending-label', 'notes-trending-list', 'notes-browse-grid',
+    'notes-browse-empty', 'notes-browse-count', 'notes-template-select', 'notes-dynamic-form',
+    'notes-pif-form', 'note-output', 'copy-note', 'note-blocker-banner',
+    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips',
+    'ws-mini-note-select', 'ws-mini-note-fields', 'ws-mini-note-output', 'ws-mini-note-copy'
+  ]) {
+    makeNode(id, 'DIV');
+  }
+
+  const h = loadApp(els);
+  h.context.document.createElement = tag => makeNode('', tag.toUpperCase());
+
+  // 1. Pinned favorites reject invalid IDs, toggle valid note IDs, persist non-PII prefs, and show in Mini Pad
+  assert.equal(h.api.togglePinEpicNote('note-does-not-exist'), false);
+  assert.equal(h.api.togglePinEpicNote('note-ghost-call'), true);
+  assert.deepEqual([...h.api.getPinnedNoteIds()], ['note-ghost-call']);
+  assert.equal(h.api.isNotePinned('note-ghost-call'), true);
+
+  const savedPrefs = JSON.parse(h.stored['jp-workspace.notes-prefs.v1']);
+  assert.deepEqual(savedPrefs.pinned, ['note-ghost-call']);
+
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['note-pin-active-btn'].hidden, false);
+  assert.equal(els['note-pin-active-btn'].classList.contains('is-pinned'), true);
+  assert.equal(els['note-pin-active-label'].textContent, 'Pinned');
+
+  h.api.selectWsMiniNote('note-ghost-call');
+  assert.equal(els['ws-mini-pin-btn'].hidden, false);
+  assert.equal(els['ws-mini-pin-btn'].classList.contains('is-pinned'), true);
+
+  // Pinning a non-static note populates #ws-mini-personal-chips and unnests cleanly
+  h.api.togglePinEpicNote('note-ach-reinstatement');
+  assert.equal(els['ws-mini-personal-chips'].hidden, false);
+  assert.ok(els['ws-mini-personal-chips'].children.some(c => c.dataset.templateKey === 'note-ach-reinstatement'));
+
+  // 2. Recent tracking & local copy counts
+  h.api.recordEpicNoteUsage('note-reschedule-payment', { copied: true });
+  h.api.recordEpicNoteUsage('note-reschedule-payment', { copied: true });
+  assert.equal(els['notes-recent-row'].hidden, false);
+  assert.ok(els['notes-recent-list'].children.some(c => c.dataset.noteKey === 'note-reschedule-payment'));
+
+  // 3. Redis team counts sanitize bad keys, fall back gracefully on [], and rank Team Most Used
+  h.api.applyTeamNoteCounts([]);
+  assert.equal(els['notes-trending-label'].textContent, 'Popular Starter:');
+
+  const cleanedCounts = h.api.applyTeamNoteCounts({
+    'note-ach-reinstatement': 18,
+    'note-reschedule-payment': 7,
+    'bad-key': 99,
+    'note-not-real': 42
+  });
+  assert.deepEqual({ ...cleanedCounts }, { 'note-ach-reinstatement': 18, 'note-reschedule-payment': 7 });
+  assert.equal(els['notes-trending-label'].textContent, 'Team Most Used:');
+  const ranked = h.api.getTopPopularNoteIds(6);
+  assert.equal(ranked[0], 'note-ach-reinstatement');
+  assert.equal(ranked[1], 'note-reschedule-payment');
+
+  // 4. Persisted pinned state restores on fresh reload from localStorage
+  const reloaded = loadApp({}, { 'jp-workspace.notes-prefs.v1': h.stored['jp-workspace.notes-prefs.v1'] });
+  assert.deepEqual([...reloaded.api.getPinnedNoteIds()], ['note-ach-reinstatement', 'note-ghost-call']);
+});
+
+test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night scene with theme, formats Cebu clock, and validates Contact Modal', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const creatorDir = path.resolve(__dirname, '../assets/creator');
+
+  // 1. Verify creator image assets exist and overlook JPEGs are optimized under 500 KB
+  for (const fname of ['cebu-night.jpg', 'cebu-day.jpg', 'jp-portrait.png']) {
+    const fpath = path.join(creatorDir, fname);
+    assert.ok(fs.existsSync(fpath), `${fname} must exist in assets/creator/`);
+    if (fname.endsWith('.jpg')) {
+      const size = fs.statSync(fpath).size;
+      assert.ok(size > 1024 && size < 500 * 1024, `${fname} must be optimized under 500 KB (got ${size} bytes)`);
+    }
+  }
+
+  // 2. Verify dedicated About Me page separation, highlighted topbar nav, and unique IDs
+  for (const id of [
+    'desk-about-btn', 'aboutview', 'home-about-link', 'about-back-home-btn',
+    'about-open-phone-btn', 'about-open-chat-btn',
+    'creator-showcase', 'creator-bg-night', 'creator-bg-day', 'creator-portrait-img',
+    'creator-cebu-time', 'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
+    'creator-contact-btn', 'creator-contact-modal', 'story-details'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  const homeSectionSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+  const aboutSectionSlice = html.slice(html.indexOf('<section id="aboutview"'), html.indexOf('<section id="formatview"'));
+  assert.doesNotMatch(homeSectionSlice, /id="creator-showcase"/);
+  assert.match(aboutSectionSlice, /id="creator-showcase"/);
+  assert.match(html, /<button id="desk-about-btn" class="desk-btn desk-btn-highlight"[^>]*>[\s\S]*About JP/);
+  assert.match(style, /\.desk-btn-highlight\s*\{/);
+  assert.match(style, /@property --about-glow-angle\b/);
+  assert.match(style, /@keyframes about-beam-spin\b/);
+  assert.match(style, /\.creator-portrait-img\s*\{[^}]*top:\s*-27\.3%;[^}]*height:\s*161\.6%;/s);
+  assert.match(style, /\.creator-sky-orb\s*\{/);
+
+  const els = {};
+  let focusTarget = '';
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, hidden: id === 'creator-contact-modal' || id === 'aboutview', textContent: '', value: '', href: '',
+      dataset: {}, attrs, style: {}, children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      focus() { focusTarget = id; },
+      scrollIntoView() { node.scrolledIntoViewCount = (node.scrolledIntoViewCount || 0) + 1; },
+      addEventListener() { }
+    };
+    els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'notesview', 'faqview', 'formatview',
+    'payoffview', 'brandsview', 'payrollview', 'worksheetview', 'usage-panel',
+    'subnav-phone', 'subnav-chat', 'chat-session-bar',
+    'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-about-btn',
+    'desk-mode-label', 'status-current-desk', 'status-current-tool', 'story-details', 'creator-read-story-link',
+    'theme-toggle', 'theme-label', 'creator-showcase', 'creator-cebu-time',
+    'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
+    'creator-contact-btn', 'creator-contact-modal', 'creator-contact-close',
+    'creator-contact-cancel', 'creator-contact-form', 'creator-contact-name',
+    'creator-contact-name-error', 'creator-contact-email', 'creator-contact-email-error',
+    'creator-contact-message', 'creator-contact-message-error',
+    'creator-contact-success', 'creator-contact-thanks', 'creator-contact-mailto',
+    'creator-contact-reset', 'creator-copy-email-btn'
+  ]) {
+    makeNode(id);
+  }
+
+  const h = loadApp(els);
+  h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
+
+  // 3. Dedicated About JP routing & nav highlight sync
+  h.api.routeTo('chat', 'about');
+  assert.equal(els['homeview'].hidden, true);
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['desk-about-btn'].classList.contains('active'), true);
+  assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'true');
+  assert.equal(els['desk-home-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-chat-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-phone-btn'].classList.contains('active'), false);
+  assert.equal(els['subnav-phone'].hidden, true);
+  assert.equal(els['subnav-chat'].hidden, true);
+  assert.equal(els['chat-session-bar'].hidden, true);
+  assert.equal(els['status-current-desk'].textContent, 'About JP');
+  assert.equal(h.context.location.hash, '#about-jp');
+
+  // Clicking "Read my story" scrolls to #story-details without redirecting to EPIC Notes
+  let readStoryPrevented = false;
+  els['creator-read-story-link'].onclick({ preventDefault() { readStoryPrevented = true; } });
+  assert.equal(readStoryPrevented, true);
+  assert.equal(els['story-details'].scrolledIntoViewCount, 1);
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['notesview'].hidden, true);
+
+  // Switching back to Overview restores #homeview and hides #aboutview
+  h.api.routeTo('chat', 'home');
+  assert.equal(els['homeview'].hidden, false);
+  assert.equal(els['aboutview'].hidden, true);
+  assert.equal(els['desk-about-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'false');
+
+  // Deep-linking #about-jp, #about-me alias, #why-built, and #story-details open dedicated #aboutview via restoreRoute()
+  h.context.location.hash = '#about-jp';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['homeview'].hidden, true);
+
+  h.context.location.hash = '#home';
+  h.api.restoreRoute();
+  assert.equal(els['homeview'].hidden, false);
+
+  h.context.location.hash = '#about-me';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+
+  h.context.location.hash = '#home';
+  h.api.restoreRoute();
+  assert.equal(els['homeview'].hidden, false);
+
+  h.context.location.hash = '#story-details';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['notesview'].hidden, true);
+
+  h.context.location.hash = '#why-built';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+
+  // 4. Dual Day/Night scene synchronization with workspace theme
+  assert.equal(h.api.getWorkspaceTheme(), 'light');
+  assert.equal(els['creator-showcase'].dataset.scene, 'day');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
+
+  h.api.setWorkspaceTheme('dark');
+  assert.equal(h.root.dataset.theme, 'dark');
+  assert.equal(h.stored['jp-workspace.theme.v1'], 'dark');
+  assert.equal(els['theme-toggle'].getAttribute('aria-pressed'), 'true');
+  assert.equal(els['creator-showcase'].dataset.scene, 'night');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'true');
+  assert.equal(els['creator-night-btn'].classList.contains('is-active'), true);
+
+  // Scenic switch click flips back to Light/Day cleanly
+  els['creator-theme-switch'].onclick();
+  assert.equal(h.root.dataset.theme, 'light');
+  assert.equal(els['creator-showcase'].dataset.scene, 'day');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
+  assert.equal(els['creator-day-btn'].classList.contains('is-active'), true);
+
+  // 5. Cebu, PH 24-hour PHT clock formatting
+  assert.equal(h.api.formatCebuClock(new Date('2026-11-21T16:30:00Z')), '00:30');
+  assert.match(els['creator-cebu-time'].textContent, /^\d{2}:\d{2} PHT$/);
+
+  // 6. Contact form validation and accessible modal open/close flow
+  const bad = h.api.validateCreatorContactForm({ name: 'J', email: 'not-an-email', message: 'Hi' });
+  assert.equal(bad.isValid, false);
+  assert.ok(bad.errors.name && bad.errors.email && bad.errors.message);
+
+  const good = h.api.validateCreatorContactForm({
+    name: 'Agent Alex',
+    email: 'alex@example.com',
+    message: 'Great improvement on the dual-desk workflow!'
+  });
+  assert.equal(good.isValid, true);
+  assert.deepEqual({ ...good.errors }, {});
+
+  assert.equal(h.api.openCreatorContactModal(), true);
+  assert.equal(els['creator-contact-modal'].hidden, false);
+  assert.equal(focusTarget, 'creator-contact-name');
+
+  assert.equal(h.api.closeCreatorContactModal(), true);
+  assert.equal(els['creator-contact-modal'].hidden, true);
+  assert.equal(focusTarget, 'creator-contact-btn');
 });

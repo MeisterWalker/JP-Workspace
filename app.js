@@ -5,45 +5,104 @@
  */
 
 // --- 1. THEME CONTROLLER & PERSISTENCE ---
-(() => {
-  const key = 'jp-workspace.theme.v1';
+const THEME_STORAGE_KEY = 'jp-workspace.theme.v1';
+
+function syncCreatorShowcaseTheme(theme) {
+  const isDark = theme === 'dark';
+  const sceneMode = isDark ? 'night' : 'day';
+  const showcase = document.getElementById('creator-showcase');
+  if (showcase && showcase.dataset) {
+    showcase.dataset.scene = sceneMode;
+  }
+  const skySwitch = document.getElementById('creator-theme-switch');
+  if (skySwitch) {
+    if (typeof skySwitch.setAttribute === 'function') {
+      skySwitch.setAttribute('aria-checked', String(isDark));
+      skySwitch.setAttribute('aria-label', isDark ? 'Switch to Day Mode' : 'Switch to Night Mode');
+    }
+  }
+  const dayBtn = document.getElementById('creator-day-btn');
+  if (dayBtn) {
+    dayBtn.classList?.toggle('is-active', !isDark);
+    if (typeof dayBtn.setAttribute === 'function') {
+      dayBtn.setAttribute('aria-pressed', String(!isDark));
+    }
+  }
+  const nightBtn = document.getElementById('creator-night-btn');
+  if (nightBtn) {
+    nightBtn.classList?.toggle('is-active', isDark);
+    if (typeof nightBtn.setAttribute === 'function') {
+      nightBtn.setAttribute('aria-pressed', String(isDark));
+    }
+  }
+}
+
+function applyWorkspaceTheme(theme) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
   const root = document.documentElement;
   const button = document.getElementById('theme-toggle');
   const label = document.getElementById('theme-label');
+  if (root) {
+    if (root.dataset) root.dataset.theme = normalized;
+    if (root.style) root.style.colorScheme = normalized;
+  }
+  const dark = normalized === 'dark';
+  if (button) {
+    if (typeof button.setAttribute === 'function') {
+      button.setAttribute('aria-pressed', String(dark));
+      button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
+  syncCreatorShowcaseTheme(normalized);
+  return normalized;
+}
+
+function getWorkspaceTheme() {
+  const root = document.documentElement;
+  return root && root.dataset && root.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function setWorkspaceTheme(theme, { persist = true } = {}) {
+  const applied = applyWorkspaceTheme(theme);
+  if (persist) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, applied); } catch { }
+  }
+  return applied;
+}
+
+(() => {
+  const button = document.getElementById('theme-toggle');
   let preference = '';
   try {
     const urlTheme = new URLSearchParams(window.location?.search || '').get('theme');
     if (urlTheme === 'light' || urlTheme === 'dark') {
       preference = urlTheme;
     } else {
-      const saved = localStorage.getItem(key);
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'dark' || saved === 'light') preference = saved;
     }
   } catch { }
   const media = globalThis.window?.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function apply(theme) {
-    root.dataset.theme = theme;
-    root.style.colorScheme = theme;
-    const dark = theme === 'dark';
-    if (button) {
-      button.setAttribute('aria-pressed', String(dark));
-      button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-      button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
-    }
-    if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
-  }
-  apply(preference || (media?.matches ? 'dark' : 'light'));
-  apply(preference || 'light');
-  if (button) {
+  applyWorkspaceTheme(preference || 'light');
+  if (button && typeof button.addEventListener === 'function') {
     button.addEventListener('click', () => {
-      preference = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      apply(preference);
-      try { localStorage.setItem(key, preference); } catch { }
+      preference = getWorkspaceTheme() === 'dark' ? 'light' : 'dark';
+      setWorkspaceTheme(preference);
     });
   }
   if (media?.addEventListener) {
     media.addEventListener('change', event => {
-      if (!preference) apply(event.matches ? 'dark' : 'light');
+      if (!preference) applyWorkspaceTheme(event.matches ? 'dark' : 'light');
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === THEME_STORAGE_KEY && (event.newValue === 'dark' || event.newValue === 'light')) {
+        preference = event.newValue;
+        applyWorkspaceTheme(event.newValue);
+      }
     });
   }
 })();
@@ -215,6 +274,78 @@ function getWorkspacePalette() {
       if (event?.key === 'Escape' && !customizePopover.hidden) {
         setCustomizeOpen(false);
         customizeToggle.focus?.();
+      }
+    });
+  }
+})();
+
+// --- 1D. LAYOUT DENSITY CONTROLLER (COMFORTABLE | COMPACT) ---
+const DENSITY_STORAGE_KEY = 'jp-workspace.density.v1';
+const WORKSPACE_DENSITIES = ['comfortable', 'compact'];
+
+function normalizeWorkspaceDensity(densityId) {
+  return String(densityId || '').trim().toLowerCase() === 'compact' ? 'compact' : 'comfortable';
+}
+
+function applyWorkspaceDensity(densityId) {
+  const normalized = normalizeWorkspaceDensity(densityId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.density = normalized;
+  }
+  const comfortableBtn = document.getElementById('density-comfortable-btn');
+  const compactBtn = document.getElementById('density-compact-btn');
+  if (comfortableBtn) {
+    const isComfort = normalized === 'comfortable';
+    comfortableBtn.classList?.toggle('active', isComfort);
+    comfortableBtn.setAttribute?.('aria-pressed', String(isComfort));
+  }
+  if (compactBtn) {
+    const isCompact = normalized === 'compact';
+    compactBtn.classList?.toggle('active', isCompact);
+    compactBtn.setAttribute?.('aria-pressed', String(isCompact));
+  }
+  return normalized;
+}
+
+function setWorkspaceDensity(densityId) {
+  const applied = applyWorkspaceDensity(densityId);
+  try {
+    localStorage.setItem(DENSITY_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspaceDensity() {
+  const root = document.documentElement;
+  return normalizeWorkspaceDensity(root && root.dataset ? root.dataset.density : 'comfortable');
+}
+
+(() => {
+  let savedDensity = 'comfortable';
+  try {
+    const urlDensity = new URLSearchParams(window.location?.search || '').get('density');
+    if (urlDensity) {
+      savedDensity = normalizeWorkspaceDensity(urlDensity);
+    } else {
+      const stored = localStorage.getItem(DENSITY_STORAGE_KEY);
+      if (stored) savedDensity = normalizeWorkspaceDensity(stored);
+    }
+  } catch { }
+  applyWorkspaceDensity(savedDensity);
+
+  const comfortableBtn = document.getElementById('density-comfortable-btn');
+  const compactBtn = document.getElementById('density-compact-btn');
+  if (comfortableBtn && typeof comfortableBtn.addEventListener === 'function') {
+    comfortableBtn.addEventListener('click', () => setWorkspaceDensity('comfortable'));
+  }
+  if (compactBtn && typeof compactBtn.addEventListener === 'function') {
+    compactBtn.addEventListener('click', () => setWorkspaceDensity('compact'));
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === DENSITY_STORAGE_KEY) {
+        applyWorkspaceDensity(event.newValue || 'comfortable');
       }
     });
   }
@@ -6716,6 +6847,333 @@ const COLLECTIONS_EXCLUDED_IDS = EXCLUDED_NOTE_IDS; // backward compatibility
 // availableEpicNotes is the filtered working set used throughout the UI.
 // epicNotesData is kept intact as the source of truth.
 const availableEpicNotes = epicNotesData.filter(n => !COLLECTIONS_EXCLUDED_IDS.has(n.id));
+
+// --- Hybrid Pinned Favorites, Recent & Team Most Used EPIC Notes ---
+const NOTES_PREFS_STORAGE_KEY = 'jp-workspace.notes-prefs.v1';
+const VALID_NOTE_ID_RE = /^note-[a-z0-9-]{2,64}$/;
+const DEFAULT_POPULAR_NOTE_IDS = [
+  'note-pay-in-full',
+  'note-reschedule-payment',
+  'note-skip-payment',
+  'note-ghost-call',
+  'note-additional-notes',
+  'note-pif-quote-pending-existing'
+];
+const WS_STATIC_CHIP_IDS = new Set([
+  'note-pay-in-full',
+  'note-reschedule-payment',
+  'note-skip-payment',
+  'note-ghost-call',
+  'note-additional-notes'
+]);
+const availableNoteById = new Map(availableEpicNotes.map(n => [n.id, n]));
+
+let pinnedNoteIds = [];
+let recentNoteIds = [];
+let localNoteCounts = {};
+let teamNoteCounts = {};
+let hasLiveTeamNoteCounts = false;
+let activeEpicPinNoteId = '';
+let activeMiniPinNoteId = '';
+
+function sanitizeNoteIdList(list, maxLen) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const rawId of list) {
+    const id = String(rawId || '').trim();
+    if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+function sanitizeNoteCountsMap(rawMap) {
+  const clean = {};
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return clean;
+  for (const [k, v] of Object.entries(rawMap)) {
+    const id = String(k || '').trim();
+    const num = Number(v);
+    if (VALID_NOTE_ID_RE.test(id) && availableNoteById.has(id) && Number.isFinite(num) && num > 0) {
+      clean[id] = Math.floor(num);
+    }
+  }
+  return clean;
+}
+
+function saveNotesPrefs() {
+  try {
+    localStorage.setItem(NOTES_PREFS_STORAGE_KEY, JSON.stringify({
+      pinned: pinnedNoteIds,
+      recent: recentNoteIds,
+      counts: localNoteCounts
+    }));
+  } catch { }
+}
+
+function loadNotesPrefs(rawJson = null) {
+  let raw = rawJson;
+  if (raw === null) {
+    try { raw = localStorage.getItem(NOTES_PREFS_STORAGE_KEY); } catch { raw = null; }
+  }
+  if (!raw) {
+    pinnedNoteIds = [];
+    recentNoteIds = [];
+    localNoteCounts = {};
+    return;
+  }
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    pinnedNoteIds = sanitizeNoteIdList(parsed?.pinned, 12);
+    recentNoteIds = sanitizeNoteIdList(parsed?.recent, 6);
+    localNoteCounts = sanitizeNoteCountsMap(parsed?.counts);
+  } catch {
+    pinnedNoteIds = [];
+    recentNoteIds = [];
+    localNoteCounts = {};
+  }
+}
+
+function getPinnedNoteIds() {
+  return pinnedNoteIds.slice();
+}
+
+function isNotePinned(noteId) {
+  return pinnedNoteIds.includes(noteId);
+}
+
+function syncPinButtonEl(btnEl, labelEl, noteId) {
+  if (!btnEl) return;
+  const valid = Boolean(noteId && availableNoteById.has(noteId));
+  btnEl.hidden = !valid;
+  if (!valid) return;
+  const pinned = isNotePinned(noteId);
+  btnEl.classList?.toggle('is-pinned', pinned);
+  btnEl.setAttribute?.('aria-pressed', pinned ? 'true' : 'false');
+  btnEl.setAttribute?.('title', pinned ? 'Unpin template from Favorites' : 'Pin template to Favorites');
+  if (labelEl) labelEl.textContent = pinned ? 'Pinned' : 'Pin';
+}
+
+function syncActiveNotePinButtons() {
+  syncPinButtonEl($('note-pin-active-btn'), $('note-pin-active-label'), activeEpicPinNoteId);
+  syncPinButtonEl($('ws-mini-pin-btn'), $('ws-mini-pin-label'), activeMiniPinNoteId);
+}
+
+function getTopPopularNoteIds(limit = 6) {
+  const maxItems = Math.max(1, Number(limit) || 6);
+  const candidates = Array.from(availableNoteById.keys());
+  const ranked = [];
+
+  if (hasLiveTeamNoteCounts) {
+    const withTeamCounts = candidates
+      .filter(id => (teamNoteCounts[id] || 0) > 0)
+      .sort((a, b) => (
+        (teamNoteCounts[b] || 0) - (teamNoteCounts[a] || 0) ||
+        (localNoteCounts[b] || 0) - (localNoteCounts[a] || 0)
+      ));
+    ranked.push(...withTeamCounts);
+  } else {
+    const withLocalCounts = candidates
+      .filter(id => (localNoteCounts[id] || 0) > 0)
+      .sort((a, b) => (localNoteCounts[b] || 0) - (localNoteCounts[a] || 0));
+    ranked.push(...withLocalCounts);
+  }
+
+  for (const fallbackId of DEFAULT_POPULAR_NOTE_IDS) {
+    if (availableNoteById.has(fallbackId) && !ranked.includes(fallbackId)) {
+      ranked.push(fallbackId);
+    }
+  }
+  return ranked.slice(0, maxItems);
+}
+
+function renderNotesSmartStrips() {
+  const pinnedList = $('notes-pinned-list');
+  const recentList = $('notes-recent-list');
+  const recentRow = $('notes-recent-row');
+  const trendingList = $('notes-trending-list');
+  const trendingLabel = $('notes-trending-label');
+
+  const canCreateDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
+
+  if (pinnedList && typeof pinnedList.replaceChildren === 'function' && canCreateDom) {
+    pinnedList.replaceChildren();
+    if (pinnedNoteIds.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'notes-smart-empty';
+      hint.textContent = 'Star any template below to pin your daily favorites';
+      pinnedList.appendChild(hint);
+    } else {
+      pinnedNoteIds.forEach(noteId => {
+        const note = availableNoteById.get(noteId);
+        if (!note) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'notes-smart-pill is-pinned';
+        if (btn.dataset) btn.dataset.noteKey = noteId;
+        btn.textContent = `\u2605 ${note.title}`;
+        btn.title = `Open pinned template: ${note.title}`;
+        btn.addEventListener('click', () => selectEpicNote(noteId));
+        pinnedList.appendChild(btn);
+      });
+    }
+  }
+
+  if (recentRow) recentRow.hidden = recentNoteIds.length === 0;
+  if (recentList && typeof recentList.replaceChildren === 'function' && canCreateDom) {
+    recentList.replaceChildren();
+    recentNoteIds.forEach(noteId => {
+      const note = availableNoteById.get(noteId);
+      if (!note) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notes-smart-pill';
+      if (btn.dataset) btn.dataset.noteKey = noteId;
+      btn.textContent = note.title;
+      btn.title = `Open recent template: ${note.title}`;
+      btn.addEventListener('click', () => selectEpicNote(noteId));
+      recentList.appendChild(btn);
+    });
+  }
+
+  if (trendingLabel) {
+    trendingLabel.textContent = hasLiveTeamNoteCounts ? 'Team Most Used:' : 'Popular Starter:';
+  }
+  if (trendingList && typeof trendingList.replaceChildren === 'function' && canCreateDom) {
+    trendingList.replaceChildren();
+    getTopPopularNoteIds(6).forEach(noteId => {
+      const note = availableNoteById.get(noteId);
+      if (!note) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notes-smart-pill is-trending';
+      if (btn.dataset) btn.dataset.noteKey = noteId;
+      const teamCount = hasLiveTeamNoteCounts ? (teamNoteCounts[noteId] || 0) : (localNoteCounts[noteId] || 0);
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = note.title;
+      btn.appendChild(titleSpan);
+      if (teamCount > 0) {
+        const countSpan = document.createElement('span');
+        countSpan.className = 'notes-smart-count';
+        countSpan.textContent = String(teamCount);
+        btn.appendChild(countSpan);
+      }
+      btn.addEventListener('click', () => selectEpicNote(noteId));
+      trendingList.appendChild(btn);
+    });
+  }
+}
+
+function renderWsMiniPersonalChips() {
+  const container = $('ws-mini-personal-chips');
+  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return;
+  }
+  const picks = [];
+  const seen = new Set();
+  for (const id of pinnedNoteIds) {
+    if (!seen.has(id) && availableNoteById.has(id)) {
+      seen.add(id);
+      picks.push({ id, pinned: true });
+    }
+  }
+  for (const id of [...recentNoteIds, ...getTopPopularNoteIds(6)]) {
+    if (picks.length >= 6) break;
+    if (!seen.has(id) && !WS_STATIC_CHIP_IDS.has(id) && availableNoteById.has(id)) {
+      seen.add(id);
+      picks.push({ id, pinned: false });
+    }
+  }
+  container.replaceChildren();
+  container.hidden = picks.length === 0;
+  picks.slice(0, 6).forEach(({ id, pinned }) => {
+    const note = availableNoteById.get(id);
+    if (!note) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn btn-sm ws-mini-chip${pinned ? ' is-pinned' : ''}${activeMiniPinNoteId === id ? ' active' : ''}`;
+    if (btn.dataset) btn.dataset.templateKey = id;
+    btn.textContent = pinned ? `\u2605 ${note.title}` : note.title;
+    btn.title = `Select ${note.title} in Quick Notation Pad`;
+    btn.addEventListener('click', () => {
+      if (typeof selectWsMiniNote === 'function') selectWsMiniNote(id);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function syncBrowseCardPinStars() {
+  const grid = $('notes-browse-grid');
+  if (!grid || typeof grid.querySelectorAll !== 'function') return;
+  grid.querySelectorAll('.notes-card-pin-btn[data-pin-key]').forEach(btn => {
+    const id = btn.dataset?.pinKey;
+    if (!id) return;
+    const pinned = isNotePinned(id);
+    btn.classList?.toggle('is-pinned', pinned);
+    btn.setAttribute?.('aria-pressed', pinned ? 'true' : 'false');
+    const note = availableNoteById.get(id);
+    if (note) {
+      btn.setAttribute?.('aria-label', `${pinned ? 'Unpin' : 'Pin'} ${note.title}`);
+      btn.setAttribute?.('title', pinned ? 'Unpin from Favorites' : 'Pin to Favorites');
+    }
+  });
+}
+
+function togglePinEpicNote(noteId) {
+  const id = String(noteId || '').trim();
+  if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id)) return false;
+  const idx = pinnedNoteIds.indexOf(id);
+  let nowPinned;
+  if (idx !== -1) {
+    pinnedNoteIds.splice(idx, 1);
+    nowPinned = false;
+  } else {
+    pinnedNoteIds = [id, ...pinnedNoteIds].slice(0, 12);
+    nowPinned = true;
+  }
+  saveNotesPrefs();
+  syncActiveNotePinButtons();
+  syncBrowseCardPinStars();
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return nowPinned;
+}
+
+function recordEpicNoteUsage(noteId, { copied = false } = {}) {
+  const id = String(noteId || '').trim();
+  if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id)) return false;
+  recentNoteIds = [id, ...recentNoteIds.filter(x => x !== id)].slice(0, 6);
+  if (copied) {
+    localNoteCounts[id] = (localNoteCounts[id] || 0) + 1;
+  }
+  saveNotesPrefs();
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return true;
+}
+
+function applyTeamNoteCounts(counts) {
+  teamNoteCounts = sanitizeNoteCountsMap(counts);
+  hasLiveTeamNoteCounts = Object.keys(teamNoteCounts).length > 0;
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return { ...teamNoteCounts };
+}
+
+loadNotesPrefs();
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (event && event.key === NOTES_PREFS_STORAGE_KEY) {
+      loadNotesPrefs(event.newValue || '');
+      syncActiveNotePinButtons();
+      syncBrowseCardPinStars();
+      renderNotesSmartStrips();
+      renderWsMiniPersonalChips();
+    }
+  });
+}
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Financial & Note Helper Functions
@@ -7017,6 +7475,26 @@ const US_TIME_ZONES = [
   { id: 'pt', name: 'Pacific Time', timeZone: 'America/Los_Angeles', code: 'PT' },
 ];
 
+function formatCebuClock(date = new Date(), timeZone = 'Asia/Manila') {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).format(date);
+  } catch {
+    return '--:--';
+  }
+}
+
+function updateCebuClock(now = new Date()) {
+  const el = $('creator-cebu-time');
+  if (!el) return;
+  const formatted = `${formatCebuClock(now)} PHT`;
+  if (el.textContent !== formatted) el.textContent = formatted;
+}
+
 function updateLiveClocks() {
   const now = new Date();
 
@@ -7059,6 +7537,8 @@ function updateLiveClocks() {
       // Graceful fallback
     }
   });
+
+  updateCebuClock(now);
 }
 
 function startLiveClocks() {
@@ -7656,6 +8136,9 @@ function selectEpicNote(noteId, preserveSearch = false) {
     return;
   }
   currentEpicNoteId = note.id;
+  activeEpicPinNoteId = note.id;
+  syncActiveNotePinButtons();
+  recordEpicNoteUsage(note.id, { copied: false });
 
   // Hide browse view and show form + output panes
   if ($('notes-browse-view')) $('notes-browse-view').hidden = true;
@@ -8658,7 +9141,7 @@ function renderNotesBrowseGrid(notes) {
   if ($('notes-browse-count')) {
     $('notes-browse-count').textContent = `${notes.length} ${notes.length === 1 ? 'template' : 'templates'}`;
   }
-  if (!grid) return;
+  if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   grid.replaceChildren();
 
   if (notes.length === 0) {
@@ -8681,11 +9164,17 @@ function renderNotesBrowseGrid(notes) {
     card.setAttribute('aria-label', `Select template: ${note.title}`);
 
     const cleanSnippet = (note.body || '').replace(/[\r\n]+/g, ' ').slice(0, 115);
+    const pinned = isNotePinned(note.id);
 
     card.innerHTML = `
       <div class="notes-browse-card-head">
         <span class="notes-browse-card-title">${escapeHtml(note.title)}</span>
-        <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+        <div class="notes-card-head-right">
+          <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+          <button class="notes-card-pin-btn${pinned ? ' is-pinned' : ''}" type="button" data-pin-key="${escapeHtml(note.id)}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${escapeHtml(note.title)}" title="${pinned ? 'Unpin from Favorites' : 'Pin to Favorites'}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+        </div>
       </div>
       <p class="notes-browse-card-snippet">${escapeHtml(cleanSnippet)}...</p>
       <div class="notes-browse-card-footer">
@@ -8693,6 +9182,14 @@ function renderNotesBrowseGrid(notes) {
         <span class="notes-browse-card-action">Select &rarr;</span>
       </div>
     `;
+
+    const pinBtn = typeof card.querySelector === 'function' ? card.querySelector('.notes-card-pin-btn') : null;
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e?.stopPropagation?.();
+        togglePinEpicNote(note.id);
+      });
+    }
 
     card.addEventListener('click', () => {
       selectEpicNote(note.id);
@@ -8710,6 +9207,8 @@ function renderNotesBrowseGrid(notes) {
 }
 
 function showNotesBrowseView(notes) {
+  activeEpicPinNoteId = '';
+  syncActiveNotePinButtons();
   if ($('notes-browse-view')) $('notes-browse-view').hidden = false;
   if ($('notes-input-pane')) $('notes-input-pane').hidden = true;
   if ($('notes-output-pane')) $('notes-output-pane').hidden = true;
@@ -8718,11 +9217,14 @@ function showNotesBrowseView(notes) {
   if ($('note-copy-title-top')) $('note-copy-title-top').hidden = true;
   if ($('note-reset')) $('note-reset').hidden = true;
   if ($('notes-template-select')) $('notes-template-select').value = '';
+  renderNotesSmartStrips();
   renderNotesBrowseGrid(notes || availableEpicNotes);
 }
 
 function returnToNotesBrowse() {
   currentEpicNoteId = null;
+  activeEpicPinNoteId = '';
+  syncActiveNotePinButtons();
   notesSearchTerm = '';
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
@@ -8766,7 +9268,7 @@ function clearNotesSearch() {
 
 function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   const select = $('notes-template-select');
-  if (!select) return;
+  if (!select || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   select.replaceChildren();
 
   const placeholderOpt = document.createElement('option');
@@ -9322,6 +9824,11 @@ if ($('note-reset')) {
 }
 
 let noteTimer;
+if ($('note-pin-active-btn')) {
+  $('note-pin-active-btn').onclick = () => {
+    if (currentEpicNoteId) togglePinEpicNote(currentEpicNoteId);
+  };
+}
 if ($('copy-note')) {
   $('copy-note').onclick = async () => {
     const text = $('note-output')?.value;
@@ -9335,6 +9842,10 @@ if ($('copy-note')) {
         alert('Selected. Press Ctrl+C to copy notation.');
         return;
       }
+    }
+    if (currentEpicNoteId) {
+      recordEpicNoteUsage(currentEpicNoteId, { copied: true });
+      globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, text);
     }
     const label = $('copy-note-label');
     if (label) {
@@ -10303,6 +10814,9 @@ updatePayroll(true);
     }
     if ($('tool-online')) $('tool-online').textContent = currentTool ? number(data.tools?.[currentTool]?.online) : '-';
     if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
+    if (data && data.noteCounts && typeof applyTeamNoteCounts === 'function') {
+      applyTeamNoteCounts(data.noteCounts);
+    }
   }
 
   async function request(body) {
@@ -10387,6 +10901,19 @@ updatePayroll(true);
       seen.set(key, now);
       if (seen.size > 200) seen.delete(seen.keys().next().value);
       const event = { ...payload('use', tool), eventId: uuid() };
+      queue.push(event);
+      if (queue.length > 20) queue.shift();
+      tick();
+    },
+    async trackNoteCopy(noteId, text) {
+      if (!available || !VALID_NOTE_ID_RE.test(String(noteId || '')) || !text) return;
+      let signature;
+      try { signature = await fingerprint(text); } catch { return; }
+      const key = 'note:' + noteId + ':' + signature, now = Date.now();
+      if (seen.has(key) && now - seen.get(key) < 300000) return;
+      seen.set(key, now);
+      if (seen.size > 200) seen.delete(seen.keys().next().value);
+      const event = { action: 'note-use', noteId, clientId, tabId, eventId: uuid() };
       queue.push(event);
       if (queue.length > 20) queue.shift();
       tick();
@@ -11233,10 +11760,12 @@ function renderWsMiniFields(note) {
 
 function selectWsMiniNote(noteId) {
   wsMiniNoteId = noteId || '';
+  activeMiniPinNoteId = wsMiniNoteId;
   if ($('ws-mini-note-select')) $('ws-mini-note-select').value = wsMiniNoteId;
-  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip, #ws-mini-personal-chips .ws-mini-chip').forEach(btn => {
     btn.classList.toggle('active', btn.dataset?.templateKey === wsMiniNoteId);
   });
+  syncActiveNotePinButtons();
   const note = availableEpicNotes.find(n => n.id === wsMiniNoteId) || null;
   renderWsMiniFields(note);
   return updateWsMiniNoteOutput();
@@ -11244,6 +11773,8 @@ function selectWsMiniNote(noteId) {
 
 function initFive9MiniNotation() {
   populateWsMiniNoteSelect('');
+  renderWsMiniPersonalChips();
+  syncActiveNotePinButtons();
   if ($('ws-mini-note-search')) {
     $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
     $('ws-mini-note-search').addEventListener('keydown', e => {
@@ -11263,6 +11794,11 @@ function initFive9MiniNotation() {
   document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
     btn.onclick = () => selectWsMiniNote(btn.dataset?.templateKey || '');
   });
+  if ($('ws-mini-pin-btn')) {
+    $('ws-mini-pin-btn').onclick = () => {
+      if (wsMiniNoteId) togglePinEpicNote(wsMiniNoteId);
+    };
+  }
   if ($('ws-mini-note-clear')) {
     $('ws-mini-note-clear').onclick = () => {
       if (wsMiniNoteId) delete wsMiniNoteState[wsMiniNoteId];
@@ -11275,6 +11811,10 @@ function initFive9MiniNotation() {
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       globalThis.JPUsage?.trackCopy('five9-mini-note');
+      if (wsMiniNoteId) {
+        recordEpicNoteUsage(wsMiniNoteId, { copied: true });
+        globalThis.JPUsage?.trackNoteCopy?.(wsMiniNoteId, text);
+      }
       const btn = $('ws-mini-note-copy');
       if (btn) {
         btn.textContent = 'Copied!';
@@ -11345,6 +11885,7 @@ function setDesk(desk) {
 function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
+  const isAbout = section === 'about';
   const isBank = section === 'bank';
   const isBankDir = section === 'bank-directory';
   const isNotes = section === 'notes';
@@ -11358,6 +11899,7 @@ function showSection(section) {
 
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
+  if ($('aboutview')) $('aboutview').hidden = !isAbout;
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('notesview')) $('notesview').hidden = !isNotes;
@@ -11370,7 +11912,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isBank || isBankDir) {
+  if (isHome || isAbout || isBank || isBankDir) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -11406,6 +11948,7 @@ function showSection(section) {
   // Update Status Bar
   const toolTitles = {
     home: 'Overview',
+    about: 'About JP',
     bank: 'Bank Lookup (mock)',
     'bank-directory': 'Bank Customer Service Directory',
     notes: 'EPIC Notes',
@@ -11436,8 +11979,13 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
     $('desk-bank-dir-btn').setAttribute('aria-pressed', section === 'bank-directory' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'bank' || section === 'bank-directory') {
+  if ($('desk-about-btn')) {
+    $('desk-about-btn').classList.toggle('active', section === 'about');
+    $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory') {
     const isHome = section === 'home';
+    const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     currentSection = section;
     showSection(section);
@@ -11456,15 +12004,29 @@ function routeTo(desk, section, pushHash = true) {
     }
     if ($('desk-mode-label')) {
       $('desk-mode-label').textContent = isHome
-        ? 'Overview \u2022 Introduction & Story'
-        : isBankDir
-          ? 'Bank Directory \u2022 Bank Customer Service Directory'
-          : 'Bank Lookup \u2022 Mock historical data';
+        ? 'Overview \u2022 Workstation Home'
+        : isAbout
+          ? 'About JP \u2022 John Paul Lacaron & Story'
+          : isBankDir
+            ? 'Bank Directory \u2022 Bank Customer Service Directory'
+            : 'Bank Lookup \u2022 Mock historical data';
     }
-    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
-    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
+    if ($('status-current-desk')) {
+      $('status-current-desk').textContent = isHome ? 'Home' : isAbout ? 'About JP' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+    }
+    if ($('status-current-tool')) {
+      $('status-current-tool').textContent = isHome ? 'Overview' : isAbout ? 'John Paul Lacaron' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
+    }
 
-    const hash = isHome ? '#home' : isBankDir ? '#bank-directory' : '#bank-lookup';
+    if (isAbout) {
+      syncCreatorShowcaseTheme(getWorkspaceTheme());
+      updateCebuClock();
+      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('#aboutview .home-reveal').forEach(el => el.classList?.add('is-visible'));
+      }
+    }
+
+    const hash = isHome ? '#home' : isAbout ? '#about-jp' : isBankDir ? '#bank-directory' : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -11503,11 +12065,14 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
-  } else if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
+  } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#story-details' || hash === '#creator') {
+    routeTo(currentDesk, 'about', false);
+    if (hash === '#why-built' || hash === '#story-details') {
+      setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }
+  } else if (hash === '#home' || hash === '#overview' || hash === '#workspace-destinations') {
     routeTo(currentDesk, 'home', false);
-    if (hash === '#why-built') {
-      setTimeout(() => $('why-built')?.scrollIntoView({ behavior: 'smooth' }), 100);
-    } else if (hash === '#workspace-destinations') {
+    if (hash === '#workspace-destinations') {
       setTimeout(() => $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#epic-notes' || hash === '#phone-desk') {
@@ -11542,6 +12107,7 @@ window.addEventListener('hashchange', restoreRoute);
 // Desk Switcher Clicks
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'payoff');
@@ -11550,6 +12116,12 @@ if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentD
 // Homepage Buttons & Direct Links
 if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');
 if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'payoff');
+if ($('home-about-link')) {
+  $('home-about-link').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo(currentDesk, 'about');
+  };
+}
 if ($('home-hero-explore-btn')) {
   $('home-hero-explore-btn').onclick = e => {
     e.preventDefault();
@@ -11777,6 +12349,7 @@ function executeCommand(action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
+    case 'open-about': routeTo(currentDesk, 'about'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'payoff'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
@@ -12062,7 +12635,7 @@ const STORY_COMPARE_MODES = {
     'Digging through spreadsheets for brand phone lines and bank CS numbers'
   ],
   after: [
-    '1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8 Brands',
+    '1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8\u00a0Brands',
     'Exact cent-math calculators & hard gates catch missing fields before copy',
     'Zero external servers: customer info stays inside your active tab only'
   ]
@@ -12130,23 +12703,56 @@ function toggleHomeDemoOption() {
   return setHomeDemoMode(activeHomeDemoMode, !activeHomeDemoAlt);
 }
 
+const STORY_CHAPTER_ORDER = ['bottleneck', 'spark', 'system', 'impact'];
+
 function setStoryChapter(chapterId = 'bottleneck') {
   const safeId = STORY_CHAPTERS[chapterId] ? chapterId : 'bottleneck';
   activeStoryChapterId = safeId;
   const ch = STORY_CHAPTERS[safeId];
+  const idx = Math.max(0, STORY_CHAPTER_ORDER.indexOf(safeId));
 
   if ($('story-chapter-title')) $('story-chapter-title').textContent = ch.title;
   if ($('story-chapter-metric')) $('story-chapter-metric').textContent = ch.metric;
   if ($('story-chapter-detail')) $('story-chapter-detail').textContent = ch.detail;
 
+  const viewport = $('story-carousel-viewport');
+  if (viewport) {
+    if (viewport.style && typeof viewport.style.setProperty === 'function') {
+      viewport.style.setProperty('--slide-index', String(idx));
+      viewport.style.setProperty('--drag-x', '0px');
+    }
+    if (viewport.dataset) viewport.dataset.activeIndex = String(idx);
+  }
+  if ($('story-carousel-counter')) {
+    $('story-carousel-counter').textContent = `0${idx + 1} / 0${STORY_CHAPTER_ORDER.length}`;
+  }
+
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#story-chapters [data-story-chapter]').forEach(btn => {
       const isSelected = btn.dataset.storyChapter === safeId;
-      btn.classList.toggle('active', isSelected);
-      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.classList?.toggle('active', isSelected);
+      btn.setAttribute?.('aria-selected', isSelected ? 'true' : 'false');
+    });
+    document.querySelectorAll('#story-carousel-track [data-story-slide]').forEach(slide => {
+      const isSelected = slide.dataset.storySlide === safeId;
+      slide.classList?.toggle('is-active', isSelected);
+      slide.setAttribute?.('aria-current', isSelected ? 'true' : 'false');
+    });
+    document.querySelectorAll('#story-carousel-dots [data-story-dot]').forEach(dot => {
+      const isSelected = dot.dataset.storyDot === safeId;
+      dot.classList?.toggle('is-active', isSelected);
+      dot.setAttribute?.('aria-pressed', isSelected ? 'true' : 'false');
     });
   }
   return safeId;
+}
+
+function stepStoryChapter(delta = 1) {
+  const len = STORY_CHAPTER_ORDER.length;
+  const currentIdx = Math.max(0, STORY_CHAPTER_ORDER.indexOf(activeStoryChapterId));
+  const step = Number(delta) || 0;
+  const nextIdx = ((currentIdx + step) % len + len) % len;
+  return setStoryChapter(STORY_CHAPTER_ORDER[nextIdx]);
 }
 
 function setStoryCompareMode(mode = 'after') {
@@ -12247,6 +12853,308 @@ function runWorkspaceBootSequence({ force = false } = {}) {
   return true;
 }
 
+const CREATOR_CONTACT_EMAIL = 'johnpaulwalkerlacaron@gmail.com';
+const CREATOR_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let creatorCopyEmailTimer = null;
+
+function validateCreatorContactForm(values = {}) {
+  const errors = {};
+  const trimmedName = String(values.name || '').trim();
+  const trimmedEmail = String(values.email || '').trim();
+  const trimmedMessage = String(values.message || '').trim();
+
+  if (trimmedName.length < 2) {
+    errors.name = 'Please enter your name.';
+  }
+  if (!trimmedEmail) {
+    errors.email = 'Please enter your email address.';
+  } else if (!CREATOR_EMAIL_PATTERN.test(trimmedEmail)) {
+    errors.email = 'Please enter a valid email address.';
+  }
+  if (trimmedMessage.length < 10) {
+    errors.message = 'Please share a brief note (at least 10 characters).';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+function renderCreatorContactErrors(errors = {}) {
+  const fields = [
+    ['name', 'creator-contact-name', 'creator-contact-name-error'],
+    ['email', 'creator-contact-email', 'creator-contact-email-error'],
+    ['message', 'creator-contact-message', 'creator-contact-message-error'],
+  ];
+  fields.forEach(([key, inputId, errorId]) => {
+    const inputEl = $(inputId);
+    const errEl = $(errorId);
+    const msg = errors[key] || '';
+    if (inputEl && typeof inputEl.setAttribute === 'function') {
+      inputEl.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    }
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = !msg;
+    }
+  });
+}
+
+function resetCreatorContactModalState() {
+  const form = $('creator-contact-form');
+  const success = $('creator-contact-success');
+  if (form) form.hidden = false;
+  if (success) success.hidden = true;
+  if ($('creator-contact-name')) $('creator-contact-name').value = '';
+  if ($('creator-contact-email')) $('creator-contact-email').value = '';
+  if ($('creator-contact-message')) $('creator-contact-message').value = '';
+  renderCreatorContactErrors({});
+}
+
+function openCreatorContactModal() {
+  const modal = $('creator-contact-modal');
+  if (!modal) return false;
+  modal.hidden = false;
+  renderCreatorContactErrors({});
+  const nameInput = $('creator-contact-name');
+  if (nameInput && typeof nameInput.focus === 'function') {
+    nameInput.focus();
+  }
+  return true;
+}
+
+function closeCreatorContactModal({ restoreFocus = true } = {}) {
+  const modal = $('creator-contact-modal');
+  if (!modal) return false;
+  const wasOpen = !modal.hidden;
+  modal.hidden = true;
+  if (wasOpen && restoreFocus) {
+    const trigger = $('creator-contact-btn');
+    if (trigger && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
+  }
+  return true;
+}
+
+function initCreatorContactModal() {
+  const modal = $('creator-contact-modal');
+  const openBtn = $('creator-contact-btn');
+  const closeBtn = $('creator-contact-close');
+  const cancelBtn = $('creator-contact-cancel');
+  const copyBtn = $('creator-copy-email-btn');
+  const form = $('creator-contact-form');
+  const resetBtn = $('creator-contact-reset');
+
+  if (openBtn) openBtn.onclick = () => openCreatorContactModal();
+  if (closeBtn) closeBtn.onclick = () => closeCreatorContactModal();
+  if (cancelBtn) cancelBtn.onclick = () => closeCreatorContactModal();
+
+  if (modal && typeof modal.addEventListener === 'function') {
+    modal.addEventListener('click', event => {
+      if (event && event.target === modal) {
+        closeCreatorContactModal();
+      }
+    });
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', event => {
+      if (event && event.key === 'Escape' && $('creator-contact-modal') && !$('creator-contact-modal').hidden) {
+        closeCreatorContactModal();
+      }
+    });
+  }
+
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(CREATOR_CONTACT_EMAIL);
+        }
+        copyBtn.textContent = 'Email Copied';
+        clearTimeout(creatorCopyEmailTimer);
+        creatorCopyEmailTimer = setTimeout(() => {
+          copyBtn.textContent = 'Copy Email';
+        }, 2200);
+      } catch {
+        copyBtn.textContent = CREATOR_CONTACT_EMAIL;
+      }
+    };
+  }
+
+  ['name', 'email', 'message'].forEach(key => {
+    const input = $(`creator-contact-${key}`);
+    if (input && typeof input.addEventListener === 'function') {
+      input.addEventListener('input', () => {
+        const errEl = $(`creator-contact-${key}-error`);
+        if (errEl && !errEl.hidden) {
+          errEl.textContent = '';
+          errEl.hidden = true;
+          if (typeof input.setAttribute === 'function') input.setAttribute('aria-invalid', 'false');
+        }
+      });
+    }
+  });
+
+  if (form && typeof form.addEventListener === 'function') {
+    form.addEventListener('submit', event => {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      const values = {
+        name: $('creator-contact-name')?.value || '',
+        email: $('creator-contact-email')?.value || '',
+        message: $('creator-contact-message')?.value || '',
+      };
+      const result = validateCreatorContactForm(values);
+      if (!result.isValid) {
+        renderCreatorContactErrors(result.errors);
+        return;
+      }
+      renderCreatorContactErrors({});
+      const cleanName = values.name.trim();
+      const cleanMessage = values.message.trim();
+      if ($('creator-contact-thanks')) {
+        $('creator-contact-thanks').textContent = `Thank you, ${cleanName}.`;
+      }
+      if ($('creator-contact-mailto')) {
+        $('creator-contact-mailto').href =
+          `mailto:${CREATOR_CONTACT_EMAIL}?subject=${encodeURIComponent(`Workspace & Portfolio inquiry from ${cleanName}`)}&body=${encodeURIComponent(cleanMessage)}`;
+      }
+      form.hidden = true;
+      if ($('creator-contact-success')) $('creator-contact-success').hidden = false;
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      resetCreatorContactModalState();
+      const nameInput = $('creator-contact-name');
+      if (nameInput && typeof nameInput.focus === 'function') nameInput.focus();
+    };
+  }
+}
+
+function initCreatorParallax() {
+  const showcase = $('creator-showcase');
+  if (!showcase || typeof showcase.addEventListener !== 'function' || typeof window === 'undefined') return;
+  if (typeof requestAnimationFrame !== 'function') return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const finePointer = window.matchMedia?.('(pointer: fine)')?.matches ?? true;
+  if (reducedMotion || !finePointer) return;
+
+  let currentX = 0;
+  let currentY = 0;
+  let targetX = 0;
+  let targetY = 0;
+  let rafId = 0;
+
+  const tick = () => {
+    const dx = targetX - currentX;
+    const dy = targetY - currentY;
+    currentX += dx * 0.14;
+    currentY += dy * 0.14;
+    if (showcase.style && typeof showcase.style.setProperty === 'function') {
+      showcase.style.setProperty('--px', `${currentX.toFixed(2)}px`);
+      showcase.style.setProperty('--py', `${currentY.toFixed(2)}px`);
+    }
+    if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+    }
+  };
+
+  const kick = () => {
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  };
+
+  showcase.addEventListener('pointermove', event => {
+    if (!event || typeof showcase.getBoundingClientRect !== 'function') return;
+    const rect = showcase.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (event.clientX - rect.left) / rect.width - 0.5;
+    const ny = (event.clientY - rect.top) / rect.height - 0.5;
+    targetX = Math.max(-1, Math.min(1, nx * 2)) * 10;
+    targetY = Math.max(-1, Math.min(1, ny * 2)) * 6;
+    kick();
+  });
+
+  showcase.addEventListener('pointerleave', () => {
+    targetX = 0;
+    targetY = 0;
+    kick();
+  });
+}
+
+function initHomeReveals() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const nodes = Array.from(document.querySelectorAll('.home-reveal'));
+  if (!nodes.length) return;
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reducedMotion || typeof IntersectionObserver !== 'function') {
+    nodes.forEach(node => node.classList?.add('is-visible'));
+    return;
+  }
+  document.documentElement?.classList?.add('js-reveal-ready');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList?.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+  nodes.forEach(node => observer.observe(node));
+}
+
+function initStoryCarousel() {
+  if ($('story-carousel-prev')) $('story-carousel-prev').onclick = () => stepStoryChapter(-1);
+  if ($('story-carousel-next')) $('story-carousel-next').onclick = () => stepStoryChapter(1);
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#story-carousel-track [data-story-slide]').forEach(slide => {
+      slide.addEventListener('click', () => {
+        if (slide.dataset?.storySlide) setStoryChapter(slide.dataset.storySlide);
+      });
+      slide.addEventListener('keydown', event => {
+        if (!event) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (slide.dataset?.storySlide) setStoryChapter(slide.dataset.storySlide);
+        }
+      });
+    });
+
+    document.querySelectorAll('#story-carousel-track [data-story-next]').forEach(btn => {
+      btn.addEventListener('click', event => {
+        if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+        if (btn.dataset?.storyNext) setStoryChapter(btn.dataset.storyNext);
+      });
+    });
+
+    document.querySelectorAll('#story-carousel-dots [data-story-dot]').forEach(dot => {
+      dot.addEventListener('click', () => {
+        if (dot.dataset?.storyDot) setStoryChapter(dot.dataset.storyDot);
+      });
+    });
+  }
+
+  const stage = $('story-chapter-spotlight');
+  if (stage && typeof stage.addEventListener === 'function') {
+    stage.addEventListener('keydown', event => {
+      if (!event) return;
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        stepStoryChapter(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        stepStoryChapter(-1);
+      }
+    });
+  }
+}
+
 function initHomeExperience() {
   if ($('home-demo-option-btn')) $('home-demo-option-btn').onclick = toggleHomeDemoOption;
   if ($('home-demo-launch-btn')) {
@@ -12260,6 +13168,21 @@ function initHomeExperience() {
   if ($('home-replay-boot-btn')) $('home-replay-boot-btn').onclick = () => runWorkspaceBootSequence({ force: true });
   if ($('story-compare-before')) $('story-compare-before').onclick = () => setStoryCompareMode('before');
   if ($('story-compare-after')) $('story-compare-after').onclick = () => setStoryCompareMode('after');
+  if ($('creator-theme-switch')) {
+    $('creator-theme-switch').onclick = () => setWorkspaceTheme(getWorkspaceTheme() === 'dark' ? 'light' : 'dark');
+  }
+  if ($('creator-day-btn')) $('creator-day-btn').onclick = () => setWorkspaceTheme('light');
+  if ($('creator-night-btn')) $('creator-night-btn').onclick = () => setWorkspaceTheme('dark');
+  if ($('about-back-home-btn')) $('about-back-home-btn').onclick = () => routeTo(currentDesk, 'home');
+  if ($('about-open-phone-btn')) $('about-open-phone-btn').onclick = () => routeTo('phone', 'notes');
+  if ($('about-open-chat-btn')) $('about-open-chat-btn').onclick = () => routeTo('chat', 'payoff');
+  if ($('creator-read-story-link')) {
+    $('creator-read-story-link').onclick = e => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if ($('aboutview')?.hidden) routeTo(currentDesk, 'about', true);
+      $('story-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  }
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
@@ -12273,6 +13196,12 @@ function initHomeExperience() {
   setHomeDemoMode('formatter', false);
   setStoryChapter('bottleneck');
   setStoryCompareMode('after');
+  syncCreatorShowcaseTheme(getWorkspaceTheme());
+  updateCebuClock();
+  initStoryCarousel();
+  initCreatorContactModal();
+  initCreatorParallax();
+  initHomeReveals();
 }
 
 // Restore Route on Init
@@ -12322,6 +13251,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateLiveClocks,
     startLiveClocks,
     stopLiveClocks,
+    formatCebuClock,
     copyAdjustedFeeAmount,
     DENIAL_REASONS,
     NOTE_CUSTOM_DROPDOWNS,
@@ -12398,6 +13328,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateBankDirectoryPillCounts,
     renderBrandCards,
     routeTo,
+    restoreRoute,
     showSection,
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,
@@ -12418,16 +13349,34 @@ if (typeof module !== 'undefined' && module.exports) {
     initFive9Worksheet,
     setHomeDemoMode,
     toggleHomeDemoOption,
+    STORY_CHAPTER_ORDER,
     setStoryChapter,
+    stepStoryChapter,
     setStoryCompareMode,
     runWorkspaceBootSequence,
     dismissWorkspaceBootScreen,
+    setWorkspaceTheme,
+    getWorkspaceTheme,
+    validateCreatorContactForm,
+    openCreatorContactModal,
+    closeCreatorContactModal,
     WORKSPACE_FONTS,
     setWorkspaceFont,
     getWorkspaceFont,
     WORKSPACE_PALETTES,
     setWorkspacePalette,
     getWorkspacePalette,
+    WORKSPACE_DENSITIES,
+    setWorkspaceDensity,
+    getWorkspaceDensity,
+    togglePinEpicNote,
+    getPinnedNoteIds,
+    isNotePinned,
+    recordEpicNoteUsage,
+    applyTeamNoteCounts,
+    getTopPopularNoteIds,
+    renderNotesSmartStrips,
+    renderWsMiniPersonalChips,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
