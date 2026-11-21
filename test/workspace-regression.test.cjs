@@ -4970,3 +4970,109 @@ test('Five9 Worksheet Steps 10-12 and 16-18 render Banking Wrap-Up through Closi
   assert.equal(els['ws-step-title'].textContent, 'Closing');
   assert.equal(els['ws-step-18-panel'].hidden, false);
 });
+
+test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mini Pad generates Pay Off and Ghost Call notes', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'ws-campaign-label', 'ws-notation-dock', 'ws-mini-quick-chips',
+    'ws-mini-note-search', 'ws-mini-note-select', 'ws-mini-note-fields',
+    'ws-mini-note-output', 'ws-mini-note-copy', 'ws-mini-note-clear', 'ws-mini-open-full'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || (el._listeners && el._listeners[type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const node = {
+      id,
+      tagName,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      options: [],
+      children: [],
+      attrs: {},
+      _listeners: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      addEventListener(type, fn) {
+        if (!this._listeners[type]) this._listeners[type] = [];
+        this._listeners[type].push(fn);
+        if (this.id) {
+          if (!listeners[this.id]) listeners[this.id] = {};
+          if (!listeners[this.id][type]) listeners[this.id][type] = [];
+          listeners[this.id][type].push(fn);
+        }
+      },
+      add(opt) { this.options.push(opt); this.children.push(opt); }
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('ws-brand', 'SELECT');
+  makeNode('ws-campaign-label', 'SPAN');
+  makeNode('ws-mini-note-search', 'INPUT');
+  makeNode('ws-mini-note-select', 'SELECT');
+  makeNode('ws-mini-note-fields', 'DIV');
+  makeNode('ws-mini-note-output', 'TEXTAREA');
+  makeNode('ws-mini-note-copy', 'BUTTON');
+  makeNode('ws-mini-note-clear', 'BUTTON');
+  makeNode('ws-mini-note-status', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.setWorksheetMode('outbound');
+  assert.equal(els['ws-campaign-label'].textContent, 'Worksheet : Minto Money (Outbound)');
+
+  // Select PAY IN FULL in mini notation pad
+  h.api.selectWsMiniNote('note-pay-in-full');
+  assert.equal(els['ws-mini-note-copy'].disabled, true);
+  const pifInputs = createdNodes.filter(n => n.tagName === 'INPUT');
+  const pifAmtInput = pifInputs.find(n => n.placeholder === '$0.00');
+  assert.ok(pifAmtInput);
+  pifAmtInput.value = '$310.00';
+  fire(pifAmtInput, 'input');
+  assert.equal(els['ws-mini-note-copy'].disabled, false);
+  assert.match(els['ws-mini-note-output'].value, /^PAY IN FULL\n[\s\S]*PIF Amount: \$310\.00/);
+
+  // Clear resets mini note
+  els['ws-mini-note-clear'].onclick();
+  assert.equal(els['ws-mini-note-output'].value, '');
+  assert.equal(els['ws-mini-note-copy'].disabled, true);
+
+  // Select GHOST CALL in mini notation pad
+  createdNodes.length = 0;
+  h.api.selectWsMiniNote('note-ghost-call');
+  const selects = createdNodes.filter(n => n.tagName === 'SELECT');
+  assert.equal(selects.length, 2);
+  selects[0].value = 'Y';
+  fire(selects[0], 'change');
+  selects[1].value = 'AGENT';
+  fire(selects[1], 'change');
+  const infoInput = createdNodes.find(n => n.tagName === 'INPUT');
+  infoInput.value = 'Balance inquiry';
+  fire(infoInput, 'input');
+  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n[\s\S]*Ghost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Balance inquiry$/);
+});

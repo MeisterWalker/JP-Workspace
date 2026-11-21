@@ -10011,6 +10011,9 @@ function updateFive9Worksheet() {
   }
 
   const values = getWorksheetValues();
+  if ($('ws-campaign-label')) {
+    $('ws-campaign-label').textContent = `Worksheet : ${values.brand || payoffBrands[0]} (${isInbound ? 'Inbound' : 'Outbound'})`;
+  }
   if ($('ws-greeting-line')) $('ws-greeting-line').innerHTML = makeWorksheetGreetingHtml(values);
   if ($('ws-vbt-confirm-line')) $('ws-vbt-confirm-line').innerHTML = makeWorksheetVbtConfirmHtml(values);
   if ($('ws-bank-verify-line')) $('ws-bank-verify-line').innerHTML = makeWorksheetBankVerifyHtml(values);
@@ -10160,7 +10163,305 @@ function initFive9Worksheet() {
       }
     };
   }
+  initFive9MiniNotation();
   updateFive9Worksheet();
+}
+
+let wsMiniNoteId = '';
+const wsMiniNoteState = {};
+
+function getWsMiniState(noteId) {
+  if (!wsMiniNoteState[noteId]) {
+    wsMiniNoteState[noteId] = { values: {}, checked: new Set(), itemInputs: {} };
+  }
+  return wsMiniNoteState[noteId];
+}
+
+function populateWsMiniNoteSelect(filterText = '') {
+  const sel = $('ws-mini-note-select');
+  if (!sel) return;
+  const q = String(filterText || '').trim().toLowerCase();
+  const list = availableEpicNotes.filter(n => {
+    if (!q) return true;
+    return n.title.toLowerCase().includes(q)
+      || (n.category || '').toLowerCase().includes(q)
+      || (n.aliases || []).some(a => a.toLowerCase().includes(q));
+  });
+  sel.innerHTML = '';
+  sel.add?.(new Option('Select a process or issue...', ''));
+  list.forEach(n => {
+    sel.add?.(new Option(`${n.title} (${n.category})`, n.id));
+  });
+  if (wsMiniNoteId && list.some(n => n.id === wsMiniNoteId)) {
+    sel.value = wsMiniNoteId;
+  }
+}
+
+function updateWsMiniNoteOutput() {
+  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId);
+  const outEl = $('ws-mini-note-output');
+  const copyBtn = $('ws-mini-note-copy');
+  const statusEl = $('ws-mini-note-status');
+  if (!note) {
+    if (outEl) outEl.value = '';
+    if (copyBtn) copyBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Select a process above to build & copy your note.';
+    return '';
+  }
+
+  const st = getWsMiniState(note.id);
+  let output = '';
+  if (note.id === 'note-pay-in-full') {
+    const v = st.values;
+    const raw = generatePifNote({
+      requestDate: v.requestDate || getUsBusinessToday(),
+      processDate: v.processDate || getNextBusinessDay(getUsBusinessToday()),
+      pifAmount: v.pifAmount || '',
+      paymentMethod: v.paymentMethod || 'ACH',
+      dcDisputeValidated: v.dcDisputeValidated || 'NA',
+      achPolicyReviewed: v.achPolicyReviewed || 'NA',
+      disclosureRead: v.disclosureRead || 'Y',
+      managedFees: v.managedFees || '',
+      pendingNotify: v.pendingNotify || 'NA',
+      authEmailSent: v.authEmailSent || 'Y'
+    });
+    output = (v.pifAmount && responseAmount(v.pifAmount)) ? formatNotationWithTitle('PAY IN FULL', raw) : '';
+  } else if (Array.isArray(note.checklistItems)) {
+    const lines = [];
+    note.checklistItems.forEach(item => {
+      if (!st.checked.has(item.key)) return;
+      if (item.hasInput) {
+        const txt = String(st.itemInputs[item.key] || '').trim();
+        if (txt) lines.push(`${item.prefix} ${txt}`);
+      } else {
+        lines.push(item.text);
+      }
+    });
+    output = lines.length ? formatNotationWithTitle(note.title, lines.join('\n')) : '';
+  } else {
+    const placeholders = parseTemplatePlaceholders(note.body);
+    let body = note.body;
+    placeholders.forEach(p => {
+      const rawVal = String(st.values[p.raw] || '').trim();
+      const formatted = p.type === 'date' ? (formatSkipPaymentDate(rawVal) || p.raw) : (rawVal || p.raw);
+      body = body.replaceAll(p.raw, formatted);
+    });
+    output = formatNotationWithTitle(note.title, body);
+  }
+
+  if (outEl) outEl.value = output;
+  if (copyBtn) copyBtn.disabled = !output;
+  if (statusEl) {
+    statusEl.textContent = output
+      ? `${note.title} ready (${output.split('\n').length} lines).`
+      : `Fill in ${note.title} details above to generate notation.`;
+  }
+  return output;
+}
+
+function renderWsMiniFields(note) {
+  const container = $('ws-mini-note-fields');
+  if (!container) return;
+  container.innerHTML = '';
+  if (!note) return;
+  const st = getWsMiniState(note.id);
+
+  const addGroup = (labelText, inputEl) => {
+    const grp = document.createElement('div');
+    grp.className = 'ws-mini-field-group';
+    const lbl = document.createElement('label');
+    lbl.textContent = labelText;
+    grp.appendChild(lbl);
+    grp.appendChild(inputEl);
+    container.appendChild(grp);
+  };
+
+  if (note.id === 'note-pay-in-full') {
+    const today = getUsBusinessToday();
+    const nextBiz = getNextBusinessDay(today);
+    if (!st.values.requestDate) st.values.requestDate = today;
+    if (!st.values.processDate) st.values.processDate = nextBiz;
+    if (!st.values.paymentMethod) st.values.paymentMethod = 'ACH';
+    if (!st.values.dcDisputeValidated) st.values.dcDisputeValidated = 'NA';
+    if (!st.values.achPolicyReviewed) st.values.achPolicyReviewed = 'NA';
+    if (!st.values.disclosureRead) st.values.disclosureRead = 'Y';
+    if (!st.values.pendingNotify) st.values.pendingNotify = 'NA';
+    if (!st.values.authEmailSent) st.values.authEmailSent = 'Y';
+
+    const specs = [
+      { key: 'requestDate', label: 'Customer Request Date', type: 'date' },
+      { key: 'processDate', label: 'PIF Processing Date', type: 'date' },
+      { key: 'pifAmount', label: 'PIF Amount ($)', type: 'currency', placeholder: '$0.00' },
+      { key: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['ACH', 'Debit Card', 'Credit Card', 'Direct Deposit', 'Wire / Money Transfer', 'MoneyGram'] },
+      { key: 'dcDisputeValidated', label: 'No DC Dispute Flag (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'achPolicyReviewed', label: 'ACH Policy Reviewed (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'disclosureRead', label: 'Payment Disclosure Read', type: 'select', options: ['Y', 'N'] },
+      { key: 'managedFees', label: 'Managed Fee(s) (optional)', type: 'text', placeholder: 'e.g. $0.00 or No amendments' },
+      { key: 'pendingNotify', label: 'Notified Pending Payment', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'authEmailSent', label: 'Payment Auth Email Sent', type: 'select', options: ['Y', 'N'] }
+    ];
+    specs.forEach(sp => {
+      if (sp.type === 'select') {
+        const s = document.createElement('select');
+        sp.options.forEach(opt => s.add(new Option(opt, opt)));
+        s.value = st.values[sp.key] || '';
+        s.addEventListener('change', () => {
+          st.values[sp.key] = s.value;
+          updateWsMiniNoteOutput();
+        });
+        addGroup(sp.label, s);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = sp.type === 'date' ? 'date' : 'text';
+        if (sp.type === 'currency') {
+          inp.inputMode = 'decimal';
+          inp.value = st.values[sp.key] || '$';
+          attachCurrencyInput(inp);
+        } else {
+          inp.value = st.values[sp.key] || '';
+        }
+        if (sp.placeholder) inp.placeholder = sp.placeholder;
+        inp.addEventListener('input', () => {
+          st.values[sp.key] = inp.value;
+          updateWsMiniNoteOutput();
+        });
+        inp.addEventListener('change', () => {
+          st.values[sp.key] = inp.value;
+          updateWsMiniNoteOutput();
+        });
+        addGroup(sp.label, inp);
+      }
+    });
+    return;
+  }
+
+  if (Array.isArray(note.checklistItems)) {
+    note.checklistItems.forEach(item => {
+      const wrap = document.createElement('label');
+      wrap.className = 'ws-radio';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = st.checked.has(item.key);
+      cb.addEventListener('change', () => {
+        if (cb.checked) st.checked.add(item.key);
+        else st.checked.delete(item.key);
+        updateWsMiniNoteOutput();
+      });
+      const span = document.createElement('span');
+      span.textContent = item.hasInput ? item.prefix : item.text;
+      wrap.appendChild(cb);
+      wrap.appendChild(span);
+      container.appendChild(wrap);
+      if (item.hasInput) {
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'additional-note-text-input';
+        inp.placeholder = item.placeholder || '';
+        inp.value = st.itemInputs[item.key] || '';
+        inp.addEventListener('input', () => {
+          st.itemInputs[item.key] = inp.value;
+          if (inp.value.trim()) {
+            st.checked.add(item.key);
+            cb.checked = true;
+          }
+          updateWsMiniNoteOutput();
+        });
+        container.appendChild(inp);
+      }
+    });
+    return;
+  }
+
+  const placeholders = parseTemplatePlaceholders(note.body);
+  placeholders.forEach(p => {
+    const custom = NOTE_CUSTOM_DROPDOWNS[note.id] && NOTE_CUSTOM_DROPDOWNS[note.id][p.raw];
+    if (custom) {
+      const s = document.createElement('select');
+      s.add(new Option(custom.placeholder || 'Select...', ''));
+      (custom.options || []).forEach(opt => s.add(new Option(opt, opt)));
+      s.value = st.values[p.raw] || '';
+      s.addEventListener('change', () => {
+        st.values[p.raw] = s.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(custom.label || p.label, s);
+    } else if (p.type === 'yn') {
+      const s = document.createElement('select');
+      s.add(new Option('Select Y / N', ''));
+      s.add(new Option('Y', 'Y'));
+      s.add(new Option('N', 'N'));
+      s.value = st.values[p.raw] || '';
+      s.addEventListener('change', () => {
+        st.values[p.raw] = s.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(p.label, s);
+    } else {
+      const inp = document.createElement('input');
+      inp.type = p.type === 'date' ? 'date' : 'text';
+      inp.placeholder = p.raw;
+      inp.value = st.values[p.raw] || '';
+      inp.addEventListener('input', () => {
+        st.values[p.raw] = inp.value;
+        updateWsMiniNoteOutput();
+      });
+      inp.addEventListener('change', () => {
+        st.values[p.raw] = inp.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(p.label, inp);
+    }
+  });
+}
+
+function selectWsMiniNote(noteId) {
+  wsMiniNoteId = noteId || '';
+  if ($('ws-mini-note-select')) $('ws-mini-note-select').value = wsMiniNoteId;
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset?.templateKey === wsMiniNoteId);
+  });
+  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId) || null;
+  renderWsMiniFields(note);
+  return updateWsMiniNoteOutput();
+}
+
+function initFive9MiniNotation() {
+  populateWsMiniNoteSelect('');
+  if ($('ws-mini-note-search')) {
+    $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
+  }
+  if ($('ws-mini-note-select')) {
+    $('ws-mini-note-select').addEventListener('change', e => selectWsMiniNote(e.target.value));
+  }
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+    btn.onclick = () => selectWsMiniNote(btn.dataset?.templateKey || '');
+  });
+  if ($('ws-mini-note-clear')) {
+    $('ws-mini-note-clear').onclick = () => {
+      if (wsMiniNoteId) delete wsMiniNoteState[wsMiniNoteId];
+      selectWsMiniNote(wsMiniNoteId);
+    };
+  }
+  if ($('ws-mini-note-copy')) {
+    $('ws-mini-note-copy').onclick = async () => {
+      const text = $('ws-mini-note-output')?.value || '';
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      globalThis.JPUsage?.trackCopy('five9-mini-note');
+      const btn = $('ws-mini-note-copy');
+      if (btn) {
+        btn.textContent = 'Copied!';
+        setTimeout(() => { if ($('ws-mini-note-copy')) $('ws-mini-note-copy').textContent = 'Copy Notation'; }, 1600);
+      }
+      if ($('ws-mini-note-status')) $('ws-mini-note-status').textContent = 'Notation copied to clipboard.';
+    };
+  }
+  if ($('ws-mini-open-full')) {
+    $('ws-mini-open-full').onclick = () => {
+      if (wsMiniNoteId) selectEpicNote(wsMiniNoteId);
+      routeTo('phone', 'notes');
+    };
+  }
 }
 
 initFive9Worksheet();
@@ -11265,6 +11566,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,
     FIVE9_WORKSHEET_STEPS,
+    selectWsMiniNote,
     getWorksheetMode,
     setWorksheetMode,
     getWorksheetStep,

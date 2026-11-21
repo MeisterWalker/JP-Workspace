@@ -3038,8 +3038,14 @@
           </label>
         </div>
 
-        <div class="ws-body">
-          <div class="ws-step-tabs" id="ws-step-tabs" role="tablist" aria-label="Worksheet steps">
+        <div class="ws-split-layout">
+          <div class="ws-body ws-main-col">
+            <div class="ws-campaign-bar">
+              <span id="ws-campaign-label" class="ws-campaign-title">Worksheet : Inbound</span>
+              <span id="ws-step-counter" class="ws-step-counter">(1/107)</span>
+            </div>
+
+            <div class="ws-step-tabs" id="ws-step-tabs" role="tablist" aria-label="Worksheet steps">
             <button class="btn btn-sm ws-step-tab active" id="ws-step-tab-1" type="button" role="tab" aria-selected="true">1. Greeting</button>
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-2" type="button" role="tab" aria-selected="false">2. Text PIN</button>
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-3" type="button" role="tab" aria-selected="false">3. Loan Questions</button>
@@ -3057,10 +3063,9 @@
             <button class="btn btn-sm ws-step-tab" id="ws-step-tab-18" type="button" role="tab" aria-selected="false">18. Closing</button>
           </div>
 
-          <header class="ws-step-head">
-            <p id="ws-step-counter" class="ws-step-counter">(1/107)</p>
-            <h2 id="ws-step-title" class="ws-step-title">Customer Greeting</h2>
-          </header>
+            <header class="ws-step-head">
+              <h2 id="ws-step-title" class="ws-step-title">Customer Greeting</h2>
+            </header>
 
           <div id="ws-step-1-panel" class="ws-step-panel">
             <div class="ws-greeting-row">
@@ -3410,7 +3415,45 @@
             </div>
             <button class="btn" id="ws-finish" type="button">Finish</button>
           </div>
-          <p id="ws-status" class="ws-status" aria-live="polite"></p>
+            <p id="ws-status" class="ws-status" aria-live="polite"></p>
+          </div>
+
+          <aside class="ws-notation-dock" id="ws-notation-dock" aria-label="Quick Notation Mini Pad">
+            <div class="ws-notation-dock-head">
+              <div>
+                <h3 class="ws-notation-dock-title">Quick Notation Pad</h3>
+                <p class="ws-notation-dock-sub">Pick an issue or process to auto-build &amp; copy EpicLoan notes</p>
+              </div>
+              <button id="ws-mini-open-full" class="btn btn-sm btn-ghost" type="button" title="Open selected template in full Phone Desk EPIC Notes">Full View</button>
+            </div>
+
+            <div class="ws-mini-quick-chips" id="ws-mini-quick-chips" aria-label="Common call processes">
+              <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-pay-in-full">Pay Off</button>
+              <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-reschedule-payment">Reschedule</button>
+              <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-skip-payment">Skip Payment</button>
+              <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-ghost-call">Ghost Call</button>
+              <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-additional-notes">Additional Notes</button>
+            </div>
+
+            <div class="ws-mini-picker">
+              <input id="ws-mini-note-search" type="search" placeholder="Filter processes (e.g. Pay Off, Reschedule, Ghost)..." autocomplete="off" aria-label="Filter processes for mini notation">
+              <select id="ws-mini-note-select" aria-label="Select process or issue notation"></select>
+            </div>
+
+            <div id="ws-mini-note-fields" class="ws-mini-fields"></div>
+
+            <div class="ws-mini-output-wrap">
+              <div class="ws-mini-output-head">
+                <span class="ws-mini-output-label">Ready Notation</span>
+                <div class="ws-mini-output-actions">
+                  <button id="ws-mini-note-clear" class="btn btn-sm btn-ghost" type="button">Clear</button>
+                  <button id="ws-mini-note-copy" class="btn btn-sm btn-primary" type="button" disabled>Copy Notation</button>
+                </div>
+              </div>
+              <textarea id="ws-mini-note-output" readonly spellcheck="false" class="ws-mini-output" placeholder="Select a process or issue above to generate its notation..." aria-label="Mini notation output"></textarea>
+              <div id="ws-mini-note-status" class="ws-mini-status" role="status">Select a process above to build &amp; copy your note.</div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
