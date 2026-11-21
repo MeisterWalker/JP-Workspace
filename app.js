@@ -11885,6 +11885,7 @@ function setDesk(desk) {
 function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
+  const isAbout = section === 'about';
   const isBank = section === 'bank';
   const isBankDir = section === 'bank-directory';
   const isNotes = section === 'notes';
@@ -11898,6 +11899,7 @@ function showSection(section) {
 
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
+  if ($('aboutview')) $('aboutview').hidden = !isAbout;
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('notesview')) $('notesview').hidden = !isNotes;
@@ -11910,7 +11912,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isBank || isBankDir) {
+  if (isHome || isAbout || isBank || isBankDir) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -11946,6 +11948,7 @@ function showSection(section) {
   // Update Status Bar
   const toolTitles = {
     home: 'Overview',
+    about: 'About Me',
     bank: 'Bank Lookup (mock)',
     'bank-directory': 'Bank Customer Service Directory',
     notes: 'EPIC Notes',
@@ -11976,8 +11979,13 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
     $('desk-bank-dir-btn').setAttribute('aria-pressed', section === 'bank-directory' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'bank' || section === 'bank-directory') {
+  if ($('desk-about-btn')) {
+    $('desk-about-btn').classList.toggle('active', section === 'about');
+    $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory') {
     const isHome = section === 'home';
+    const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     currentSection = section;
     showSection(section);
@@ -11996,15 +12004,29 @@ function routeTo(desk, section, pushHash = true) {
     }
     if ($('desk-mode-label')) {
       $('desk-mode-label').textContent = isHome
-        ? 'Overview \u2022 Introduction & Story'
-        : isBankDir
-          ? 'Bank Directory \u2022 Bank Customer Service Directory'
-          : 'Bank Lookup \u2022 Mock historical data';
+        ? 'Overview \u2022 Workstation Home'
+        : isAbout
+          ? 'About Me \u2022 John Paul Lacaron & Story'
+          : isBankDir
+            ? 'Bank Directory \u2022 Bank Customer Service Directory'
+            : 'Bank Lookup \u2022 Mock historical data';
     }
-    if ($('status-current-desk')) $('status-current-desk').textContent = isHome ? 'Home' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
-    if ($('status-current-tool')) $('status-current-tool').textContent = isHome ? 'Overview' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
+    if ($('status-current-desk')) {
+      $('status-current-desk').textContent = isHome ? 'Home' : isAbout ? 'About Me' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+    }
+    if ($('status-current-tool')) {
+      $('status-current-tool').textContent = isHome ? 'Overview' : isAbout ? 'John Paul Lacaron' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
+    }
 
-    const hash = isHome ? '#home' : isBankDir ? '#bank-directory' : '#bank-lookup';
+    if (isAbout) {
+      syncCreatorShowcaseTheme(getWorkspaceTheme());
+      updateCebuClock();
+      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('#aboutview .home-reveal').forEach(el => el.classList?.add('is-visible'));
+      }
+    }
+
+    const hash = isHome ? '#home' : isAbout ? '#about-me' : isBankDir ? '#bank-directory' : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -12043,11 +12065,14 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
-  } else if (hash === '#home' || hash === '#overview' || hash === '#why-built' || hash === '#workspace-destinations') {
-    routeTo(currentDesk, 'home', false);
+  } else if (hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#creator') {
+    routeTo(currentDesk, 'about', false);
     if (hash === '#why-built') {
-      setTimeout(() => $('why-built')?.scrollIntoView({ behavior: 'smooth' }), 100);
-    } else if (hash === '#workspace-destinations') {
+      setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  } else if (hash === '#home' || hash === '#overview' || hash === '#workspace-destinations') {
+    routeTo(currentDesk, 'home', false);
+    if (hash === '#workspace-destinations') {
       setTimeout(() => $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#epic-notes' || hash === '#phone-desk') {
@@ -12082,6 +12107,7 @@ window.addEventListener('hashchange', restoreRoute);
 // Desk Switcher Clicks
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'payoff');
@@ -12090,6 +12116,12 @@ if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentD
 // Homepage Buttons & Direct Links
 if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');
 if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'payoff');
+if ($('home-about-link')) {
+  $('home-about-link').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo(currentDesk, 'about');
+  };
+}
 if ($('home-hero-explore-btn')) {
   $('home-hero-explore-btn').onclick = e => {
     e.preventDefault();
@@ -12317,6 +12349,7 @@ function executeCommand(action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
+    case 'open-about': routeTo(currentDesk, 'about'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'payoff'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
@@ -13060,6 +13093,9 @@ function initHomeExperience() {
   }
   if ($('creator-day-btn')) $('creator-day-btn').onclick = () => setWorkspaceTheme('light');
   if ($('creator-night-btn')) $('creator-night-btn').onclick = () => setWorkspaceTheme('dark');
+  if ($('about-back-home-btn')) $('about-back-home-btn').onclick = () => routeTo(currentDesk, 'home');
+  if ($('about-open-phone-btn')) $('about-open-phone-btn').onclick = () => routeTo('phone', 'notes');
+  if ($('about-open-chat-btn')) $('about-open-chat-btn').onclick = () => routeTo('chat', 'payoff');
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
@@ -13204,6 +13240,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateBankDirectoryPillCounts,
     renderBrandCards,
     routeTo,
+    restoreRoute,
     showSection,
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,

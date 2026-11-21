@@ -518,6 +518,44 @@ svg {
   opacity: 1;
 }
 
+.desk-btn-highlight {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid rgba(224, 72, 40, 0.28);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  font-weight: 600;
+}
+
+.desk-btn-highlight svg {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.desk-btn-highlight:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+  color: var(--accent-hover);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+
+.desk-btn-highlight.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  box-shadow: 0 2px 10px rgba(224, 72, 40, 0.28);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.desk-btn-highlight.active svg {
+  color: var(--accent-text);
+  opacity: 1;
+}
+
+@media (max-width: 1240px) {
+  .desk-btn {
+    padding: 5px 9px;
+  }
+}
+
 /* Command Bar Center Trigger */
 .command-trigger {
   flex: 1 1 160px;
@@ -8918,6 +8956,56 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   height: clamp(330px, 36vw, 410px);
 }
 
+/* Dedicated About Me Page Layout */
+.aboutview-panel {
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  padding: 10px 0 64px;
+}
+
+.aboutview-panel .creator-showcase {
+  min-height: 580px;
+}
+
+.aboutview-panel .creator-portrait-stage {
+  height: clamp(400px, 44vw, 500px);
+  width: clamp(235px, 25vw, 300px);
+}
+
+:root[data-density="compact"] .aboutview-panel {
+  gap: 24px;
+  padding: 6px 0 44px;
+}
+
+:root[data-density="compact"] .aboutview-panel .creator-showcase {
+  min-height: 490px;
+}
+
+:root[data-density="compact"] .aboutview-panel .creator-portrait-stage {
+  height: clamp(340px, 37vw, 420px);
+}
+
+.about-bottom-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.about-bottom-nav-desks {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 960px) {
   .creator-portrait-anchor,
   .creator-center-spacer,
@@ -8925,7 +9013,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     display: none;
   }
 
-  .creator-showcase {
+  .creator-showcase,
+  .aboutview-panel .creator-showcase {
     min-height: auto;
   }
 
@@ -8942,7 +9031,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
   .creator-left {
     order: 2;
-    padding-top: 0;
     border-top: 1px solid var(--creator-line);
     padding-top: 18px;
   }

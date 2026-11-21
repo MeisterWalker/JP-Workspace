@@ -111,7 +111,7 @@
 
       <!-- Primary Workspace Switcher -->
       <nav class="desk-switcher" aria-label="Primary Workspace Desks">
-        <button id="desk-home-btn" class="desk-btn" type="button" aria-pressed="false" title="Overview & Story">
+        <button id="desk-home-btn" class="desk-btn" type="button" aria-pressed="false" title="Workspace Overview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span>Overview</span>
         </button>
@@ -130,6 +130,10 @@
         <button id="desk-bank-dir-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Directory" title="Bank Customer Service Directory">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           <span>Bank Directory</span>
+        </button>
+        <button id="desk-about-btn" class="desk-btn desk-btn-highlight" type="button" aria-pressed="false" aria-label="About Me" title="About John Paul Lacaron &amp; Story">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>About Me</span>
         </button>
       </nav>
     </div>
@@ -338,7 +342,7 @@
               <span>Explore the Desks</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </a>
-            <a class="home-about-link" href="#why-built">Why I built this</a>
+            <a class="home-about-link" href="#about-me" id="home-about-link">About Me &amp; Story</a>
             <button id="home-replay-boot-btn" class="btn btn-sm btn-ghost home-replay-boot-btn" type="button">Replay Intro</button>
           </div>
         </div>
@@ -474,8 +478,45 @@
         </button>
       </div>
 
+      <!-- Security / Processing Note -->
+      <div class="home-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand phone settings, and desk selections stay in this browser. Only anonymous tool activity signals are sent for aggregate usage counts. Clear customer details between interactions.</p>
+      </div>
+
+      <!-- Public Footer Attribution -->
+      <footer class="home-footer">
+        <div class="home-footer-brand">
+          <span class="brand-badge" aria-hidden="true">
+            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <defs>
+                <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="100%" stop-color="#d43518"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span><span class="sr-only">JP </span>Workspace</span>
+        </div>
+        <div class="home-footer-meta">
+          <span>Created by John Paul Lacaron</span>
+          <span class="meta-dot">&middot;</span>
+          <span>Client-side tools for the workday</span>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 0B: Dedicated About Me & Founder Story Page
+         ==================================================================== -->
+    <section id="aboutview" class="workspace-panel aboutview-panel" aria-label="About John Paul Lacaron" hidden>
       <!-- Creator Showcase & "Why I Built JP Workspace" Section -->
-      <section class="home-creator-section" id="why-built" aria-labelledby="why-heading">
+      <div class="home-creator-section" id="why-built" aria-labelledby="why-heading">
         <div class="creator-showcase home-reveal" id="creator-showcase" data-scene="day" aria-label="About John Paul Lacaron">
           <!-- Dual Overlook Backdrop (Day sunrise + Night skyline synchronized with workspace theme) -->
           <div class="creator-backdrop" aria-hidden="true">
@@ -676,39 +717,15 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <!-- Security / Processing Note -->
-      <div class="home-note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand phone settings, and desk selections stay in this browser. Only anonymous tool activity signals are sent for aggregate usage counts. Clear customer details between interactions.</p>
       </div>
 
-      <!-- Public Footer Attribution -->
-      <footer class="home-footer">
-        <div class="home-footer-brand">
-          <span class="brand-badge" aria-hidden="true">
-            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
-              <defs>
-                <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#ff6647"/>
-                  <stop offset="100%" stop-color="#d43518"/>
-                </linearGradient>
-              </defs>
-            </svg>
-          </span>
-          <span><span class="sr-only">JP </span>Workspace</span>
+      <div class="about-bottom-nav">
+        <button type="button" id="about-back-home-btn" class="btn btn-sm btn-ghost">Back to Overview</button>
+        <div class="about-bottom-nav-desks">
+          <button type="button" id="about-open-phone-btn" class="btn btn-sm btn-secondary">Open Phone Desk</button>
+          <button type="button" id="about-open-chat-btn" class="btn btn-sm btn-primary">Open Chat Desk</button>
         </div>
-        <div class="home-footer-meta">
-          <span>Created by John Paul Lacaron</span>
-          <span class="meta-dot">&middot;</span>
-          <span>Client-side tools for the workday</span>
-        </div>
-      </footer>
+      </div>
     </section>
 
     <!-- ====================================================================
@@ -4221,9 +4238,15 @@
         <button class="command-item" data-action="open-home" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            <span>Overview & Founder Story</span>
+            <span>Overview &amp; Workstation Home</span>
           </div>
           <kbd class="kbd">H</kbd>
+        </button>
+        <button class="command-item" data-action="open-about" type="button" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>About Me &middot; John Paul Lacaron &amp; Story</span>
+          </div>
         </button>
         <button class="command-item" data-action="switch-phone" role="option">
           <div class="command-item-left">

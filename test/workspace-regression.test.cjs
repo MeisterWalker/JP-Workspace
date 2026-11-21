@@ -5647,14 +5647,22 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
     }
   }
 
-  // 2. Verify required markup IDs and exact alpha-bounds CSS rules exist uniquely
+  // 2. Verify dedicated About Me page separation, highlighted topbar nav, and unique IDs
   for (const id of [
+    'desk-about-btn', 'aboutview', 'home-about-link', 'about-back-home-btn',
+    'about-open-phone-btn', 'about-open-chat-btn',
     'creator-showcase', 'creator-bg-night', 'creator-bg-day', 'creator-portrait-img',
     'creator-cebu-time', 'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
     'creator-contact-btn', 'creator-contact-modal', 'story-details'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
+  const homeSectionSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+  const aboutSectionSlice = html.slice(html.indexOf('<section id="aboutview"'), html.indexOf('<section id="formatview"'));
+  assert.doesNotMatch(homeSectionSlice, /id="creator-showcase"/);
+  assert.match(aboutSectionSlice, /id="creator-showcase"/);
+  assert.match(html, /<button id="desk-about-btn" class="desk-btn desk-btn-highlight"/);
+  assert.match(style, /\.desk-btn-highlight\s*\{/);
   assert.match(style, /\.creator-portrait-img\s*\{[^}]*top:\s*-27\.3%;[^}]*height:\s*161\.6%;/s);
   assert.match(style, /\.creator-sky-orb\s*\{/);
 
@@ -5664,7 +5672,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
     const classes = new Set();
     const attrs = {};
     const node = {
-      id, tagName, hidden: id === 'creator-contact-modal', textContent: '', value: '', href: '',
+      id, tagName, hidden: id === 'creator-contact-modal' || id === 'aboutview', textContent: '', value: '', href: '',
       dataset: {}, attrs, style: {}, children: [],
       classList: {
         add: (...cs) => cs.forEach(c => classes.add(c)),
@@ -5675,6 +5683,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
       setAttribute(k, v) { attrs[k] = String(v); },
       getAttribute(k) { return attrs[k]; },
       focus() { focusTarget = id; },
+      scrollIntoView() { },
       addEventListener() { }
     };
     els[id] = node;
@@ -5682,6 +5691,11 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   };
 
   for (const id of [
+    'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'notesview', 'faqview', 'formatview',
+    'payoffview', 'brandsview', 'payrollview', 'worksheetview', 'usage-panel',
+    'subnav-phone', 'subnav-chat', 'chat-session-bar',
+    'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-about-btn',
+    'desk-mode-label', 'status-current-desk', 'status-current-tool', 'story-details',
     'theme-toggle', 'theme-label', 'creator-showcase', 'creator-cebu-time',
     'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
     'creator-contact-btn', 'creator-contact-modal', 'creator-contact-close',
@@ -5695,8 +5709,45 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   }
 
   const h = loadApp(els);
+  h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
 
-  // 3. Dual Day/Night scene synchronization with workspace theme
+  // 3. Dedicated About Me routing & nav highlight sync
+  h.api.routeTo('chat', 'about');
+  assert.equal(els['homeview'].hidden, true);
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['desk-about-btn'].classList.contains('active'), true);
+  assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'true');
+  assert.equal(els['desk-home-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-chat-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-phone-btn'].classList.contains('active'), false);
+  assert.equal(els['subnav-phone'].hidden, true);
+  assert.equal(els['subnav-chat'].hidden, true);
+  assert.equal(els['chat-session-bar'].hidden, true);
+  assert.equal(els['status-current-desk'].textContent, 'About Me');
+  assert.equal(h.context.location.hash, '#about-me');
+
+  // Switching back to Overview restores #homeview and hides #aboutview
+  h.api.routeTo('chat', 'home');
+  assert.equal(els['homeview'].hidden, false);
+  assert.equal(els['aboutview'].hidden, true);
+  assert.equal(els['desk-about-btn'].classList.contains('active'), false);
+  assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'false');
+
+  // Deep-linking #about-me and #why-built both open dedicated #aboutview via restoreRoute()
+  h.context.location.hash = '#about-me';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['homeview'].hidden, true);
+
+  h.context.location.hash = '#home';
+  h.api.restoreRoute();
+  assert.equal(els['homeview'].hidden, false);
+
+  h.context.location.hash = '#why-built';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+
+  // 4. Dual Day/Night scene synchronization with workspace theme
   assert.equal(h.api.getWorkspaceTheme(), 'light');
   assert.equal(els['creator-showcase'].dataset.scene, 'day');
   assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
@@ -5716,11 +5767,11 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
   assert.equal(els['creator-day-btn'].classList.contains('is-active'), true);
 
-  // 4. Cebu, PH 24-hour PHT clock formatting
+  // 5. Cebu, PH 24-hour PHT clock formatting
   assert.equal(h.api.formatCebuClock(new Date('2026-11-21T16:30:00Z')), '00:30');
   assert.match(els['creator-cebu-time'].textContent, /^\d{2}:\d{2} PHT$/);
 
-  // 5. Contact form validation and accessible modal open/close flow
+  // 6. Contact form validation and accessible modal open/close flow
   const bad = h.api.validateCreatorContactForm({ name: 'J', email: 'not-an-email', message: 'Hi' });
   assert.equal(bad.isValid, false);
   assert.ok(bad.errors.name && bad.errors.email && bad.errors.message);
