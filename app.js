@@ -12635,7 +12635,7 @@ const STORY_COMPARE_MODES = {
     'Digging through spreadsheets for brand phone lines and bank CS numbers'
   ],
   after: [
-    '1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8 Brands',
+    '1 browser tab holds Phone Desk, 4-slot Chat Desk, Bank Lookup, and 8\u00a0Brands',
     'Exact cent-math calculators & hard gates catch missing fields before copy',
     'Zero external servers: customer info stays inside your active tab only'
   ]
