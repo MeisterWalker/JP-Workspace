@@ -5225,3 +5225,231 @@ test('Phone Desk EPIC Notes output revamp supports Formatted/Plain toggle, click
   assert.equal(els['note-progress-pill'].textContent, '3 / 3 complete');
   assert.equal(els['note-progress-pill'].classList.contains('is-complete'), true);
 });
+
+test('Chat Desk UX revamp supports Script/Note/Both tabs, 4-slot isolation, smart drawers, stage tracking, workflow strip, and structured notation preview', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  // Static HTML structure checks across refactored Chat Desk views
+  for (const id of [
+    'chat-workflow-strip', 'chat-wf-step-1', 'chat-wf-step-2', 'chat-wf-step-3',
+    'pay-diff-drawer', 'pay-diff-drawer-pill', 'pay-wrapup-drawer', 'pay-wrapup-summary-pill',
+    'pp-diff-drawer', 'pp-diff-drawer-pill', 'pp-wrapup-drawer', 'pp-wrapup-summary-pill',
+    'quote-structured-preview', 'payoff-structured-preview', 'lt-structured-preview',
+    'lo-structured-preview', 'rescind-structured-preview', 'tu-structured-preview',
+    'fu-structured-preview', 'sp-structured-preview', 'pp-pif-structured-preview'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  for (const dualView of [
+    'quote-view', 'pay-view', 'pending-pif-view',
+    'loan-transfer-view', 'loan-origination-view',
+    'rescind-view', 'top-up-view', 'skip-payment-view'
+  ]) {
+    assert.match(html, new RegExp(`data-chat-pane="${dualView}"[^>]*data-output-tab="script"`), `${dualView} defaults to script tab`);
+  }
+  assert.match(html, /data-chat-pane="follow-up-view"[^>]*data-output-tab="note"/, 'follow-up-view defaults to note view');
+  assert.match(html, /class="format-speaker-pickers"/, 'Five9 Chat Formatter groups speaker pickers cleanly');
+  assert.match(style, /\[data-output-tab="script"\]\s+\.chat-note-panel\s*\{\s*display:\s*none;/s);
+  assert.match(style, /\[data-output-tab="note"\]\s+\.chat-script-panel\s*\{\s*display:\s*none;/s);
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id,
+      tagName,
+      value: '',
+      hidden: false,
+      disabled: false,
+      open: false,
+      textContent: '',
+      innerHTML: '',
+      className: '',
+      dataset: {},
+      children: [],
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      scrollTo() { },
+      focus() { },
+      addEventListener(type, fn) {
+        if (!listeners[type]) listeners[type] = [];
+        listeners[type].push(fn);
+      },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('chat-session-tabs', 'DIV');
+  makeNode('chat-workflow-strip', 'DIV');
+  makeNode('chat-wf-step-1', 'BUTTON');
+  makeNode('chat-wf-step-2', 'BUTTON');
+  makeNode('chat-wf-step-3', 'BUTTON');
+  makeNode('chat-wf-step-1-meta', 'SPAN');
+  makeNode('chat-wf-step-2-meta', 'SPAN');
+  makeNode('chat-wf-step-3-meta', 'SPAN');
+
+  makeNode('pay-view', 'DIV');
+  makeNode('quote-view', 'DIV', { hidden: true });
+  makeNode('follow-up-view', 'DIV', { hidden: true });
+  makeNode('quote-tab', 'BUTTON');
+  makeNode('pay-tab', 'BUTTON');
+  els['pay-tab'].classList.add('active');
+  makeNode('pay-brand', 'SELECT', { value: 'Minto Money' });
+  makeNode('pay-name', 'INPUT', { value: '' });
+  makeNode('pay-amount', 'INPUT', { value: '$' });
+  makeNode('pay-epicamount', 'INPUT', { value: '$' });
+  makeNode('pay-authdate', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-date', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-lastfour', 'INPUT', { value: '' });
+  makeNode('pay-phone', 'INPUT', { value: '(844) 456-4686' });
+  makeNode('pay-method', 'SELECT', { value: 'ACH' });
+  makeNode('pay-dc-dispute', 'SELECT', { value: 'NA' });
+  makeNode('pay-ach-policy', 'SELECT', { value: 'NA' });
+  makeNode('pay-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('pay-pending', 'SELECT', { value: 'NA' });
+  makeNode('pay-authemail', 'SELECT', { value: 'Y' });
+  makeNode('pay-originterest', 'INPUT', { value: '$' });
+  makeNode('pay-debit-checks-wrap', 'DIV', { hidden: false });
+  makeNode('pay-diff-drawer', 'DETAILS', { open: false });
+  makeNode('pay-diff-drawer-pill', 'SPAN');
+  makeNode('pay-wrapup-drawer', 'DETAILS', { open: false });
+  makeNode('pay-wrapup-summary-pill', 'SPAN');
+  makeNode('payoff-notation-output', 'TEXTAREA');
+  makeNode('payoff-structured-preview', 'DIV');
+  makeNode('copy-payoff-notation', 'BUTTON');
+  makeNode('payoff-notation-blocker-banner', 'DIV');
+  makeNode('payoff-notation-status', 'DIV');
+  makeNode('response-clear', 'BUTTON');
+
+  makeNode('pp-method', 'SELECT', { value: '' });
+  makeNode('pp-dc-dispute', 'SELECT', { value: 'NA' });
+  makeNode('pp-ach-policy', 'SELECT', { value: 'NA' });
+  makeNode('pp-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('pp-pending-notify', 'SELECT', { value: 'Y' });
+  makeNode('pp-authemail', 'SELECT', { value: 'Y' });
+  makeNode('pp-diff-drawer', 'DETAILS', { open: false });
+  makeNode('pp-diff-drawer-pill', 'SPAN');
+  makeNode('pp-wrapup-drawer', 'DETAILS', { open: false });
+  makeNode('pp-wrapup-summary-pill', 'SPAN');
+
+  const payPaneNode = makeNode('', 'DIV', { dataset: { chatPane: 'pay-view', outputTab: 'script' } });
+  const scriptTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'script' }, attrs: {} });
+  scriptTabBtn.classList.add('active');
+  const noteTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'note' }, attrs: {} });
+  const bothTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'both' }, attrs: {} });
+  const plainWrap = makeNode('', 'DIV', { hidden: true });
+  const formattedBtn = makeNode('', 'BUTTON', { dataset: { notationMode: 'formatted' } });
+  formattedBtn.classList.add('active');
+  const plainBtn = makeNode('', 'BUTTON', { dataset: { notationMode: 'plain' } });
+  const stageBadge = makeNode('', 'SPAN', { hidden: true });
+  const stageGroup = makeNode('', 'DIV', { hidden: false });
+  const stageCard = makeNode('', 'DIV', {
+    dataset: { stageKey: 'copy-question' },
+    parentElement: stageGroup,
+    querySelector: sel => (sel === '.stage-copied-badge' ? stageBadge : null)
+  });
+
+  const selectorMap = {
+    '[data-chat-pane="pay-view"]': [payPaneNode],
+    '.chat-output-tab[data-pane-target="pay-view"]': [scriptTabBtn, noteTabBtn, bothTabBtn],
+    '.chat-structured-preview': [els['payoff-structured-preview']],
+    '.chat-notation-plain-wrap': [plainWrap],
+    '.chat-notation-mode-toggle .note-mode-btn': [formattedBtn, plainBtn],
+    '.stage-card[data-stage-key]': [stageCard]
+  };
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.querySelectorAll = sel => selectorMap[sel] || [];
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // 1. Default output tab is 'script', switches across 'note' / 'both' / 'script', and isolates across 4 chat slots
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+  assert.equal(h.api.getChatOutputTab('follow-up-view'), 'note');
+
+  h.api.setChatOutputTab('pay-view', 'note');
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'note');
+  assert.equal(payPaneNode.dataset.outputTab, 'note');
+  assert.equal(noteTabBtn.classList.contains('active'), true);
+
+  h.api.markChatStageCopied('copy-question');
+  h.api.switchChatSlot(1);
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+  assert.equal(payPaneNode.dataset.outputTab, 'script');
+
+  h.api.switchChatSlot(0);
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'note');
+  assert.equal(stageCard.classList.contains('is-stage-copied'), true);
+  assert.equal(stageBadge.hidden, false);
+
+  // 2. Smart drawers auto-open on Debit Card and non-zero Processing Amount Difference, and reset cleanly
+  assert.equal(els['pay-wrapup-drawer'].open, false);
+  els['pay-method'].value = 'Debit Card';
+  h.context.updatePayoffNotation();
+  assert.equal(els['pay-wrapup-drawer'].open, true);
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
+  assert.match(els['pay-wrapup-summary-pill'].textContent, /Debit checks/);
+
+  els['pay-amount'].value = '$500.00';
+  els['pay-epicamount'].value = '$515.00';
+  h.context.updatePayoffNotation();
+  assert.equal(els['pay-diff-drawer'].open, true);
+  assert.equal(els['pay-diff-drawer-pill'].textContent, 'Diff: +$15.00');
+  assert.equal(els['chat-wf-step-3-meta'].textContent, 'Ready to copy');
+
+  // Follow Up view hides Step 2 in the workflow strip
+  h.api.setChatActiveScript('follow-up');
+  assert.equal(els['chat-wf-step-2'].hidden, true);
+  h.api.setChatActiveScript('payoff-pif');
+  assert.equal(els['chat-wf-step-2'].hidden, false);
+
+  // 3. Formatted/Plain notation toggle & structured preview Pending/Completed states
+  createdNodes.length = 0;
+  els['pay-amount'].value = '$';
+  h.context.updatePayoffNotation();
+  assert.ok(createdNodes.some(n => n.className === 'note-preview-pending-btn'));
+
+  els['pay-amount'].value = '$500.00';
+  h.context.updatePayoffNotation();
+  assert.ok(createdNodes.some(n => n.className === 'note-preview-row'));
+
+  h.api.setChatNotationPreviewMode('plain');
+  assert.equal(els['payoff-structured-preview'].hidden, true);
+  assert.equal(plainWrap.hidden, false);
+  assert.equal(plainBtn.classList.contains('active'), true);
+
+  h.api.setChatNotationPreviewMode('formatted');
+  assert.equal(els['payoff-structured-preview'].hidden, false);
+  assert.equal(plainWrap.hidden, true);
+
+  // Clear Details resets drawers, stage copied status, and tab back to clean slot
+  els['response-clear'].onclick();
+  assert.equal(els['pay-diff-drawer'].open, false);
+  assert.equal(els['pay-wrapup-drawer'].open, false);
+  assert.equal(els['pay-diff-drawer-pill'].textContent, '$0.00 (Match)');
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+});
