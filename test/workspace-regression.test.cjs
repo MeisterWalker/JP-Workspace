@@ -2504,10 +2504,13 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
     'home-replay-boot-btn', 'home-interactive-demo', 'home-demo-tabs', 'home-demo-option-btn',
     'home-demo-caption', 'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
     'story-compare-card', 'story-compare-before', 'story-compare-after', 'story-compare-list',
-    'story-chapters', 'story-chapter-spotlight', 'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
+    'story-chapters', 'story-carousel-prev', 'story-carousel-next', 'story-carousel-counter',
+    'story-chapter-spotlight', 'story-carousel-viewport', 'story-carousel-track', 'story-carousel-dots',
+    'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
+  assert.equal((html.match(/data-story-slide="/g) || []).length, 4, 'Carousel must contain all 4 story slide cards');
   assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
   assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
   assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);
@@ -2531,10 +2534,15 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   const makeNode = (id, tagName = 'DIV') => {
     const classes = new Set();
     const attrs = {};
+    const styleProps = {};
     const node = {
       id, tagName, hidden: false, textContent: '', innerHTML: '',
       value: '', children: [], dataset: {},
-      style: { width: '' },
+      style: {
+        width: '',
+        setProperty(k, v) { styleProps[k] = String(v); },
+        getPropertyValue(k) { return styleProps[k] || ''; }
+      },
       classList: {
         add: (...cs) => cs.forEach(c => classes.add(c)),
         remove: (...cs) => cs.forEach(c => classes.delete(c)),
@@ -2556,6 +2564,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
     'home-replay-boot-btn', 'home-demo-tag', 'home-demo-option-btn', 'home-demo-caption',
     'home-demo-convo', 'home-demo-status', 'home-demo-launch-btn',
     'story-compare-before', 'story-compare-after', 'story-compare-list',
+    'story-carousel-prev', 'story-carousel-next', 'story-carousel-counter', 'story-carousel-viewport',
     'story-chapter-title', 'story-chapter-metric', 'story-chapter-detail'
   ]) {
     makeNode(id);
@@ -2569,6 +2578,16 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   selectorNodes['#story-chapters [data-story-chapter]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
     const n = makeNode(`ch-${c}`, 'BUTTON');
     n.dataset.storyChapter = c;
+    return n;
+  });
+  selectorNodes['#story-carousel-track [data-story-slide]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
+    const n = makeNode(`slide-${c}`, 'ARTICLE');
+    n.dataset.storySlide = c;
+    return n;
+  });
+  selectorNodes['#story-carousel-dots [data-story-dot]'] = ['bottleneck', 'spark', 'system', 'impact'].map(c => {
+    const n = makeNode(`dot-${c}`, 'BUTTON');
+    n.dataset.storyDot = c;
     return n;
   });
   selectorNodes['#boot-steps-list [data-boot-step]'] = ['0', '1', '2', '3'].map(i => {
@@ -2630,12 +2649,27 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   api.setHomeDemoMode('notes', true);
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Customer FAQs');
 
-  // Interactive Founder Story chapters & workflow comparison
+  // Interactive Founder Story horizontal carousel & workflow comparison
+  assert.equal(els['story-carousel-counter'].textContent, '01 / 04');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '0');
   api.setStoryChapter('spark');
   assert.equal(els['story-chapter-metric'].textContent, 'Zero server uploads');
   assert.equal(selectorNodes['#story-chapters [data-story-chapter]'][1].getAttribute('aria-selected'), 'true');
-  api.setStoryChapter('system');
+  assert.equal(selectorNodes['#story-carousel-track [data-story-slide]'][1].classList.contains('is-active'), true);
+  assert.equal(selectorNodes['#story-carousel-dots [data-story-dot]'][1].classList.contains('is-active'), true);
+  assert.equal(els['story-carousel-counter'].textContent, '02 / 04');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '1');
+
+  assert.equal(api.stepStoryChapter(1), 'system');
   assert.equal(els['story-chapter-metric'].textContent, '8 brands & 62 notes');
+  assert.equal(els['story-carousel-counter'].textContent, '03 / 04');
+
+  assert.equal(api.stepStoryChapter(1), 'impact');
+  assert.equal(els['story-carousel-counter'].textContent, '04 / 04');
+  assert.equal(api.stepStoryChapter(1), 'bottleneck');
+  assert.equal(els['story-carousel-counter'].textContent, '01 / 04');
+  assert.equal(api.stepStoryChapter(-1), 'impact');
+  assert.equal(els['story-carousel-viewport'].style.getPropertyValue('--slide-index'), '3');
 
   api.setStoryCompareMode('before');
   assert.equal(els['story-compare-before'].getAttribute('aria-pressed'), 'true');

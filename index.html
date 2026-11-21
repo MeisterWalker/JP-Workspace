@@ -689,18 +689,105 @@
             </div>
           </div>
           <div class="home-story-body">
-            <div class="story-chapters" id="story-chapters" role="tablist" aria-label="John Paul story chapters">
-              <button type="button" class="story-chapter-btn active" data-story-chapter="bottleneck" role="tab" aria-selected="true">01. Queue Bottleneck</button>
-              <button type="button" class="story-chapter-btn" data-story-chapter="spark" role="tab" aria-selected="false">02. First Browser Tool</button>
-              <button type="button" class="story-chapter-btn" data-story-chapter="system" role="tab" aria-selected="false">03. Unified 8-Brand Hub</button>
-              <button type="button" class="story-chapter-btn" data-story-chapter="impact" role="tab" aria-selected="false">04. Built for Every Agent</button>
-            </div>
-            <div class="story-chapter-spotlight" id="story-chapter-spotlight" aria-live="polite">
-              <div class="story-chapter-top">
-                <h3 id="story-chapter-title">Juggling high-volume chats, calls, and portals at once</h3>
-                <span class="story-chapter-metric" id="story-chapter-metric">4+ concurrent queues</span>
+            <div class="story-carousel-header">
+              <div class="story-chapters" id="story-chapters" role="tablist" aria-label="John Paul story chapters">
+                <button type="button" class="story-chapter-btn active" data-story-chapter="bottleneck" role="tab" aria-selected="true">01. Queue Bottleneck</button>
+                <button type="button" class="story-chapter-btn" data-story-chapter="spark" role="tab" aria-selected="false">02. First Browser Tool</button>
+                <button type="button" class="story-chapter-btn" data-story-chapter="system" role="tab" aria-selected="false">03. Unified 8-Brand Hub</button>
+                <button type="button" class="story-chapter-btn" data-story-chapter="impact" role="tab" aria-selected="false">04. Built for Every Agent</button>
               </div>
-              <p id="story-chapter-detail">During peak shifts, handling multiple Five9 chats or back-to-back phone calls meant bouncing between EpicLoan, DecisionLogic statements, Notepad scratchpads, and stale docs on limited shift hardware.</p>
+              <div class="story-carousel-nav" aria-label="Story chapter navigation">
+                <button type="button" id="story-carousel-prev" class="story-nav-btn" aria-label="Previous chapter">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <span id="story-carousel-counter" class="story-carousel-counter" aria-hidden="true">01 / 04</span>
+                <button type="button" id="story-carousel-next" class="story-nav-btn" aria-label="Next chapter">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="story-carousel-stage" id="story-chapter-spotlight" tabindex="0" aria-live="polite" aria-roledescription="carousel" aria-label="JP Workspace build chapters">
+              <div class="sr-only">
+                <span id="story-chapter-title">Juggling high-volume chats, calls, and portals at once</span>
+                <span id="story-chapter-metric">4+ concurrent queues</span>
+                <span id="story-chapter-detail">During peak shifts, handling multiple Five9 chats or back-to-back phone calls meant bouncing between EpicLoan, DecisionLogic statements, Notepad scratchpads, and stale docs on limited shift hardware.</span>
+              </div>
+
+              <div class="story-carousel-viewport" id="story-carousel-viewport">
+                <div class="story-carousel-track" id="story-carousel-track">
+                  <article class="story-slide is-active" data-story-slide="bottleneck" data-slide-idx="0" role="button" tabindex="0" aria-current="true">
+                    <div class="story-slide-head">
+                      <span class="story-slide-badge">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                        <span>Chapter 01</span>
+                      </span>
+                      <span class="story-chapter-metric">4+ concurrent queues</span>
+                    </div>
+                    <h3 class="story-slide-title">Juggling high-volume chats, calls, and portals at once</h3>
+                    <p class="story-slide-detail">During peak shifts, handling multiple Five9 chats or back-to-back phone calls meant bouncing between EpicLoan, DecisionLogic statements, Notepad scratchpads, and stale docs on limited shift hardware.</p>
+                    <div class="story-slide-foot">
+                      <span class="story-slide-tag">Queue Bottleneck</span>
+                      <span class="story-slide-action" aria-hidden="true"></span>
+                    </div>
+                  </article>
+
+                  <article class="story-slide" data-story-slide="spark" data-slide-idx="1" role="button" tabindex="0" aria-current="false">
+                    <div class="story-slide-head">
+                      <span class="story-slide-badge">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>Chapter 02</span>
+                      </span>
+                      <span class="story-chapter-metric">Zero server uploads</span>
+                    </div>
+                    <h3 class="story-slide-title">A single-file browser utility built between live queues</h3>
+                    <p class="story-slide-detail">To cut dead air without risking customer privacy, John Paul wrote pure HTML and JavaScript tools that run entirely inside one browser tab: formatting Five9 transcripts cleanly without leaving the queue.</p>
+                    <div class="story-slide-foot">
+                      <span class="story-slide-tag">First Browser Tool</span>
+                      <span class="story-slide-action" aria-hidden="true"></span>
+                    </div>
+                  </article>
+
+                  <article class="story-slide" data-story-slide="system" data-slide-idx="2" role="button" tabindex="0" aria-current="false">
+                    <div class="story-slide-head">
+                      <span class="story-slide-badge">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+                        <span>Chapter 03</span>
+                      </span>
+                      <span class="story-chapter-metric">8 brands &amp; 62 notes</span>
+                    </div>
+                    <h3 class="story-slide-title">Scaling to dual desks, 8 brands, and guarded calculations</h3>
+                    <p class="story-slide-detail">Each recurring pain point became a guarded workflow: exact integer-cent PIF fee calculators, U.S. business-day date checks skipping federal holidays, 4 isolated Chat Desk tabs, 23 verbatim Customer FAQs, and 183 U.S. bank lines.</p>
+                    <div class="story-slide-foot">
+                      <span class="story-slide-tag">Unified 8-Brand Hub</span>
+                      <span class="story-slide-action" aria-hidden="true"></span>
+                    </div>
+                  </article>
+
+                  <article class="story-slide" data-story-slide="impact" data-slide-idx="3" role="button" tabindex="0" aria-current="false">
+                    <div class="story-slide-head">
+                      <span class="story-slide-badge">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        <span>Chapter 04</span>
+                      </span>
+                      <span class="story-chapter-metric">1-click accuracy</span>
+                    </div>
+                    <h3 class="story-slide-title">Shared with the floor so every agent works with confidence</h3>
+                    <p class="story-slide-detail">Required-field blockers stop incomplete notes before copying, Ctrl+K jumps across desks in milliseconds, and every shift runs lighter so representatives focus on the customer instead of fighting tabs.</p>
+                    <div class="story-slide-foot">
+                      <span class="story-slide-tag">Built for Every Agent</span>
+                      <span class="story-slide-action" aria-hidden="true"></span>
+                    </div>
+                  </article>
+                </div>
+              </div>
+
+              <div class="story-carousel-dots" id="story-carousel-dots" role="group" aria-label="Chapter slides">
+                <button type="button" class="story-dot is-active" data-story-dot="bottleneck" aria-label="Go to chapter 1: Queue Bottleneck" aria-pressed="true"></button>
+                <button type="button" class="story-dot" data-story-dot="spark" aria-label="Go to chapter 2: First Browser Tool" aria-pressed="false"></button>
+                <button type="button" class="story-dot" data-story-dot="system" aria-label="Go to chapter 3: Unified 8-Brand Hub" aria-pressed="false"></button>
+                <button type="button" class="story-dot" data-story-dot="impact" aria-label="Go to chapter 4: Built for Every Agent" aria-pressed="false"></button>
+              </div>
             </div>
             <p class="story-lead">
               JP Workspace was built by <strong>John Paul Lacaron</strong>, driven by a habit of spotting redundant, repetitive tasks in customer service and loan processing and turning them into smoother workflows.
