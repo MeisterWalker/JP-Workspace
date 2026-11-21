@@ -2015,7 +2015,7 @@ test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outb
   assert.equal((view.match(/name="ws-action"/g) || []).length, 11);
   assert.match(view, /<legend>Next action<\/legend>/);
   assert.match(view, /id="ws-back"[^>]*disabled/);
-  assert.match(view, /id="ws-next"[^>]*disabled/);
+  assert.match(view, /id="ws-next"/);
   assert.match(view, /id="ws-finish"/);
   assert.match(view, /id="ws-status"[^>]*aria-live="polite"/);
 
@@ -2075,10 +2075,13 @@ test('Five9 Worksheet routes via Phone Desk tab and #five9-worksheet hash withou
   assert.equal(els['tab-phone-worksheet'].classList.contains('active'), true);
 });
 
-test('Five9 Worksheet Next is gated on a disposition and routes Customer FAQs to Phone Desk', () => {
+test('Five9 Worksheet Next advances directly or runs selected disposition and routes Customer FAQs to Phone Desk', () => {
   const { api, els, radios } = loadWorksheetHarness();
   api.updateFive9Worksheet();
-  assert.equal(els['ws-next'].disabled, true, 'Next disabled until a disposition is chosen');
+  assert.equal(els['ws-next'].disabled, false, 'Next enabled on step 1 for direct progression');
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 2);
+  api.setWorksheetStep(1);
   radios.find(r => r.value === 'wire-transfer').checked = true;
   api.updateFive9Worksheet();
   assert.equal(els['ws-next'].disabled, false);
@@ -2142,7 +2145,7 @@ test('Five9 Worksheet persists only the agent name, switches Inbound/Outbound mo
   assert.equal(els['ws-verify-name'].checked, false);
   assert.equal(els['ws-verify-ssn'].checked, false);
   assert.equal(radios[0].checked, false);
-  assert.equal(els['ws-next'].disabled, true);
+  assert.equal(els['ws-next'].disabled, false);
   assert.equal(els['ws-agent-name'].value, 'Jane', 'agent name kept after Finish');
   assert.equal(els['ws-verify-progress'].textContent, '0/4 verified');
 });
@@ -2910,7 +2913,7 @@ test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeho
   assert.equal(els['ws-step-counter'].textContent, '(3/108)');
   assert.equal(els['ws-step-title'].textContent, 'Initial Loan Verification Questions');
   assert.equal(els['ws-step-3-panel'].hidden, false);
-  assert.equal(els['ws-next'].disabled, true, 'Step 3 Next disabled until disposition chosen');
+  assert.equal(els['ws-next'].disabled, false, 'Step 3 Next enabled for direct progression');
 
   allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = true;
   api.updateFive9Worksheet();

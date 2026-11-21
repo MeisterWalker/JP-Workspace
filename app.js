@@ -10022,10 +10022,10 @@ function updateFive9Worksheet() {
     $('ws-verify-progress').textContent = `${verified}/${FIVE9_WS_VERIFY_IDS.length} verified`;
   }
   if ($('ws-back')) $('ws-back').disabled = worksheetStep <= 1;
-  if ($('ws-top-prev')) $('ws-top-prev').disabled = worksheetStep <= 1;
+  const stepIdx = FIVE9_WORKSHEET_STEPS.findIndex(s => s.step === worksheetStep);
+  const hasNextStep = stepIdx >= 0 && stepIdx < FIVE9_WORKSHEET_STEPS.length - 1;
   const hasAction = Boolean(getCheckedWorksheetAction(worksheetStep));
-  if ($('ws-next')) $('ws-next').disabled = !hasAction;
-  if ($('ws-top-next')) $('ws-top-next').disabled = !hasAction;
+  if ($('ws-next')) $('ws-next').disabled = !(hasAction || hasNextStep);
   if ($('ws-agent-name')) {
     try { localStorage.setItem(FIVE9_WS_AGENT_KEY, values.agentName.trim()); } catch { }
   }
@@ -10119,7 +10119,6 @@ function resetFive9Worksheet() {
     });
   });
   updateFive9Worksheet();
-  if ($('ws-next')) $('ws-next').disabled = true;
   return setWorksheetStatus('Worksheet reset.');
 }
 
@@ -10153,9 +10152,19 @@ function initFive9Worksheet() {
   if ($('ws-mode-inbound')) $('ws-mode-inbound').onclick = () => setWorksheetMode('inbound');
   if ($('ws-mode-outbound')) $('ws-mode-outbound').onclick = () => setWorksheetMode('outbound');
   if ($('ws-back')) $('ws-back').onclick = () => stepBackWorksheet();
-  if ($('ws-top-prev')) $('ws-top-prev').onclick = () => stepBackWorksheet();
-  if ($('ws-next')) $('ws-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
-  if ($('ws-top-next')) $('ws-top-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
+  if ($('ws-next')) {
+    $('ws-next').onclick = () => {
+      const checked = getCheckedWorksheetAction();
+      if (checked) return handleWorksheetAction(checked);
+      const idx = FIVE9_WORKSHEET_STEPS.findIndex(s => s.step === worksheetStep);
+      if (idx >= 0 && idx < FIVE9_WORKSHEET_STEPS.length - 1) {
+        const nextCfg = FIVE9_WORKSHEET_STEPS[idx + 1];
+        setWorksheetStep(nextCfg.step);
+        return setWorksheetStatus(`Advanced to ${nextCfg.counter} ${nextCfg.title}.`);
+      }
+      return setWorksheetStatus('Choose a next action first.');
+    };
+  }
   if ($('ws-finish')) $('ws-finish').onclick = () => resetFive9Worksheet();
   if ($('ws-copy-greeting')) {
     $('ws-copy-greeting').onclick = async () => {
