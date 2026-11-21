@@ -10179,22 +10179,64 @@ function getWsMiniState(noteId) {
 
 function populateWsMiniNoteSelect(filterText = '') {
   const sel = $('ws-mini-note-select');
-  if (!sel) return;
+  const resultsEl = $('ws-mini-search-results');
   const q = String(filterText || '').trim().toLowerCase();
-  const list = availableEpicNotes.filter(n => {
-    if (!q) return true;
-    return n.title.toLowerCase().includes(q)
-      || (n.category || '').toLowerCase().includes(q)
-      || (n.aliases || []).some(a => a.toLowerCase().includes(q));
-  });
-  sel.innerHTML = '';
-  sel.add?.(new Option('Select a process or issue...', ''));
-  list.forEach(n => {
-    sel.add?.(new Option(`${n.title} (${n.category})`, n.id));
-  });
-  if (wsMiniNoteId && list.some(n => n.id === wsMiniNoteId)) {
-    sel.value = wsMiniNoteId;
+  const list = availableEpicNotes
+    .filter(n => {
+      if (!q) return true;
+      return n.title.toLowerCase().includes(q)
+        || (n.category || '').toLowerCase().includes(q)
+        || (n.aliases || []).some(a => a.toLowerCase().includes(q));
+    })
+    .sort((a, b) => (q ? scoreNoteSearch(b, q) - scoreNoteSearch(a, q) : 0));
+
+  if (sel) {
+    sel.innerHTML = '';
+    const defaultLabel = q
+      ? (list.length ? `${list.length} matching process${list.length === 1 ? '' : 'es'}...` : 'No matching processes')
+      : 'Select a process or issue...';
+    sel.add?.(new Option(defaultLabel, ''));
+    list.forEach(n => {
+      sel.add?.(new Option(`${n.title} (${n.category})`, n.id));
+    });
+    if (wsMiniNoteId && list.some(n => n.id === wsMiniNoteId)) {
+      sel.value = wsMiniNoteId;
+    }
   }
+
+  if (resultsEl) {
+    resultsEl.innerHTML = '';
+    if (!q) {
+      resultsEl.hidden = true;
+    } else {
+      resultsEl.hidden = false;
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ws-mini-search-empty';
+        empty.textContent = `No processes match "${String(filterText).trim()}".`;
+        resultsEl.appendChild(empty);
+      } else {
+        list.slice(0, 12).forEach(n => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'ws-mini-search-item';
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = n.title;
+          const catSpan = document.createElement('span');
+          catSpan.className = 'ws-mini-search-cat';
+          catSpan.textContent = n.category;
+          item.appendChild(titleSpan);
+          item.appendChild(catSpan);
+          item.onclick = () => {
+            selectWsMiniNote(n.id);
+            resultsEl.hidden = true;
+          };
+          resultsEl.appendChild(item);
+        });
+      }
+    }
+  }
+  return list;
 }
 
 function updateWsMiniNoteOutput() {
@@ -10429,6 +10471,16 @@ function initFive9MiniNotation() {
   populateWsMiniNoteSelect('');
   if ($('ws-mini-note-search')) {
     $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
+    $('ws-mini-note-search').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const matches = populateWsMiniNoteSelect(e.target.value);
+        if (matches && matches.length) {
+          e.preventDefault?.();
+          selectWsMiniNote(matches[0].id);
+          if ($('ws-mini-search-results')) $('ws-mini-search-results').hidden = true;
+        }
+      }
+    });
   }
   if ($('ws-mini-note-select')) {
     $('ws-mini-note-select').addEventListener('change', e => selectWsMiniNote(e.target.value));

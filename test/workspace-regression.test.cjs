@@ -4975,7 +4975,7 @@ test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mi
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'ws-campaign-label', 'ws-notation-dock', 'ws-mini-quick-chips',
-    'ws-mini-note-search', 'ws-mini-note-select', 'ws-mini-note-fields',
+    'ws-mini-note-search', 'ws-mini-search-results', 'ws-mini-note-select', 'ws-mini-note-fields',
     'ws-mini-note-output', 'ws-mini-note-copy', 'ws-mini-note-clear', 'ws-mini-open-full'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
@@ -5029,6 +5029,7 @@ test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mi
   makeNode('ws-brand', 'SELECT');
   makeNode('ws-campaign-label', 'SPAN');
   makeNode('ws-mini-note-search', 'INPUT');
+  makeNode('ws-mini-search-results', 'DIV');
   makeNode('ws-mini-note-select', 'SELECT');
   makeNode('ws-mini-note-fields', 'DIV');
   makeNode('ws-mini-note-output', 'TEXTAREA');
@@ -5045,6 +5046,15 @@ test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mi
 
   h.api.setWorksheetMode('outbound');
   assert.equal(els['ws-campaign-label'].textContent, 'Worksheet : Minto Money (Outbound)');
+
+  // Typing in search box reveals clickable matching results and selects on click
+  els['ws-mini-note-search'].value = 'Ghost';
+  fire(els['ws-mini-note-search'], 'input');
+  assert.equal(els['ws-mini-search-results'].hidden, false);
+  assert.ok(els['ws-mini-search-results'].children.some(b => b.children.some(s => s.textContent === 'GHOST CALL')));
+  els['ws-mini-search-results'].children[0].onclick();
+  assert.equal(els['ws-mini-search-results'].hidden, true);
+  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n/);
 
   // Select PAY IN FULL in mini notation pad
   h.api.selectWsMiniNote('note-pay-in-full');
