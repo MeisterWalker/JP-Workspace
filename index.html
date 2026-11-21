@@ -151,7 +151,7 @@
       </button>
 
       <div class="customize-menu" id="customize-menu">
-        <button id="customize-toggle" class="customize-toggle-btn" type="button" aria-expanded="false" aria-controls="customize-popover" aria-label="Customize color theme and font" title="Customize color theme and font">
+        <button id="customize-toggle" class="customize-toggle-btn" type="button" aria-expanded="false" aria-controls="customize-popover" aria-label="Customize color theme, font, and density" title="Customize color theme, font, and density">
           <span class="palette-picker-dot" id="palette-swatch" aria-hidden="true"></span>
           <span class="font-picker-icon" aria-hidden="true">Aa</span>
           <span class="customize-toggle-label">Style</span>
@@ -182,6 +182,14 @@
                 <option value="arial">Arial</option>
                 <option value="times">Times New Roman</option>
               </select>
+            </div>
+          </div>
+
+          <div class="customize-section">
+            <span class="customize-label" id="density-label">Layout Density</span>
+            <div class="density-toggle" id="density-toggle" role="group" aria-labelledby="density-label">
+              <button id="density-comfortable-btn" class="density-btn active" type="button" data-density-choice="comfortable" aria-pressed="true">Comfortable</button>
+              <button id="density-compact-btn" class="density-btn" type="button" data-density-choice="compact" aria-pressed="false">Compact</button>
             </div>
           </div>
         </div>
@@ -710,6 +718,10 @@
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
                   <span>Back to Browse</span>
                 </button>
+                <button class="btn btn-sm btn-ghost note-pin-btn" id="note-pin-active-btn" type="button" aria-pressed="false" title="Pin this template to Favorites" hidden>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span id="note-pin-active-label">Pin</span>
+                </button>
                 <button class="btn btn-sm btn-ghost" id="notes-paste-epicloan" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
                   <span>Paste EpicLoan</span>
@@ -764,6 +776,20 @@
                 <button class="notes-quick-pill" type="button" data-note-id="note-top-up-agent-portal">TOP UP - Agent Portal</button>
                 <button class="notes-quick-pill" type="button" data-note-id="note-rescind-processed">RESCIND PROCESSED</button>
                 <button class="notes-quick-pill" type="button" data-note-id="note-general-questions">GENERAL QUESTIONS</button>
+              </div>
+              <div class="notes-smart-bar" id="notes-smart-bar" aria-label="Pinned, recent, and team popular templates">
+                <div class="notes-smart-row" id="notes-pinned-row">
+                  <span class="notes-smart-label">Pinned:</span>
+                  <div class="notes-smart-list" id="notes-pinned-list"></div>
+                </div>
+                <div class="notes-smart-row" id="notes-recent-row" hidden>
+                  <span class="notes-smart-label">Recent:</span>
+                  <div class="notes-smart-list" id="notes-recent-list"></div>
+                </div>
+                <div class="notes-smart-row" id="notes-trending-row">
+                  <span class="notes-smart-label" id="notes-trending-label">Team Most Used:</span>
+                  <div class="notes-smart-list" id="notes-trending-list"></div>
+                </div>
               </div>
             </div>
             <div class="notes-browse-grid" id="notes-browse-grid">
@@ -3836,7 +3862,13 @@
                 <h3 class="ws-notation-dock-title">Quick Notation Pad</h3>
                 <p class="ws-notation-dock-sub">Pick an issue or process to auto-build &amp; copy EpicLoan notes</p>
               </div>
-              <button id="ws-mini-open-full" class="btn btn-sm btn-ghost" type="button" title="Open selected template in full Phone Desk EPIC Notes">Full View</button>
+              <div class="ws-mini-head-actions">
+                <button id="ws-mini-pin-btn" class="btn btn-sm btn-ghost note-pin-btn" type="button" aria-pressed="false" title="Pin selected template to Favorites" hidden>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span id="ws-mini-pin-label">Pin</span>
+                </button>
+                <button id="ws-mini-open-full" class="btn btn-sm btn-ghost" type="button" title="Open selected template in full Phone Desk EPIC Notes">Full View</button>
+              </div>
             </div>
 
             <div class="ws-mini-quick-chips" id="ws-mini-quick-chips" aria-label="Common call processes">
@@ -3846,6 +3878,7 @@
               <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-ghost-call">Ghost Call</button>
               <button class="btn btn-sm ws-mini-chip" type="button" data-template-key="note-additional-notes">Additional Notes</button>
             </div>
+            <div class="ws-mini-personal-chips" id="ws-mini-personal-chips" hidden aria-label="Pinned and popular call templates"></div>
 
             <div class="ws-mini-picker">
               <input id="ws-mini-note-search" type="search" placeholder="Search processes (e.g. Pay Off, Reschedule, Ghost)..." autocomplete="off" aria-label="Filter processes for mini notation">

@@ -7603,3 +7603,312 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     gap: 4px;
   }
 }
+
+/* ==========================================================================
+   COMPACT DENSITY PREFERENCE (CUSTOMIZE POPOVER & COMPACT MODE)
+   ========================================================================== */
+
+.density-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.density-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.density-btn:hover {
+  color: var(--text-primary);
+}
+
+.density-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.density-btn.active {
+  background: var(--accent);
+  color: var(--accent-text, #ffffff);
+}
+
+:root[data-density="compact"] .topbar {
+  height: 46px;
+}
+
+:root[data-density="compact"] .subnav {
+  height: 36px;
+}
+
+:root[data-density="compact"] .main-content {
+  padding: 10px 14px;
+}
+
+:root[data-density="compact"] .chat-session-bar {
+  padding: 3px 14px;
+}
+
+:root[data-density="compact"] .chat-workflow-strip {
+  padding: 4px 8px;
+}
+
+:root[data-density="compact"] .chat-wf-step {
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+:root[data-density="compact"] .prompter-grid {
+  gap: 12px;
+}
+
+:root[data-density="compact"] .card-header {
+  padding: 9px 14px;
+}
+
+:root[data-density="compact"] .card-body {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+:root[data-density="compact"] .form-row {
+  gap: 10px;
+}
+
+:root[data-density="compact"] .form-group {
+  gap: 4px;
+}
+
+:root[data-density="compact"] .form-group input,
+:root[data-density="compact"] .form-group select,
+:root[data-density="compact"] select.dynamic-select {
+  height: 32px;
+  font-size: 12.5px;
+}
+
+:root[data-density="compact"] .chat-drawer-summary {
+  padding: 7px 10px;
+}
+
+:root[data-density="compact"] .chat-drawer-body {
+  padding: 10px;
+  gap: 8px;
+}
+
+:root[data-density="compact"] #payoffview .stage-card {
+  padding: 9px 12px;
+  gap: 6px;
+}
+
+:root[data-density="compact"] #payoffview .note-preview-row,
+:root[data-density="compact"] #notesview .note-preview-row {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+:root[data-density="compact"] .notes-browse-hero {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+:root[data-density="compact"] .notes-browse-grid {
+  gap: 8px;
+}
+
+:root[data-density="compact"] .notes-browse-card {
+  padding: 8px 10px;
+}
+
+:root[data-density="compact"] #worksheetview .ws-body {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+:root[data-density="compact"] #worksheetview .ws-notation-dock {
+  padding: 12px;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   PINNED FAVORITES, RECENT & TEAM MOST USED EPIC NOTES
+   ========================================================================== */
+
+.notes-smart-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.notes-smart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notes-smart-row[hidden] {
+  display: none;
+}
+
+.notes-smart-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.notes-smart-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.notes-smart-empty {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.notes-smart-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-full, 9999px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.notes-smart-pill:hover,
+.notes-smart-pill:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-subtle, rgba(224, 72, 40, 0.08));
+  outline: none;
+}
+
+.notes-smart-pill.is-pinned {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .notes-smart-pill.is-pinned {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.notes-smart-pill.is-trending {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+}
+
+.notes-smart-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.notes-card-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.notes-card-pin-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.notes-card-pin-btn:hover,
+.notes-card-pin-btn:focus-visible {
+  border-color: #d97706;
+  color: #b45309;
+  outline: none;
+}
+
+.notes-card-pin-btn.is-pinned,
+.note-pin-btn.is-pinned {
+  border-color: rgba(217, 119, 6, 0.48);
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+
+.notes-card-pin-btn.is-pinned svg,
+.note-pin-btn.is-pinned svg {
+  fill: currentColor;
+}
+
+:root[data-theme="dark"] .notes-card-pin-btn.is-pinned,
+:root[data-theme="dark"] .note-pin-btn.is-pinned {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.48);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+#worksheetview .ws-mini-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#worksheetview .ws-mini-personal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+#worksheetview .ws-mini-personal-chips[hidden] {
+  display: none;
+}
+
+#worksheetview .ws-mini-chip.is-pinned {
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #b45309;
+}
+
+:root[data-theme="dark"] #worksheetview .ws-mini-chip.is-pinned {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}

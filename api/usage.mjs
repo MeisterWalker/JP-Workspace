@@ -2,12 +2,14 @@ import {createHash} from 'node:crypto';
 
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const ID=/^[a-zA-Z0-9_-]{16,80}$/;
+const NOTE_ID=/^note-[a-z0-9-]{2,64}$/;
 const SCRIPT=`
 local action=ARGV[1]
 local browser=ARGV[2]
 local tab=ARGV[3]
 local tool=ARGV[4]
 local now=tonumber(ARGV[5])
+local noteId=ARGV[6] or ''
 local cutoff=now-90000
 local ids={'chat-formatter','pif-quote','pay-off','payroll-deposits'}
 local rate=redis.call('INCR',KEYS[5])
@@ -26,6 +28,10 @@ if action=='use' then
  local fresh=redis.call('SET',KEYS[4],'1','NX','EX',604800)
  if fresh then redis.call('HINCRBY',KEYS[2],tool,1) end
 end
+if action=='note-use' and noteId~='' then
+ local fresh=redis.call('SET',KEYS[4],'1','NX','EX',604800)
+ if fresh then redis.call('HINCRBY',KEYS[6],noteId,1) end
+end
 local tools={}
 local perBrowser={}
 local online={}
@@ -36,6 +42,12 @@ for _,id in ipairs(ids) do
  perBrowser[id]={}
  total=total+uses
 end
+local rawNotes=redis.call('HGETALL',KEYS[6])
+local noteCounts={}
+for i=1,#rawNotes,2 do
+ local c=tonumber(rawNotes[i+1])
+ if c and c>0 then noteCounts[rawNotes[i]]=c end
+end
 local live=redis.call('ZRANGEBYSCORE',KEYS[1],'('..cutoff,'+inf')
 for _,member in ipairs(live) do
  local b,t,id=string.match(member,'^([^|]+)|([^|]+)|([^|]+)$')
@@ -44,7 +56,7 @@ end
 local count=0
 for _ in pairs(online) do count=count+1 end
 for _,id in ipairs(ids) do for _ in pairs(perBrowser[id]) do tools[id].online=tools[id].online+1 end end
-return cjson.encode({configured=true,onlineNow=count,totalUses=total,tools=tools,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})
+return cjson.encode({configured=true,onlineNow=count,totalUses=total,tools=tools,noteCounts=noteCounts,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})
 `;
 
 function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.end(JSON.stringify(data));}
@@ -56,18 +68,24 @@ async function bodyOf(req){
 }
 export default async function handler(req,res){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(res,405,{error:'Method not allowed'});}
- let action='stats',clientId='',tabId='',tool='',eventId='none';
+ let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='';
  if(req.method==='POST'){
   const origin=req.headers.origin,host=req.headers.host;
   if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
   let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
-  const allowed=['action','clientId','tabId','tool','eventId'];
+  const allowed=['action','clientId','tabId','tool','eventId','noteId'];
   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
-  ({action,clientId,tabId,tool,eventId='none'}=body);
-  if(!['heartbeat','leave','use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
-  if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
-  if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
-  if(action==='leave')tool='';
+  ({action,clientId,tabId,tool='',eventId='none',noteId=''}=body);
+  if(!['heartbeat','leave','use','note-use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
+  if(action==='note-use'){
+   if(typeof noteId!=='string'||!NOTE_ID.test(noteId)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Invalid note event'});
+   tool='';
+  }else{
+   if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
+   if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
+   if(action==='leave')tool='';
+   noteId='';
+  }
  }
  const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
  if(!url||!token)return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
@@ -76,10 +94,11 @@ export default async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
   const rateId=createHash('sha256').update(token+'|'+ip).digest('hex').slice(0,24);
   const prefix=process.env.VERCEL_ENV==='preview'?'jp:{workspace-preview}:usage:v1':'jp:{workspace}:usage:v1';
-  const command=['EVAL',SCRIPT,5,prefix+':live',prefix+':counts',prefix+':meta',prefix+':event:'+eventId,prefix+':rate:'+rateId,action,clientId,tabId,tool,Date.now()];
+  const command=['EVAL',SCRIPT,6,prefix+':live',prefix+':counts',prefix+':meta',prefix+':event:'+eventId,prefix+':rate:'+rateId,prefix+':note-counts',action,clientId,tabId,tool,Date.now(),noteId];
   const response=await fetch(parsed.href.replace(/\/$/,''),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('upstream');const result=await response.json();if(result.error||typeof result.result!=='string')throw Error('upstream');const stats=JSON.parse(result.result);
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
+  if(Array.isArray(stats.noteCounts))stats.noteCounts={};
   return send(res,200,stats);
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
 }

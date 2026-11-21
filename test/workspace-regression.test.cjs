@@ -5453,3 +5453,181 @@ test('Chat Desk UX revamp supports Script/Note/Both tabs, 4-slot isolation, smar
   assert.equal(els['pay-diff-drawer-pill'].textContent, '$0.00 (Match)');
   assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
 });
+
+test('Compact density preference defaults to Comfortable, toggles Compact mode, persists in localStorage, and syncs across storage events', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  for (const id of ['density-toggle', 'density-comfortable-btn', 'density-compact-btn']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(css, /:root\[data-density="compact"\]\s+\.form-group input/);
+
+  const makeToggleBtn = () => {
+    const classes = new Set();
+    const attrs = {};
+    const handlers = {};
+    return {
+      attrs,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      click() { handlers.click?.(); }
+    };
+  };
+
+  const comfortBtn = makeToggleBtn();
+  const compactBtn = makeToggleBtn();
+  const h = loadApp({
+    'density-comfortable-btn': comfortBtn,
+    'density-compact-btn': compactBtn
+  });
+
+  assert.deepEqual([...h.api.WORKSPACE_DENSITIES], ['comfortable', 'compact']);
+  assert.equal(h.root.dataset.density, 'comfortable');
+  assert.equal(h.api.getWorkspaceDensity(), 'comfortable');
+  assert.equal(comfortBtn.classList.contains('active'), true);
+  assert.equal(comfortBtn.attrs['aria-pressed'], 'true');
+  assert.equal(compactBtn.classList.contains('active'), false);
+
+  compactBtn.click();
+  assert.equal(h.root.dataset.density, 'compact');
+  assert.equal(h.api.getWorkspaceDensity(), 'compact');
+  assert.equal(h.stored['jp-workspace.density.v1'], 'compact');
+  assert.equal(compactBtn.classList.contains('active'), true);
+  assert.equal(compactBtn.attrs['aria-pressed'], 'true');
+  assert.equal(comfortBtn.attrs['aria-pressed'], 'false');
+
+  assert.equal(h.api.setWorkspaceDensity('unknown'), 'comfortable');
+  assert.equal(h.root.dataset.density, 'comfortable');
+  assert.equal(h.stored['jp-workspace.density.v1'], 'comfortable');
+
+  const restored = loadApp(
+    { 'density-comfortable-btn': makeToggleBtn(), 'density-compact-btn': makeToggleBtn() },
+    { 'jp-workspace.density.v1': 'compact' }
+  );
+  assert.equal(restored.root.dataset.density, 'compact');
+  assert.equal(restored.api.getWorkspaceDensity(), 'compact');
+
+  restored.events.storage({ key: 'jp-workspace.density.v1', newValue: 'comfortable' });
+  assert.equal(restored.root.dataset.density, 'comfortable');
+});
+
+test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist local pins/recent, rank Redis team counts safely, and sync with Five9 Worksheet Mini Pad', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const usageMjs = fs.readFileSync(path.resolve(__dirname, '../api/usage.mjs'), 'utf8');
+
+  for (const id of [
+    'note-pin-active-btn', 'note-pin-active-label',
+    'notes-smart-bar', 'notes-pinned-row', 'notes-pinned-list',
+    'notes-recent-row', 'notes-recent-list',
+    'notes-trending-row', 'notes-trending-label', 'notes-trending-list',
+    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(style, /\.notes-smart-pill\.is-pinned/);
+  assert.match(style, /\.notes-card-pin-btn\.is-pinned/);
+  assert.match(usageMjs, /const NOTE_ID\s*=\s*\/\^note-\[a-z0-9-\]\{2,64\}\$\//);
+  assert.match(usageMjs, /if\s*\(action==='note-use'/);
+  assert.match(usageMjs, /note-counts/);
+  assert.match(usageMjs, /noteCounts=noteCounts/);
+  assert.match(usageMjs, /Array\.isArray\(stats\.noteCounts\)/);
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+      className: '', dataset: {}, children: [], attrs,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { },
+      scrollTo() { },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'notes-browse-view', 'notes-input-pane', 'notes-output-pane', 'btn-notes-back-browse',
+    'note-pin-active-btn', 'note-pin-active-label', 'note-copy-title-top', 'note-reset',
+    'notes-pinned-row', 'notes-pinned-list', 'notes-recent-row', 'notes-recent-list',
+    'notes-trending-row', 'notes-trending-label', 'notes-trending-list', 'notes-browse-grid',
+    'notes-browse-empty', 'notes-browse-count', 'notes-template-select', 'notes-dynamic-form',
+    'notes-pif-form', 'note-output', 'copy-note', 'note-blocker-banner',
+    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips',
+    'ws-mini-note-select', 'ws-mini-note-fields', 'ws-mini-note-output', 'ws-mini-note-copy'
+  ]) {
+    makeNode(id, 'DIV');
+  }
+
+  const h = loadApp(els);
+  h.context.document.createElement = tag => makeNode('', tag.toUpperCase());
+
+  // 1. Pinned favorites reject invalid IDs, toggle valid note IDs, persist non-PII prefs, and show in Mini Pad
+  assert.equal(h.api.togglePinEpicNote('note-does-not-exist'), false);
+  assert.equal(h.api.togglePinEpicNote('note-ghost-call'), true);
+  assert.deepEqual([...h.api.getPinnedNoteIds()], ['note-ghost-call']);
+  assert.equal(h.api.isNotePinned('note-ghost-call'), true);
+
+  const savedPrefs = JSON.parse(h.stored['jp-workspace.notes-prefs.v1']);
+  assert.deepEqual(savedPrefs.pinned, ['note-ghost-call']);
+
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['note-pin-active-btn'].hidden, false);
+  assert.equal(els['note-pin-active-btn'].classList.contains('is-pinned'), true);
+  assert.equal(els['note-pin-active-label'].textContent, 'Pinned');
+
+  h.api.selectWsMiniNote('note-ghost-call');
+  assert.equal(els['ws-mini-pin-btn'].hidden, false);
+  assert.equal(els['ws-mini-pin-btn'].classList.contains('is-pinned'), true);
+
+  // Pinning a non-static note populates #ws-mini-personal-chips and unnests cleanly
+  h.api.togglePinEpicNote('note-ach-reinstatement');
+  assert.equal(els['ws-mini-personal-chips'].hidden, false);
+  assert.ok(els['ws-mini-personal-chips'].children.some(c => c.dataset.templateKey === 'note-ach-reinstatement'));
+
+  // 2. Recent tracking & local copy counts
+  h.api.recordEpicNoteUsage('note-reschedule-payment', { copied: true });
+  h.api.recordEpicNoteUsage('note-reschedule-payment', { copied: true });
+  assert.equal(els['notes-recent-row'].hidden, false);
+  assert.ok(els['notes-recent-list'].children.some(c => c.dataset.noteKey === 'note-reschedule-payment'));
+
+  // 3. Redis team counts sanitize bad keys, fall back gracefully on [], and rank Team Most Used
+  h.api.applyTeamNoteCounts([]);
+  assert.equal(els['notes-trending-label'].textContent, 'Popular Starter:');
+
+  const cleanedCounts = h.api.applyTeamNoteCounts({
+    'note-ach-reinstatement': 18,
+    'note-reschedule-payment': 7,
+    'bad-key': 99,
+    'note-not-real': 42
+  });
+  assert.deepEqual({ ...cleanedCounts }, { 'note-ach-reinstatement': 18, 'note-reschedule-payment': 7 });
+  assert.equal(els['notes-trending-label'].textContent, 'Team Most Used:');
+  const ranked = h.api.getTopPopularNoteIds(6);
+  assert.equal(ranked[0], 'note-ach-reinstatement');
+  assert.equal(ranked[1], 'note-reschedule-payment');
+
+  // 4. Persisted pinned state restores on fresh reload from localStorage
+  const reloaded = loadApp({}, { 'jp-workspace.notes-prefs.v1': h.stored['jp-workspace.notes-prefs.v1'] });
+  assert.deepEqual([...reloaded.api.getPinnedNoteIds()], ['note-ach-reinstatement', 'note-ghost-call']);
+});

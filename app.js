@@ -220,6 +220,78 @@ function getWorkspacePalette() {
   }
 })();
 
+// --- 1D. LAYOUT DENSITY CONTROLLER (COMFORTABLE | COMPACT) ---
+const DENSITY_STORAGE_KEY = 'jp-workspace.density.v1';
+const WORKSPACE_DENSITIES = ['comfortable', 'compact'];
+
+function normalizeWorkspaceDensity(densityId) {
+  return String(densityId || '').trim().toLowerCase() === 'compact' ? 'compact' : 'comfortable';
+}
+
+function applyWorkspaceDensity(densityId) {
+  const normalized = normalizeWorkspaceDensity(densityId);
+  const root = document.documentElement;
+  if (root && root.dataset) {
+    root.dataset.density = normalized;
+  }
+  const comfortableBtn = document.getElementById('density-comfortable-btn');
+  const compactBtn = document.getElementById('density-compact-btn');
+  if (comfortableBtn) {
+    const isComfort = normalized === 'comfortable';
+    comfortableBtn.classList?.toggle('active', isComfort);
+    comfortableBtn.setAttribute?.('aria-pressed', String(isComfort));
+  }
+  if (compactBtn) {
+    const isCompact = normalized === 'compact';
+    compactBtn.classList?.toggle('active', isCompact);
+    compactBtn.setAttribute?.('aria-pressed', String(isCompact));
+  }
+  return normalized;
+}
+
+function setWorkspaceDensity(densityId) {
+  const applied = applyWorkspaceDensity(densityId);
+  try {
+    localStorage.setItem(DENSITY_STORAGE_KEY, applied);
+  } catch { }
+  return applied;
+}
+
+function getWorkspaceDensity() {
+  const root = document.documentElement;
+  return normalizeWorkspaceDensity(root && root.dataset ? root.dataset.density : 'comfortable');
+}
+
+(() => {
+  let savedDensity = 'comfortable';
+  try {
+    const urlDensity = new URLSearchParams(window.location?.search || '').get('density');
+    if (urlDensity) {
+      savedDensity = normalizeWorkspaceDensity(urlDensity);
+    } else {
+      const stored = localStorage.getItem(DENSITY_STORAGE_KEY);
+      if (stored) savedDensity = normalizeWorkspaceDensity(stored);
+    }
+  } catch { }
+  applyWorkspaceDensity(savedDensity);
+
+  const comfortableBtn = document.getElementById('density-comfortable-btn');
+  const compactBtn = document.getElementById('density-compact-btn');
+  if (comfortableBtn && typeof comfortableBtn.addEventListener === 'function') {
+    comfortableBtn.addEventListener('click', () => setWorkspaceDensity('comfortable'));
+  }
+  if (compactBtn && typeof compactBtn.addEventListener === 'function') {
+    compactBtn.addEventListener('click', () => setWorkspaceDensity('compact'));
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === DENSITY_STORAGE_KEY) {
+        applyWorkspaceDensity(event.newValue || 'comfortable');
+      }
+    });
+  }
+})();
+
 // --- 2. FIVE9 CHAT TRANSCRIPT PARSER & FORMATTER ---
 function parseTranscript(raw) {
   const entries = [], names = [];
@@ -6716,6 +6788,333 @@ const COLLECTIONS_EXCLUDED_IDS = EXCLUDED_NOTE_IDS; // backward compatibility
 // availableEpicNotes is the filtered working set used throughout the UI.
 // epicNotesData is kept intact as the source of truth.
 const availableEpicNotes = epicNotesData.filter(n => !COLLECTIONS_EXCLUDED_IDS.has(n.id));
+
+// --- Hybrid Pinned Favorites, Recent & Team Most Used EPIC Notes ---
+const NOTES_PREFS_STORAGE_KEY = 'jp-workspace.notes-prefs.v1';
+const VALID_NOTE_ID_RE = /^note-[a-z0-9-]{2,64}$/;
+const DEFAULT_POPULAR_NOTE_IDS = [
+  'note-pay-in-full',
+  'note-reschedule-payment',
+  'note-skip-payment',
+  'note-ghost-call',
+  'note-additional-notes',
+  'note-pif-quote-pending-existing'
+];
+const WS_STATIC_CHIP_IDS = new Set([
+  'note-pay-in-full',
+  'note-reschedule-payment',
+  'note-skip-payment',
+  'note-ghost-call',
+  'note-additional-notes'
+]);
+const availableNoteById = new Map(availableEpicNotes.map(n => [n.id, n]));
+
+let pinnedNoteIds = [];
+let recentNoteIds = [];
+let localNoteCounts = {};
+let teamNoteCounts = {};
+let hasLiveTeamNoteCounts = false;
+let activeEpicPinNoteId = '';
+let activeMiniPinNoteId = '';
+
+function sanitizeNoteIdList(list, maxLen) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const rawId of list) {
+    const id = String(rawId || '').trim();
+    if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+function sanitizeNoteCountsMap(rawMap) {
+  const clean = {};
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return clean;
+  for (const [k, v] of Object.entries(rawMap)) {
+    const id = String(k || '').trim();
+    const num = Number(v);
+    if (VALID_NOTE_ID_RE.test(id) && availableNoteById.has(id) && Number.isFinite(num) && num > 0) {
+      clean[id] = Math.floor(num);
+    }
+  }
+  return clean;
+}
+
+function saveNotesPrefs() {
+  try {
+    localStorage.setItem(NOTES_PREFS_STORAGE_KEY, JSON.stringify({
+      pinned: pinnedNoteIds,
+      recent: recentNoteIds,
+      counts: localNoteCounts
+    }));
+  } catch { }
+}
+
+function loadNotesPrefs(rawJson = null) {
+  let raw = rawJson;
+  if (raw === null) {
+    try { raw = localStorage.getItem(NOTES_PREFS_STORAGE_KEY); } catch { raw = null; }
+  }
+  if (!raw) {
+    pinnedNoteIds = [];
+    recentNoteIds = [];
+    localNoteCounts = {};
+    return;
+  }
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    pinnedNoteIds = sanitizeNoteIdList(parsed?.pinned, 12);
+    recentNoteIds = sanitizeNoteIdList(parsed?.recent, 6);
+    localNoteCounts = sanitizeNoteCountsMap(parsed?.counts);
+  } catch {
+    pinnedNoteIds = [];
+    recentNoteIds = [];
+    localNoteCounts = {};
+  }
+}
+
+function getPinnedNoteIds() {
+  return pinnedNoteIds.slice();
+}
+
+function isNotePinned(noteId) {
+  return pinnedNoteIds.includes(noteId);
+}
+
+function syncPinButtonEl(btnEl, labelEl, noteId) {
+  if (!btnEl) return;
+  const valid = Boolean(noteId && availableNoteById.has(noteId));
+  btnEl.hidden = !valid;
+  if (!valid) return;
+  const pinned = isNotePinned(noteId);
+  btnEl.classList?.toggle('is-pinned', pinned);
+  btnEl.setAttribute?.('aria-pressed', pinned ? 'true' : 'false');
+  btnEl.setAttribute?.('title', pinned ? 'Unpin template from Favorites' : 'Pin template to Favorites');
+  if (labelEl) labelEl.textContent = pinned ? 'Pinned' : 'Pin';
+}
+
+function syncActiveNotePinButtons() {
+  syncPinButtonEl($('note-pin-active-btn'), $('note-pin-active-label'), activeEpicPinNoteId);
+  syncPinButtonEl($('ws-mini-pin-btn'), $('ws-mini-pin-label'), activeMiniPinNoteId);
+}
+
+function getTopPopularNoteIds(limit = 6) {
+  const maxItems = Math.max(1, Number(limit) || 6);
+  const candidates = Array.from(availableNoteById.keys());
+  const ranked = [];
+
+  if (hasLiveTeamNoteCounts) {
+    const withTeamCounts = candidates
+      .filter(id => (teamNoteCounts[id] || 0) > 0)
+      .sort((a, b) => (
+        (teamNoteCounts[b] || 0) - (teamNoteCounts[a] || 0) ||
+        (localNoteCounts[b] || 0) - (localNoteCounts[a] || 0)
+      ));
+    ranked.push(...withTeamCounts);
+  } else {
+    const withLocalCounts = candidates
+      .filter(id => (localNoteCounts[id] || 0) > 0)
+      .sort((a, b) => (localNoteCounts[b] || 0) - (localNoteCounts[a] || 0));
+    ranked.push(...withLocalCounts);
+  }
+
+  for (const fallbackId of DEFAULT_POPULAR_NOTE_IDS) {
+    if (availableNoteById.has(fallbackId) && !ranked.includes(fallbackId)) {
+      ranked.push(fallbackId);
+    }
+  }
+  return ranked.slice(0, maxItems);
+}
+
+function renderNotesSmartStrips() {
+  const pinnedList = $('notes-pinned-list');
+  const recentList = $('notes-recent-list');
+  const recentRow = $('notes-recent-row');
+  const trendingList = $('notes-trending-list');
+  const trendingLabel = $('notes-trending-label');
+
+  const canCreateDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
+
+  if (pinnedList && typeof pinnedList.replaceChildren === 'function' && canCreateDom) {
+    pinnedList.replaceChildren();
+    if (pinnedNoteIds.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'notes-smart-empty';
+      hint.textContent = 'Star any template below to pin your daily favorites';
+      pinnedList.appendChild(hint);
+    } else {
+      pinnedNoteIds.forEach(noteId => {
+        const note = availableNoteById.get(noteId);
+        if (!note) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'notes-smart-pill is-pinned';
+        if (btn.dataset) btn.dataset.noteKey = noteId;
+        btn.textContent = `\u2605 ${note.title}`;
+        btn.title = `Open pinned template: ${note.title}`;
+        btn.addEventListener('click', () => selectEpicNote(noteId));
+        pinnedList.appendChild(btn);
+      });
+    }
+  }
+
+  if (recentRow) recentRow.hidden = recentNoteIds.length === 0;
+  if (recentList && typeof recentList.replaceChildren === 'function' && canCreateDom) {
+    recentList.replaceChildren();
+    recentNoteIds.forEach(noteId => {
+      const note = availableNoteById.get(noteId);
+      if (!note) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notes-smart-pill';
+      if (btn.dataset) btn.dataset.noteKey = noteId;
+      btn.textContent = note.title;
+      btn.title = `Open recent template: ${note.title}`;
+      btn.addEventListener('click', () => selectEpicNote(noteId));
+      recentList.appendChild(btn);
+    });
+  }
+
+  if (trendingLabel) {
+    trendingLabel.textContent = hasLiveTeamNoteCounts ? 'Team Most Used:' : 'Popular Starter:';
+  }
+  if (trendingList && typeof trendingList.replaceChildren === 'function' && canCreateDom) {
+    trendingList.replaceChildren();
+    getTopPopularNoteIds(6).forEach(noteId => {
+      const note = availableNoteById.get(noteId);
+      if (!note) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notes-smart-pill is-trending';
+      if (btn.dataset) btn.dataset.noteKey = noteId;
+      const teamCount = hasLiveTeamNoteCounts ? (teamNoteCounts[noteId] || 0) : (localNoteCounts[noteId] || 0);
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = note.title;
+      btn.appendChild(titleSpan);
+      if (teamCount > 0) {
+        const countSpan = document.createElement('span');
+        countSpan.className = 'notes-smart-count';
+        countSpan.textContent = String(teamCount);
+        btn.appendChild(countSpan);
+      }
+      btn.addEventListener('click', () => selectEpicNote(noteId));
+      trendingList.appendChild(btn);
+    });
+  }
+}
+
+function renderWsMiniPersonalChips() {
+  const container = $('ws-mini-personal-chips');
+  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return;
+  }
+  const picks = [];
+  const seen = new Set();
+  for (const id of pinnedNoteIds) {
+    if (!seen.has(id) && availableNoteById.has(id)) {
+      seen.add(id);
+      picks.push({ id, pinned: true });
+    }
+  }
+  for (const id of [...recentNoteIds, ...getTopPopularNoteIds(6)]) {
+    if (picks.length >= 6) break;
+    if (!seen.has(id) && !WS_STATIC_CHIP_IDS.has(id) && availableNoteById.has(id)) {
+      seen.add(id);
+      picks.push({ id, pinned: false });
+    }
+  }
+  container.replaceChildren();
+  container.hidden = picks.length === 0;
+  picks.slice(0, 6).forEach(({ id, pinned }) => {
+    const note = availableNoteById.get(id);
+    if (!note) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn btn-sm ws-mini-chip${pinned ? ' is-pinned' : ''}${activeMiniPinNoteId === id ? ' active' : ''}`;
+    if (btn.dataset) btn.dataset.templateKey = id;
+    btn.textContent = pinned ? `\u2605 ${note.title}` : note.title;
+    btn.title = `Select ${note.title} in Quick Notation Pad`;
+    btn.addEventListener('click', () => {
+      if (typeof selectWsMiniNote === 'function') selectWsMiniNote(id);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function syncBrowseCardPinStars() {
+  const grid = $('notes-browse-grid');
+  if (!grid || typeof grid.querySelectorAll !== 'function') return;
+  grid.querySelectorAll('.notes-card-pin-btn[data-pin-key]').forEach(btn => {
+    const id = btn.dataset?.pinKey;
+    if (!id) return;
+    const pinned = isNotePinned(id);
+    btn.classList?.toggle('is-pinned', pinned);
+    btn.setAttribute?.('aria-pressed', pinned ? 'true' : 'false');
+    const note = availableNoteById.get(id);
+    if (note) {
+      btn.setAttribute?.('aria-label', `${pinned ? 'Unpin' : 'Pin'} ${note.title}`);
+      btn.setAttribute?.('title', pinned ? 'Unpin from Favorites' : 'Pin to Favorites');
+    }
+  });
+}
+
+function togglePinEpicNote(noteId) {
+  const id = String(noteId || '').trim();
+  if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id)) return false;
+  const idx = pinnedNoteIds.indexOf(id);
+  let nowPinned;
+  if (idx !== -1) {
+    pinnedNoteIds.splice(idx, 1);
+    nowPinned = false;
+  } else {
+    pinnedNoteIds = [id, ...pinnedNoteIds].slice(0, 12);
+    nowPinned = true;
+  }
+  saveNotesPrefs();
+  syncActiveNotePinButtons();
+  syncBrowseCardPinStars();
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return nowPinned;
+}
+
+function recordEpicNoteUsage(noteId, { copied = false } = {}) {
+  const id = String(noteId || '').trim();
+  if (!VALID_NOTE_ID_RE.test(id) || !availableNoteById.has(id)) return false;
+  recentNoteIds = [id, ...recentNoteIds.filter(x => x !== id)].slice(0, 6);
+  if (copied) {
+    localNoteCounts[id] = (localNoteCounts[id] || 0) + 1;
+  }
+  saveNotesPrefs();
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return true;
+}
+
+function applyTeamNoteCounts(counts) {
+  teamNoteCounts = sanitizeNoteCountsMap(counts);
+  hasLiveTeamNoteCounts = Object.keys(teamNoteCounts).length > 0;
+  renderNotesSmartStrips();
+  renderWsMiniPersonalChips();
+  return { ...teamNoteCounts };
+}
+
+loadNotesPrefs();
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (event && event.key === NOTES_PREFS_STORAGE_KEY) {
+      loadNotesPrefs(event.newValue || '');
+      syncActiveNotePinButtons();
+      syncBrowseCardPinStars();
+      renderNotesSmartStrips();
+      renderWsMiniPersonalChips();
+    }
+  });
+}
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Financial & Note Helper Functions
@@ -7656,6 +8055,9 @@ function selectEpicNote(noteId, preserveSearch = false) {
     return;
   }
   currentEpicNoteId = note.id;
+  activeEpicPinNoteId = note.id;
+  syncActiveNotePinButtons();
+  recordEpicNoteUsage(note.id, { copied: false });
 
   // Hide browse view and show form + output panes
   if ($('notes-browse-view')) $('notes-browse-view').hidden = true;
@@ -8658,7 +9060,7 @@ function renderNotesBrowseGrid(notes) {
   if ($('notes-browse-count')) {
     $('notes-browse-count').textContent = `${notes.length} ${notes.length === 1 ? 'template' : 'templates'}`;
   }
-  if (!grid) return;
+  if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   grid.replaceChildren();
 
   if (notes.length === 0) {
@@ -8681,11 +9083,17 @@ function renderNotesBrowseGrid(notes) {
     card.setAttribute('aria-label', `Select template: ${note.title}`);
 
     const cleanSnippet = (note.body || '').replace(/[\r\n]+/g, ' ').slice(0, 115);
+    const pinned = isNotePinned(note.id);
 
     card.innerHTML = `
       <div class="notes-browse-card-head">
         <span class="notes-browse-card-title">${escapeHtml(note.title)}</span>
-        <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+        <div class="notes-card-head-right">
+          <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+          <button class="notes-card-pin-btn${pinned ? ' is-pinned' : ''}" type="button" data-pin-key="${escapeHtml(note.id)}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${escapeHtml(note.title)}" title="${pinned ? 'Unpin from Favorites' : 'Pin to Favorites'}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+        </div>
       </div>
       <p class="notes-browse-card-snippet">${escapeHtml(cleanSnippet)}...</p>
       <div class="notes-browse-card-footer">
@@ -8693,6 +9101,14 @@ function renderNotesBrowseGrid(notes) {
         <span class="notes-browse-card-action">Select &rarr;</span>
       </div>
     `;
+
+    const pinBtn = typeof card.querySelector === 'function' ? card.querySelector('.notes-card-pin-btn') : null;
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e?.stopPropagation?.();
+        togglePinEpicNote(note.id);
+      });
+    }
 
     card.addEventListener('click', () => {
       selectEpicNote(note.id);
@@ -8710,6 +9126,8 @@ function renderNotesBrowseGrid(notes) {
 }
 
 function showNotesBrowseView(notes) {
+  activeEpicPinNoteId = '';
+  syncActiveNotePinButtons();
   if ($('notes-browse-view')) $('notes-browse-view').hidden = false;
   if ($('notes-input-pane')) $('notes-input-pane').hidden = true;
   if ($('notes-output-pane')) $('notes-output-pane').hidden = true;
@@ -8718,11 +9136,14 @@ function showNotesBrowseView(notes) {
   if ($('note-copy-title-top')) $('note-copy-title-top').hidden = true;
   if ($('note-reset')) $('note-reset').hidden = true;
   if ($('notes-template-select')) $('notes-template-select').value = '';
+  renderNotesSmartStrips();
   renderNotesBrowseGrid(notes || availableEpicNotes);
 }
 
 function returnToNotesBrowse() {
   currentEpicNoteId = null;
+  activeEpicPinNoteId = '';
+  syncActiveNotePinButtons();
   notesSearchTerm = '';
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
@@ -8766,7 +9187,7 @@ function clearNotesSearch() {
 
 function populateNotesTemplateSelect(filteredNotes = availableEpicNotes) {
   const select = $('notes-template-select');
-  if (!select) return;
+  if (!select || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   select.replaceChildren();
 
   const placeholderOpt = document.createElement('option');
@@ -9322,6 +9743,11 @@ if ($('note-reset')) {
 }
 
 let noteTimer;
+if ($('note-pin-active-btn')) {
+  $('note-pin-active-btn').onclick = () => {
+    if (currentEpicNoteId) togglePinEpicNote(currentEpicNoteId);
+  };
+}
 if ($('copy-note')) {
   $('copy-note').onclick = async () => {
     const text = $('note-output')?.value;
@@ -9335,6 +9761,10 @@ if ($('copy-note')) {
         alert('Selected. Press Ctrl+C to copy notation.');
         return;
       }
+    }
+    if (currentEpicNoteId) {
+      recordEpicNoteUsage(currentEpicNoteId, { copied: true });
+      globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, text);
     }
     const label = $('copy-note-label');
     if (label) {
@@ -10303,6 +10733,9 @@ updatePayroll(true);
     }
     if ($('tool-online')) $('tool-online').textContent = currentTool ? number(data.tools?.[currentTool]?.online) : '-';
     if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
+    if (data && data.noteCounts && typeof applyTeamNoteCounts === 'function') {
+      applyTeamNoteCounts(data.noteCounts);
+    }
   }
 
   async function request(body) {
@@ -10387,6 +10820,19 @@ updatePayroll(true);
       seen.set(key, now);
       if (seen.size > 200) seen.delete(seen.keys().next().value);
       const event = { ...payload('use', tool), eventId: uuid() };
+      queue.push(event);
+      if (queue.length > 20) queue.shift();
+      tick();
+    },
+    async trackNoteCopy(noteId, text) {
+      if (!available || !VALID_NOTE_ID_RE.test(String(noteId || '')) || !text) return;
+      let signature;
+      try { signature = await fingerprint(text); } catch { return; }
+      const key = 'note:' + noteId + ':' + signature, now = Date.now();
+      if (seen.has(key) && now - seen.get(key) < 300000) return;
+      seen.set(key, now);
+      if (seen.size > 200) seen.delete(seen.keys().next().value);
+      const event = { action: 'note-use', noteId, clientId, tabId, eventId: uuid() };
       queue.push(event);
       if (queue.length > 20) queue.shift();
       tick();
@@ -11233,10 +11679,12 @@ function renderWsMiniFields(note) {
 
 function selectWsMiniNote(noteId) {
   wsMiniNoteId = noteId || '';
+  activeMiniPinNoteId = wsMiniNoteId;
   if ($('ws-mini-note-select')) $('ws-mini-note-select').value = wsMiniNoteId;
-  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip, #ws-mini-personal-chips .ws-mini-chip').forEach(btn => {
     btn.classList.toggle('active', btn.dataset?.templateKey === wsMiniNoteId);
   });
+  syncActiveNotePinButtons();
   const note = availableEpicNotes.find(n => n.id === wsMiniNoteId) || null;
   renderWsMiniFields(note);
   return updateWsMiniNoteOutput();
@@ -11244,6 +11692,8 @@ function selectWsMiniNote(noteId) {
 
 function initFive9MiniNotation() {
   populateWsMiniNoteSelect('');
+  renderWsMiniPersonalChips();
+  syncActiveNotePinButtons();
   if ($('ws-mini-note-search')) {
     $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
     $('ws-mini-note-search').addEventListener('keydown', e => {
@@ -11263,6 +11713,11 @@ function initFive9MiniNotation() {
   document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
     btn.onclick = () => selectWsMiniNote(btn.dataset?.templateKey || '');
   });
+  if ($('ws-mini-pin-btn')) {
+    $('ws-mini-pin-btn').onclick = () => {
+      if (wsMiniNoteId) togglePinEpicNote(wsMiniNoteId);
+    };
+  }
   if ($('ws-mini-note-clear')) {
     $('ws-mini-note-clear').onclick = () => {
       if (wsMiniNoteId) delete wsMiniNoteState[wsMiniNoteId];
@@ -11275,6 +11730,10 @@ function initFive9MiniNotation() {
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       globalThis.JPUsage?.trackCopy('five9-mini-note');
+      if (wsMiniNoteId) {
+        recordEpicNoteUsage(wsMiniNoteId, { copied: true });
+        globalThis.JPUsage?.trackNoteCopy?.(wsMiniNoteId, text);
+      }
       const btn = $('ws-mini-note-copy');
       if (btn) {
         btn.textContent = 'Copied!';
@@ -12428,6 +12887,17 @@ if (typeof module !== 'undefined' && module.exports) {
     WORKSPACE_PALETTES,
     setWorkspacePalette,
     getWorkspacePalette,
+    WORKSPACE_DENSITIES,
+    setWorkspaceDensity,
+    getWorkspaceDensity,
+    togglePinEpicNote,
+    getPinnedNoteIds,
+    isNotePinned,
+    recordEpicNoteUsage,
+    applyTeamNoteCounts,
+    getTopPopularNoteIds,
+    renderNotesSmartStrips,
+    renderWsMiniPersonalChips,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };
