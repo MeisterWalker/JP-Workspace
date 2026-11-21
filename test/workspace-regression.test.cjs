@@ -2015,7 +2015,7 @@ test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outb
   assert.equal((view.match(/name="ws-action"/g) || []).length, 11);
   assert.match(view, /<legend>Next action<\/legend>/);
   assert.match(view, /id="ws-back"[^>]*disabled/);
-  assert.match(view, /id="ws-next"[^>]*disabled/);
+  assert.match(view, /id="ws-next"/);
   assert.match(view, /id="ws-finish"/);
   assert.match(view, /id="ws-status"[^>]*aria-live="polite"/);
 
@@ -2075,10 +2075,13 @@ test('Five9 Worksheet routes via Phone Desk tab and #five9-worksheet hash withou
   assert.equal(els['tab-phone-worksheet'].classList.contains('active'), true);
 });
 
-test('Five9 Worksheet Next is gated on a disposition and routes Customer FAQs to Phone Desk', () => {
+test('Five9 Worksheet Next advances directly or runs selected disposition and routes Customer FAQs to Phone Desk', () => {
   const { api, els, radios } = loadWorksheetHarness();
   api.updateFive9Worksheet();
-  assert.equal(els['ws-next'].disabled, true, 'Next disabled until a disposition is chosen');
+  assert.equal(els['ws-next'].disabled, false, 'Next enabled on step 1 for direct progression');
+  els['ws-next'].onclick();
+  assert.equal(api.getWorksheetStep(), 2);
+  api.setWorksheetStep(1);
   radios.find(r => r.value === 'wire-transfer').checked = true;
   api.updateFive9Worksheet();
   assert.equal(els['ws-next'].disabled, false);
@@ -2142,7 +2145,7 @@ test('Five9 Worksheet persists only the agent name, switches Inbound/Outbound mo
   assert.equal(els['ws-verify-name'].checked, false);
   assert.equal(els['ws-verify-ssn'].checked, false);
   assert.equal(radios[0].checked, false);
-  assert.equal(els['ws-next'].disabled, true);
+  assert.equal(els['ws-next'].disabled, false);
   assert.equal(els['ws-agent-name'].value, 'Jane', 'agent name kept after Finish');
   assert.equal(els['ws-verify-progress'].textContent, '0/4 verified');
 });
@@ -2910,7 +2913,7 @@ test('Five9 Worksheet Steps 2 to 5 render scripts, requirements, dynamic placeho
   assert.equal(els['ws-step-counter'].textContent, '(3/108)');
   assert.equal(els['ws-step-title'].textContent, 'Initial Loan Verification Questions');
   assert.equal(els['ws-step-3-panel'].hidden, false);
-  assert.equal(els['ws-next'].disabled, true, 'Step 3 Next disabled until disposition chosen');
+  assert.equal(els['ws-next'].disabled, false, 'Step 3 Next enabled for direct progression');
 
   allGroupRadios['ws-step3-action'].find(r => r.value === 'yes-q1-military').checked = true;
   api.updateFive9Worksheet();
@@ -4969,4 +4972,484 @@ test('Five9 Worksheet Steps 10-12 and 16-18 render Banking Wrap-Up through Closi
   assert.equal(els['ws-step-counter'].textContent, '(18/108)');
   assert.equal(els['ws-step-title'].textContent, 'Closing');
   assert.equal(els['ws-step-18-panel'].hidden, false);
+});
+
+test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mini Pad generates Pay Off and Ghost Call notes', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'ws-campaign-label', 'ws-notation-dock', 'ws-mini-quick-chips',
+    'ws-mini-note-search', 'ws-mini-search-results', 'ws-mini-note-select', 'ws-mini-note-fields',
+    'ws-mini-note-output', 'ws-mini-note-copy', 'ws-mini-note-clear', 'ws-mini-open-full'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || (el._listeners && el._listeners[type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const node = {
+      id,
+      tagName,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      options: [],
+      children: [],
+      attrs: {},
+      _listeners: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      addEventListener(type, fn) {
+        if (!this._listeners[type]) this._listeners[type] = [];
+        this._listeners[type].push(fn);
+        if (this.id) {
+          if (!listeners[this.id]) listeners[this.id] = {};
+          if (!listeners[this.id][type]) listeners[this.id][type] = [];
+          listeners[this.id][type].push(fn);
+        }
+      },
+      add(opt) { this.options.push(opt); this.children.push(opt); }
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('ws-brand', 'SELECT');
+  makeNode('ws-campaign-label', 'SPAN');
+  makeNode('ws-mini-note-search', 'INPUT');
+  makeNode('ws-mini-search-results', 'DIV');
+  makeNode('ws-mini-note-select', 'SELECT');
+  makeNode('ws-mini-note-fields', 'DIV');
+  makeNode('ws-mini-note-output', 'TEXTAREA');
+  makeNode('ws-mini-note-copy', 'BUTTON');
+  makeNode('ws-mini-note-clear', 'BUTTON');
+  makeNode('ws-mini-note-status', 'DIV');
+
+  const h = loadApp(els);
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.setWorksheetMode('outbound');
+  assert.equal(els['ws-campaign-label'].textContent, 'Worksheet : Minto Money (Outbound)');
+
+  // Typing in search box reveals clickable matching results and selects on click
+  els['ws-mini-note-search'].value = 'Ghost';
+  fire(els['ws-mini-note-search'], 'input');
+  assert.equal(els['ws-mini-search-results'].hidden, false);
+  assert.ok(els['ws-mini-search-results'].children.some(b => b.children.some(s => s.textContent === 'GHOST CALL')));
+  els['ws-mini-search-results'].children[0].onclick();
+  assert.equal(els['ws-mini-search-results'].hidden, true);
+  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n/);
+
+  // Select PAY IN FULL in mini notation pad
+  h.api.selectWsMiniNote('note-pay-in-full');
+  assert.equal(els['ws-mini-note-copy'].disabled, true);
+  const pifInputs = createdNodes.filter(n => n.tagName === 'INPUT');
+  const pifAmtInput = pifInputs.find(n => n.placeholder === '$0.00');
+  assert.ok(pifAmtInput);
+  pifAmtInput.value = '$310.00';
+  fire(pifAmtInput, 'input');
+  assert.equal(els['ws-mini-note-copy'].disabled, false);
+  assert.match(els['ws-mini-note-output'].value, /^PAY IN FULL\n[\s\S]*PIF Amount: \$310\.00/);
+
+  // Clear resets mini note
+  els['ws-mini-note-clear'].onclick();
+  assert.equal(els['ws-mini-note-output'].value, '');
+  assert.equal(els['ws-mini-note-copy'].disabled, true);
+
+  // Select GHOST CALL in mini notation pad
+  createdNodes.length = 0;
+  h.api.selectWsMiniNote('note-ghost-call');
+  const selects = createdNodes.filter(n => n.tagName === 'SELECT');
+  assert.equal(selects.length, 2);
+  selects[0].value = 'Y';
+  fire(selects[0], 'change');
+  selects[1].value = 'AGENT';
+  fire(selects[1], 'change');
+  const infoInput = createdNodes.find(n => n.tagName === 'INPUT');
+  infoInput.value = 'Balance inquiry';
+  fire(infoInput, 'input');
+  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n[\s\S]*Ghost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Balance inquiry$/);
+});
+
+test('Phone Desk EPIC Notes output revamp supports Formatted/Plain toggle, clickable Pending rows, blocker cap +N more, and KB link visibility', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'note-progress-pill', 'note-preview-formatted-btn', 'note-preview-plain-btn',
+    'note-structured-preview', 'note-plain-wrap'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+
+  const createdNodes = [];
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const listeners = {};
+    const node = {
+      id,
+      tagName,
+      value: '',
+      href: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      attrs: {},
+      children: [],
+      className: '',
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      style: { setProperty() { }, getPropertyValue() { return ''; } },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      focus() { },
+      addEventListener(type, fn) {
+        if (!listeners[type]) listeners[type] = [];
+        listeners[type].push(fn);
+      },
+      click() {
+        (listeners.click || []).forEach(fn => fn({ target: node }));
+      },
+      add() { }
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('notes-dynamic-form', 'DIV');
+  makeNode('notes-pif-form', 'DIV');
+  makeNode('notes-browse-view', 'DIV');
+  makeNode('notes-input-pane', 'DIV');
+  makeNode('notes-output-pane', 'DIV');
+  makeNode('note-output', 'TEXTAREA');
+  makeNode('copy-note', 'BUTTON');
+  makeNode('note-ready-status', 'SPAN');
+  makeNode('note-output-subject', 'CODE');
+  makeNode('note-line-count', 'SPAN');
+  makeNode('note-progress-pill', 'SPAN');
+  makeNode('note-preview-formatted-btn', 'BUTTON');
+  makeNode('note-preview-plain-btn', 'BUTTON');
+  makeNode('note-structured-preview', 'DIV');
+  makeNode('note-plain-wrap', 'DIV');
+  makeNode('note-blocker-banner', 'DIV');
+  makeNode('note-kb-row', 'DIV');
+  makeNode('note-kb-link', 'A');
+  makeNode('note-kb-na', 'SPAN');
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // 1. Formatted vs Plain Text toggle
+  h.api.setNotePreviewMode('plain');
+  assert.equal(els['note-structured-preview'].hidden, true);
+  assert.equal(els['note-plain-wrap'].hidden, false);
+  assert.equal(els['note-preview-plain-btn'].attrs['aria-pressed'], 'true');
+
+  h.api.setNotePreviewMode('formatted');
+  assert.equal(els['note-structured-preview'].hidden, false);
+  assert.equal(els['note-plain-wrap'].hidden, true);
+  assert.equal(els['note-preview-formatted-btn'].attrs['aria-pressed'], 'true');
+
+  // 2. Empty KB link is hidden on GHOST CALL, real KB link shows on ACH REINSTATEMENT
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['note-kb-row'].hidden, true);
+
+  h.api.selectEpicNote('note-ach-reinstatement');
+  assert.equal(els['note-kb-row'].hidden, false);
+  assert.match(els['note-kb-link'].href, /operations\.helpdocsonline\.com\/ach-reinstatement-procedure-2/);
+
+  // 3. Blocker banner caps at 3 chips + "+N more" when > 3 fields missing, and expands on click
+  h.api.renderBlockerBanner(els['note-blocker-banner'], [
+    { label: 'Field A' },
+    { label: 'Field B' },
+    { label: 'Field C' },
+    { label: 'Field D' },
+    { label: 'Field E' }
+  ]);
+  assert.equal(els['note-blocker-banner'].hidden, false);
+  const chipContainer = els['note-blocker-banner'].children[1];
+  assert.equal(chipContainer.children.length, 4);
+  assert.equal(chipContainer.children[3].textContent, '+2 more');
+  chipContainer.children[3].click();
+  assert.equal(els['note-blocker-banner'].children[1].children.length, 5);
+
+  // 4. Structured preview renders Pending rows on incomplete GHOST CALL and completes when filled
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-ghost-call');
+  assert.equal(els['copy-note'].disabled, true);
+  assert.equal(els['note-output'].value, '');
+  assert.equal(els['note-progress-pill'].textContent, '0 / 3 complete');
+  assert.equal(els['note-progress-pill'].classList.contains('is-complete'), false);
+  const pendingBtns = createdNodes.filter(n => n.className === 'note-preview-pending-btn');
+  assert.equal(pendingBtns.length, 3);
+
+  h.api.setTemplateValue('note-ghost-call', '(Y/N)', 'Y');
+  h.api.setTemplateValue('note-ghost-call', '(AGENT OR CUSTOMER)', 'CUSTOMER');
+  h.api.setTemplateValue('note-ghost-call', '(Insert information related to the call)', 'Callback requested');
+  h.context.updateNotes();
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['note-progress-pill'].textContent, '3 / 3 complete');
+  assert.equal(els['note-progress-pill'].classList.contains('is-complete'), true);
+});
+
+test('Chat Desk UX revamp supports Script/Note/Both tabs, 4-slot isolation, smart drawers, stage tracking, workflow strip, and structured notation preview', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  // Static HTML structure checks across refactored Chat Desk views
+  for (const id of [
+    'chat-workflow-strip', 'chat-wf-step-1', 'chat-wf-step-2', 'chat-wf-step-3',
+    'pay-diff-drawer', 'pay-diff-drawer-pill', 'pay-wrapup-drawer', 'pay-wrapup-summary-pill',
+    'pp-diff-drawer', 'pp-diff-drawer-pill', 'pp-wrapup-drawer', 'pp-wrapup-summary-pill',
+    'quote-structured-preview', 'payoff-structured-preview', 'lt-structured-preview',
+    'lo-structured-preview', 'rescind-structured-preview', 'tu-structured-preview',
+    'fu-structured-preview', 'sp-structured-preview', 'pp-pif-structured-preview'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  for (const dualView of [
+    'quote-view', 'pay-view', 'pending-pif-view',
+    'loan-transfer-view', 'loan-origination-view',
+    'rescind-view', 'top-up-view', 'skip-payment-view'
+  ]) {
+    assert.match(html, new RegExp(`data-chat-pane="${dualView}"[^>]*data-output-tab="script"`), `${dualView} defaults to script tab`);
+  }
+  assert.match(html, /data-chat-pane="follow-up-view"[^>]*data-output-tab="note"/, 'follow-up-view defaults to note view');
+  assert.match(html, /class="format-speaker-pickers"/, 'Five9 Chat Formatter groups speaker pickers cleanly');
+  assert.match(style, /\[data-output-tab="script"\]\s+\.chat-note-panel\s*\{\s*display:\s*none;/s);
+  assert.match(style, /\[data-output-tab="note"\]\s+\.chat-script-panel\s*\{\s*display:\s*none;/s);
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const makeNode = (id, tagName = 'DIV', extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id,
+      tagName,
+      value: '',
+      hidden: false,
+      disabled: false,
+      open: false,
+      textContent: '',
+      innerHTML: '',
+      className: '',
+      dataset: {},
+      children: [],
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      scrollTo() { },
+      focus() { },
+      addEventListener(type, fn) {
+        if (!listeners[type]) listeners[type] = [];
+        listeners[type].push(fn);
+      },
+      add() { },
+      ...extra
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  makeNode('chat-session-tabs', 'DIV');
+  makeNode('chat-workflow-strip', 'DIV');
+  makeNode('chat-wf-step-1', 'BUTTON');
+  makeNode('chat-wf-step-2', 'BUTTON');
+  makeNode('chat-wf-step-3', 'BUTTON');
+  makeNode('chat-wf-step-1-meta', 'SPAN');
+  makeNode('chat-wf-step-2-meta', 'SPAN');
+  makeNode('chat-wf-step-3-meta', 'SPAN');
+
+  makeNode('pay-view', 'DIV');
+  makeNode('quote-view', 'DIV', { hidden: true });
+  makeNode('follow-up-view', 'DIV', { hidden: true });
+  makeNode('quote-tab', 'BUTTON');
+  makeNode('pay-tab', 'BUTTON');
+  els['pay-tab'].classList.add('active');
+  makeNode('pay-brand', 'SELECT', { value: 'Minto Money' });
+  makeNode('pay-name', 'INPUT', { value: '' });
+  makeNode('pay-amount', 'INPUT', { value: '$' });
+  makeNode('pay-epicamount', 'INPUT', { value: '$' });
+  makeNode('pay-authdate', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-date', 'INPUT', { value: '2026-11-20' });
+  makeNode('pay-lastfour', 'INPUT', { value: '' });
+  makeNode('pay-phone', 'INPUT', { value: '(844) 456-4686' });
+  makeNode('pay-method', 'SELECT', { value: 'ACH' });
+  makeNode('pay-dc-dispute', 'SELECT', { value: 'NA' });
+  makeNode('pay-ach-policy', 'SELECT', { value: 'NA' });
+  makeNode('pay-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('pay-pending', 'SELECT', { value: 'NA' });
+  makeNode('pay-authemail', 'SELECT', { value: 'Y' });
+  makeNode('pay-originterest', 'INPUT', { value: '$' });
+  makeNode('pay-debit-checks-wrap', 'DIV', { hidden: false });
+  makeNode('pay-diff-drawer', 'DETAILS', { open: false });
+  makeNode('pay-diff-drawer-pill', 'SPAN');
+  makeNode('pay-wrapup-drawer', 'DETAILS', { open: false });
+  makeNode('pay-wrapup-summary-pill', 'SPAN');
+  makeNode('payoff-notation-output', 'TEXTAREA');
+  makeNode('payoff-structured-preview', 'DIV');
+  makeNode('copy-payoff-notation', 'BUTTON');
+  makeNode('payoff-notation-blocker-banner', 'DIV');
+  makeNode('payoff-notation-status', 'DIV');
+  makeNode('response-clear', 'BUTTON');
+
+  makeNode('pp-method', 'SELECT', { value: '' });
+  makeNode('pp-dc-dispute', 'SELECT', { value: 'NA' });
+  makeNode('pp-ach-policy', 'SELECT', { value: 'NA' });
+  makeNode('pp-disclosure', 'SELECT', { value: 'Y' });
+  makeNode('pp-pending-notify', 'SELECT', { value: 'Y' });
+  makeNode('pp-authemail', 'SELECT', { value: 'Y' });
+  makeNode('pp-diff-drawer', 'DETAILS', { open: false });
+  makeNode('pp-diff-drawer-pill', 'SPAN');
+  makeNode('pp-wrapup-drawer', 'DETAILS', { open: false });
+  makeNode('pp-wrapup-summary-pill', 'SPAN');
+
+  const payPaneNode = makeNode('', 'DIV', { dataset: { chatPane: 'pay-view', outputTab: 'script' } });
+  const scriptTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'script' }, attrs: {} });
+  scriptTabBtn.classList.add('active');
+  const noteTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'note' }, attrs: {} });
+  const bothTabBtn = makeNode('', 'BUTTON', { dataset: { paneTarget: 'pay-view', tabMode: 'both' }, attrs: {} });
+  const plainWrap = makeNode('', 'DIV', { hidden: true });
+  const formattedBtn = makeNode('', 'BUTTON', { dataset: { notationMode: 'formatted' } });
+  formattedBtn.classList.add('active');
+  const plainBtn = makeNode('', 'BUTTON', { dataset: { notationMode: 'plain' } });
+  const stageBadge = makeNode('', 'SPAN', { hidden: true });
+  const stageGroup = makeNode('', 'DIV', { hidden: false });
+  const stageCard = makeNode('', 'DIV', {
+    dataset: { stageKey: 'copy-question' },
+    parentElement: stageGroup,
+    querySelector: sel => (sel === '.stage-copied-badge' ? stageBadge : null)
+  });
+
+  const selectorMap = {
+    '[data-chat-pane="pay-view"]': [payPaneNode],
+    '.chat-output-tab[data-pane-target="pay-view"]': [scriptTabBtn, noteTabBtn, bothTabBtn],
+    '.chat-structured-preview': [els['payoff-structured-preview']],
+    '.chat-notation-plain-wrap': [plainWrap],
+    '.chat-notation-mode-toggle .note-mode-btn': [formattedBtn, plainBtn],
+    '.stage-card[data-stage-key]': [stageCard]
+  };
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.querySelectorAll = sel => selectorMap[sel] || [];
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  // 1. Default output tab is 'script', switches across 'note' / 'both' / 'script', and isolates across 4 chat slots
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+  assert.equal(h.api.getChatOutputTab('follow-up-view'), 'note');
+
+  h.api.setChatOutputTab('pay-view', 'note');
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'note');
+  assert.equal(payPaneNode.dataset.outputTab, 'note');
+  assert.equal(noteTabBtn.classList.contains('active'), true);
+
+  h.api.markChatStageCopied('copy-question');
+  h.api.switchChatSlot(1);
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
+  assert.equal(payPaneNode.dataset.outputTab, 'script');
+
+  h.api.switchChatSlot(0);
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'note');
+  assert.equal(stageCard.classList.contains('is-stage-copied'), true);
+  assert.equal(stageBadge.hidden, false);
+
+  // 2. Smart drawers auto-open on Debit Card and non-zero Processing Amount Difference, and reset cleanly
+  assert.equal(els['pay-wrapup-drawer'].open, false);
+  els['pay-method'].value = 'Debit Card';
+  h.context.updatePayoffNotation();
+  assert.equal(els['pay-wrapup-drawer'].open, true);
+  assert.equal(els['pay-debit-checks-wrap'].hidden, false);
+  assert.match(els['pay-wrapup-summary-pill'].textContent, /Debit checks/);
+
+  els['pay-amount'].value = '$500.00';
+  els['pay-epicamount'].value = '$515.00';
+  h.context.updatePayoffNotation();
+  assert.equal(els['pay-diff-drawer'].open, true);
+  assert.equal(els['pay-diff-drawer-pill'].textContent, 'Diff: +$15.00');
+  assert.equal(els['chat-wf-step-3-meta'].textContent, 'Ready to copy');
+
+  // Follow Up view hides Step 2 in the workflow strip
+  h.api.setChatActiveScript('follow-up');
+  assert.equal(els['chat-wf-step-2'].hidden, true);
+  h.api.setChatActiveScript('payoff-pif');
+  assert.equal(els['chat-wf-step-2'].hidden, false);
+
+  // 3. Formatted/Plain notation toggle & structured preview Pending/Completed states
+  createdNodes.length = 0;
+  els['pay-amount'].value = '$';
+  h.context.updatePayoffNotation();
+  assert.ok(createdNodes.some(n => n.className === 'note-preview-pending-btn'));
+
+  els['pay-amount'].value = '$500.00';
+  h.context.updatePayoffNotation();
+  assert.ok(createdNodes.some(n => n.className === 'note-preview-row'));
+
+  h.api.setChatNotationPreviewMode('plain');
+  assert.equal(els['payoff-structured-preview'].hidden, true);
+  assert.equal(plainWrap.hidden, false);
+  assert.equal(plainBtn.classList.contains('active'), true);
+
+  h.api.setChatNotationPreviewMode('formatted');
+  assert.equal(els['payoff-structured-preview'].hidden, false);
+  assert.equal(plainWrap.hidden, true);
+
+  // Clear Details resets drawers, stage copied status, and tab back to clean slot
+  els['response-clear'].onclick();
+  assert.equal(els['pay-diff-drawer'].open, false);
+  assert.equal(els['pay-wrapup-drawer'].open, false);
+  assert.equal(els['pay-diff-drawer-pill'].textContent, '$0.00 (Match)');
+  assert.equal(h.api.getChatOutputTab('pay-view'), 'script');
 });

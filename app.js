@@ -653,25 +653,38 @@ function renderBlockerBanner(bannerEl, missing) {
   }
   bannerEl.hidden = false;
   if (typeof bannerEl.replaceChildren === 'function' && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-    bannerEl.replaceChildren();
-    const title = document.createElement('div');
-    title.className = 'blocker-banner-title';
-    title.textContent = 'Cannot generate output yet. Complete the highlighted required fields:';
-    const chips = document.createElement('div');
-    chips.className = 'blocker-chips';
-    for (const item of missing) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'blocker-chip';
-      btn.textContent = item.label;
-      btn.addEventListener('click', () => {
-        if (!item.el) return;
-        smoothCenterElement(item.el, { shouldFocus: true });
-      });
-      chips.appendChild(btn);
-    }
-    bannerEl.appendChild(title);
-    bannerEl.appendChild(chips);
+    const buildChips = expanded => {
+      bannerEl.replaceChildren();
+      const title = document.createElement('div');
+      title.className = 'blocker-banner-title';
+      title.textContent = `Still needed (${missing.length}):`;
+      const chips = document.createElement('div');
+      chips.className = 'blocker-chips';
+      const maxVisible = 3;
+      const shown = expanded || missing.length <= maxVisible ? missing : missing.slice(0, maxVisible);
+      for (const item of shown) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'blocker-chip';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+          if (!item.el) return;
+          smoothCenterElement(item.el, { shouldFocus: true });
+        });
+        chips.appendChild(btn);
+      }
+      if (!expanded && missing.length > maxVisible) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'blocker-chip blocker-chip-more';
+        moreBtn.textContent = `+${missing.length - maxVisible} more`;
+        moreBtn.addEventListener('click', () => buildChips(true));
+        chips.appendChild(moreBtn);
+      }
+      bannerEl.appendChild(title);
+      bannerEl.appendChild(chips);
+    };
+    buildChips(false);
   }
 }
 
@@ -903,6 +916,10 @@ function update(source = false) {
   }
   const fmtMissing = syncRequiredFieldHighlights($('formatview'), fmtFields);
   renderBlockerBanner($('format-blocker-banner'), fmtMissing);
+  if ($('formatview')?.classList) {
+    $('formatview').classList.toggle('has-speakers', parsed.names.length > 0);
+    $('formatview').classList.toggle('has-raw', Boolean($('raw')?.value?.trim()));
+  }
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
@@ -1102,6 +1119,13 @@ function updateResponses() {
   ]);
   renderBlockerBanner($('quote-blocker-banner'), quoteMissing.filter(m => m.el !== $('quote-decision')));
   renderBlockerBanner($('quote-notation-blocker-banner'), quoteMissing);
+  renderChatStructuredNotation('quote', quoteNotation, quoteMissing);
+  setChatViewProgress('quote-view', {
+    detailsMissing: quoteMissing.length,
+    scriptReady: Boolean(quote),
+    noteReady: Boolean(quoteNotation),
+    stageBtnIds: ['copy-quote']
+  });
 
   generatedPayoff = makePayoff({
     brand: $('pay-brand')?.value,
@@ -1176,6 +1200,8 @@ function responseMode(mode) {
   }
   activeChatScriptId = 'payoff-pif';
   globalThis.JPUsage?.setTool(active === 'quote' ? 'pif-quote' : 'pay-off');
+  if (typeof syncChatOutputTabsDom === 'function') syncChatOutputTabsDom();
+  if (typeof updateChatWorkflowStrip === 'function') updateChatWorkflowStrip();
 }
 
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
@@ -1193,6 +1219,426 @@ const CHAT_CANNED_SCRIPTS = [
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
+
+const CHAT_DUAL_PANES = [
+  'quote-view',
+  'pay-view',
+  'pending-pif-view',
+  'loan-transfer-view',
+  'loan-origination-view',
+  'rescind-view',
+  'top-up-view',
+  'skip-payment-view'
+];
+let chatOutputTabs = {};
+let chatCopiedStages = {};
+let chatNotationPreviewMode = 'formatted';
+const chatViewProgress = {};
+let prevPayMethodForDrawer = '';
+let prevPpMethodForDrawer = '';
+
+function getActiveChatPaneId() {
+  if (activeChatScriptId === 'pending-pif') return 'pending-pif-view';
+  if (activeChatScriptId === 'loan-transfers') return 'loan-transfer-view';
+  if (activeChatScriptId === 'loan-originations') return 'loan-origination-view';
+  if (activeChatScriptId === 'rescind') return 'rescind-view';
+  if (activeChatScriptId === 'top-up') return 'top-up-view';
+  if (activeChatScriptId === 'follow-up') return 'follow-up-view';
+  if (activeChatScriptId === 'skip-payment') return 'skip-payment-view';
+  if ($('quote-tab')?.classList?.contains('active')) return 'quote-view';
+  if ($('quote-view') && !$('quote-view').hidden) return 'quote-view';
+  return 'pay-view';
+}
+
+function getChatOutputTab(viewId) {
+  if (viewId === 'follow-up-view') return 'note';
+  const stored = chatOutputTabs[viewId];
+  return (stored === 'note' || stored === 'both' || stored === 'script') ? stored : 'script';
+}
+
+function syncChatOutputTabsDom() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  for (const viewId of [...CHAT_DUAL_PANES, 'follow-up-view']) {
+    const mode = getChatOutputTab(viewId);
+    document.querySelectorAll(`[data-chat-pane="${viewId}"]`).forEach(pane => {
+      if (pane.dataset) pane.dataset.outputTab = mode;
+    });
+    document.querySelectorAll(`.chat-output-tab[data-pane-target="${viewId}"]`).forEach(btn => {
+      const active = btn.dataset?.tabMode === mode;
+      btn.classList?.toggle('active', active);
+      btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+    });
+  }
+}
+
+function setChatViewProgress(viewId, { detailsMissing = 0, scriptReady = false, noteReady = false, stageBtnIds = [] } = {}) {
+  chatViewProgress[viewId] = {
+    detailsMissing: Number(detailsMissing) || 0,
+    scriptReady: Boolean(scriptReady),
+    noteReady: Boolean(noteReady),
+    stageBtnIds: Array.isArray(stageBtnIds) ? stageBtnIds : []
+  };
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    const total = stageBtnIds.length;
+    const copiedCount = stageBtnIds.filter(id => Boolean(chatCopiedStages[id])).length;
+    document.querySelectorAll(`[data-badge-for="${viewId}-script"]`).forEach(badge => {
+      badge.textContent = !scriptReady ? '' : (copiedCount > 0 && total > 1 ? `${copiedCount}/${total}` : 'Ready');
+      badge.classList?.toggle('is-ready', Boolean(scriptReady));
+    });
+    document.querySelectorAll(`[data-badge-for="${viewId}-note"]`).forEach(badge => {
+      badge.textContent = noteReady ? 'Ready' : '';
+      badge.classList?.toggle('is-ready', Boolean(noteReady));
+    });
+  }
+  updateChatWorkflowStrip();
+}
+
+function updateChatWorkflowStrip() {
+  const viewId = getActiveChatPaneId();
+  const isNoteOnly = viewId === 'follow-up-view';
+  const prog = chatViewProgress[viewId] || { detailsMissing: 0, scriptReady: false, noteReady: false, stageBtnIds: [] };
+  const tabMode = getChatOutputTab(viewId);
+  const stageTotal = prog.stageBtnIds.length;
+  const stageCopiedCount = prog.stageBtnIds.filter(id => Boolean(chatCopiedStages[id])).length;
+
+  const step1 = $('chat-wf-step-1');
+  const step2 = $('chat-wf-step-2');
+  const step3 = $('chat-wf-step-3');
+  const m1 = $('chat-wf-step-1-meta');
+  const m2 = $('chat-wf-step-2-meta');
+  const m3 = $('chat-wf-step-3-meta');
+
+  if (m1) {
+    m1.textContent = prog.detailsMissing === 0 ? 'Complete' : `${prog.detailsMissing} field${prog.detailsMissing === 1 ? '' : 's'} left`;
+  }
+  if (m2) {
+    m2.textContent = !prog.scriptReady
+      ? 'Waiting for details'
+      : (stageCopiedCount > 0 && stageTotal > 1 ? `${stageCopiedCount}/${stageTotal} copied` : (stageCopiedCount > 0 ? 'Copied' : 'Ready to copy'));
+  }
+  if (m3) {
+    m3.textContent = prog.noteReady ? 'Ready to copy' : 'Complete wrap-up';
+  }
+
+  if (step2) step2.hidden = isNoteOnly;
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.chat-wf-arrow-after-script').forEach(arr => {
+      arr.hidden = isNoteOnly;
+    });
+  }
+
+  const detailsDone = prog.detailsMissing === 0;
+  const scriptDone = stageTotal > 0 && stageCopiedCount >= stageTotal;
+  if (step1) {
+    step1.classList?.toggle('is-done', detailsDone);
+    step1.classList?.toggle('is-active', !detailsDone);
+  }
+  if (step2) {
+    step2.classList?.toggle('is-done', scriptDone);
+    step2.classList?.toggle('is-active', detailsDone && !isNoteOnly && tabMode !== 'note');
+  }
+  if (step3) {
+    step3.classList?.toggle('is-done', Boolean(prog.noteReady));
+    step3.classList?.toggle('is-active', Boolean(isNoteOnly || tabMode === 'note' || scriptDone));
+  }
+}
+
+function setChatOutputTab(viewId, mode = 'script') {
+  const normalized = (viewId === 'follow-up-view')
+    ? 'note'
+    : (mode === 'note' || mode === 'both' ? mode : 'script');
+  chatOutputTabs[viewId] = normalized;
+  syncChatOutputTabsDom();
+  updateChatWorkflowStrip();
+  if (!isRestoringChatSlot && typeof syncActiveChatSlotSummary === 'function') {
+    syncActiveChatSlotSummary();
+  }
+  return normalized;
+}
+
+function setChatNotationPreviewMode(mode = 'formatted') {
+  chatNotationPreviewMode = mode === 'plain' ? 'plain' : 'formatted';
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.chat-structured-preview').forEach(el => {
+      el.hidden = chatNotationPreviewMode === 'plain';
+    });
+    document.querySelectorAll('.chat-notation-plain-wrap').forEach(el => {
+      el.hidden = chatNotationPreviewMode !== 'plain';
+    });
+    document.querySelectorAll('.chat-notation-mode-toggle .note-mode-btn').forEach(btn => {
+      const active = btn.dataset?.notationMode === chatNotationPreviewMode;
+      btn.classList?.toggle('active', active);
+      btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  return chatNotationPreviewMode;
+}
+
+function renderChatStructuredNotation(prefix, notationText, missingFields = []) {
+  const container = $(`${prefix}-structured-preview`);
+  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return;
+  }
+  container.replaceChildren();
+
+  const text = String(notationText || '').trim();
+  if (text) {
+    const lines = text.split(/\r?\n/);
+    const bodyLines = /^SUBJECT TITLE:/i.test(lines[0] || '') ? lines.slice(1) : lines;
+    for (const rawLine of bodyLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const isBullet = /^[*\u2022\-]\s+/.test(trimmed);
+      const cleanLine = isBullet ? trimmed.replace(/^[*\u2022\-]\s+/, '') : trimmed;
+
+      const headingMatch = !isBullet && cleanLine.match(/^([^:]{1,80}):\s*$/);
+      if (headingMatch) {
+        const hEl = document.createElement('div');
+        hEl.className = 'note-preview-heading';
+        hEl.textContent = `${headingMatch[1]}:`;
+        container.appendChild(hEl);
+        continue;
+      }
+
+      const kvMatch = cleanLine.match(/^([^:]{1,90}):\s*(.*)$/);
+      if (kvMatch) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'note-preview-row';
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'note-preview-label';
+        labelEl.textContent = (isBullet ? '\u2022 ' : '') + kvMatch[1].trim();
+        rowEl.appendChild(labelEl);
+
+        const valText = kvMatch[2].trim();
+        const valEl = document.createElement('span');
+        valEl.className = 'note-preview-val';
+        if (/^(Y|N|NA|Yes|No|Accepted|Declined|AGENT|CUSTOMER|SMS|CHAT|EMAIL)$/i.test(valText)) {
+          valEl.classList.add('is-yn');
+        } else if (/^\$[\d,]/.test(valText)) {
+          valEl.classList.add('is-money');
+        }
+        valEl.textContent = valText || '-';
+        rowEl.appendChild(valEl);
+
+        container.appendChild(rowEl);
+        continue;
+      }
+
+      const pEl = document.createElement('div');
+      pEl.className = 'note-preview-prose';
+      pEl.textContent = trimmed;
+      container.appendChild(pEl);
+    }
+    return;
+  }
+
+  const pendingList = Array.isArray(missingFields) ? missingFields : [];
+  if (pendingList.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'note-preview-empty';
+    emptyEl.textContent = 'Complete required details on the left to build this EpicLoan notation.';
+    container.appendChild(emptyEl);
+    return;
+  }
+
+  for (const item of pendingList) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'note-preview-row is-pending';
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'note-preview-label';
+    labelEl.textContent = item.label || 'Required field';
+    rowEl.appendChild(labelEl);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'note-preview-pending-btn';
+    btn.textContent = 'Pending';
+    btn.title = item.el ? `Jump to ${item.label || 'field'}` : 'Required field pending';
+    btn.addEventListener('click', () => {
+      if (item.el) smoothCenterElement(item.el, { shouldFocus: true });
+    });
+    rowEl.appendChild(btn);
+
+    container.appendChild(rowEl);
+  }
+}
+
+function syncChatStageCards() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const cards = document.querySelectorAll('.stage-card[data-stage-key]');
+  const seenNextPerGroup = new WeakSet();
+  cards.forEach(card => {
+    const key = card.dataset?.stageKey || '';
+    const isCopied = Boolean(key && chatCopiedStages[key]);
+    card.classList?.toggle('is-stage-copied', isCopied);
+
+    let badge = null;
+    if (typeof card.querySelector === 'function') {
+      badge = card.querySelector('.stage-copied-badge');
+    }
+    if (badge) badge.hidden = !isCopied;
+
+    const groupParent = card.parentElement;
+    let isNext = false;
+    if (!isCopied && groupParent && !groupParent.hidden) {
+      if (!seenNextPerGroup.has(groupParent)) {
+        seenNextPerGroup.add(groupParent);
+        isNext = true;
+      }
+    }
+    card.classList?.toggle('is-stage-next', isNext);
+  });
+}
+
+function markChatStageCopied(btnId) {
+  if (!btnId) return;
+  chatCopiedStages[btnId] = true;
+  if (btnId === 'copy-pay-v2-full') {
+    chatCopiedStages['copy-pay-v2-disclosure'] = true;
+    chatCopiedStages['copy-pay-v2-stage2'] = true;
+    chatCopiedStages['copy-pay-v2-followup'] = true;
+  } else if (btnId === 'copy-pp-full') {
+    chatCopiedStages['copy-pp-stage1'] = true;
+    chatCopiedStages['copy-pp-stage2'] = true;
+    chatCopiedStages['copy-pp-stage3'] = true;
+  } else if (btnId === 'copy-pp-v2-full') {
+    chatCopiedStages['copy-pp-v2-stage1'] = true;
+    chatCopiedStages['copy-pp-v2-stage2'] = true;
+    chatCopiedStages['copy-pp-v2-stage3'] = true;
+  }
+  syncChatStageCards();
+  updateChatWorkflowStrip();
+  if (!isRestoringChatSlot && typeof syncActiveChatSlotSummary === 'function') {
+    syncActiveChatSlotSummary();
+  }
+}
+
+function syncChatFormDrawers() {
+  // Pay Off drawers
+  const payEpic = $('pay-epicamount')?.value;
+  const payPif = $('pay-amount')?.value;
+  const hasPayEpic = hasCurrencyDigits(payEpic);
+  const payDiffCents = (parseCents(payEpic) || 0) - (parseCents(payPif) || 0);
+  const payDiffPill = $('pay-diff-drawer-pill');
+  if (payDiffPill) {
+    if (hasPayEpic && payDiffCents !== 0) {
+      payDiffPill.textContent = `Diff: ${payDiffCents > 0 ? '+' : ''}${formatCurrency(payDiffCents)}`;
+      payDiffPill.classList?.toggle('has-diff', true);
+    } else {
+      payDiffPill.textContent = '$0.00 (Match)';
+      payDiffPill.classList?.toggle('has-diff', false);
+    }
+  }
+  if ($('pay-diff-drawer') && !isRestoringChatSlot && hasPayEpic && payDiffCents !== 0) {
+    $('pay-diff-drawer').open = true;
+  }
+
+  const payMethod = $('pay-method')?.value || '';
+  const payDis = $('pay-disclosure')?.value || '';
+  const payPend = $('pay-pending')?.value || 'NA';
+  const payEmail = $('pay-authemail')?.value || '';
+  const payDc = $('pay-dc-dispute')?.value || 'NA';
+  const payAch = $('pay-ach-policy')?.value || 'NA';
+  const payWrapIncomplete = !['Y', 'N'].includes(payDis) || !['Y', 'N'].includes(payEmail) || !['Y', 'N', 'NA'].includes(payDc) || !['Y', 'N', 'NA'].includes(payAch);
+  const payWrapPill = $('pay-wrapup-summary-pill');
+  if (payWrapPill) {
+    payWrapPill.textContent = `Disclosure: ${payDis || '?'} | Pending: ${payPend || 'NA'} | Email: ${payEmail || '?'}${payMethod === 'Debit Card' ? ' | Debit checks' : ''}`;
+    payWrapPill.classList?.toggle('needs-attention', payWrapIncomplete || payMethod === 'Debit Card');
+  }
+  if ($('pay-wrapup-drawer') && !isRestoringChatSlot) {
+    if ((payMethod === 'Debit Card' && prevPayMethodForDrawer !== 'Debit Card') || payWrapIncomplete) {
+      $('pay-wrapup-drawer').open = true;
+    }
+  }
+  prevPayMethodForDrawer = payMethod;
+
+  // Pending PIF drawers
+  const ppEpic = $('pp-epicamount')?.value;
+  const ppPif = $('pp-pif-amount')?.value;
+  const hasPpEpic = hasCurrencyDigits(ppEpic);
+  const ppPifCents = parseCents(ppPif);
+  const ppEpicCents = parseCents(ppEpic);
+  const ppDiffCents = (ppPifCents !== null && ppEpicCents !== null && hasPpEpic) ? (ppEpicCents - ppPifCents) : 0;
+  const ppDiffPill = $('pp-diff-drawer-pill');
+  if (ppDiffPill) {
+    if (hasPpEpic && ppDiffCents !== 0) {
+      ppDiffPill.textContent = `Diff: ${ppDiffCents > 0 ? '+' : ''}${formatCurrency(ppDiffCents)}`;
+      ppDiffPill.classList?.toggle('has-diff', true);
+    } else {
+      ppDiffPill.textContent = '$0.00 (Match)';
+      ppDiffPill.classList?.toggle('has-diff', false);
+    }
+  }
+  if ($('pp-diff-drawer') && !isRestoringChatSlot && hasPpEpic && ppDiffCents !== 0) {
+    $('pp-diff-drawer').open = true;
+  }
+
+  const ppMethod = $('pp-method')?.value || '';
+  const ppDis = $('pp-disclosure')?.value || '';
+  const ppPend = $('pp-pending-notify')?.value || 'Y';
+  const ppEmail = $('pp-authemail')?.value || '';
+  const ppDc = $('pp-dc-dispute')?.value || 'NA';
+  const ppAch = $('pp-ach-policy')?.value || 'NA';
+  const ppWrapIncomplete = !ppDis || !ppEmail || !ppDc || !ppAch;
+  const ppWrapPill = $('pp-wrapup-summary-pill');
+  if (ppWrapPill) {
+    ppWrapPill.textContent = `Disclosure: ${ppDis || '?'} | Pending: ${ppPend || 'NA'} | Email: ${ppEmail || '?'}${ppMethod === 'Debit Card' ? ' | Debit checks' : ''}`;
+    ppWrapPill.classList?.toggle('needs-attention', ppWrapIncomplete || ppMethod === 'Debit Card');
+  }
+  if ($('pp-wrapup-drawer') && !isRestoringChatSlot) {
+    if ((ppMethod === 'Debit Card' && prevPpMethodForDrawer !== 'Debit Card') || ppWrapIncomplete) {
+      $('pp-wrapup-drawer').open = true;
+    }
+  }
+  prevPpMethodForDrawer = ppMethod;
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (e) => {
+    const target = e?.target;
+    if (!target || typeof target.closest !== 'function') return;
+
+    const tabBtn = target.closest('.chat-output-tab, .chat-next-to-note-btn');
+    if (tabBtn && tabBtn.dataset?.paneTarget && tabBtn.dataset?.tabMode) {
+      setChatOutputTab(tabBtn.dataset.paneTarget, tabBtn.dataset.tabMode);
+      return;
+    }
+
+    const modeBtn = target.closest('.chat-notation-mode-toggle .note-mode-btn');
+    if (modeBtn && modeBtn.dataset?.notationMode) {
+      setChatNotationPreviewMode(modeBtn.dataset.notationMode);
+    }
+  });
+}
+
+if ($('chat-wf-step-1')) {
+  $('chat-wf-step-1').onclick = () => {
+    const viewEl = $(getActiveChatPaneId());
+    if (!viewEl || typeof viewEl.querySelector !== 'function') return;
+    const target = viewEl.querySelector('.is-field-guided') || viewEl.querySelector('.is-field-missing') || viewEl.querySelector('input, select, textarea');
+    if (target) smoothCenterElement(target, { shouldFocus: true });
+  };
+}
+if ($('chat-wf-step-2')) {
+  $('chat-wf-step-2').onclick = () => {
+    const viewId = getActiveChatPaneId();
+    if (viewId === 'follow-up-view') return;
+    setChatOutputTab(viewId, 'script');
+    const pane = typeof document?.querySelector === 'function' ? document.querySelector(`[data-chat-pane="${viewId}"]`) : null;
+    if (pane) smoothCenterElement(pane, { shouldFocus: false });
+  };
+}
+if ($('chat-wf-step-3')) {
+  $('chat-wf-step-3').onclick = () => {
+    const viewId = getActiveChatPaneId();
+    setChatOutputTab(viewId, 'note');
+    const pane = typeof document?.querySelector === 'function' ? document.querySelector(`[data-chat-pane="${viewId}"]`) : null;
+    if (pane) smoothCenterElement(pane, { shouldFocus: false });
+  };
+}
 
 function setChatActiveScript(scriptId) {
   const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment') ? scriptId : 'payoff-pif';
@@ -1296,6 +1742,9 @@ function setChatActiveScript(scriptId) {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
   }
+  syncChatOutputTabsDom();
+  syncChatStageCards();
+  updateChatWorkflowStrip();
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
@@ -1490,6 +1939,7 @@ function updatePayoffFeeCalculator() {
     $('pay-calc-fee-jump').hidden = !payDiffNonZero;
   }
   prevPayDiffNonZero = payDiffNonZero;
+  if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
 
   const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
   payCurrentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
@@ -1660,8 +2110,9 @@ function updatePayoffNotation() {
     ...(authEmail !== 'Y' && authEmail !== 'N' ? [{ el: $('pay-authemail'), label: 'Payment Authorization Email Sent' }] : [])
   ];
   renderBlockerBanner($('payoff-notation-blocker-banner'), payNotationMissing);
+  renderChatStructuredNotation('payoff', notation, payNotationMissing);
 
-  syncRequiredFieldHighlights($('pay-view'), [
+  const payMissing = syncRequiredFieldHighlights($('pay-view'), [
     { el: $('pay-name'), label: 'Customer Full Name', valid: Boolean($('pay-name')?.value.trim()) },
     { el: $('pay-amount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount($('pay-amount')?.value)) },
     { el: $('pay-authdate'), label: 'Authorization Date', valid: reqValid },
@@ -1674,6 +2125,15 @@ function updatePayoffNotation() {
     { el: $('pay-disclosure'), label: 'Payment Disclosure Read', valid: disclosure === 'Y' || disclosure === 'N' },
     { el: $('pay-authemail'), label: 'Payment Authorization Email Sent', valid: authEmail === 'Y' || authEmail === 'N' }
   ]);
+  syncChatFormDrawers();
+  setChatViewProgress('pay-view', {
+    detailsMissing: payMissing.length,
+    scriptReady: Boolean(generatedPayoff),
+    noteReady: Boolean(notation),
+    stageBtnIds: payScriptVersion === 'v2'
+      ? ['copy-pay-v2-disclosure', 'copy-pay-v2-stage2', 'copy-pay-v2-followup']
+      : ['copy-question', 'copy-consent', 'copy-followup']
+  });
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
@@ -1877,8 +2337,16 @@ function updateLoanTransfer() {
 
   const allMissing = syncRequiredFieldHighlights($('loan-transfer-view'), [...groupAFields, ...groupBFields]);
   const groupAElSet = new Set(groupAFields.map(f => f.el));
+  const ltNoteMissing = allMissing.filter(m => !groupAElSet.has(m.el));
   renderBlockerBanner($('lt-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
-  renderBlockerBanner($('lt-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+  renderBlockerBanner($('lt-notation-blocker-banner'), ltNoteMissing);
+  renderChatStructuredNotation('lt', notation, ltNoteMissing);
+  setChatViewProgress('loan-transfer-view', {
+    detailsMissing: allMissing.length,
+    scriptReady: Boolean(part1),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-lt-part1', 'copy-lt-part2']
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -1906,6 +2374,7 @@ for (const [btnId, textId, defaultLabel] of [
       const text = el?.dataset?.plainText || el?.textContent?.trim();
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
+      markChatStageCopied(btnId);
       $(btnId).textContent = 'Copied!';
       setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
     };
@@ -2025,8 +2494,16 @@ function updateLoanOrigination() {
 
   const allMissing = syncRequiredFieldHighlights($('loan-origination-view'), [...groupAFields, ...groupBFields]);
   const groupAElSet = new Set(groupAFields.map(f => f.el));
+  const loNoteMissing = allMissing.filter(m => !groupAElSet.has(m.el));
   renderBlockerBanner($('lo-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
-  renderBlockerBanner($('lo-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+  renderBlockerBanner($('lo-notation-blocker-banner'), loNoteMissing);
+  renderChatStructuredNotation('lo', notation, loNoteMissing);
+  setChatViewProgress('loan-origination-view', {
+    detailsMissing: allMissing.length,
+    scriptReady: Boolean(part1),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-lo-part1', 'copy-lo-part2']
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -2052,6 +2529,7 @@ for (const [btnId, textId, defaultLabel] of [
       const text = el?.dataset?.plainText || el?.textContent?.trim();
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
+      markChatStageCopied(btnId);
       $(btnId).textContent = 'Copied!';
       setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
     };
@@ -2179,8 +2657,16 @@ function updateRescind() {
 
   const allMissing = syncRequiredFieldHighlights($('rescind-view'), [...scriptFields, ...notationFields]);
   const scriptElSet = new Set(scriptFields.map(f => f.el));
+  const rescindNoteMissing = allMissing.filter(m => !scriptElSet.has(m.el));
   renderBlockerBanner($('rescind-script-blocker-banner'), allMissing.filter(m => scriptElSet.has(m.el)));
-  renderBlockerBanner($('rescind-notation-blocker-banner'), allMissing.filter(m => !scriptElSet.has(m.el)));
+  renderBlockerBanner($('rescind-notation-blocker-banner'), rescindNoteMissing);
+  renderChatStructuredNotation('rescind', notation, rescindNoteMissing);
+  setChatViewProgress('rescind-view', {
+    detailsMissing: allMissing.length,
+    scriptReady: Boolean(script),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-rescind-script']
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -2201,6 +2687,7 @@ if ($('copy-rescind-script')) {
     const text = $('rescind-script-text')?.textContent?.trim();
     if (!text) return;
     try { await navigator.clipboard.writeText(text); } catch { }
+    markChatStageCopied('copy-rescind-script');
     $('copy-rescind-script').textContent = 'Copied!';
     setTimeout(() => { if ($('copy-rescind-script')) $('copy-rescind-script').textContent = 'Copy Disclosure'; }, 1600);
   };
@@ -2334,8 +2821,16 @@ function updateTopUp() {
 
   const allMissing = syncRequiredFieldHighlights($('top-up-view'), [...groupAFields, ...groupBFields]);
   const groupAElSet = new Set(groupAFields.map(f => f.el));
+  const tuNoteMissing = allMissing.filter(m => !groupAElSet.has(m.el));
   renderBlockerBanner($('tu-part1-blocker-banner'), allMissing.filter(m => groupAElSet.has(m.el)));
-  renderBlockerBanner($('tu-notation-blocker-banner'), allMissing.filter(m => !groupAElSet.has(m.el)));
+  renderBlockerBanner($('tu-notation-blocker-banner'), tuNoteMissing);
+  renderChatStructuredNotation('tu', notation, tuNoteMissing);
+  setChatViewProgress('top-up-view', {
+    detailsMissing: allMissing.length,
+    scriptReady: Boolean(part1),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-tu-part1', 'copy-tu-part2']
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -2369,6 +2864,7 @@ for (const [btnId, textId, defaultLabel] of [
       const text = el?.dataset?.plainText || el?.textContent?.trim();
       if (!text) return;
       try { await navigator.clipboard.writeText(text); } catch { }
+      markChatStageCopied(btnId);
       $(btnId).textContent = 'Copied!';
       setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
     };
@@ -2411,6 +2907,13 @@ function updateFollowUp() {
   ];
   const missing = syncRequiredFieldHighlights($('follow-up-view'), requiredFields);
   renderBlockerBanner($('fu-notation-blocker-banner'), missing);
+  renderChatStructuredNotation('fu', notation, missing);
+  setChatViewProgress('follow-up-view', {
+    detailsMissing: missing.length,
+    scriptReady: true,
+    noteReady: Boolean(notation),
+    stageBtnIds: []
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -2612,8 +3115,16 @@ function updateSkipPayment() {
     $('sp-orig-date'), $('sp-final-date'), $('sp-final-amount'),
     $('sp-courtesy'), $('sp-added-final'), $('sp-advised-next'), $('sp-email-sent')
   ]);
+  const spNoteMissing = missing.filter(m => notationElSet.has(m.el));
   renderBlockerBanner($('sp-script-blocker-banner'), missing.filter(m => scriptElSet.has(m.el)));
-  renderBlockerBanner($('sp-notation-blocker-banner'), missing.filter(m => notationElSet.has(m.el)));
+  renderBlockerBanner($('sp-notation-blocker-banner'), spNoteMissing);
+  renderChatStructuredNotation('sp', notation, spNoteMissing);
+  setChatViewProgress('skip-payment-view', {
+    detailsMissing: missing.length,
+    scriptReady: Boolean(script),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-sp-script']
+  });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -2663,6 +3174,7 @@ if ($('copy-sp-script')) {
     if (!text || $('copy-sp-script').disabled) return;
     try { await navigator.clipboard.writeText(text); } catch { }
     globalThis.JPUsage?.trackCopy('skip-payment');
+    markChatStageCopied('copy-sp-script');
     $('copy-sp-script').textContent = 'Copied!';
     setTimeout(() => { if ($('copy-sp-script')) $('copy-sp-script').textContent = 'Copy Script'; }, 1600);
   };
@@ -2790,9 +3302,14 @@ function setPendingPifScriptVersion(version = 'v1') {
   }
   if ($('pp-v1-stages')) $('pp-v1-stages').hidden = isV2;
   if ($('pp-v2-stages')) $('pp-v2-stages').hidden = !isV2;
+  if (typeof syncChatStageCards === 'function') syncChatStageCards();
   if (!isRestoringChatSlot && typeof updatePendingPif === 'function') updatePendingPif();
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
+
+let ppScriptMissingCount = 0;
+let ppScriptReadyFlag = false;
+let ppNoteMissingCount = 0;
 
 function updatePendingPif() {
   const salutation = $('pp-salutation')?.value || '';
@@ -2871,9 +3388,23 @@ function updatePendingPif() {
     { el: $('pp-phone'), label: 'DBA Customer Service Phone #', valid: Boolean(String(phone).trim()) }
   ];
   const missing = syncRequiredFieldHighlights($('pending-pif-view'), requiredFields);
+  ppScriptMissingCount = missing.length;
+  ppScriptReadyFlag = Boolean(full);
   renderBlockerBanner($('pp-blocker-banner'), missing);
+  updatePendingPifProgress(missing.length, Boolean(full), Boolean($('pp-pif-notation-output')?.value));
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+function updatePendingPifProgress(scriptMissing = ppScriptMissingCount, scriptReady = ppScriptReadyFlag, noteReady = Boolean($('pp-pif-notation-output')?.value), noteMissingCount = ppNoteMissingCount) {
+  setChatViewProgress('pending-pif-view', {
+    detailsMissing: scriptMissing + noteMissingCount,
+    scriptReady,
+    noteReady,
+    stageBtnIds: ppScriptVersion === 'v2'
+      ? ['copy-pp-v2-stage1', 'copy-pp-v2-stage2', 'copy-pp-v2-stage3']
+      : ['copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3']
+  });
 }
 
 for (const id of [
@@ -2908,6 +3439,7 @@ for (const [btnId, textId, defaultLabel] of [
       if (!text || $(btnId).disabled) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       globalThis.JPUsage?.trackCopy('pending-pif');
+      markChatStageCopied(btnId);
       $(btnId).textContent = 'Copied!';
       setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
     };
@@ -2919,6 +3451,7 @@ for (const fullBtnId of ['copy-pp-full', 'copy-pp-v2-full']) {
       if (!ppFullDisclosureText || $(fullBtnId).disabled) return;
       try { await navigator.clipboard.writeText(ppFullDisclosureText); } catch { }
       globalThis.JPUsage?.trackCopy('pending-pif');
+      markChatStageCopied(fullBtnId);
       $(fullBtnId).textContent = 'Copied!';
       setTimeout(() => { if ($(fullBtnId)) $(fullBtnId).textContent = 'Copy Full Script'; }, 1600);
     };
@@ -2992,6 +3525,7 @@ function updatePendingPifFeeCalculator() {
     }
   }
   prevPpDiffNonZero = isDiffNonZero;
+  if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
 
   const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
   const procDiffEl = $('pp-adj-proc-diff');
@@ -3152,6 +3686,11 @@ function updatePendingPifNotation() {
       ? 'Ready to copy PAY IN FULL EpicLoan notation.'
       : 'Complete the Pay in Full notation fields on the left to generate the notation.';
   }
+  const missingChecks = requiredChecks.filter(c => !c.valid);
+  ppNoteMissingCount = missingChecks.length;
+  renderChatStructuredNotation('pp-pif', isComplete ? notationText : '', missingChecks);
+  if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
+  updatePendingPifProgress(ppScriptMissingCount, ppScriptReadyFlag, isComplete, ppNoteMissingCount);
 }
 
 for (const id of ['pp-epicamount', 'pp-originterest', 'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail']) {
@@ -4029,7 +4568,9 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppCurrentAdjustmentNotation: '',
     ppAppliedManagedFee: '',
     ppAdjManualState: null,
-    prevPpDiffNonZero: false
+    prevPpDiffNonZero: false,
+    chatOutputTabs: {},
+    copiedStages: {}
   };
 }
 
@@ -4327,7 +4868,9 @@ function snapshotActiveChatSlot() {
     ppCurrentAdjustmentNotation: ppCurrentAdjustmentNotation || '',
     ppAppliedManagedFee: ppAppliedManagedFee || '',
     ppAdjManualState: ppAdjManualState ?? null,
-    prevPpDiffNonZero: Boolean(prevPpDiffNonZero)
+    prevPpDiffNonZero: Boolean(prevPpDiffNonZero),
+    chatOutputTabs: { ...chatOutputTabs },
+    copiedStages: { ...chatCopiedStages }
   };
   persistChatSlots();
 }
@@ -4502,6 +5045,27 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateFollowUp === 'function') updateFollowUp();
     if (typeof updateSkipPayment === 'function') updateSkipPayment();
     if (typeof updatePendingPif === 'function') updatePendingPif();
+
+    chatOutputTabs = (slot.chatOutputTabs && typeof slot.chatOutputTabs === 'object') ? { ...slot.chatOutputTabs } : {};
+    chatCopiedStages = (slot.copiedStages && typeof slot.copiedStages === 'object') ? { ...slot.copiedStages } : {};
+    prevPayMethodForDrawer = $('pay-method')?.value || '';
+    prevPpMethodForDrawer = $('pp-method')?.value || '';
+    if ($('pay-diff-drawer')) {
+      $('pay-diff-drawer').open = Boolean(hasCurrencyDigits(slot.payEpicAmount) && ((parseCents(slot.payEpicAmount) || 0) !== (parseCents(slot.payAmount) || 0)));
+    }
+    if ($('pay-wrapup-drawer')) {
+      $('pay-wrapup-drawer').open = (slot.payMethod === 'Debit Card');
+    }
+    if ($('pp-diff-drawer')) {
+      $('pp-diff-drawer').open = Boolean(hasCurrencyDigits(slot.ppEpicAmount) && ((parseCents(slot.ppEpicAmount) || 0) !== (parseCents(slot.ppPifAmount) || 0)));
+    }
+    if ($('pp-wrapup-drawer')) {
+      $('pp-wrapup-drawer').open = (slot.ppMethod === 'Debit Card');
+    }
+    if (typeof syncChatOutputTabsDom === 'function') syncChatOutputTabsDom();
+    if (typeof syncChatStageCards === 'function') syncChatStageCards();
+    if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
+    if (typeof updateChatWorkflowStrip === 'function') updateChatWorkflowStrip();
   } finally {
     isRestoringChatSlot = false;
   }
@@ -4716,6 +5280,7 @@ async function copyResponse(id, section) {
     }
   }
   globalThis.JPUsage?.trackCopy(id === 'copy-quote' ? 'pif-quote' : 'pay-off', usageText);
+  if (typeof markChatStageCopied === 'function') markChatStageCopied(id);
   $(id).textContent = 'Copied!';
   setTimeout(() => { if ($(id)) $(id).textContent = label; }, 1800);
 }
@@ -4747,6 +5312,8 @@ function setPayScriptVersion(version = 'v1') {
   }
   if ($('pay-v1-stages')) $('pay-v1-stages').hidden = isV2;
   if ($('pay-v2-stage-card')) $('pay-v2-stage-card').hidden = !isV2;
+  if (typeof syncChatStageCards === 'function') syncChatStageCards();
+  if (!isRestoringChatSlot && typeof updatePayoffNotation === 'function') updatePayoffNotation();
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
@@ -4763,6 +5330,11 @@ if ($('pay-method')) {
 }
 phoneNote();
 updateResponses();
+syncChatOutputTabsDom();
+setChatNotationPreviewMode(chatNotationPreviewMode);
+syncChatStageCards();
+syncChatFormDrawers();
+updateChatWorkflowStrip();
 
 // --- 6B. EPIC REQUIRED NOTES & NOTATION GENERATOR ---
 const customerFaqsData = [
@@ -7122,18 +7694,21 @@ function selectEpicNote(noteId, preserveSearch = false) {
     }
   }
 
-  // KB link pill
+  // KB link pill (hide row completely when template has no KB link)
   const kbRow = $('note-kb-row');
   const kbLink = $('note-kb-link');
   const kbNa = $('note-kb-na');
+  const kbHref = (note.kbUrl || note.kbLink || '').trim();
   if (kbRow && kbLink && kbNa) {
-    if (note.kbUrl && note.kbUrl.trim()) {
-      kbLink.href = note.kbUrl;
+    if (kbHref) {
+      kbLink.href = kbHref;
       kbLink.hidden = false;
       kbNa.hidden = true;
+      kbRow.hidden = false;
     } else {
       kbLink.hidden = true;
-      kbNa.hidden = false;
+      kbNa.hidden = true;
+      kbRow.hidden = true;
     }
   }
 
@@ -7773,6 +8348,109 @@ function renderDynamicForm(note) {
   syncProceedButtonState(note);
 }
 
+let notePreviewMode = 'formatted';
+
+function setNotePreviewMode(mode = 'formatted') {
+  notePreviewMode = mode === 'plain' ? 'plain' : 'formatted';
+  const isPlain = notePreviewMode === 'plain';
+  if ($('note-preview-formatted-btn')) {
+    $('note-preview-formatted-btn').classList?.toggle('active', !isPlain);
+    $('note-preview-formatted-btn').setAttribute?.('aria-pressed', String(!isPlain));
+  }
+  if ($('note-preview-plain-btn')) {
+    $('note-preview-plain-btn').classList?.toggle('active', isPlain);
+    $('note-preview-plain-btn').setAttribute?.('aria-pressed', String(isPlain));
+  }
+  if ($('note-structured-preview')) $('note-structured-preview').hidden = isPlain;
+  if ($('note-plain-wrap')) $('note-plain-wrap').hidden = !isPlain;
+  return notePreviewMode;
+}
+
+if ($('note-preview-formatted-btn')) {
+  $('note-preview-formatted-btn').onclick = () => setNotePreviewMode('formatted');
+}
+if ($('note-preview-plain-btn')) {
+  $('note-preview-plain-btn').onclick = () => setNotePreviewMode('plain');
+}
+
+function renderNoteStructuredPreview({ rows = [], totalCount = 0, filledCount = 0, blocked = false, emptyHint = '' } = {}) {
+  const pill = $('note-progress-pill');
+  if (pill) {
+    if (totalCount > 0) {
+      pill.textContent = `${filledCount} / ${totalCount} complete`;
+    } else {
+      pill.textContent = emptyHint || (blocked ? 'Select 1+ items' : `${filledCount} selected`);
+    }
+    pill.classList?.toggle('is-complete', !blocked);
+  }
+
+  const container = $('note-structured-preview');
+  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return;
+  }
+  container.replaceChildren();
+
+  if (!rows.length && emptyHint) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'note-preview-empty';
+    emptyEl.textContent = emptyHint;
+    container.appendChild(emptyEl);
+    return;
+  }
+
+  for (const row of rows) {
+    if (row.type === 'heading') {
+      const hEl = document.createElement('div');
+      hEl.className = 'note-preview-heading';
+      hEl.textContent = row.text;
+      container.appendChild(hEl);
+      continue;
+    }
+    if (row.type === 'prose') {
+      const pEl = document.createElement('div');
+      pEl.className = 'note-preview-prose' + (row.pending ? ' is-pending' : '');
+      pEl.textContent = row.text;
+      container.appendChild(pEl);
+      continue;
+    }
+
+    const rowEl = document.createElement('div');
+    rowEl.className = 'note-preview-row' + (row.pending ? ' is-pending' : '') + (!row.label ? ' is-plain-line' : '');
+
+    if (row.label) {
+      const labelEl = document.createElement('span');
+      labelEl.className = 'note-preview-label';
+      labelEl.textContent = row.label;
+      rowEl.appendChild(labelEl);
+    }
+
+    if (row.pending) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-preview-pending-btn';
+      btn.textContent = 'Pending';
+      btn.title = row.el ? `Jump to ${row.label || 'field'}` : 'Required field pending';
+      btn.addEventListener('click', () => {
+        if (row.el) smoothCenterElement(row.el, { shouldFocus: true });
+      });
+      rowEl.appendChild(btn);
+    } else {
+      const valText = String(row.value ?? '').trim();
+      const valEl = document.createElement('span');
+      valEl.className = 'note-preview-val';
+      if (/^(Y|N|NA|Yes|No|AGENT|CUSTOMER|SMS|CHAT|EMAIL)$/i.test(valText)) {
+        valEl.classList.add('is-yn');
+      } else if (/^\$[\d,]/.test(valText)) {
+        valEl.classList.add('is-money');
+      }
+      valEl.textContent = valText || '-';
+      rowEl.appendChild(valEl);
+    }
+
+    container.appendChild(rowEl);
+  }
+}
+
 function updateDynamicNote(note) {
   if (Array.isArray(note.checklistItems) && note.checklistItems.length > 0) {
     const selectedLines = [];
@@ -7817,12 +8495,26 @@ function updateDynamicNote(note) {
       const lines = formattedText ? formattedText.split('\n').length : 0;
       $('note-line-count').textContent = `${lines} lines`;
     }
+    const checklistRows = selectedLines.map(line => {
+      const cIdx = line.indexOf(':');
+      return cIdx > 0
+        ? { label: line.slice(0, cIdx).trim(), value: line.slice(cIdx + 1).trim(), pending: false }
+        : { type: 'prose', text: line, pending: false };
+    });
+    renderNoteStructuredPreview({
+      rows: checklistRows,
+      totalCount: 0,
+      filledCount: selectedLines.length,
+      blocked,
+      emptyHint: blocked && selectedLines.length === 0 ? 'Check one or more items on the left to build your note.' : ''
+    });
     return;
   }
 
   let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
   const fields = [];
+  const placeholderInfo = new Map();
   placeholders.forEach((p, idx) => {
     const val = getTemplateValue(note.id, p.raw);
     const strVal = String(val ?? '').trim();
@@ -7834,8 +8526,9 @@ function updateDynamicNote(note) {
       : (p.type === 'currency'
         ? hasCurrencyDigits(strVal)
         : (isDateField ? Boolean(formattedDateVal) : Boolean(strVal)));
+    let resolvedVal = '';
     if (isValid) {
-      let resolvedVal = val;
+      resolvedVal = val;
       if (isManagedFee && normalizeManagedFeeInput(strVal) === 'NA') {
         resolvedVal = 'NA';
       } else if (isDateField) {
@@ -7844,11 +8537,13 @@ function updateDynamicNote(note) {
       text = text.replaceAll(p.raw, resolvedVal);
     }
     const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
+    const fieldEl = $(`dyn-field-${idx}`);
     fields.push({
-      el: $(`dyn-field-${idx}`),
+      el: fieldEl,
       label: cleanLabel,
       valid: isValid
     });
+    placeholderInfo.set(p.raw, { valid: isValid, resolvedVal, el: fieldEl });
   });
 
   const missing = syncRequiredFieldHighlights($('notes-dynamic-form'), fields);
@@ -7867,6 +8562,51 @@ function updateDynamicNote(note) {
     const lines = formattedText ? formattedText.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
+
+  const dynRows = [];
+  for (const rawLine of String(note.body || '').split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const linePlaceholders = parseTemplatePlaceholders(trimmed);
+    const firstPIdx = linePlaceholders.length ? trimmed.indexOf(linePlaceholders[0].raw) : -1;
+    const colonIdx = trimmed.indexOf(':');
+    const firstMissingP = linePlaceholders.find(p => {
+      const info = placeholderInfo.get(p.raw);
+      return info && !info.valid;
+    });
+    const missingEl = firstMissingP ? placeholderInfo.get(firstMissingP.raw)?.el : null;
+
+    if (colonIdx > 0 && (firstPIdx === -1 || colonIdx < firstPIdx)) {
+      const label = trimmed.slice(0, colonIdx).trim();
+      let right = trimmed.slice(colonIdx + 1).trim();
+      if (!right) {
+        dynRows.push({ type: 'heading', text: trimmed });
+        continue;
+      }
+      if (firstMissingP) {
+        dynRows.push({ label, pending: true, el: missingEl });
+      } else {
+        for (const p of linePlaceholders) {
+          const info = placeholderInfo.get(p.raw);
+          if (info?.valid) right = right.replaceAll(p.raw, info.resolvedVal);
+        }
+        dynRows.push({ label, value: right, pending: false });
+      }
+    } else {
+      let resolvedLine = trimmed;
+      for (const p of linePlaceholders) {
+        const info = placeholderInfo.get(p.raw);
+        if (info?.valid) resolvedLine = resolvedLine.replaceAll(p.raw, info.resolvedVal);
+      }
+      dynRows.push({ type: 'prose', text: resolvedLine, pending: Boolean(firstMissingP) });
+    }
+  }
+  renderNoteStructuredPreview({
+    rows: dynRows,
+    totalCount: fields.length,
+    filledCount: fields.length - missing.length,
+    blocked
+  });
 }
 
 function scoreNoteSearch(note, query) {
@@ -8392,6 +9132,27 @@ function updateNotes() {
     const lines = notation ? notation.split('\n').length : 0;
     $('note-line-count').textContent = `${lines} lines`;
   }
+
+  const pifReqTotal = 6;
+  const pifRows = [
+    { label: 'Customer requested to Pay in Full on', value: responseDate(reqDate), pending: !responseDate(reqDate), el: $('note-reqdate') },
+    { label: 'PIF Processing Date', value: responseDate(procDate), pending: !responseDate(procDate), el: $('note-procdate') },
+    { label: 'PIF Amount', value: responseAmount(pifAmount), pending: !responseAmount(pifAmount), el: $('note-pifamount') },
+    { label: 'Payment Method', value: payMethod, pending: !payMethod, el: $('note-paymethod') },
+    { type: 'heading', text: 'If Payment Method is Debit Card:' },
+    { label: 'No DC Dispute Flag Validated', value: dcDispute, pending: !['Y', 'N', 'NA'].includes(dcDispute), el: $('note-dc-dispute') },
+    { label: 'ACH Bank Account Policy Reviewed', value: achPolicy, pending: !['Y', 'N', 'NA'].includes(achPolicy), el: $('note-ach-policy') },
+    { label: 'PAYMENT DISCLOSURE READ', value: disclosure, pending: false, el: $('note-disclosure') },
+    { label: 'Managed Fee(s) (if applicable)', value: managedFees.trim() || 'None', pending: false, el: $('note-managedfees') },
+    { label: 'Notified Customer of Pending Payment', value: pendingNotify, pending: false, el: $('note-pendingnotify') },
+    { label: 'PAYMENT AUTHORIZATION EMAIL SENT', value: authEmail, pending: false, el: $('note-authemail') }
+  ];
+  renderNoteStructuredPreview({
+    rows: pifRows,
+    totalCount: pifReqTotal,
+    filledCount: pifReqTotal - pifMissing.length,
+    blocked: pifBlocked
+  });
 }
 
 // Event Listeners for PIF inputs
@@ -10011,6 +10772,9 @@ function updateFive9Worksheet() {
   }
 
   const values = getWorksheetValues();
+  if ($('ws-campaign-label')) {
+    $('ws-campaign-label').textContent = `Worksheet : ${values.brand || payoffBrands[0]} (${isInbound ? 'Inbound' : 'Outbound'})`;
+  }
   if ($('ws-greeting-line')) $('ws-greeting-line').innerHTML = makeWorksheetGreetingHtml(values);
   if ($('ws-vbt-confirm-line')) $('ws-vbt-confirm-line').innerHTML = makeWorksheetVbtConfirmHtml(values);
   if ($('ws-bank-verify-line')) $('ws-bank-verify-line').innerHTML = makeWorksheetBankVerifyHtml(values);
@@ -10019,7 +10783,10 @@ function updateFive9Worksheet() {
     $('ws-verify-progress').textContent = `${verified}/${FIVE9_WS_VERIFY_IDS.length} verified`;
   }
   if ($('ws-back')) $('ws-back').disabled = worksheetStep <= 1;
-  if ($('ws-next')) $('ws-next').disabled = !getCheckedWorksheetAction(worksheetStep);
+  const stepIdx = FIVE9_WORKSHEET_STEPS.findIndex(s => s.step === worksheetStep);
+  const hasNextStep = stepIdx >= 0 && stepIdx < FIVE9_WORKSHEET_STEPS.length - 1;
+  const hasAction = Boolean(getCheckedWorksheetAction(worksheetStep));
+  if ($('ws-next')) $('ws-next').disabled = !(hasAction || hasNextStep);
   if ($('ws-agent-name')) {
     try { localStorage.setItem(FIVE9_WS_AGENT_KEY, values.agentName.trim()); } catch { }
   }
@@ -10113,7 +10880,6 @@ function resetFive9Worksheet() {
     });
   });
   updateFive9Worksheet();
-  if ($('ws-next')) $('ws-next').disabled = true;
   return setWorksheetStatus('Worksheet reset.');
 }
 
@@ -10147,7 +10913,19 @@ function initFive9Worksheet() {
   if ($('ws-mode-inbound')) $('ws-mode-inbound').onclick = () => setWorksheetMode('inbound');
   if ($('ws-mode-outbound')) $('ws-mode-outbound').onclick = () => setWorksheetMode('outbound');
   if ($('ws-back')) $('ws-back').onclick = () => stepBackWorksheet();
-  if ($('ws-next')) $('ws-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
+  if ($('ws-next')) {
+    $('ws-next').onclick = () => {
+      const checked = getCheckedWorksheetAction();
+      if (checked) return handleWorksheetAction(checked);
+      const idx = FIVE9_WORKSHEET_STEPS.findIndex(s => s.step === worksheetStep);
+      if (idx >= 0 && idx < FIVE9_WORKSHEET_STEPS.length - 1) {
+        const nextCfg = FIVE9_WORKSHEET_STEPS[idx + 1];
+        setWorksheetStep(nextCfg.step);
+        return setWorksheetStatus(`Advanced to ${nextCfg.counter} ${nextCfg.title}.`);
+      }
+      return setWorksheetStatus('Choose a next action first.');
+    };
+  }
   if ($('ws-finish')) $('ws-finish').onclick = () => resetFive9Worksheet();
   if ($('ws-copy-greeting')) {
     $('ws-copy-greeting').onclick = async () => {
@@ -10160,7 +10938,357 @@ function initFive9Worksheet() {
       }
     };
   }
+  initFive9MiniNotation();
   updateFive9Worksheet();
+}
+
+let wsMiniNoteId = '';
+const wsMiniNoteState = {};
+
+function getWsMiniState(noteId) {
+  if (!wsMiniNoteState[noteId]) {
+    wsMiniNoteState[noteId] = { values: {}, checked: new Set(), itemInputs: {} };
+  }
+  return wsMiniNoteState[noteId];
+}
+
+function populateWsMiniNoteSelect(filterText = '') {
+  const sel = $('ws-mini-note-select');
+  const resultsEl = $('ws-mini-search-results');
+  const q = String(filterText || '').trim().toLowerCase();
+  const list = availableEpicNotes
+    .filter(n => {
+      if (!q) return true;
+      return n.title.toLowerCase().includes(q)
+        || (n.category || '').toLowerCase().includes(q)
+        || (n.aliases || []).some(a => a.toLowerCase().includes(q));
+    })
+    .sort((a, b) => (q ? scoreNoteSearch(b, q) - scoreNoteSearch(a, q) : 0));
+
+  if (sel) {
+    sel.innerHTML = '';
+    const defaultLabel = q
+      ? (list.length ? `${list.length} matching process${list.length === 1 ? '' : 'es'}...` : 'No matching processes')
+      : 'Select a process or issue...';
+    sel.add?.(new Option(defaultLabel, ''));
+    list.forEach(n => {
+      sel.add?.(new Option(`${n.title} (${n.category})`, n.id));
+    });
+    if (wsMiniNoteId && list.some(n => n.id === wsMiniNoteId)) {
+      sel.value = wsMiniNoteId;
+    }
+  }
+
+  if (resultsEl) {
+    resultsEl.innerHTML = '';
+    if (!q) {
+      resultsEl.hidden = true;
+    } else {
+      resultsEl.hidden = false;
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ws-mini-search-empty';
+        empty.textContent = `No processes match "${String(filterText).trim()}".`;
+        resultsEl.appendChild(empty);
+      } else {
+        list.slice(0, 12).forEach(n => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'ws-mini-search-item';
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = n.title;
+          const catSpan = document.createElement('span');
+          catSpan.className = 'ws-mini-search-cat';
+          catSpan.textContent = n.category;
+          item.appendChild(titleSpan);
+          item.appendChild(catSpan);
+          item.onclick = () => {
+            selectWsMiniNote(n.id);
+            resultsEl.hidden = true;
+          };
+          resultsEl.appendChild(item);
+        });
+      }
+    }
+  }
+  return list;
+}
+
+function updateWsMiniNoteOutput() {
+  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId);
+  const outEl = $('ws-mini-note-output');
+  const copyBtn = $('ws-mini-note-copy');
+  const statusEl = $('ws-mini-note-status');
+  if (!note) {
+    if (outEl) outEl.value = '';
+    if (copyBtn) copyBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Select a process above to build & copy your note.';
+    return '';
+  }
+
+  const st = getWsMiniState(note.id);
+  let output = '';
+  if (note.id === 'note-pay-in-full') {
+    const v = st.values;
+    const raw = generatePifNote({
+      requestDate: v.requestDate || getUsBusinessToday(),
+      processDate: v.processDate || getNextBusinessDay(getUsBusinessToday()),
+      pifAmount: v.pifAmount || '',
+      paymentMethod: v.paymentMethod || 'ACH',
+      dcDisputeValidated: v.dcDisputeValidated || 'NA',
+      achPolicyReviewed: v.achPolicyReviewed || 'NA',
+      disclosureRead: v.disclosureRead || 'Y',
+      managedFees: v.managedFees || '',
+      pendingNotify: v.pendingNotify || 'NA',
+      authEmailSent: v.authEmailSent || 'Y'
+    });
+    output = (v.pifAmount && responseAmount(v.pifAmount)) ? formatNotationWithTitle('PAY IN FULL', raw) : '';
+  } else if (Array.isArray(note.checklistItems)) {
+    const lines = [];
+    note.checklistItems.forEach(item => {
+      if (!st.checked.has(item.key)) return;
+      if (item.hasInput) {
+        const txt = String(st.itemInputs[item.key] || '').trim();
+        if (txt) lines.push(`${item.prefix} ${txt}`);
+      } else {
+        lines.push(item.text);
+      }
+    });
+    output = lines.length ? formatNotationWithTitle(note.title, lines.join('\n')) : '';
+  } else {
+    const placeholders = parseTemplatePlaceholders(note.body);
+    let body = note.body;
+    placeholders.forEach(p => {
+      const rawVal = String(st.values[p.raw] || '').trim();
+      const formatted = p.type === 'date' ? (formatSkipPaymentDate(rawVal) || p.raw) : (rawVal || p.raw);
+      body = body.replaceAll(p.raw, formatted);
+    });
+    output = formatNotationWithTitle(note.title, body);
+  }
+
+  if (outEl) outEl.value = output;
+  if (copyBtn) copyBtn.disabled = !output;
+  if (statusEl) {
+    statusEl.textContent = output
+      ? `${note.title} ready (${output.split('\n').length} lines).`
+      : `Fill in ${note.title} details above to generate notation.`;
+  }
+  return output;
+}
+
+function renderWsMiniFields(note) {
+  const container = $('ws-mini-note-fields');
+  if (!container) return;
+  container.innerHTML = '';
+  if (!note) return;
+  const st = getWsMiniState(note.id);
+
+  const addGroup = (labelText, inputEl) => {
+    const grp = document.createElement('div');
+    grp.className = 'ws-mini-field-group';
+    const lbl = document.createElement('label');
+    lbl.textContent = labelText;
+    grp.appendChild(lbl);
+    grp.appendChild(inputEl);
+    container.appendChild(grp);
+  };
+
+  if (note.id === 'note-pay-in-full') {
+    const today = getUsBusinessToday();
+    const nextBiz = getNextBusinessDay(today);
+    if (!st.values.requestDate) st.values.requestDate = today;
+    if (!st.values.processDate) st.values.processDate = nextBiz;
+    if (!st.values.paymentMethod) st.values.paymentMethod = 'ACH';
+    if (!st.values.dcDisputeValidated) st.values.dcDisputeValidated = 'NA';
+    if (!st.values.achPolicyReviewed) st.values.achPolicyReviewed = 'NA';
+    if (!st.values.disclosureRead) st.values.disclosureRead = 'Y';
+    if (!st.values.pendingNotify) st.values.pendingNotify = 'NA';
+    if (!st.values.authEmailSent) st.values.authEmailSent = 'Y';
+
+    const specs = [
+      { key: 'requestDate', label: 'Customer Request Date', type: 'date' },
+      { key: 'processDate', label: 'PIF Processing Date', type: 'date' },
+      { key: 'pifAmount', label: 'PIF Amount ($)', type: 'currency', placeholder: '$0.00' },
+      { key: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['ACH', 'Debit Card', 'Credit Card', 'Direct Deposit', 'Wire / Money Transfer', 'MoneyGram'] },
+      { key: 'dcDisputeValidated', label: 'No DC Dispute Flag (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'achPolicyReviewed', label: 'ACH Policy Reviewed (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'disclosureRead', label: 'Payment Disclosure Read', type: 'select', options: ['Y', 'N'] },
+      { key: 'managedFees', label: 'Managed Fee(s) (optional)', type: 'text', placeholder: 'e.g. $0.00 or No amendments' },
+      { key: 'pendingNotify', label: 'Notified Pending Payment', type: 'select', options: ['NA', 'Y', 'N'] },
+      { key: 'authEmailSent', label: 'Payment Auth Email Sent', type: 'select', options: ['Y', 'N'] }
+    ];
+    specs.forEach(sp => {
+      if (sp.type === 'select') {
+        const s = document.createElement('select');
+        sp.options.forEach(opt => s.add(new Option(opt, opt)));
+        s.value = st.values[sp.key] || '';
+        s.addEventListener('change', () => {
+          st.values[sp.key] = s.value;
+          updateWsMiniNoteOutput();
+        });
+        addGroup(sp.label, s);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = sp.type === 'date' ? 'date' : 'text';
+        if (sp.type === 'currency') {
+          inp.inputMode = 'decimal';
+          inp.value = st.values[sp.key] || '$';
+          attachCurrencyInput(inp);
+        } else {
+          inp.value = st.values[sp.key] || '';
+        }
+        if (sp.placeholder) inp.placeholder = sp.placeholder;
+        inp.addEventListener('input', () => {
+          st.values[sp.key] = inp.value;
+          updateWsMiniNoteOutput();
+        });
+        inp.addEventListener('change', () => {
+          st.values[sp.key] = inp.value;
+          updateWsMiniNoteOutput();
+        });
+        addGroup(sp.label, inp);
+      }
+    });
+    return;
+  }
+
+  if (Array.isArray(note.checklistItems)) {
+    note.checklistItems.forEach(item => {
+      const wrap = document.createElement('label');
+      wrap.className = 'ws-radio ws-mini-full';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = st.checked.has(item.key);
+      cb.addEventListener('change', () => {
+        if (cb.checked) st.checked.add(item.key);
+        else st.checked.delete(item.key);
+        updateWsMiniNoteOutput();
+      });
+      const span = document.createElement('span');
+      span.textContent = item.hasInput ? item.prefix : item.text;
+      wrap.appendChild(cb);
+      wrap.appendChild(span);
+      container.appendChild(wrap);
+      if (item.hasInput) {
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'additional-note-text-input ws-mini-full';
+        inp.placeholder = item.placeholder || '';
+        inp.value = st.itemInputs[item.key] || '';
+        inp.addEventListener('input', () => {
+          st.itemInputs[item.key] = inp.value;
+          if (inp.value.trim()) {
+            st.checked.add(item.key);
+            cb.checked = true;
+          }
+          updateWsMiniNoteOutput();
+        });
+        container.appendChild(inp);
+      }
+    });
+    return;
+  }
+
+  const placeholders = parseTemplatePlaceholders(note.body);
+  placeholders.forEach(p => {
+    const custom = NOTE_CUSTOM_DROPDOWNS[note.id] && NOTE_CUSTOM_DROPDOWNS[note.id][p.raw];
+    if (custom) {
+      const s = document.createElement('select');
+      s.add(new Option(custom.placeholder || 'Select...', ''));
+      (custom.options || []).forEach(opt => s.add(new Option(opt, opt)));
+      s.value = st.values[p.raw] || '';
+      s.addEventListener('change', () => {
+        st.values[p.raw] = s.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(custom.label || p.label, s);
+    } else if (p.type === 'yn') {
+      const s = document.createElement('select');
+      s.add(new Option('Select Y / N', ''));
+      s.add(new Option('Y', 'Y'));
+      s.add(new Option('N', 'N'));
+      s.value = st.values[p.raw] || '';
+      s.addEventListener('change', () => {
+        st.values[p.raw] = s.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(p.label, s);
+    } else {
+      const inp = document.createElement('input');
+      inp.type = p.type === 'date' ? 'date' : 'text';
+      inp.placeholder = p.raw;
+      inp.value = st.values[p.raw] || '';
+      inp.addEventListener('input', () => {
+        st.values[p.raw] = inp.value;
+        updateWsMiniNoteOutput();
+      });
+      inp.addEventListener('change', () => {
+        st.values[p.raw] = inp.value;
+        updateWsMiniNoteOutput();
+      });
+      addGroup(p.label, inp);
+    }
+  });
+}
+
+function selectWsMiniNote(noteId) {
+  wsMiniNoteId = noteId || '';
+  if ($('ws-mini-note-select')) $('ws-mini-note-select').value = wsMiniNoteId;
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset?.templateKey === wsMiniNoteId);
+  });
+  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId) || null;
+  renderWsMiniFields(note);
+  return updateWsMiniNoteOutput();
+}
+
+function initFive9MiniNotation() {
+  populateWsMiniNoteSelect('');
+  if ($('ws-mini-note-search')) {
+    $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
+    $('ws-mini-note-search').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const matches = populateWsMiniNoteSelect(e.target.value);
+        if (matches && matches.length) {
+          e.preventDefault?.();
+          selectWsMiniNote(matches[0].id);
+          if ($('ws-mini-search-results')) $('ws-mini-search-results').hidden = true;
+        }
+      }
+    });
+  }
+  if ($('ws-mini-note-select')) {
+    $('ws-mini-note-select').addEventListener('change', e => selectWsMiniNote(e.target.value));
+  }
+  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
+    btn.onclick = () => selectWsMiniNote(btn.dataset?.templateKey || '');
+  });
+  if ($('ws-mini-note-clear')) {
+    $('ws-mini-note-clear').onclick = () => {
+      if (wsMiniNoteId) delete wsMiniNoteState[wsMiniNoteId];
+      selectWsMiniNote(wsMiniNoteId);
+    };
+  }
+  if ($('ws-mini-note-copy')) {
+    $('ws-mini-note-copy').onclick = async () => {
+      const text = $('ws-mini-note-output')?.value || '';
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); } catch { }
+      globalThis.JPUsage?.trackCopy('five9-mini-note');
+      const btn = $('ws-mini-note-copy');
+      if (btn) {
+        btn.textContent = 'Copied!';
+        setTimeout(() => { if ($('ws-mini-note-copy')) $('ws-mini-note-copy').textContent = 'Copy Notation'; }, 1600);
+      }
+      if ($('ws-mini-note-status')) $('ws-mini-note-status').textContent = 'Notation copied to clipboard.';
+    };
+  }
+  if ($('ws-mini-open-full')) {
+    $('ws-mini-open-full').onclick = () => {
+      if (wsMiniNoteId) selectEpicNote(wsMiniNoteId);
+      routeTo('phone', 'notes');
+    };
+  }
 }
 
 initFive9Worksheet();
@@ -11216,6 +12344,8 @@ if (typeof module !== 'undefined' && module.exports) {
     hasCurrencyDigits,
     syncRequiredFieldHighlights,
     renderBlockerBanner,
+    setNotePreviewMode,
+    renderNoteStructuredPreview,
     smoothCenterElement,
     handleRequiredFieldCompletion,
     parseEpicLoanSummary,
@@ -11228,6 +12358,13 @@ if (typeof module !== 'undefined' && module.exports) {
     formatNotationWithTitle,
     CHAT_CANNED_SCRIPTS,
     setChatActiveScript,
+    setChatOutputTab,
+    getChatOutputTab,
+    setChatNotationPreviewMode,
+    renderChatStructuredNotation,
+    markChatStageCopied,
+    updateChatWorkflowStrip,
+    syncChatFormDrawers,
     formatLoanTransferApr,
     makeLoanTransferPart1,
     makeLoanTransferNotation,
@@ -11265,6 +12402,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,
     FIVE9_WORKSHEET_STEPS,
+    selectWsMiniNote,
     getWorksheetMode,
     setWorksheetMode,
     getWorksheetStep,
