@@ -5,45 +5,104 @@
  */
 
 // --- 1. THEME CONTROLLER & PERSISTENCE ---
-(() => {
-  const key = 'jp-workspace.theme.v1';
+const THEME_STORAGE_KEY = 'jp-workspace.theme.v1';
+
+function syncCreatorShowcaseTheme(theme) {
+  const isDark = theme === 'dark';
+  const sceneMode = isDark ? 'night' : 'day';
+  const showcase = document.getElementById('creator-showcase');
+  if (showcase && showcase.dataset) {
+    showcase.dataset.scene = sceneMode;
+  }
+  const skySwitch = document.getElementById('creator-theme-switch');
+  if (skySwitch) {
+    if (typeof skySwitch.setAttribute === 'function') {
+      skySwitch.setAttribute('aria-checked', String(isDark));
+      skySwitch.setAttribute('aria-label', isDark ? 'Switch to Day Mode' : 'Switch to Night Mode');
+    }
+  }
+  const dayBtn = document.getElementById('creator-day-btn');
+  if (dayBtn) {
+    dayBtn.classList?.toggle('is-active', !isDark);
+    if (typeof dayBtn.setAttribute === 'function') {
+      dayBtn.setAttribute('aria-pressed', String(!isDark));
+    }
+  }
+  const nightBtn = document.getElementById('creator-night-btn');
+  if (nightBtn) {
+    nightBtn.classList?.toggle('is-active', isDark);
+    if (typeof nightBtn.setAttribute === 'function') {
+      nightBtn.setAttribute('aria-pressed', String(isDark));
+    }
+  }
+}
+
+function applyWorkspaceTheme(theme) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
   const root = document.documentElement;
   const button = document.getElementById('theme-toggle');
   const label = document.getElementById('theme-label');
+  if (root) {
+    if (root.dataset) root.dataset.theme = normalized;
+    if (root.style) root.style.colorScheme = normalized;
+  }
+  const dark = normalized === 'dark';
+  if (button) {
+    if (typeof button.setAttribute === 'function') {
+      button.setAttribute('aria-pressed', String(dark));
+      button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
+  syncCreatorShowcaseTheme(normalized);
+  return normalized;
+}
+
+function getWorkspaceTheme() {
+  const root = document.documentElement;
+  return root && root.dataset && root.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function setWorkspaceTheme(theme, { persist = true } = {}) {
+  const applied = applyWorkspaceTheme(theme);
+  if (persist) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, applied); } catch { }
+  }
+  return applied;
+}
+
+(() => {
+  const button = document.getElementById('theme-toggle');
   let preference = '';
   try {
     const urlTheme = new URLSearchParams(window.location?.search || '').get('theme');
     if (urlTheme === 'light' || urlTheme === 'dark') {
       preference = urlTheme;
     } else {
-      const saved = localStorage.getItem(key);
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'dark' || saved === 'light') preference = saved;
     }
   } catch { }
   const media = globalThis.window?.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function apply(theme) {
-    root.dataset.theme = theme;
-    root.style.colorScheme = theme;
-    const dark = theme === 'dark';
-    if (button) {
-      button.setAttribute('aria-pressed', String(dark));
-      button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-      button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
-    }
-    if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
-  }
-  apply(preference || (media?.matches ? 'dark' : 'light'));
-  apply(preference || 'light');
-  if (button) {
+  applyWorkspaceTheme(preference || 'light');
+  if (button && typeof button.addEventListener === 'function') {
     button.addEventListener('click', () => {
-      preference = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      apply(preference);
-      try { localStorage.setItem(key, preference); } catch { }
+      preference = getWorkspaceTheme() === 'dark' ? 'light' : 'dark';
+      setWorkspaceTheme(preference);
     });
   }
   if (media?.addEventListener) {
     media.addEventListener('change', event => {
-      if (!preference) apply(event.matches ? 'dark' : 'light');
+      if (!preference) applyWorkspaceTheme(event.matches ? 'dark' : 'light');
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === THEME_STORAGE_KEY && (event.newValue === 'dark' || event.newValue === 'light')) {
+        preference = event.newValue;
+        applyWorkspaceTheme(event.newValue);
+      }
     });
   }
 })();
@@ -7416,6 +7475,26 @@ const US_TIME_ZONES = [
   { id: 'pt', name: 'Pacific Time', timeZone: 'America/Los_Angeles', code: 'PT' },
 ];
 
+function formatCebuClock(date = new Date(), timeZone = 'Asia/Manila') {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).format(date);
+  } catch {
+    return '--:--';
+  }
+}
+
+function updateCebuClock(now = new Date()) {
+  const el = $('creator-cebu-time');
+  if (!el) return;
+  const formatted = `${formatCebuClock(now)} PHT`;
+  if (el.textContent !== formatted) el.textContent = formatted;
+}
+
 function updateLiveClocks() {
   const now = new Date();
 
@@ -7458,6 +7537,8 @@ function updateLiveClocks() {
       // Graceful fallback
     }
   });
+
+  updateCebuClock(now);
 }
 
 function startLiveClocks() {
@@ -12706,6 +12787,261 @@ function runWorkspaceBootSequence({ force = false } = {}) {
   return true;
 }
 
+const CREATOR_CONTACT_EMAIL = 'johnpaulwalkerlacaron@gmail.com';
+const CREATOR_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let creatorCopyEmailTimer = null;
+
+function validateCreatorContactForm(values = {}) {
+  const errors = {};
+  const trimmedName = String(values.name || '').trim();
+  const trimmedEmail = String(values.email || '').trim();
+  const trimmedMessage = String(values.message || '').trim();
+
+  if (trimmedName.length < 2) {
+    errors.name = 'Please enter your name.';
+  }
+  if (!trimmedEmail) {
+    errors.email = 'Please enter your email address.';
+  } else if (!CREATOR_EMAIL_PATTERN.test(trimmedEmail)) {
+    errors.email = 'Please enter a valid email address.';
+  }
+  if (trimmedMessage.length < 10) {
+    errors.message = 'Please share a brief note (at least 10 characters).';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+function renderCreatorContactErrors(errors = {}) {
+  const fields = [
+    ['name', 'creator-contact-name', 'creator-contact-name-error'],
+    ['email', 'creator-contact-email', 'creator-contact-email-error'],
+    ['message', 'creator-contact-message', 'creator-contact-message-error'],
+  ];
+  fields.forEach(([key, inputId, errorId]) => {
+    const inputEl = $(inputId);
+    const errEl = $(errorId);
+    const msg = errors[key] || '';
+    if (inputEl && typeof inputEl.setAttribute === 'function') {
+      inputEl.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    }
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = !msg;
+    }
+  });
+}
+
+function resetCreatorContactModalState() {
+  const form = $('creator-contact-form');
+  const success = $('creator-contact-success');
+  if (form) form.hidden = false;
+  if (success) success.hidden = true;
+  if ($('creator-contact-name')) $('creator-contact-name').value = '';
+  if ($('creator-contact-email')) $('creator-contact-email').value = '';
+  if ($('creator-contact-message')) $('creator-contact-message').value = '';
+  renderCreatorContactErrors({});
+}
+
+function openCreatorContactModal() {
+  const modal = $('creator-contact-modal');
+  if (!modal) return false;
+  modal.hidden = false;
+  renderCreatorContactErrors({});
+  const nameInput = $('creator-contact-name');
+  if (nameInput && typeof nameInput.focus === 'function') {
+    nameInput.focus();
+  }
+  return true;
+}
+
+function closeCreatorContactModal({ restoreFocus = true } = {}) {
+  const modal = $('creator-contact-modal');
+  if (!modal) return false;
+  const wasOpen = !modal.hidden;
+  modal.hidden = true;
+  if (wasOpen && restoreFocus) {
+    const trigger = $('creator-contact-btn');
+    if (trigger && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
+  }
+  return true;
+}
+
+function initCreatorContactModal() {
+  const modal = $('creator-contact-modal');
+  const openBtn = $('creator-contact-btn');
+  const closeBtn = $('creator-contact-close');
+  const cancelBtn = $('creator-contact-cancel');
+  const copyBtn = $('creator-copy-email-btn');
+  const form = $('creator-contact-form');
+  const resetBtn = $('creator-contact-reset');
+
+  if (openBtn) openBtn.onclick = () => openCreatorContactModal();
+  if (closeBtn) closeBtn.onclick = () => closeCreatorContactModal();
+  if (cancelBtn) cancelBtn.onclick = () => closeCreatorContactModal();
+
+  if (modal && typeof modal.addEventListener === 'function') {
+    modal.addEventListener('click', event => {
+      if (event && event.target === modal) {
+        closeCreatorContactModal();
+      }
+    });
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', event => {
+      if (event && event.key === 'Escape' && $('creator-contact-modal') && !$('creator-contact-modal').hidden) {
+        closeCreatorContactModal();
+      }
+    });
+  }
+
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(CREATOR_CONTACT_EMAIL);
+        }
+        copyBtn.textContent = 'Email Copied';
+        clearTimeout(creatorCopyEmailTimer);
+        creatorCopyEmailTimer = setTimeout(() => {
+          copyBtn.textContent = 'Copy Email';
+        }, 2200);
+      } catch {
+        copyBtn.textContent = CREATOR_CONTACT_EMAIL;
+      }
+    };
+  }
+
+  ['name', 'email', 'message'].forEach(key => {
+    const input = $(`creator-contact-${key}`);
+    if (input && typeof input.addEventListener === 'function') {
+      input.addEventListener('input', () => {
+        const errEl = $(`creator-contact-${key}-error`);
+        if (errEl && !errEl.hidden) {
+          errEl.textContent = '';
+          errEl.hidden = true;
+          if (typeof input.setAttribute === 'function') input.setAttribute('aria-invalid', 'false');
+        }
+      });
+    }
+  });
+
+  if (form && typeof form.addEventListener === 'function') {
+    form.addEventListener('submit', event => {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      const values = {
+        name: $('creator-contact-name')?.value || '',
+        email: $('creator-contact-email')?.value || '',
+        message: $('creator-contact-message')?.value || '',
+      };
+      const result = validateCreatorContactForm(values);
+      if (!result.isValid) {
+        renderCreatorContactErrors(result.errors);
+        return;
+      }
+      renderCreatorContactErrors({});
+      const cleanName = values.name.trim();
+      const cleanMessage = values.message.trim();
+      if ($('creator-contact-thanks')) {
+        $('creator-contact-thanks').textContent = `Thank you, ${cleanName}.`;
+      }
+      if ($('creator-contact-mailto')) {
+        $('creator-contact-mailto').href =
+          `mailto:${CREATOR_CONTACT_EMAIL}?subject=${encodeURIComponent(`Workspace & Portfolio inquiry from ${cleanName}`)}&body=${encodeURIComponent(cleanMessage)}`;
+      }
+      form.hidden = true;
+      if ($('creator-contact-success')) $('creator-contact-success').hidden = false;
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      resetCreatorContactModalState();
+      const nameInput = $('creator-contact-name');
+      if (nameInput && typeof nameInput.focus === 'function') nameInput.focus();
+    };
+  }
+}
+
+function initCreatorParallax() {
+  const showcase = $('creator-showcase');
+  if (!showcase || typeof showcase.addEventListener !== 'function' || typeof window === 'undefined') return;
+  if (typeof requestAnimationFrame !== 'function') return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const finePointer = window.matchMedia?.('(pointer: fine)')?.matches ?? true;
+  if (reducedMotion || !finePointer) return;
+
+  let currentX = 0;
+  let currentY = 0;
+  let targetX = 0;
+  let targetY = 0;
+  let rafId = 0;
+
+  const tick = () => {
+    const dx = targetX - currentX;
+    const dy = targetY - currentY;
+    currentX += dx * 0.14;
+    currentY += dy * 0.14;
+    if (showcase.style && typeof showcase.style.setProperty === 'function') {
+      showcase.style.setProperty('--px', `${currentX.toFixed(2)}px`);
+      showcase.style.setProperty('--py', `${currentY.toFixed(2)}px`);
+    }
+    if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+    }
+  };
+
+  const kick = () => {
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  };
+
+  showcase.addEventListener('pointermove', event => {
+    if (!event || typeof showcase.getBoundingClientRect !== 'function') return;
+    const rect = showcase.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (event.clientX - rect.left) / rect.width - 0.5;
+    const ny = (event.clientY - rect.top) / rect.height - 0.5;
+    targetX = Math.max(-1, Math.min(1, nx * 2)) * 10;
+    targetY = Math.max(-1, Math.min(1, ny * 2)) * 6;
+    kick();
+  });
+
+  showcase.addEventListener('pointerleave', () => {
+    targetX = 0;
+    targetY = 0;
+    kick();
+  });
+}
+
+function initHomeReveals() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const nodes = Array.from(document.querySelectorAll('.home-reveal'));
+  if (!nodes.length) return;
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reducedMotion || typeof IntersectionObserver !== 'function') {
+    nodes.forEach(node => node.classList?.add('is-visible'));
+    return;
+  }
+  document.documentElement?.classList?.add('js-reveal-ready');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList?.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+  nodes.forEach(node => observer.observe(node));
+}
+
 function initHomeExperience() {
   if ($('home-demo-option-btn')) $('home-demo-option-btn').onclick = toggleHomeDemoOption;
   if ($('home-demo-launch-btn')) {
@@ -12719,6 +13055,11 @@ function initHomeExperience() {
   if ($('home-replay-boot-btn')) $('home-replay-boot-btn').onclick = () => runWorkspaceBootSequence({ force: true });
   if ($('story-compare-before')) $('story-compare-before').onclick = () => setStoryCompareMode('before');
   if ($('story-compare-after')) $('story-compare-after').onclick = () => setStoryCompareMode('after');
+  if ($('creator-theme-switch')) {
+    $('creator-theme-switch').onclick = () => setWorkspaceTheme(getWorkspaceTheme() === 'dark' ? 'light' : 'dark');
+  }
+  if ($('creator-day-btn')) $('creator-day-btn').onclick = () => setWorkspaceTheme('light');
+  if ($('creator-night-btn')) $('creator-night-btn').onclick = () => setWorkspaceTheme('dark');
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
@@ -12732,6 +13073,11 @@ function initHomeExperience() {
   setHomeDemoMode('formatter', false);
   setStoryChapter('bottleneck');
   setStoryCompareMode('after');
+  syncCreatorShowcaseTheme(getWorkspaceTheme());
+  updateCebuClock();
+  initCreatorContactModal();
+  initCreatorParallax();
+  initHomeReveals();
 }
 
 // Restore Route on Init
@@ -12781,6 +13127,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateLiveClocks,
     startLiveClocks,
     stopLiveClocks,
+    formatCebuClock,
     copyAdjustedFeeAmount,
     DENIAL_REASONS,
     NOTE_CUSTOM_DROPDOWNS,
@@ -12881,6 +13228,11 @@ if (typeof module !== 'undefined' && module.exports) {
     setStoryCompareMode,
     runWorkspaceBootSequence,
     dismissWorkspaceBootScreen,
+    setWorkspaceTheme,
+    getWorkspaceTheme,
+    validateCreatorContactForm,
+    openCreatorContactModal,
+    closeCreatorContactModal,
     WORKSPACE_FONTS,
     setWorkspaceFont,
     getWorkspaceFont,

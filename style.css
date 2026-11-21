@@ -2864,22 +2864,34 @@ select.is-field-guided {
    JP WORKSPACE HOMEPAGE / PUBLIC OVERVIEW & FOUNDER STORY
    ========================================================================== */
 .homeview-panel {
-  max-width: 1080px;
+  max-width: 1120px;
   margin: 0 auto;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 36px;
-  padding: 10px 0 60px;
+  gap: 32px;
+  padding: 10px 0 64px;
+}
+
+/* Smooth Editorial Scroll Reveal */
+:root.js-reveal-ready .home-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 520ms cubic-bezier(0.16, 1, 0.3, 1), transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root.js-reveal-ready .home-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* 1. Hero Section */
 .home-hero {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
-  gap: 56px;
+  gap: 48px;
   align-items: center;
-  padding: 20px 0 44px;
+  padding: 16px 0 36px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -2975,23 +2987,23 @@ select.is-field-guided {
 .home-example {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  box-shadow: 5px 6px 0 rgba(0, 0, 0, 0.25);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
   transform: none;
   overflow: hidden;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root[data-theme="light"] .home-example {
   background: var(--bg-card);
   border-color: var(--border-line);
-  box-shadow: 5px 6px 0 var(--border-subtle);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
 }
 
 :root[data-theme="dark"] .home-example {
   background: var(--bg-card);
   border-color: var(--border-line);
-  box-shadow: 5px 6px 0 var(--border-subtle);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
 }
 
 .home-example:hover {
@@ -3178,19 +3190,37 @@ select.is-field-guided {
 .home-desk-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   padding: 26px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   position: relative;
-  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.home-desk-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .home-desk-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+  border-color: var(--border-line);
+  box-shadow: var(--shadow-lg);
   transform: translateY(-2px);
+}
+
+.home-desk-card:hover::before {
+  opacity: 0.78;
 }
 
 .home-desk-top {
@@ -7911,4 +7941,1064 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 :root[data-theme="dark"] #worksheetview .ws-mini-chip.is-pinned {
   color: #fbbf24;
   border-color: rgba(251, 191, 36, 0.45);
+}
+
+/* ==========================================================================
+   HOMEPAGE CREATOR SHOWCASE & CONTACT MODAL (Dual-Scene Night/Day Hero)
+   ========================================================================== */
+.home-creator-section {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+.home-creator-section .home-story {
+  padding-top: 8px;
+}
+
+.creator-showcase {
+  --px: 0px;
+  --py: 0px;
+  --creator-ink: #141312;
+  --creator-ink-muted: #4e473e;
+  --creator-ink-body: #35302b;
+  --creator-ink-soft: #61594f;
+  --creator-line: rgba(20, 19, 18, 0.14);
+  --creator-surface-pill: rgba(242, 241, 236, 0.86);
+  --creator-globe-bg: rgba(242, 241, 236, 0.65);
+  --creator-ring-offset: #f2f1ec;
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  min-height: 540px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #f2f1ec;
+  color: var(--creator-ink);
+  box-shadow: var(--shadow-md);
+  transition: background-color 500ms ease, border-color 300ms ease, box-shadow 300ms ease;
+}
+
+:root[data-theme="dark"] .creator-showcase,
+.creator-showcase[data-scene="night"] {
+  --creator-ink: #f7f5f0;
+  --creator-ink-muted: #b9b3a9;
+  --creator-ink-body: #cfcac0;
+  --creator-ink-soft: #a9a49b;
+  --creator-line: rgba(255, 255, 255, 0.14);
+  --creator-surface-pill: rgba(13, 16, 23, 0.84);
+  --creator-globe-bg: rgba(11, 14, 21, 0.6);
+  --creator-ring-offset: #080a0f;
+  background: #080a0f;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+}
+
+/* Subtle top accent hairline harmonized with all 5 palettes */
+.creator-showcase::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 5%, var(--accent) 50%, transparent 95%);
+  opacity: 0.72;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.creator-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.creator-backdrop-fallback {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #efe6d8 0%, #e5d5be 50%, #d4ba99 100%);
+  transition: opacity 700ms ease-out;
+}
+
+:root[data-theme="dark"] .creator-backdrop-fallback,
+.creator-showcase[data-scene="night"] .creator-backdrop-fallback {
+  background: linear-gradient(135deg, #0b0e17 0%, #101522 50%, #07090e 100%);
+}
+
+.creator-bg-img {
+  position: absolute;
+  inset: -14px;
+  width: calc(100% + 28px);
+  height: calc(100% + 28px);
+  object-fit: cover;
+  object-position: center;
+  transform: translate3d(calc(var(--px) * -0.45), calc(var(--py) * -0.45), 0) scale(1.02);
+  transition: opacity 700ms ease-out;
+  will-change: opacity, transform;
+}
+
+.creator-bg-day {
+  opacity: 1;
+}
+
+.creator-bg-night {
+  opacity: 0;
+}
+
+:root[data-theme="dark"] .creator-bg-day,
+.creator-showcase[data-scene="night"] .creator-bg-day {
+  opacity: 0;
+}
+
+:root[data-theme="dark"] .creator-bg-night,
+.creator-showcase[data-scene="night"] .creator-bg-night {
+  opacity: 1;
+}
+
+.creator-scrim {
+  position: absolute;
+  inset: 0;
+  transition: opacity 700ms ease-out;
+}
+
+.creator-scrim-day-h {
+  opacity: 1;
+  background: linear-gradient(90deg, rgba(242, 241, 236, 0.90) 0%, rgba(242, 241, 236, 0.38) 32%, rgba(242, 241, 236, 0.12) 52%, rgba(242, 241, 236, 0.84) 76%, rgba(242, 241, 236, 0.94) 100%);
+}
+
+.creator-scrim-day-v {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(242, 241, 236, 0.72) 0%, rgba(242, 241, 236, 0.08) 26%, rgba(242, 241, 236, 0.08) 72%, rgba(242, 241, 236, 0.96) 100%);
+}
+
+.creator-scrim-night-h {
+  opacity: 0;
+  background: linear-gradient(90deg, rgba(7, 9, 14, 0.84) 0%, rgba(7, 9, 14, 0.34) 34%, rgba(7, 9, 14, 0.24) 54%, rgba(7, 9, 14, 0.78) 80%, rgba(7, 9, 14, 0.90) 100%);
+}
+
+.creator-scrim-night-v {
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(7, 9, 14, 0.62) 0%, rgba(7, 9, 14, 0.14) 26%, rgba(7, 9, 14, 0.18) 72%, rgba(8, 10, 15, 0.96) 100%);
+}
+
+:root[data-theme="dark"] .creator-scrim-day-h,
+:root[data-theme="dark"] .creator-scrim-day-v,
+.creator-showcase[data-scene="night"] .creator-scrim-day-h,
+.creator-showcase[data-scene="night"] .creator-scrim-day-v {
+  opacity: 0;
+}
+
+:root[data-theme="dark"] .creator-scrim-night-h,
+:root[data-theme="dark"] .creator-scrim-night-v,
+.creator-showcase[data-scene="night"] .creator-scrim-night-h,
+.creator-showcase[data-scene="night"] .creator-scrim-night-v {
+  opacity: 1;
+}
+
+/* Portrait Stage & Exact Transparent Alpha-Bounds Calibration */
+.creator-portrait-anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 74px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.creator-portrait-stage {
+  position: relative;
+  height: clamp(370px, 41vw, 455px);
+  width: clamp(215px, 23vw, 275px);
+  user-select: none;
+  pointer-events: none;
+  transform: translate3d(calc(var(--px) * 0.65), calc(var(--py) * 0.45), 0);
+  will-change: transform;
+}
+
+.creator-portrait-halo {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 12%;
+  bottom: 4%;
+  border-radius: 999px;
+  filter: blur(44px);
+  background: radial-gradient(ellipse at 58% 45%, rgba(255, 226, 178, 0.36) 0%, rgba(250, 240, 225, 0.12) 58%, transparent 80%);
+  transition: opacity 700ms ease, background 700ms ease;
+}
+
+:root[data-theme="dark"] .creator-portrait-halo,
+.creator-showcase[data-scene="night"] .creator-portrait-halo {
+  background: radial-gradient(ellipse at 55% 65%, rgba(232, 178, 86, 0.14) 0%, rgba(16, 22, 40, 0.18) 55%, transparent 78%);
+}
+
+.creator-portrait-shadow-soft {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  height: 24px;
+  width: 72%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  filter: blur(7px);
+  background: radial-gradient(ellipse at 42% center, rgba(58, 38, 22, 0.34) 0%, rgba(58, 38, 22, 0.14) 55%, transparent 80%);
+  transition: background 700ms ease;
+}
+
+.creator-portrait-shadow-core {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  height: 10px;
+  width: 46%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  filter: blur(2px);
+  background: radial-gradient(ellipse at center, rgba(44, 28, 16, 0.48) 0%, transparent 78%);
+  transition: background 700ms ease;
+}
+
+:root[data-theme="dark"] .creator-portrait-shadow-soft,
+.creator-showcase[data-scene="night"] .creator-portrait-shadow-soft {
+  background: radial-gradient(ellipse at center, rgba(2, 4, 8, 0.82) 0%, rgba(2, 4, 8, 0.42) 52%, transparent 78%);
+}
+
+:root[data-theme="dark"] .creator-portrait-shadow-core,
+.creator-showcase[data-scene="night"] .creator-portrait-shadow-core {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.92) 0%, transparent 78%);
+}
+
+.creator-portrait-frame {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+
+.creator-portrait-img {
+  position: absolute;
+  left: 50%;
+  top: -27.3%;
+  height: 161.6%;
+  width: auto;
+  max-width: none;
+  transform: translateX(-48%);
+  object-fit: contain;
+  filter: brightness(1.01) contrast(1.03) saturate(1.02) sepia(0.05) drop-shadow(-10px 14px 22px rgba(68, 44, 24, 0.24));
+  transition: filter 700ms ease-out;
+}
+
+:root[data-theme="dark"] .creator-portrait-img,
+.creator-showcase[data-scene="night"] .creator-portrait-img {
+  filter: brightness(0.84) contrast(1.06) saturate(0.88) drop-shadow(0 16px 26px rgba(3, 5, 11, 0.72)) drop-shadow(6px -2px 14px rgba(232, 178, 86, 0.16));
+}
+
+.creator-portrait-mobile {
+  display: none;
+}
+
+/* 3-Zone Editorial Grid */
+.creator-grid {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 0.72fr 1.05fr;
+  align-items: center;
+  gap: 20px;
+  padding: 36px 34px 16px;
+}
+
+.creator-left {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 28px;
+}
+
+.creator-location-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.creator-globe-badge {
+  position: relative;
+  display: flex;
+  height: 52px;
+  width: 52px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--creator-line);
+  background: var(--creator-globe-bg);
+  backdrop-filter: blur(8px);
+  color: var(--creator-ink);
+}
+
+.creator-globe-svg {
+  width: 44px;
+  height: 44px;
+}
+
+@keyframes creator-globe-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.creator-globe-meridians {
+  transform-origin: 28px 28px;
+  animation: creator-globe-orbit 28s linear infinite;
+}
+
+.creator-globe-pin {
+  fill: var(--accent);
+}
+
+.creator-location-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.creator-location-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.creator-city {
+  font-weight: 600;
+  color: var(--creator-ink);
+}
+
+.creator-cebu-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--creator-ink-soft);
+}
+
+.creator-org {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--creator-ink-muted);
+}
+
+.creator-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--creator-line);
+  padding-top: 16px;
+  max-width: 310px;
+}
+
+.creator-identity-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.creator-name-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.creator-dot {
+  font-size: 11px;
+  color: var(--creator-ink-muted);
+  opacity: 0.7;
+}
+
+.creator-role-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--creator-ink-muted);
+}
+
+.creator-disciplines {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--creator-ink-body);
+}
+
+.creator-sep {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.creator-center-spacer {
+  min-height: 1px;
+}
+
+.creator-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 12px;
+}
+
+.creator-arrow-mark {
+  margin-bottom: 18px;
+  color: var(--creator-ink);
+  opacity: 0.72;
+}
+
+.creator-arrow-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.creator-headline {
+  margin: 0;
+  font-size: clamp(26px, 2.75vw, 39px);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--creator-ink);
+  text-wrap: balance;
+}
+
+.creator-bio {
+  margin: 14px 0 0;
+  max-width: 39ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--creator-ink-body);
+}
+
+.creator-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.creator-primary-btn {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 8px 22px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  transition: background-color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+}
+
+.creator-primary-btn:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1.5px);
+}
+
+.creator-primary-btn:active {
+  transform: scale(0.97);
+}
+
+.creator-primary-btn:focus-visible,
+.creator-story-link:focus-visible,
+.creator-mode-btn:focus-visible,
+.creator-sky-switch:focus-visible,
+.creator-modal-close:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.creator-story-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--creator-ink-body);
+  border-radius: 4px;
+  padding: 2px 4px;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.creator-story-link:hover {
+  color: var(--creator-ink);
+}
+
+.creator-story-link svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 180ms ease;
+}
+
+.creator-story-link:hover svg {
+  transform: translate(2px, 2px);
+}
+
+/* Floating Glass Dock & Scenic Day / Night Skyline Switch */
+.creator-dock {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  padding: 4px 16px 20px;
+}
+
+.creator-dock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--creator-line);
+  background: var(--creator-surface-pill);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}
+
+.creator-mode-btn {
+  min-height: 30px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--creator-ink-soft);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 180ms ease;
+}
+
+.creator-mode-btn:hover {
+  color: var(--creator-ink);
+}
+
+.creator-mode-btn.is-active {
+  color: var(--creator-ink);
+}
+
+.creator-sky-switch {
+  position: relative;
+  width: 84px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 19, 18, 0.22);
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  background: transparent;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.42);
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 220ms ease;
+}
+
+.creator-sky-switch:hover {
+  transform: scale(1.03);
+}
+
+.creator-sky-switch:active {
+  transform: scale(0.96);
+}
+
+:root[data-theme="dark"] .creator-sky-switch,
+.creator-showcase[data-scene="night"] .creator-sky-switch {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.creator-sky-layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 550ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.creator-sky-night {
+  background: linear-gradient(180deg, #0d1022 0%, #1b1d3b 58%, #342b59 100%);
+  opacity: 0;
+}
+
+.creator-sky-day {
+  background: linear-gradient(180deg, #e29659 0%, #f4c387 58%, #fde4bd 100%);
+  opacity: 1;
+}
+
+:root[data-theme="dark"] .creator-sky-night,
+.creator-showcase[data-scene="night"] .creator-sky-night {
+  opacity: 1;
+}
+
+:root[data-theme="dark"] .creator-sky-day,
+.creator-showcase[data-scene="night"] .creator-sky-day {
+  opacity: 0;
+}
+
+.creator-sky-stars,
+.creator-sky-clouds,
+.creator-sky-city {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.creator-sky-stars {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.creator-sky-clouds {
+  opacity: 0.92;
+  transform: translateY(0);
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="dark"] .creator-sky-stars,
+.creator-showcase[data-scene="night"] .creator-sky-stars {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+:root[data-theme="dark"] .creator-sky-clouds,
+.creator-showcase[data-scene="night"] .creator-sky-clouds {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.creator-sky-city-far {
+  fill: rgba(200, 132, 89, 0.55);
+  transition: fill 500ms ease;
+}
+
+.creator-sky-city-near {
+  fill: rgba(108, 70, 52, 0.78);
+  transition: fill 500ms ease;
+}
+
+.creator-sky-windows {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+:root[data-theme="dark"] .creator-sky-city-far,
+.creator-showcase[data-scene="night"] .creator-sky-city-far {
+  fill: rgba(33, 32, 66, 0.9);
+}
+
+:root[data-theme="dark"] .creator-sky-city-near,
+.creator-showcase[data-scene="night"] .creator-sky-city-near {
+  fill: #0b0d1b;
+}
+
+:root[data-theme="dark"] .creator-sky-windows,
+.creator-showcase[data-scene="night"] .creator-sky-windows {
+  opacity: 0.85;
+}
+
+.creator-sky-orb {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 32%, #fff9d6 0%, #ffd670 58%, #f2a433 100%);
+  box-shadow: 0 0 14px rgba(255, 210, 115, 0.88);
+  transform: translateX(3px) rotate(-45deg);
+  transition: transform 520ms cubic-bezier(0.34, 1.35, 0.64, 1), background 500ms ease, box-shadow 500ms ease;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .creator-sky-orb,
+.creator-showcase[data-scene="night"] .creator-sky-orb {
+  background: radial-gradient(circle at 35% 32%, #fffff6 0%, #fbf5dc 60%, #e7dfbe 100%);
+  box-shadow: 0 0 12px rgba(255, 248, 220, 0.68);
+  transform: translateX(51px) rotate(0deg);
+}
+
+.creator-sky-moon-craters {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 350ms ease, transform 350ms ease;
+}
+
+:root[data-theme="dark"] .creator-sky-moon-craters,
+.creator-showcase[data-scene="night"] .creator-sky-moon-craters {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.creator-sky-bevel {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .creator-sky-bevel,
+.creator-showcase[data-scene="night"] .creator-sky-bevel {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+/* Creator Contact Modal */
+.creator-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg-overlay);
+  backdrop-filter: blur(4px);
+}
+
+.creator-modal-dialog {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 12px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 24px 26px;
+  box-shadow: var(--shadow-command);
+  animation: creator-modal-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes creator-modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.creator-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.creator-modal-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.creator-modal-avatar {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-line);
+  background: var(--bg-subtle);
+}
+
+.creator-modal-avatar img {
+  position: absolute;
+  left: 50%;
+  top: -72%;
+  height: 420%;
+  width: auto;
+  max-width: none;
+  transform: translateX(-47%);
+  object-fit: contain;
+}
+
+.creator-modal-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.creator-modal-dialog h2 {
+  margin: 3px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.creator-modal-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 22px;
+  line-height: 1;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.creator-modal-close:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.creator-email-row {
+  margin-top: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.creator-email-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.creator-email-link:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+
+.creator-contact-form {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.creator-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.creator-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.creator-field input,
+.creator-field textarea {
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-line);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 8px 11px;
+  transition: border-color 140ms ease;
+}
+
+.creator-field input:focus,
+.creator-field textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.creator-field textarea {
+  resize: vertical;
+  min-height: 86px;
+}
+
+.creator-field-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .creator-field-error {
+  color: #f87171;
+}
+
+.creator-modal-actions {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.creator-contact-success {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.creator-contact-success h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.creator-contact-success p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* Compact Density Adjustments for Homepage & Creator Showcase */
+:root[data-density="compact"] .homeview-panel {
+  gap: 22px;
+  padding: 6px 0 42px;
+}
+
+:root[data-density="compact"] .home-hero {
+  gap: 32px;
+  padding: 10px 0 24px;
+}
+
+:root[data-density="compact"] .home-desk-card {
+  padding: 18px;
+  gap: 10px;
+}
+
+:root[data-density="compact"] .creator-showcase {
+  min-height: 460px;
+}
+
+:root[data-density="compact"] .creator-grid {
+  padding: 26px 28px 12px;
+}
+
+:root[data-density="compact"] .creator-portrait-stage {
+  height: clamp(330px, 36vw, 410px);
+}
+
+@media (max-width: 960px) {
+  .creator-portrait-anchor,
+  .creator-center-spacer,
+  .creator-arrow-mark {
+    display: none;
+  }
+
+  .creator-showcase {
+    min-height: auto;
+  }
+
+  .creator-grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding: 26px 22px 14px;
+  }
+
+  .creator-right {
+    order: 1;
+    padding-top: 0;
+  }
+
+  .creator-left {
+    order: 2;
+    padding-top: 0;
+    border-top: 1px solid var(--creator-line);
+    padding-top: 18px;
+  }
+
+  .creator-portrait-mobile {
+    order: 3;
+    display: flex;
+    justify-content: center;
+    padding-top: 6px;
+  }
+
+  .creator-portrait-stage-mobile {
+    height: 310px;
+    width: 185px;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-clocks-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .creator-grid {
+    padding: 22px 18px 10px;
+  }
+
+  .creator-modal-dialog {
+    padding: 18px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root.js-reveal-ready .home-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .creator-globe-meridians {
+    animation: none !important;
+  }
+
+  .creator-bg-img,
+  .creator-portrait-stage {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .creator-scrim,
+  .creator-sky-layer,
+  .creator-sky-orb,
+  .creator-sky-stars,
+  .creator-sky-clouds,
+  .creator-modal-dialog {
+    transition: none !important;
+    animation: none !important;
+  }
 }

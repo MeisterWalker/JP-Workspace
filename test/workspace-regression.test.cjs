@@ -5631,3 +5631,113 @@ test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist loc
   const reloaded = loadApp({}, { 'jp-workspace.notes-prefs.v1': h.stored['jp-workspace.notes-prefs.v1'] });
   assert.deepEqual([...reloaded.api.getPinnedNoteIds()], ['note-ach-reinstatement', 'note-ghost-call']);
 });
+
+test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night scene with theme, formats Cebu clock, and validates Contact Modal', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const creatorDir = path.resolve(__dirname, '../assets/creator');
+
+  // 1. Verify creator image assets exist and overlook JPEGs are optimized under 500 KB
+  for (const fname of ['cebu-night.jpg', 'cebu-day.jpg', 'jp-portrait.png']) {
+    const fpath = path.join(creatorDir, fname);
+    assert.ok(fs.existsSync(fpath), `${fname} must exist in assets/creator/`);
+    if (fname.endsWith('.jpg')) {
+      const size = fs.statSync(fpath).size;
+      assert.ok(size > 1024 && size < 500 * 1024, `${fname} must be optimized under 500 KB (got ${size} bytes)`);
+    }
+  }
+
+  // 2. Verify required markup IDs and exact alpha-bounds CSS rules exist uniquely
+  for (const id of [
+    'creator-showcase', 'creator-bg-night', 'creator-bg-day', 'creator-portrait-img',
+    'creator-cebu-time', 'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
+    'creator-contact-btn', 'creator-contact-modal', 'story-details'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+  }
+  assert.match(style, /\.creator-portrait-img\s*\{[^}]*top:\s*-27\.3%;[^}]*height:\s*161\.6%;/s);
+  assert.match(style, /\.creator-sky-orb\s*\{/);
+
+  const els = {};
+  let focusTarget = '';
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, hidden: id === 'creator-contact-modal', textContent: '', value: '', href: '',
+      dataset: {}, attrs, style: {}, children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      focus() { focusTarget = id; },
+      addEventListener() { }
+    };
+    els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'theme-toggle', 'theme-label', 'creator-showcase', 'creator-cebu-time',
+    'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
+    'creator-contact-btn', 'creator-contact-modal', 'creator-contact-close',
+    'creator-contact-cancel', 'creator-contact-form', 'creator-contact-name',
+    'creator-contact-name-error', 'creator-contact-email', 'creator-contact-email-error',
+    'creator-contact-message', 'creator-contact-message-error',
+    'creator-contact-success', 'creator-contact-thanks', 'creator-contact-mailto',
+    'creator-contact-reset', 'creator-copy-email-btn'
+  ]) {
+    makeNode(id);
+  }
+
+  const h = loadApp(els);
+
+  // 3. Dual Day/Night scene synchronization with workspace theme
+  assert.equal(h.api.getWorkspaceTheme(), 'light');
+  assert.equal(els['creator-showcase'].dataset.scene, 'day');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
+
+  h.api.setWorkspaceTheme('dark');
+  assert.equal(h.root.dataset.theme, 'dark');
+  assert.equal(h.stored['jp-workspace.theme.v1'], 'dark');
+  assert.equal(els['theme-toggle'].getAttribute('aria-pressed'), 'true');
+  assert.equal(els['creator-showcase'].dataset.scene, 'night');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'true');
+  assert.equal(els['creator-night-btn'].classList.contains('is-active'), true);
+
+  // Scenic switch click flips back to Light/Day cleanly
+  els['creator-theme-switch'].onclick();
+  assert.equal(h.root.dataset.theme, 'light');
+  assert.equal(els['creator-showcase'].dataset.scene, 'day');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
+  assert.equal(els['creator-day-btn'].classList.contains('is-active'), true);
+
+  // 4. Cebu, PH 24-hour PHT clock formatting
+  assert.equal(h.api.formatCebuClock(new Date('2026-11-21T16:30:00Z')), '00:30');
+  assert.match(els['creator-cebu-time'].textContent, /^\d{2}:\d{2} PHT$/);
+
+  // 5. Contact form validation and accessible modal open/close flow
+  const bad = h.api.validateCreatorContactForm({ name: 'J', email: 'not-an-email', message: 'Hi' });
+  assert.equal(bad.isValid, false);
+  assert.ok(bad.errors.name && bad.errors.email && bad.errors.message);
+
+  const good = h.api.validateCreatorContactForm({
+    name: 'Agent Alex',
+    email: 'alex@example.com',
+    message: 'Great improvement on the dual-desk workflow!'
+  });
+  assert.equal(good.isValid, true);
+  assert.deepEqual({ ...good.errors }, {});
+
+  assert.equal(h.api.openCreatorContactModal(), true);
+  assert.equal(els['creator-contact-modal'].hidden, false);
+  assert.equal(focusTarget, 'creator-contact-name');
+
+  assert.equal(h.api.closeCreatorContactModal(), true);
+  assert.equal(els['creator-contact-modal'].hidden, true);
+  assert.equal(focusTarget, 'creator-contact-btn');
+});
