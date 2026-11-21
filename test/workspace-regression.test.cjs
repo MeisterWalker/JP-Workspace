@@ -2510,7 +2510,9 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
-  assert.equal((html.match(/data-story-slide="/g) || []).length, 4, 'Carousel must contain all 4 story slide cards');
+  assert.equal((html.match(/data-story-slide="/g) || []).length, 4, 'Ticket deck must contain all 4 story slide cards');
+  assert.equal((html.match(/data-story-next="/g) || []).length, 4, 'Ticket deck must contain all 4 next-chapter pill CTAs');
+  assert.match(style, /\.story-ticket-spine-title\s*\{[^}]*writing-mode:\s*vertical-rl;/s);
   assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
   assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
   assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);

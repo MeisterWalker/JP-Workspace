@@ -13112,15 +13112,9 @@ function initStoryCarousel() {
   if ($('story-carousel-prev')) $('story-carousel-prev').onclick = () => stepStoryChapter(-1);
   if ($('story-carousel-next')) $('story-carousel-next').onclick = () => stepStoryChapter(1);
 
-  let suppressSlideClick = false;
-
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#story-carousel-track [data-story-slide]').forEach(slide => {
       slide.addEventListener('click', () => {
-        if (suppressSlideClick) {
-          suppressSlideClick = false;
-          return;
-        }
         if (slide.dataset?.storySlide) setStoryChapter(slide.dataset.storySlide);
       });
       slide.addEventListener('keydown', event => {
@@ -13129,6 +13123,13 @@ function initStoryCarousel() {
           event.preventDefault();
           if (slide.dataset?.storySlide) setStoryChapter(slide.dataset.storySlide);
         }
+      });
+    });
+
+    document.querySelectorAll('#story-carousel-track [data-story-next]').forEach(btn => {
+      btn.addEventListener('click', event => {
+        if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+        if (btn.dataset?.storyNext) setStoryChapter(btn.dataset.storyNext);
       });
     });
 
@@ -13152,72 +13153,6 @@ function initStoryCarousel() {
       }
     });
   }
-
-  const viewport = $('story-carousel-viewport');
-  if (!viewport || typeof viewport.addEventListener !== 'function') return;
-
-  let activePointerId = null;
-  let dragStartX = 0;
-  let dragDeltaX = 0;
-  let isDragging = false;
-
-  const endDrag = event => {
-    if (activePointerId === null) return;
-    if (event && event.pointerId !== undefined && event.pointerId !== activePointerId) return;
-    const moved = dragDeltaX;
-    const wasDragging = isDragging;
-    activePointerId = null;
-    dragDeltaX = 0;
-    isDragging = false;
-    viewport.classList?.remove('is-dragging');
-    if (viewport.style && typeof viewport.style.setProperty === 'function') {
-      viewport.style.setProperty('--drag-x', '0px');
-    }
-    if (wasDragging) {
-      suppressSlideClick = true;
-      if (typeof setTimeout === 'function') {
-        setTimeout(() => { suppressSlideClick = false; }, 0);
-      }
-      if (moved <= -48) {
-        stepStoryChapter(1);
-      } else if (moved >= 48) {
-        stepStoryChapter(-1);
-      }
-    }
-    if (event && typeof viewport.releasePointerCapture === 'function' && event.pointerId !== undefined) {
-      try { viewport.releasePointerCapture(event.pointerId); } catch { }
-    }
-  };
-
-  viewport.addEventListener('pointerdown', event => {
-    if (!event || (event.button !== undefined && event.button !== 0)) return;
-    activePointerId = event.pointerId ?? 0;
-    dragStartX = Number(event.clientX) || 0;
-    dragDeltaX = 0;
-    isDragging = false;
-  });
-
-  viewport.addEventListener('pointermove', event => {
-    if (activePointerId === null || !event) return;
-    if (event.pointerId !== undefined && event.pointerId !== activePointerId) return;
-    const delta = (Number(event.clientX) || 0) - dragStartX;
-    if (!isDragging && Math.abs(delta) >= 8) {
-      isDragging = true;
-      viewport.classList?.add('is-dragging');
-      if (typeof viewport.setPointerCapture === 'function' && event.pointerId !== undefined) {
-        try { viewport.setPointerCapture(event.pointerId); } catch { }
-      }
-    }
-    if (isDragging) {
-      dragDeltaX = Math.max(-180, Math.min(180, delta));
-      if (viewport.style && typeof viewport.style.setProperty === 'function') {
-        viewport.style.setProperty('--drag-x', `${dragDeltaX.toFixed(1)}px`);
-      }
-    }
-  });
-
-  viewport.addEventListener('pointerup', endDrag);
-  viewport.addEventListener('pointercancel', endDrag);
 }
 
 function initHomeExperience() {
