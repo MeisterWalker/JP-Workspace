@@ -5685,7 +5685,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
       setAttribute(k, v) { attrs[k] = String(v); },
       getAttribute(k) { return attrs[k]; },
       focus() { focusTarget = id; },
-      scrollIntoView() { },
+      scrollIntoView() { node.scrolledIntoViewCount = (node.scrolledIntoViewCount || 0) + 1; },
       addEventListener() { }
     };
     els[id] = node;
@@ -5697,7 +5697,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
     'payoffview', 'brandsview', 'payrollview', 'worksheetview', 'usage-panel',
     'subnav-phone', 'subnav-chat', 'chat-session-bar',
     'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-about-btn',
-    'desk-mode-label', 'status-current-desk', 'status-current-tool', 'story-details',
+    'desk-mode-label', 'status-current-desk', 'status-current-tool', 'story-details', 'creator-read-story-link',
     'theme-toggle', 'theme-label', 'creator-showcase', 'creator-cebu-time',
     'creator-theme-switch', 'creator-day-btn', 'creator-night-btn',
     'creator-contact-btn', 'creator-contact-modal', 'creator-contact-close',
@@ -5728,6 +5728,14 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(els['status-current-desk'].textContent, 'About JP');
   assert.equal(h.context.location.hash, '#about-jp');
 
+  // Clicking "Read my story" scrolls to #story-details without redirecting to EPIC Notes
+  let readStoryPrevented = false;
+  els['creator-read-story-link'].onclick({ preventDefault() { readStoryPrevented = true; } });
+  assert.equal(readStoryPrevented, true);
+  assert.equal(els['story-details'].scrolledIntoViewCount, 1);
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['notesview'].hidden, true);
+
   // Switching back to Overview restores #homeview and hides #aboutview
   h.api.routeTo('chat', 'home');
   assert.equal(els['homeview'].hidden, false);
@@ -5735,7 +5743,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(els['desk-about-btn'].classList.contains('active'), false);
   assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'false');
 
-  // Deep-linking #about-jp, #about-me alias, and #why-built open dedicated #aboutview via restoreRoute()
+  // Deep-linking #about-jp, #about-me alias, #why-built, and #story-details open dedicated #aboutview via restoreRoute()
   h.context.location.hash = '#about-jp';
   h.api.restoreRoute();
   assert.equal(els['aboutview'].hidden, false);
@@ -5752,6 +5760,11 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   h.context.location.hash = '#home';
   h.api.restoreRoute();
   assert.equal(els['homeview'].hidden, false);
+
+  h.context.location.hash = '#story-details';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
+  assert.equal(els['notesview'].hidden, true);
 
   h.context.location.hash = '#why-built';
   h.api.restoreRoute();

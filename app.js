@@ -12065,10 +12065,10 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
-  } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#creator') {
+  } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#story-details' || hash === '#creator') {
     routeTo(currentDesk, 'about', false);
-    if (hash === '#why-built') {
-      setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    if (hash === '#why-built' || hash === '#story-details') {
+      setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
     }
   } else if (hash === '#home' || hash === '#overview' || hash === '#workspace-destinations') {
     routeTo(currentDesk, 'home', false);
@@ -13096,6 +13096,13 @@ function initHomeExperience() {
   if ($('about-back-home-btn')) $('about-back-home-btn').onclick = () => routeTo(currentDesk, 'home');
   if ($('about-open-phone-btn')) $('about-open-phone-btn').onclick = () => routeTo('phone', 'notes');
   if ($('about-open-chat-btn')) $('about-open-chat-btn').onclick = () => routeTo('chat', 'payoff');
+  if ($('creator-read-story-link')) {
+    $('creator-read-story-link').onclick = e => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if ($('aboutview')?.hidden) routeTo(currentDesk, 'about', true);
+      $('story-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  }
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {

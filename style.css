@@ -8250,7 +8250,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 74px;
+  bottom: 66px;
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -8533,7 +8533,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .creator-bio {
   margin: 14px 0 0;
-  max-width: 39ch;
+  max-width: 44ch;
   font-size: 13.5px;
   line-height: 1.65;
   color: var(--creator-ink-body);
@@ -9077,12 +9077,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .aboutview-panel .creator-showcase {
-  min-height: 580px;
+  min-height: clamp(540px, 68vh, 640px);
 }
 
 .aboutview-panel .creator-portrait-stage {
-  height: clamp(400px, 44vw, 500px);
-  width: clamp(235px, 25vw, 300px);
+  height: clamp(340px, 46vh, 430px);
+  width: clamp(205px, 26vh, 260px);
 }
 
 :root[data-density="compact"] .aboutview-panel {
@@ -9095,7 +9095,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 :root[data-density="compact"] .aboutview-panel .creator-portrait-stage {
-  height: clamp(340px, 37vw, 420px);
+  height: clamp(310px, 42vh, 365px);
+  width: clamp(185px, 24vh, 220px);
 }
 
 .about-bottom-nav {
