@@ -6136,6 +6136,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: var(--text-primary);
 }
 
+#worksheetview .ws-campaign-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#worksheetview .ws-campaign-actions .ws-step-counter {
+  margin-left: 4px;
+}
+
 #worksheetview .ws-step-head {
   display: flex;
   align-items: baseline;
@@ -6307,17 +6317,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 #worksheetview .ws-step-tabs {
   display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 #worksheetview .ws-step-tab {
-  font-size: 11px;
-  padding: 4px 10px;
+  font-size: 10.5px;
+  padding: 3px 8px;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -6381,12 +6389,14 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 #worksheetview .ws-notation-dock {
+  position: sticky;
+  top: 12px;
   border-left: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
-  padding: 16px 18px 20px;
+  padding: 16px 20px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -6494,37 +6504,45 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 #worksheetview .ws-mini-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 280px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  max-height: 360px;
   overflow-y: auto;
   padding-right: 2px;
+}
+
+#worksheetview .ws-mini-full {
+  grid-column: 1 / -1;
 }
 
 #worksheetview .ws-mini-field-group {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  min-width: 0;
 }
 
 #worksheetview .ws-mini-field-group label {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #worksheetview .ws-mini-field-group input,
 #worksheetview .ws-mini-field-group select {
   width: 100%;
   box-sizing: border-box;
-  height: 31px;
+  height: 33px;
   padding: 0 9px;
   font: inherit;
   font-size: 12.5px;
   color: var(--text-primary);
   background: var(--bg-input);
-  border: 1px solid var(--border-line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
 
@@ -6559,16 +6577,32 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 #worksheetview .ws-mini-output {
   width: 100%;
   box-sizing: border-box;
-  min-height: 150px;
-  padding: 10px 12px;
+  min-height: 200px;
+  padding: 12px 14px;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text-primary);
   background: var(--bg-surface);
-  border: 1px solid var(--border-line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   resize: vertical;
+}
+
+#worksheetview .ws-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--bg-surface);
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (min-width: 900px) {
+  #worksheetview .ws-actions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+  }
 }
 
 #worksheetview .ws-mini-status {

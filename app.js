@@ -10022,7 +10022,10 @@ function updateFive9Worksheet() {
     $('ws-verify-progress').textContent = `${verified}/${FIVE9_WS_VERIFY_IDS.length} verified`;
   }
   if ($('ws-back')) $('ws-back').disabled = worksheetStep <= 1;
-  if ($('ws-next')) $('ws-next').disabled = !getCheckedWorksheetAction(worksheetStep);
+  if ($('ws-top-prev')) $('ws-top-prev').disabled = worksheetStep <= 1;
+  const hasAction = Boolean(getCheckedWorksheetAction(worksheetStep));
+  if ($('ws-next')) $('ws-next').disabled = !hasAction;
+  if ($('ws-top-next')) $('ws-top-next').disabled = !hasAction;
   if ($('ws-agent-name')) {
     try { localStorage.setItem(FIVE9_WS_AGENT_KEY, values.agentName.trim()); } catch { }
   }
@@ -10150,7 +10153,9 @@ function initFive9Worksheet() {
   if ($('ws-mode-inbound')) $('ws-mode-inbound').onclick = () => setWorksheetMode('inbound');
   if ($('ws-mode-outbound')) $('ws-mode-outbound').onclick = () => setWorksheetMode('outbound');
   if ($('ws-back')) $('ws-back').onclick = () => stepBackWorksheet();
+  if ($('ws-top-prev')) $('ws-top-prev').onclick = () => stepBackWorksheet();
   if ($('ws-next')) $('ws-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
+  if ($('ws-top-next')) $('ws-top-next').onclick = () => handleWorksheetAction(getCheckedWorksheetAction());
   if ($('ws-finish')) $('ws-finish').onclick = () => resetFive9Worksheet();
   if ($('ws-copy-greeting')) {
     $('ws-copy-greeting').onclick = async () => {
@@ -10380,7 +10385,7 @@ function renderWsMiniFields(note) {
   if (Array.isArray(note.checklistItems)) {
     note.checklistItems.forEach(item => {
       const wrap = document.createElement('label');
-      wrap.className = 'ws-radio';
+      wrap.className = 'ws-radio ws-mini-full';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = st.checked.has(item.key);
@@ -10397,7 +10402,7 @@ function renderWsMiniFields(note) {
       if (item.hasInput) {
         const inp = document.createElement('input');
         inp.type = 'text';
-        inp.className = 'additional-note-text-input';
+        inp.className = 'additional-note-text-input ws-mini-full';
         inp.placeholder = item.placeholder || '';
         inp.value = st.itemInputs[item.key] || '';
         inp.addEventListener('input', () => {

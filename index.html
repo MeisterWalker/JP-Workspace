@@ -3042,7 +3042,11 @@
           <div class="ws-body ws-main-col">
             <div class="ws-campaign-bar">
               <span id="ws-campaign-label" class="ws-campaign-title">Worksheet : Inbound</span>
-              <span id="ws-step-counter" class="ws-step-counter">(1/107)</span>
+              <div class="ws-campaign-actions">
+                <button class="btn btn-sm" id="ws-top-prev" type="button" disabled title="Previous step">&#9666; Back</button>
+                <button class="btn btn-sm btn-primary" id="ws-top-next" type="button" disabled title="Next step">Next &#9656;</button>
+                <span id="ws-step-counter" class="ws-step-counter">(1/107)</span>
+              </div>
             </div>
 
             <div class="ws-step-tabs" id="ws-step-tabs" role="tablist" aria-label="Worksheet steps">
