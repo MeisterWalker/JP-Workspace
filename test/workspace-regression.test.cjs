@@ -5661,7 +5661,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   const aboutSectionSlice = html.slice(html.indexOf('<section id="aboutview"'), html.indexOf('<section id="formatview"'));
   assert.doesNotMatch(homeSectionSlice, /id="creator-showcase"/);
   assert.match(aboutSectionSlice, /id="creator-showcase"/);
-  assert.match(html, /<button id="desk-about-btn" class="desk-btn desk-btn-highlight"/);
+  assert.match(html, /<button id="desk-about-btn" class="desk-btn desk-btn-highlight"[^>]*>[\s\S]*About JP/);
   assert.match(style, /\.desk-btn-highlight\s*\{/);
   assert.match(style, /\.creator-portrait-img\s*\{[^}]*top:\s*-27\.3%;[^}]*height:\s*161\.6%;/s);
   assert.match(style, /\.creator-sky-orb\s*\{/);
@@ -5711,7 +5711,7 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   const h = loadApp(els);
   h.context.history = { pushState(_s, _t, hash) { h.context.location.hash = hash; } };
 
-  // 3. Dedicated About Me routing & nav highlight sync
+  // 3. Dedicated About JP routing & nav highlight sync
   h.api.routeTo('chat', 'about');
   assert.equal(els['homeview'].hidden, true);
   assert.equal(els['aboutview'].hidden, false);
@@ -5723,8 +5723,8 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(els['subnav-phone'].hidden, true);
   assert.equal(els['subnav-chat'].hidden, true);
   assert.equal(els['chat-session-bar'].hidden, true);
-  assert.equal(els['status-current-desk'].textContent, 'About Me');
-  assert.equal(h.context.location.hash, '#about-me');
+  assert.equal(els['status-current-desk'].textContent, 'About JP');
+  assert.equal(h.context.location.hash, '#about-jp');
 
   // Switching back to Overview restores #homeview and hides #aboutview
   h.api.routeTo('chat', 'home');
@@ -5733,11 +5733,19 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(els['desk-about-btn'].classList.contains('active'), false);
   assert.equal(els['desk-about-btn'].getAttribute('aria-pressed'), 'false');
 
-  // Deep-linking #about-me and #why-built both open dedicated #aboutview via restoreRoute()
-  h.context.location.hash = '#about-me';
+  // Deep-linking #about-jp, #about-me alias, and #why-built open dedicated #aboutview via restoreRoute()
+  h.context.location.hash = '#about-jp';
   h.api.restoreRoute();
   assert.equal(els['aboutview'].hidden, false);
   assert.equal(els['homeview'].hidden, true);
+
+  h.context.location.hash = '#home';
+  h.api.restoreRoute();
+  assert.equal(els['homeview'].hidden, false);
+
+  h.context.location.hash = '#about-me';
+  h.api.restoreRoute();
+  assert.equal(els['aboutview'].hidden, false);
 
   h.context.location.hash = '#home';
   h.api.restoreRoute();

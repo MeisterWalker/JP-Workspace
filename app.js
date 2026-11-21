@@ -11948,7 +11948,7 @@ function showSection(section) {
   // Update Status Bar
   const toolTitles = {
     home: 'Overview',
-    about: 'About Me',
+    about: 'About JP',
     bank: 'Bank Lookup (mock)',
     'bank-directory': 'Bank Customer Service Directory',
     notes: 'EPIC Notes',
@@ -12006,13 +12006,13 @@ function routeTo(desk, section, pushHash = true) {
       $('desk-mode-label').textContent = isHome
         ? 'Overview \u2022 Workstation Home'
         : isAbout
-          ? 'About Me \u2022 John Paul Lacaron & Story'
+          ? 'About JP \u2022 John Paul Lacaron & Story'
           : isBankDir
             ? 'Bank Directory \u2022 Bank Customer Service Directory'
             : 'Bank Lookup \u2022 Mock historical data';
     }
     if ($('status-current-desk')) {
-      $('status-current-desk').textContent = isHome ? 'Home' : isAbout ? 'About Me' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+      $('status-current-desk').textContent = isHome ? 'Home' : isAbout ? 'About JP' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
     }
     if ($('status-current-tool')) {
       $('status-current-tool').textContent = isHome ? 'Overview' : isAbout ? 'John Paul Lacaron' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
@@ -12026,7 +12026,7 @@ function routeTo(desk, section, pushHash = true) {
       }
     }
 
-    const hash = isHome ? '#home' : isAbout ? '#about-me' : isBankDir ? '#bank-directory' : '#bank-lookup';
+    const hash = isHome ? '#home' : isAbout ? '#about-jp' : isBankDir ? '#bank-directory' : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -12065,7 +12065,7 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
-  } else if (hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#creator') {
+  } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#creator') {
     routeTo(currentDesk, 'about', false);
     if (hash === '#why-built') {
       setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth' }), 100);
