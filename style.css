@@ -3784,8 +3784,9 @@ select.is-field-guided {
 }
 
 .story-carousel-viewport {
+  container-type: inline-size;
   width: 100%;
-  overflow: visible;
+  overflow: hidden;
   position: relative;
   padding: 4px 0 6px;
 }
@@ -3794,8 +3795,8 @@ select.is-field-guided {
   display: flex;
   align-items: stretch;
   width: 100%;
-  min-height: 272px;
-  gap: 3px;
+  height: 296px;
+  gap: 0;
 }
 
 /* Horizontal Expandable Ticket Panels */
@@ -3803,47 +3804,28 @@ select.is-field-guided {
   position: relative;
   flex: 0 0 56px;
   min-width: 56px;
-  border-radius: 14px;
+  height: 100%;
+  border-radius: 16px;
   overflow: hidden;
   cursor: pointer;
   transition:
-    flex 520ms cubic-bezier(0.22, 1, 0.36, 1),
-    min-width 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    flex 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 460ms cubic-bezier(0.22, 1, 0.36, 1),
     filter 180ms ease;
 }
 
 .story-ticket:not(.is-active):hover {
-  flex-basis: 64px;
-  min-width: 64px;
-  filter: brightness(1.04);
+  filter: brightness(1.06);
+}
+
+.story-ticket:not(.is-active):hover .story-ticket-spine-title {
+  opacity: 1;
 }
 
 .story-ticket.is-active {
   flex: 1 1 0%;
   min-width: 0;
   cursor: default;
-}
-
-/* Subtle top/bottom perforated ticket punch-notches along adjacent seams */
-.story-ticket + .story-ticket::before,
-.story-ticket + .story-ticket::after {
-  content: "";
-  position: absolute;
-  left: -7px;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--bg-app);
-  z-index: 4;
-  pointer-events: none;
-}
-
-.story-ticket + .story-ticket::before {
-  top: -7px;
-}
-
-.story-ticket + .story-ticket::after {
-  bottom: -7px;
 }
 
 /* 4-Card Palette (Light & Dark accessible, harmonizing with all 5 Workspace accents) */
@@ -3955,31 +3937,32 @@ select.is-field-guided {
   color: inherit;
 }
 
-/* Expanded Body Layer */
+/* Expanded Body Layer (Fixed desktop width prevents text reflow & vertical jump) */
 .story-ticket-body {
   position: absolute;
-  inset: 0;
-  padding: 20px 22px 18px;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 440px;
+  width: calc(100cqi - 168px);
+  padding: 22px 24px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   opacity: 0;
-  transform: translateX(10px);
+  transform: translate3d(12px, 0, 0);
   pointer-events: none;
-  transition: opacity 160ms ease, transform 200ms ease;
+  transition: opacity 150ms ease, transform 200ms ease;
 }
 
 .story-ticket.is-active .story-ticket-body {
-  position: relative;
-  inset: auto;
-  min-height: 270px;
   opacity: 1;
-  transform: translateX(0);
+  transform: translate3d(0, 0, 0);
   pointer-events: auto;
   transition:
-    opacity 320ms ease 180ms,
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 140ms;
+    opacity 260ms ease 140ms,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 100ms;
 }
 
 .story-ticket-top {
@@ -4011,18 +3994,18 @@ select.is-field-guided {
 
 .story-ticket-title {
   margin: 0;
-  font-size: clamp(18.5px, 1.8vw, 23px);
+  font-size: clamp(18px, 1.7vw, 22px);
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.15;
+  line-height: 1.18;
   color: inherit;
   text-wrap: balance;
 }
 
 .story-ticket-detail {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.58;
   max-width: 52ch;
   color: var(--ticket-muted);
 }
@@ -9496,26 +9479,26 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 @media (max-width: 680px) {
+  .story-carousel-viewport {
+    container-type: normal;
+  }
+
   .story-carousel-track {
     flex-direction: column;
-    min-height: auto;
+    height: auto;
     gap: 6px;
   }
 
   .story-ticket {
     flex: 0 0 auto;
     min-width: 0;
+    height: auto;
     min-height: 46px;
   }
 
   .story-ticket:not(.is-active):hover {
     flex-basis: auto;
     min-width: 0;
-  }
-
-  .story-ticket + .story-ticket::before,
-  .story-ticket + .story-ticket::after {
-    display: none;
   }
 
   .story-ticket-spine {
@@ -9533,8 +9516,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     transform: none;
   }
 
+  .story-ticket-body {
+    width: 100%;
+    height: auto;
+  }
+
   .story-ticket.is-active .story-ticket-body {
-    min-height: auto;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
     padding: 16px 18px;
   }
 }
