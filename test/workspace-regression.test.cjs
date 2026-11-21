@@ -5663,6 +5663,8 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.match(aboutSectionSlice, /id="creator-showcase"/);
   assert.match(html, /<button id="desk-about-btn" class="desk-btn desk-btn-highlight"[^>]*>[\s\S]*About JP/);
   assert.match(style, /\.desk-btn-highlight\s*\{/);
+  assert.match(style, /@property --about-glow-angle\b/);
+  assert.match(style, /@keyframes about-beam-spin\b/);
   assert.match(style, /\.creator-portrait-img\s*\{[^}]*top:\s*-27\.3%;[^}]*height:\s*161\.6%;/s);
   assert.match(style, /\.creator-sky-orb\s*\{/);
 
