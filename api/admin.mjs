@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   checkSameOrigin,
   getSessionContext,
+  normalizeAvatarKey,
   readJsonBody,
   sanitizeProfile,
   sendJson,
@@ -218,6 +219,7 @@ export function buildAdminDashboardPayload({
         displayName: p.display_name,
         role: p.role,
         status: p.status,
+        avatarKey: normalizeAvatarKey(p.avatar_key),
         inviteCode: inv?.code || null,
         inviteLabel: inv?.label || '',
         events30d: uStat.total,
@@ -238,6 +240,7 @@ export function buildAdminDashboardPayload({
         id: ev.id,
         userId: ev.user_id || null,
         displayName: prof?.display_name || prof?.email || 'Agent',
+        avatarKey: normalizeAvatarKey(prof?.avatar_key),
         desk: ev.desk,
         toolKey: ev.tool_key,
         noteId: ev.note_id || null,
@@ -318,7 +321,7 @@ export function createAdminHandler({
         const [profilesRes, invitesRes, eventsRes, redisTotals] = await Promise.all([
           supabaseRequest(
             config,
-            '/rest/v1/profiles?select=id,email,display_name,role,status,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
+            '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),

@@ -435,6 +435,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
 
   const trackedIds = [
     'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'authview', 'adminview',
+    'auth-checking-shell', 'auth-split-shell',
     'notesview', 'faqview', 'formatview', 'payoffview', 'brandsview', 'payrollview',
     'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
     'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn',
@@ -568,6 +569,146 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
   assert.match(els['admin-users-tbody'].innerHTML, /Protected/);
 });
 
+test('Refresh hydration suppresses logged-out flash via auth-hint and #auth-checking-shell until GET /api/auth resolves', async () => {
+  const authJs = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  function makeHarness({ serverAuthResponse, withHint = true }) {
+    const els = {};
+    const makeEl = id => {
+      const classes = new Set();
+      const attrs = {};
+      return {
+        id, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+        title: '', type: 'text', dataset: {}, style: {}, children: [], options: [],
+        classList: {
+          add: (...cs) => cs.forEach(c => classes.add(c)),
+          remove: (...cs) => cs.forEach(c => classes.delete(c)),
+          contains: c => classes.has(c),
+          toggle: (c, force) => (force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false),
+        },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k]; },
+        addEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
+        appendChild() {}, replaceChildren() {}, scrollTo() {}, focus() {},
+        add(o) { this.options.push(o); },
+      };
+    };
+
+    const ids = [
+      'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'authview', 'adminview',
+      'auth-checking-shell', 'auth-split-shell', 'notesview', 'faqview', 'formatview', 'payoffview',
+      'brandsview', 'payrollview', 'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat',
+      'chat-session-bar', 'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn',
+      'desk-bank-dir-btn', 'desk-about-btn', 'desk-admin-btn', 'desk-mode-label',
+      'status-current-desk', 'status-current-tool', 'cmd-item-admin', 'topbar-login-btn',
+      'topbar-account-wrap', 'topbar-account-admin-btn', 'topbar-avatar', 'topbar-account-name',
+      'topbar-role-tag', 'account-popover-name', 'account-popover-email', 'account-popover-role',
+      'auth-bootstrap-note', 'auth-access-badge', 'auth-redirect-notice', 'auth-alert',
+      'auth-tab-login', 'auth-tab-register', 'auth-login-form', 'auth-register-form',
+      'auth-reg-invite',
+    ];
+    ids.forEach(id => { els[id] = makeEl(id); });
+    els['topbar-login-btn'].hidden = true;
+
+    const localStored = {};
+    if (withHint) {
+      localStored['jp-workspace.auth-hint.v1'] = JSON.stringify({
+        displayName: 'John Paul Lacaron',
+        email: 'johnpaulwalkerlacaron@gmail.com',
+        role: 'admin',
+        ts: Date.now(),
+      });
+    }
+    const sessionStored = {};
+    let resolveAuthFetch;
+    const authFetchPromise = new Promise(r => { resolveAuthFetch = r; });
+
+    const location = { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '#admin' };
+    const context = {
+      console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+      navigator: {},
+      Option: function Option(text = '', value = text) { return { text, value }; },
+      localStorage: { getItem: k => localStored[k] ?? null, setItem: (k, v) => { localStored[k] = String(v); }, removeItem: k => { delete localStored[k]; } },
+      sessionStorage: { getItem: k => sessionStored[k] ?? null, setItem: (k, v) => { sessionStored[k] = String(v); }, removeItem: k => { delete sessionStored[k]; } },
+      location,
+      history: { replaceState() {}, pushState(_s, _t, h) { location.hash = h; } },
+      window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+      document: {
+        documentElement: makeEl('html'),
+        getElementById: id => els[id] || null,
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        createElement: () => makeEl('dyn'),
+        addEventListener() {},
+        visibilityState: 'visible',
+      },
+      fetch: async url => {
+        if (String(url).includes('/api/auth')) {
+          return authFetchPromise.then(() => makeResponse(200, serverAuthResponse));
+        }
+        return makeResponse(200, {});
+      },
+      setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+      module: { exports: {} },
+    };
+    context.window.location = location;
+    context.globalThis = context;
+    vm.createContext(context);
+    vm.runInContext(authJs, context);
+    vm.runInContext(appJs, context);
+
+    return { els, localStored, context, resolveAuthFetch };
+  }
+
+  // Case A: Saved admin hint + valid server session -> never flashes Sign In UI
+  const valid = makeHarness({
+    withHint: true,
+    serverAuthResponse: {
+      configured: true,
+      authenticated: true,
+      needsAdminBootstrap: false,
+      user: { id: 'admin-1', displayName: 'John Paul Lacaron', email: 'johnpaulwalkerlacaron@gmail.com', role: 'admin', status: 'active' },
+    },
+  });
+  assert.equal(valid.els['auth-checking-shell'].hidden, false, 'Spinner shell holds view before session fetch resolves');
+  assert.equal(valid.els['auth-split-shell'].hidden, true, 'Sign In split shell must stay hidden during session restore');
+  assert.equal(valid.els['topbar-login-btn'].hidden, true, 'Sign In topbar button must stay hidden for hinted session');
+  assert.equal(valid.els['topbar-account-wrap'].hidden, false, 'Account pill renders optimistically');
+  assert.equal(valid.els['desk-admin-btn'].hidden, false, 'Admin button renders optimistically from hint');
+  assert.equal(valid.els['desk-chat-btn'].dataset.locked, 'false', 'Chat Desk stays visually unlocked during restore');
+  assert.match(valid.els['status-current-tool'].textContent, /Restoring session/);
+
+  valid.resolveAuthFetch();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(valid.els.adminview.hidden, false, 'Admin view opens once session resolves');
+  assert.equal(valid.els.authview.hidden, true);
+  assert.equal(valid.els['auth-checking-shell'].hidden, true);
+  assert.equal(valid.els['topbar-login-btn'].hidden, true);
+
+  // Case B: Stale hint + unauthenticated server response -> clears hint and reveals Sign In UI cleanly
+  const stale = makeHarness({
+    withHint: true,
+    serverAuthResponse: { configured: true, authenticated: false, needsAdminBootstrap: false, user: null },
+  });
+  assert.equal(stale.els['auth-checking-shell'].hidden, false);
+  assert.equal(stale.els['auth-split-shell'].hidden, true);
+
+  stale.resolveAuthFetch();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(stale.localStored['jp-workspace.auth-hint.v1'], undefined, 'Stale auth hint must be removed');
+  assert.equal(stale.els['auth-checking-shell'].hidden, true);
+  assert.equal(stale.els['auth-split-shell'].hidden, false, 'Login form reveals when server rejects stale session');
+  assert.equal(stale.els['topbar-login-btn'].hidden, false);
+  assert.equal(stale.els['topbar-account-wrap'].hidden, true);
+  assert.equal(stale.els['desk-admin-btn'].hidden, true);
+  assert.equal(stale.els['desk-chat-btn'].dataset.locked, 'true');
+});
+
 test('Auth, Admin, API, and migration files contain zero em-dash characters', () => {
   const files = [
     'auth-admin.js',
@@ -576,6 +717,7 @@ test('Auth, Admin, API, and migration files contain zero em-dash characters', ()
     'api/auth.mjs',
     'api/admin.mjs',
     'supabase/migrations/20261122000001_auth_invites_admin_analytics.sql',
+    'supabase/migrations/20261122000002_profile_avatars.sql',
     'test/auth-admin.test.cjs',
   ];
   const emDashPattern = new RegExp(['\\u2014', '&' + 'mdash;', '&#' + '8212;', '&#x' + '2014;'].join('|'), 'i');
@@ -583,4 +725,316 @@ test('Auth, Admin, API, and migration files contain zero em-dash characters', ()
     const content = fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
     assert.equal(emDashPattern.test(content), false, `${relPath} must not contain em-dash characters`);
   }
+});
+
+test('10 curated editorial PNG avatars exist at 192x192 and match frontend catalog', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authMod = require('../auth-admin.js');
+  const supaMod = await import('../api/_supabase.mjs');
+
+  assert.equal(Array.isArray(authMod.AVATAR_CATALOG), true);
+  assert.equal(authMod.AVATAR_CATALOG.length, 10);
+  assert.equal(supaMod.ALLOWED_AVATAR_KEYS.size, 10);
+
+  for (const item of authMod.AVATAR_CATALOG) {
+    assert.equal(supaMod.ALLOWED_AVATAR_KEYS.has(item.key), true, `Missing ${item.key} in server allowlist`);
+    const filePath = path.join(repoRoot, item.src);
+    assert.equal(fs.existsSync(filePath), true, `Missing PNG asset ${item.src}`);
+    const buf = fs.readFileSync(filePath);
+    assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${item.src} must be valid PNG`);
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    assert.equal(width, 192, `${item.src} width should be 192px`);
+    assert.equal(height, 192, `${item.src} height should be 192px`);
+  }
+});
+
+test('POST /api/auth update-profile validates, persists, and resets avatarKey', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const patchPayloads = [];
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-42', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-42') && (!init.method || init.method === 'GET')) {
+        return makeResponse(200, [{
+          id: 'agent-42',
+          email: 'agent@example.com',
+          display_name: 'Riley Agent',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'fox',
+          created_at: '2026-11-20T00:00:00.000Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-42') && init.method === 'PATCH') {
+        const body = JSON.parse(init.body);
+        patchPayloads.push(body);
+        return makeResponse(200, [{
+          id: 'agent-42',
+          email: 'agent@example.com',
+          display_name: body.display_name || 'Riley Agent',
+          role: 'agent',
+          status: 'active',
+          avatar_key: Object.hasOwn(body, 'avatar_key') ? body.avatar_key : 'fox',
+          created_at: '2026-11-20T00:00:00.000Z',
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Unauthenticated -> 401
+  const unauthRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'update-profile', avatarKey: 'owl' },
+  }), unauthRes);
+  assert.equal(unauthRes.statusCode, 401);
+
+  // Invalid avatarKey -> 400
+  const invalidRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'update-profile', avatarKey: 'dragon' },
+  }), invalidRes);
+  assert.equal(invalidRes.statusCode, 400);
+
+  // Empty update payload -> 400
+  const emptyRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'update-profile' },
+  }), emptyRes);
+  assert.equal(emptyRes.statusCode, 400);
+
+  // Valid avatarKey -> 200
+  const okRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'update-profile', avatarKey: 'Astronaut' },
+  }), okRes);
+  assert.equal(okRes.statusCode, 200);
+  const okBody = okRes.json();
+  assert.equal(okBody.ok, true);
+  assert.equal(okBody.user.avatarKey, 'astronaut');
+  assert.equal(patchPayloads[0].avatar_key, 'astronaut');
+
+  // Reset to initials -> 200 avatarKey: null
+  const resetRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'update-profile', avatarKey: null },
+  }), resetRes);
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(resetRes.json().user.avatarKey, null);
+  assert.equal(patchPayloads[1].avatar_key, null);
+});
+
+test('GET /api/admin includes avatarKey in users list and recentEvents', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.admin-1')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'JP Admin',
+          role: 'admin',
+          status: 'active',
+          avatar_key: 'compass',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?select=')) {
+        return makeResponse(200, [
+          {
+            id: 'admin-1',
+            email: 'admin@example.com',
+            display_name: 'JP Admin',
+            role: 'admin',
+            status: 'active',
+            avatar_key: 'compass',
+            created_at: '2026-11-20T00:00:00.000Z',
+          },
+          {
+            id: 'agent-1',
+            email: 'agent@example.com',
+            display_name: 'Riley Agent',
+            role: 'agent',
+            status: 'active',
+            avatar_key: 'cat',
+            created_at: '2026-11-21T00:00:00.000Z',
+          },
+        ]);
+      }
+      if (target.includes('/rest/v1/invite_codes')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/tool_usage_events')) {
+        return makeResponse(200, [{
+          id: 1,
+          user_id: 'agent-1',
+          event_type: 'tool_use',
+          desk: 'chat',
+          tool_key: 'pay-off',
+          note_id: null,
+          created_at: new Date().toISOString(),
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const res = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    headers: { cookie: 'jpw_at=valid-admin' },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.users.find(u => u.id === 'admin-1').avatarKey, 'compass');
+  assert.equal(body.users.find(u => u.id === 'agent-1').avatarKey, 'cat');
+  assert.equal(body.analytics.recentEvents[0].avatarKey, 'cat');
+});
+
+test('Client avatar hint restore, picker save, and reset to initials update DOM and storage', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: id === 'avatar-picker-modal' || id === 'topbar-account-popover',
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => (force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      contains: () => false,
+    };
+  };
+
+  [
+    'topbar-login-btn', 'topbar-account-wrap', 'topbar-account-btn', 'topbar-account-popover',
+    'topbar-account-admin-btn', 'topbar-avatar', 'account-popover-avatar', 'topbar-account-name',
+    'topbar-role-tag', 'account-popover-name', 'account-popover-email', 'account-popover-role',
+    'desk-admin-btn', 'cmd-item-admin', 'auth-checking-shell', 'auth-split-shell',
+    'avatar-picker-modal', 'avatar-modal-preview', 'avatar-picker-grid', 'avatar-picker-alert',
+    'avatar-reset-initials-btn', 'avatar-modal-save',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {
+    'jp-workspace.auth-hint.v1': JSON.stringify({
+      displayName: 'Riley Agent',
+      email: 'riley@example.com',
+      role: 'agent',
+      avatarKey: 'coffee',
+      ts: Date.now(),
+    }),
+  };
+
+  let lastUpdatePayload = null;
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    navigator: {},
+    localStorage: {
+      getItem: k => localStored[k] ?? null,
+      setItem: (k, v) => { localStored[k] = String(v); },
+      removeItem: k => { delete localStored[k]; },
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    fetch: async (_url, init = {}) => {
+      const parsed = JSON.parse(init.body || '{}');
+      lastUpdatePayload = parsed;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          user: {
+            id: 'agent-1',
+            displayName: 'Riley Agent',
+            email: 'riley@example.com',
+            role: 'agent',
+            status: 'active',
+            avatarKey: parsed.avatarKey,
+          },
+        }),
+      };
+    },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    module: { exports: {} },
+  };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(authJs, context);
+
+  // Optimistic hint paint displays saved coffee avatar immediately
+  assert.equal(els['topbar-avatar'].classList.contains('has-avatar-img'), true);
+  assert.match(els['topbar-avatar'].innerHTML, /assets\/avatars\/coffee\.png/);
+  assert.match(els['account-popover-avatar'].innerHTML, /assets\/avatars\/coffee\.png/);
+
+  // Simulate authenticated session and open modal -> save robot
+  context.JPAuth.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'agent-1', displayName: 'Riley Agent', email: 'riley@example.com', role: 'agent', status: 'active', avatarKey: 'coffee' },
+  });
+
+  context.JPAuth.openAvatarPickerModal();
+  assert.equal(els['avatar-picker-modal'].hidden, false);
+  assert.match(els['avatar-picker-grid'].innerHTML, /data-avatar-key="robot"/);
+
+  context.JPAuth.getState().stagedAvatarKey = 'robot';
+  const savedUser = await context.JPAuth.saveAvatarSelection();
+  assert.equal(lastUpdatePayload.action, 'update-profile');
+  assert.equal(lastUpdatePayload.avatarKey, 'robot');
+  assert.equal(savedUser.avatarKey, 'robot');
+  assert.equal(els['avatar-picker-modal'].hidden, true);
+  assert.match(els['topbar-avatar'].innerHTML, /assets\/avatars\/robot\.png/);
+  assert.equal(JSON.parse(localStored['jp-workspace.auth-hint.v1']).avatarKey, 'robot');
+
+  // Reset back to initials
+  context.JPAuth.openAvatarPickerModal();
+  context.JPAuth.getState().stagedAvatarKey = null;
+  await context.JPAuth.saveAvatarSelection();
+  assert.equal(els['topbar-avatar'].classList.contains('has-avatar-img'), false);
+  assert.equal(els['topbar-avatar'].textContent, 'RA');
+  assert.equal(JSON.parse(localStored['jp-workspace.auth-hint.v1']).avatarKey, null);
 });

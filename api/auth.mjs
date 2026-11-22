@@ -6,6 +6,7 @@ import {
   getSupabaseConfig,
   isValidEmail,
   normalizeEmail,
+  parseAvatarKeyInput,
   parseCookies,
   readJsonBody,
   sanitizeProfile,
@@ -14,7 +15,7 @@ import {
   supabaseRequest,
 } from './_supabase.mjs';
 
-const ALLOWED_POST_ACTIONS = new Set(['login', 'register', 'logout', 'track-event']);
+const ALLOWED_POST_ACTIONS = new Set(['login', 'register', 'logout', 'track-event', 'update-profile']);
 const ALLOWED_EVENT_TYPES = new Set(['tool_use', 'note_use', 'desk_visit']);
 const ALLOWED_DESKS = new Set(['chat', 'phone', 'bank', 'overview']);
 const VALID_INVITE_RE = /^[A-Z0-9-]{4,32}$/;
@@ -179,7 +180,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         const userId = tokenRes.data.user.id;
         const profileRes = await supabaseRequest(
           config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,invite_code_id,last_sign_in_at,created_at&limit=1`,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&limit=1`,
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         );
@@ -402,6 +403,56 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           return sendJson(res, 503, { error: 'Unable to record usage event.' });
         }
         return sendJson(res, 200, { ok: true });
+      }
+
+      if (action === 'update-profile') {
+        const session = await getSessionContext(req, res, { env, fetchImpl });
+        if (!session.authenticated || !session.user?.id) {
+          return sendJson(res, 401, { error: 'Authentication required.' });
+        }
+
+        const patch = {};
+        if (Object.hasOwn(body, 'avatarKey')) {
+          const parsedAvatar = parseAvatarKeyInput(body.avatarKey);
+          if (!parsedAvatar.valid) {
+            return sendJson(res, 400, { error: 'Invalid avatar selection.' });
+          }
+          patch.avatar_key = parsedAvatar.value;
+        }
+
+        if (Object.hasOwn(body, 'displayName')) {
+          const cleanName = String(body.displayName || '').trim();
+          if (cleanName.length < 2 || cleanName.length > 80) {
+            return sendJson(res, 400, { error: 'Display name must be between 2 and 80 characters.' });
+          }
+          patch.display_name = cleanName;
+        }
+
+        if (Object.keys(patch).length === 0) {
+          return sendJson(res, 400, { error: 'No profile changes were submitted.' });
+        }
+
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: patch,
+          },
+          fetchImpl
+        );
+
+        const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+        if (!patchRes.ok || !updatedProfile) {
+          return sendJson(res, 503, { error: 'Unable to save your profile right now.' });
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          user: sanitizeProfile(updatedProfile),
+        });
       }
     } catch {
       return sendJson(res, 503, { error: 'Authentication service is temporarily unavailable.' });

@@ -12096,12 +12096,15 @@ function routeTo(desk, section, pushHash = true) {
       $('desk-chat-btn').setAttribute('aria-pressed', 'false');
     }
     if ($('desk-mode-label')) {
+      const pendingRestore = isLogin && globalThis.JPAuth?.isSessionPending?.() && globalThis.JPAuth?.getState?.()?.pendingRoute;
       $('desk-mode-label').textContent = isHome
         ? 'Overview \u2022 Workstation Home'
         : isAbout
           ? 'About JP \u2022 John Paul Lacaron & Story'
           : isBankDir
             ? 'Bank Directory \u2022 Bank Customer Service Directory'
+            : pendingRestore
+              ? 'Workspace \u2022 Restoring session...'
             : isLogin
               ? 'Access Gate \u2022 Sign In or Redeem Invite'
               : isAdmin
@@ -12122,12 +12125,15 @@ function routeTo(desk, section, pushHash = true) {
                 : 'Bank Lookup';
     }
     if ($('status-current-tool')) {
+      const pendingRestoreTool = isLogin && globalThis.JPAuth?.isSessionPending?.() && globalThis.JPAuth?.getState?.()?.pendingRoute;
       $('status-current-tool').textContent = isHome
         ? 'Overview'
         : isAbout
           ? 'John Paul Lacaron'
           : isBankDir
             ? 'Bank Customer Service Directory'
+            : pendingRestoreTool
+              ? 'Restoring session...'
             : isLogin
               ? 'Sign In & Invite Registration'
               : isAdmin

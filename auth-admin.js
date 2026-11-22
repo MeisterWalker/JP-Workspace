@@ -12,6 +12,8 @@
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
+  const AUTH_HINT_STORAGE_KEY = 'jp-workspace.auth-hint.v1';
+  const AUTH_HINT_MAX_AGE_MS = 30 * 86400000;
 
   const TOOL_META = Object.freeze({
     'chat-formatter': { label: 'Five9 Chat Formatter', desk: 'chat' },
@@ -28,6 +30,62 @@
     'epic-notes': { label: 'EPIC Note Templates', desk: 'phone' },
     'five9-mini-note': { label: 'Five9 Worksheet Mini Pad', desk: 'phone' },
   });
+
+  const AVATAR_CATALOG = Object.freeze([
+    Object.freeze({ key: 'fox', label: 'Quiet Fox', category: 'Animal', src: 'assets/avatars/fox.png' }),
+    Object.freeze({ key: 'cat', label: 'Tuxedo Cat', category: 'Animal', src: 'assets/avatars/cat.png' }),
+    Object.freeze({ key: 'owl', label: 'Studio Owl', category: 'Animal', src: 'assets/avatars/owl.png' }),
+    Object.freeze({ key: 'coffee', label: 'Ceramic Mug', category: 'Object', src: 'assets/avatars/coffee.png' }),
+    Object.freeze({ key: 'headphones', label: 'Desk Headset', category: 'Object', src: 'assets/avatars/headphones.png' }),
+    Object.freeze({ key: 'plant', label: 'Monstera Pot', category: 'Object', src: 'assets/avatars/plant.png' }),
+    Object.freeze({ key: 'compass', label: 'North Rose', category: 'Sign', src: 'assets/avatars/compass.png' }),
+    Object.freeze({ key: 'wave', label: 'Horizon Wave', category: 'Sign', src: 'assets/avatars/wave.png' }),
+    Object.freeze({ key: 'astronaut', label: 'Cosmonaut', category: 'Character', src: 'assets/avatars/astronaut.png' }),
+    Object.freeze({ key: 'robot', label: 'Tin Companion', category: 'Character', src: 'assets/avatars/robot.png' }),
+  ]);
+  const AVATAR_BY_KEY = new Map(AVATAR_CATALOG.map(item => [item.key, item]));
+
+  function normalizeAvatarKey(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'string') return null;
+    const key = value.trim().toLowerCase();
+    return AVATAR_BY_KEY.has(key) ? key : null;
+  }
+
+  function getAvatarMeta(avatarKey) {
+    const key = normalizeAvatarKey(avatarKey);
+    return key ? AVATAR_BY_KEY.get(key) || null : null;
+  }
+
+  function applyAvatarToElement(node, avatarKey, initials) {
+    if (!node) return;
+    const meta = getAvatarMeta(avatarKey);
+    if (meta) {
+      node.classList?.add?.('has-avatar-img');
+      if (node.dataset) node.dataset.avatarKey = meta.key;
+      const existingImg = typeof node.querySelector === 'function' ? node.querySelector('img.avatar-img') : null;
+      if (existingImg) {
+        if (existingImg.getAttribute?.('src') !== meta.src) {
+          existingImg.setAttribute('src', meta.src);
+        }
+      } else {
+        node.innerHTML = `<img class="avatar-img" src="${escapeHtml(meta.src)}" alt="" decoding="async">`;
+      }
+      return;
+    }
+
+    node.classList?.remove?.('has-avatar-img');
+    if (node.dataset) delete node.dataset.avatarKey;
+    node.textContent = initials || 'JP';
+  }
+
+  function renderAvatarMarkup(avatarKey, initials, className) {
+    const meta = getAvatarMeta(avatarKey);
+    if (meta) {
+      return `<span class="${escapeHtml(className)} has-avatar-img" aria-hidden="true"><img class="avatar-img" src="${escapeHtml(meta.src)}" alt="" loading="lazy" decoding="async"></span>`;
+    }
+    return `<span class="${escapeHtml(className)}" aria-hidden="true">${escapeHtml(initials || 'JP')}</span>`;
+  }
 
   const el = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -119,11 +177,61 @@
     return false;
   }
 
+  function readAuthHint() {
+    try {
+      const raw = globalThis.localStorage?.getItem(AUTH_HINT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (Number(parsed.ts) > 0 && Date.now() - Number(parsed.ts) > AUTH_HINT_MAX_AGE_MS) {
+        globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        return null;
+      }
+      const role = parsed.role === 'admin' ? 'admin' : parsed.role === 'agent' ? 'agent' : null;
+      if (!role) return null;
+      return {
+        displayName: String(parsed.displayName || ''),
+        email: String(parsed.email || ''),
+        role,
+        avatarKey: normalizeAvatarKey(parsed.avatarKey),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function saveAuthHint(user) {
+    if (!user || !user.role) return;
+    const hint = {
+      displayName: String(user.displayName || ''),
+      email: String(user.email || ''),
+      role: user.role === 'admin' ? 'admin' : 'agent',
+      avatarKey: normalizeAvatarKey(user.avatarKey),
+      ts: Date.now(),
+    };
+    state.sessionHint = hint;
+    try {
+      globalThis.localStorage?.setItem(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearAuthHint() {
+    state.sessionHint = null;
+    try {
+      globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const state = {
     configured: false,
     authenticated: false,
     needsAdminBootstrap: false,
     sessionResolved: false,
+    sessionHint: readAuthHint(),
     user: null,
     pendingRoute: null,
     redirectNotice: '',
@@ -133,6 +241,10 @@
     userSearch: '',
     adminData: null,
     adminLoading: false,
+    avatarModalOpen: false,
+    stagedAvatarKey: null,
+    avatarSaving: false,
+    avatarTriggerEl: null,
     initialized: false,
     enforceOverride: null,
   };
@@ -153,6 +265,10 @@
 
   function isSessionResolved() {
     return state.sessionResolved;
+  }
+
+  function isSessionPending() {
+    return isAuthEnforced() && !state.sessionResolved;
   }
 
   function isPrivateSection(section) {
@@ -303,11 +419,23 @@
     }
   }
 
+  function syncAuthViewShell() {
+    const checkingShell = el('auth-checking-shell');
+    const splitShell = el('auth-split-shell');
+    const shouldHoldForCheck = isSessionPending() && (Boolean(state.sessionHint) || Boolean(state.pendingRoute));
+    if (checkingShell) checkingShell.hidden = !shouldHoldForCheck;
+    if (splitShell) splitShell.hidden = shouldHoldForCheck;
+  }
+
   function syncLockAndTopbarUI() {
     const enforced = isAuthEnforced();
     const authed = isAuthenticated();
     const admin = isAdmin();
-    const locked = enforced && !authed;
+    const pendingHint = !state.sessionResolved ? state.sessionHint : null;
+    const uiAuthed = authed || Boolean(pendingHint);
+    const uiAdmin = admin || Boolean(pendingHint && pendingHint.role === 'admin');
+    const uiUser = authed ? state.user : pendingHint;
+    const locked = enforced && !uiAuthed;
 
     const phoneBtn = el('desk-phone-btn');
     if (phoneBtn) {
@@ -323,36 +451,42 @@
 
     const adminNavBtn = el('desk-admin-btn');
     if (adminNavBtn) {
-      adminNavBtn.hidden = !admin;
+      adminNavBtn.hidden = !uiAdmin;
     }
 
     const cmdAdminItem = el('cmd-item-admin');
     if (cmdAdminItem) {
-      cmdAdminItem.hidden = !admin;
+      cmdAdminItem.hidden = !uiAdmin;
     }
 
     const topLoginBtn = el('topbar-login-btn');
     if (topLoginBtn) {
-      topLoginBtn.hidden = authed;
+      topLoginBtn.hidden = uiAuthed;
     }
 
     const accountWrap = el('topbar-account-wrap');
     if (accountWrap) {
-      accountWrap.hidden = !authed;
+      accountWrap.hidden = !uiAuthed;
     }
 
     const accountAdminBtn = el('topbar-account-admin-btn');
     if (accountAdminBtn) {
-      accountAdminBtn.hidden = !admin;
+      accountAdminBtn.hidden = !uiAdmin;
     }
 
-    if (authed && state.user) {
-      if (el('topbar-avatar')) el('topbar-avatar').textContent = getInitials(state.user.displayName, state.user.email);
-      if (el('topbar-account-name')) el('topbar-account-name').textContent = state.user.displayName || state.user.email;
-      if (el('topbar-role-tag')) el('topbar-role-tag').textContent = admin ? 'Admin' : 'Agent';
-      if (el('account-popover-name')) el('account-popover-name').textContent = state.user.displayName || 'Workspace User';
-      if (el('account-popover-email')) el('account-popover-email').textContent = state.user.email || '';
-      if (el('account-popover-role')) el('account-popover-role').textContent = admin ? 'Administrator' : 'Operations Agent';
+    if (uiAuthed && uiUser) {
+      const initials = getInitials(uiUser.displayName, uiUser.email);
+      const avatarKey = normalizeAvatarKey(uiUser.avatarKey);
+      if (el('topbar-avatar')) applyAvatarToElement(el('topbar-avatar'), avatarKey, initials);
+      if (el('account-popover-avatar')) applyAvatarToElement(el('account-popover-avatar'), avatarKey, initials);
+      if (el('topbar-account-name')) el('topbar-account-name').textContent = uiUser.displayName || uiUser.email;
+      if (el('topbar-role-tag')) el('topbar-role-tag').textContent = uiAdmin ? 'Admin' : 'Agent';
+      if (el('account-popover-name')) el('account-popover-name').textContent = uiUser.displayName || 'Workspace User';
+      if (el('account-popover-email')) el('account-popover-email').textContent = uiUser.email || '';
+      if (el('account-popover-role')) el('account-popover-role').textContent = uiAdmin ? 'Administrator' : 'Operations Agent';
+    } else {
+      if (el('topbar-avatar')) applyAvatarToElement(el('topbar-avatar'), null, 'JP');
+      if (el('account-popover-avatar')) applyAvatarToElement(el('account-popover-avatar'), null, 'JP');
     }
 
     const bootstrapNote = el('auth-bootstrap-note');
@@ -379,6 +513,189 @@
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
+  function setAvatarAlert(msg = '') {
+    const alertEl = el('avatar-picker-alert');
+    if (!alertEl) return;
+    if (!msg) {
+      alertEl.hidden = true;
+      alertEl.textContent = '';
+      return;
+    }
+    alertEl.hidden = false;
+    alertEl.textContent = msg;
+  }
+
+  function syncAvatarModalPreview() {
+    const user = state.user || state.sessionHint;
+    const initials = getInitials(user?.displayName, user?.email);
+    const preview = el('avatar-modal-preview');
+    if (preview) {
+      applyAvatarToElement(preview, state.stagedAvatarKey, initials);
+    }
+    const resetBtn = el('avatar-reset-initials-btn');
+    if (resetBtn) {
+      resetBtn.classList?.toggle?.('is-selected', state.stagedAvatarKey === null);
+      resetBtn.setAttribute?.('aria-pressed', state.stagedAvatarKey === null ? 'true' : 'false');
+    }
+  }
+
+  function syncAvatarModalSelectionUI() {
+    const grid = el('avatar-picker-grid');
+    if (!grid || typeof grid.querySelectorAll !== 'function') return;
+    const cards = grid.querySelectorAll('[data-avatar-key]');
+    const focusKey = state.stagedAvatarKey || AVATAR_CATALOG[0]?.key || '';
+    cards.forEach(card => {
+      const key = card.dataset?.avatarKey || card.getAttribute?.('data-avatar-key') || '';
+      const isSelected = Boolean(state.stagedAvatarKey && key === state.stagedAvatarKey);
+      const isFocusable = key === focusKey;
+      card.setAttribute?.('aria-checked', isSelected ? 'true' : 'false');
+      card.setAttribute?.('tabindex', isFocusable ? '0' : '-1');
+      card.classList?.toggle?.('is-selected', isSelected);
+    });
+  }
+
+  function renderAvatarPickerGrid() {
+    const grid = el('avatar-picker-grid');
+    if (!grid) return;
+    const existingCount = typeof grid.querySelectorAll === 'function'
+      ? grid.querySelectorAll('[data-avatar-key]').length
+      : 0;
+    if (existingCount === AVATAR_CATALOG.length) {
+      syncAvatarModalSelectionUI();
+      return;
+    }
+
+    const focusKey = state.stagedAvatarKey || AVATAR_CATALOG[0]?.key || '';
+    grid.innerHTML = AVATAR_CATALOG.map(item => {
+      const isSelected = Boolean(state.stagedAvatarKey && item.key === state.stagedAvatarKey);
+      const isFocusable = item.key === focusKey;
+      return `
+        <button
+          type="button"
+          class="avatar-choice-card${isSelected ? ' is-selected' : ''}"
+          role="radio"
+          aria-checked="${isSelected ? 'true' : 'false'}"
+          tabindex="${isFocusable ? '0' : '-1'}"
+          data-avatar-key="${escapeHtml(item.key)}"
+        >
+          <span class="avatar-choice-thumb" aria-hidden="true">
+            <img class="avatar-img" src="${escapeHtml(item.src)}" alt="" decoding="async">
+          </span>
+          <span class="avatar-choice-label">${escapeHtml(item.label)}</span>
+          <span class="avatar-choice-cat">${escapeHtml(item.category)}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function selectStagedAvatar(nextKey, { focusCard = false } = {}) {
+    state.stagedAvatarKey = normalizeAvatarKey(nextKey);
+    renderAvatarPickerGrid();
+    syncAvatarModalPreview();
+    if (focusCard && state.stagedAvatarKey) {
+      const card = el('avatar-picker-grid')?.querySelector?.(`[data-avatar-key="${state.stagedAvatarKey}"]`);
+      card?.focus?.();
+    }
+  }
+
+  function openAvatarPickerModal(triggerEl) {
+    if (!isAuthenticated()) return;
+    closeAccountPopover();
+    state.avatarTriggerEl = triggerEl || el('topbar-account-btn') || null;
+    state.stagedAvatarKey = normalizeAvatarKey(state.user?.avatarKey);
+    state.avatarModalOpen = true;
+    setAvatarAlert('');
+    renderAvatarPickerGrid();
+    syncAvatarModalPreview();
+
+    const modal = el('avatar-picker-modal');
+    if (modal) modal.hidden = false;
+
+    const targetCard = state.stagedAvatarKey
+      ? el('avatar-picker-grid')?.querySelector?.(`[data-avatar-key="${state.stagedAvatarKey}"]`)
+      : el('avatar-picker-grid')?.querySelector?.('[data-avatar-key]');
+    targetCard?.focus?.();
+  }
+
+  function closeAvatarPickerModal({ restoreFocus = true } = {}) {
+    state.avatarModalOpen = false;
+    const modal = el('avatar-picker-modal');
+    if (modal) modal.hidden = true;
+    setAvatarAlert('');
+
+    if (restoreFocus) {
+      const pop = el('topbar-account-popover');
+      const trig = state.avatarTriggerEl;
+      const fallbackBtn = el('topbar-account-btn');
+      if (trig && typeof trig.focus === 'function' && (!pop || !pop.hidden || !pop.contains?.(trig))) {
+        trig.focus();
+      } else {
+        fallbackBtn?.focus?.();
+      }
+    }
+    state.avatarTriggerEl = null;
+  }
+
+  function syncAdminCachedAvatars(updatedUser) {
+    if (!state.adminData || !updatedUser?.id) return;
+    const cleanAvatar = normalizeAvatarKey(updatedUser.avatarKey);
+    if (Array.isArray(state.adminData.users)) {
+      state.adminData.users.forEach(u => {
+        if (u.id === updatedUser.id) u.avatarKey = cleanAvatar;
+      });
+      renderUsersTable();
+    }
+    if (Array.isArray(state.adminData.analytics?.recentEvents)) {
+      state.adminData.analytics.recentEvents.forEach(ev => {
+        if (ev.userId === updatedUser.id) ev.avatarKey = cleanAvatar;
+      });
+      renderRecentFeed(state.adminData.analytics.recentEvents);
+    }
+  }
+
+  async function saveSelectedAvatar() {
+    if (!isAuthenticated() || state.avatarSaving || typeof globalThis.fetch !== 'function') return null;
+    const saveBtn = el('avatar-modal-save');
+    state.avatarSaving = true;
+    setAvatarAlert('');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+    }
+
+    try {
+      const res = await globalThis.fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-profile',
+          avatarKey: state.stagedAvatarKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.user) {
+        setAvatarAlert(data?.error || 'Unable to save avatar selection right now.');
+        return null;
+      }
+
+      state.user = data.user;
+      saveAuthHint(state.user);
+      syncLockAndTopbarUI();
+      syncAdminCachedAvatars(state.user);
+      closeAvatarPickerModal({ restoreFocus: true });
+      return state.user;
+    } catch {
+      setAvatarAlert('Network error while saving your avatar. Please try again.');
+      return null;
+    } finally {
+      state.avatarSaving = false;
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Avatar';
+      }
+    }
+  }
+
   function toggleAccountPopover() {
     const pop = el('topbar-account-popover');
     const btn = el('topbar-account-btn');
@@ -392,6 +709,7 @@
     syncLockAndTopbarUI();
 
     if (section === 'login') {
+      syncAuthViewShell();
       const invite = parseInviteFromUrl();
       const baseHash = String(globalThis.location?.hash || '').split('?')[0];
       if (invite) {
@@ -418,6 +736,7 @@
     if (!isAuthEnforced() || typeof globalThis.fetch !== 'function') {
       state.sessionResolved = true;
       syncLockAndTopbarUI();
+      syncAuthViewShell();
       return state;
     }
 
@@ -433,11 +752,17 @@
       state.needsAdminBootstrap = Boolean(data.needsAdminBootstrap);
       state.user = data.user || null;
       state.sessionResolved = true;
+      if (state.authenticated && state.user) {
+        saveAuthHint(state.user);
+      } else {
+        clearAuthHint();
+      }
     } catch {
       state.sessionResolved = true;
     }
 
     syncLockAndTopbarUI();
+    syncAuthViewShell();
 
     const router = globalThis.JPWorkspaceRouter;
     const currentSection = router?.getCurrentSection?.() || '';
@@ -504,8 +829,10 @@
       state.needsAdminBootstrap = false;
       state.user = data.user;
       state.sessionResolved = true;
+      saveAuthHint(state.user);
       if (el('auth-login-password')) el('auth-login-password').value = '';
       syncLockAndTopbarUI();
+      syncAuthViewShell();
 
       const pending = consumePendingRoute();
       const target = pending && canAccessSection(pending.section)
@@ -588,9 +915,11 @@
       state.needsAdminBootstrap = false;
       state.user = data.user;
       state.sessionResolved = true;
+      if (state.authenticated && state.user) saveAuthHint(state.user);
       if (el('auth-reg-password')) el('auth-reg-password').value = '';
       if (el('auth-reg-confirm')) el('auth-reg-confirm').value = '';
       syncLockAndTopbarUI();
+      syncAuthViewShell();
 
       if (state.authenticated) {
         const pending = consumePendingRoute();
@@ -615,6 +944,7 @@
 
   async function logout() {
     closeAccountPopover();
+    closeAvatarPickerModal({ restoreFocus: false });
     try {
       if (isAuthEnforced() && typeof globalThis.fetch === 'function') {
         await globalThis.fetch('/api/auth', {
@@ -631,8 +961,10 @@
     state.authenticated = false;
     state.user = null;
     state.adminData = null;
+    clearAuthHint();
     clearPendingRoute();
     syncLockAndTopbarUI();
+    syncAuthViewShell();
 
     const router = globalThis.JPWorkspaceRouter;
     const currentSection = router?.getCurrentSection?.() || '';
@@ -787,16 +1119,21 @@
       return;
     }
     feed.innerHTML = recentEvents.map(ev => {
-      const name = escapeHtml(ev.displayName || 'Agent');
+      const nameRaw = ev.displayName || 'Agent';
+      const name = escapeHtml(nameRaw);
+      const avatarHtml = renderAvatarMarkup(ev.avatarKey, getInitials(nameRaw, ''), 'admin-feed-avatar');
       const actionDesc = ev.noteId
         ? `${escapeHtml(getToolLabel(ev.toolKey))}: ${escapeHtml(getNoteTitle(ev.noteId))}`
         : escapeHtml(getToolLabel(ev.toolKey));
       const timeText = escapeHtml(formatRelativeOrDate(ev.createdAt));
       return `
         <div class="admin-feed-item">
-          <div class="admin-feed-main">
-            <strong>${name}</strong>
-            <span>${escapeHtml(getDeskLabel(ev.desk))} &middot; ${actionDesc}</span>
+          <div class="admin-feed-person">
+            ${avatarHtml}
+            <div class="admin-feed-main">
+              <strong>${name}</strong>
+              <span>${escapeHtml(getDeskLabel(ev.desk))} &middot; ${actionDesc}</span>
+            </div>
           </div>
           <span class="admin-feed-time">${timeText}</span>
         </div>`;
@@ -860,12 +1197,16 @@
       const isTargetAdmin = u.role === 'admin';
       const nextStatus = u.status === 'active' ? 'suspended' : 'active';
       const actionLabel = u.status === 'active' ? 'Suspend' : 'Reactivate';
+      const avatarHtml = renderAvatarMarkup(u.avatarKey, getInitials(u.displayName, u.email), 'admin-user-avatar');
       return `
         <tr>
           <td>
-            <div class="admin-user-cell">
-              <strong>${escapeHtml(u.displayName)}</strong>
-              <span class="admin-user-email">${escapeHtml(u.email)}</span>
+            <div class="admin-user-identity">
+              ${avatarHtml}
+              <div class="admin-user-cell">
+                <strong>${escapeHtml(u.displayName)}</strong>
+                <span class="admin-user-email">${escapeHtml(u.email)}</span>
+              </div>
             </div>
           </td>
           <td><span class="admin-status-pill" data-status="${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
@@ -1084,11 +1425,51 @@
     el('topbar-login-btn')?.addEventListener('click', () => globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'login'));
     el('desk-admin-btn')?.addEventListener('click', () => globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin'));
     el('topbar-account-btn')?.addEventListener('click', toggleAccountPopover);
+    el('topbar-customize-avatar-btn')?.addEventListener('click', () => {
+      openAvatarPickerModal(el('topbar-account-btn'));
+    });
     el('topbar-account-admin-btn')?.addEventListener('click', () => {
       closeAccountPopover();
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
     });
     el('topbar-logout-btn')?.addEventListener('click', logout);
+
+    el('avatar-modal-close')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
+    el('avatar-modal-cancel')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
+    el('avatar-modal-save')?.addEventListener('click', saveSelectedAvatar);
+    el('avatar-reset-initials-btn')?.addEventListener('click', () => {
+      selectStagedAvatar(null);
+    });
+    el('avatar-picker-modal')?.addEventListener('click', e => {
+      if (e.target === el('avatar-picker-modal')) {
+        closeAvatarPickerModal({ restoreFocus: true });
+      }
+    });
+    el('avatar-picker-grid')?.addEventListener('click', e => {
+      const card = e.target?.closest?.('[data-avatar-key]');
+      if (!card) return;
+      selectStagedAvatar(card.dataset?.avatarKey || card.getAttribute?.('data-avatar-key') || '');
+    });
+    el('avatar-picker-grid')?.addEventListener('keydown', e => {
+      const card = e.target?.closest?.('[data-avatar-key]');
+      if (!card) return;
+      const key = card.dataset?.avatarKey || card.getAttribute?.('data-avatar-key') || '';
+      const idx = AVATAR_CATALOG.findIndex(item => item.key === key);
+      if (idx === -1) return;
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault?.();
+        const nextItem = AVATAR_CATALOG[(idx + 1) % AVATAR_CATALOG.length];
+        selectStagedAvatar(nextItem.key, { focusCard: true });
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault?.();
+        const prevItem = AVATAR_CATALOG[(idx - 1 + AVATAR_CATALOG.length) % AVATAR_CATALOG.length];
+        selectStagedAvatar(prevItem.key, { focusCard: true });
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault?.();
+        selectStagedAvatar(key, { focusCard: true });
+      }
+    });
 
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('click', e => {
@@ -1099,7 +1480,13 @@
         }
       });
       document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') closeAccountPopover();
+        if (e.key === 'Escape') {
+          if (state.avatarModalOpen) {
+            closeAvatarPickerModal({ restoreFocus: true });
+          } else {
+            closeAccountPopover();
+          }
+        }
       });
     }
 
@@ -1169,10 +1556,12 @@
     PRIVATE_SECTIONS,
     ADMIN_SECTIONS,
     TOOL_META,
+    AVATAR_CATALOG,
     isAuthEnforced,
     isAuthenticated,
     isAdmin,
     isSessionResolved,
+    isSessionPending,
     isPrivateSection,
     isAdminSection,
     canAccessSection,
@@ -1184,6 +1573,10 @@
     setAuthTab,
     setAdminTab,
     syncLockAndTopbarUI,
+    syncAuthViewShell,
+    openAvatarPickerModal,
+    closeAvatarPickerModal,
+    saveAvatarSelection: saveSelectedAvatar,
     onViewShown,
     initSession,
     loadAdminDashboard,
@@ -1195,8 +1588,12 @@
     setTestState: patch => {
       Object.assign(state, patch);
       syncLockAndTopbarUI();
+      syncAuthViewShell();
     },
   };
+
+  syncLockAndTopbarUI();
+  syncAuthViewShell();
 
   globalThis.JPAuth = api;
 

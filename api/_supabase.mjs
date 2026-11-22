@@ -1,7 +1,35 @@
 export const ACCESS_COOKIE = 'jpw_at';
 export const REFRESH_COOKIE = 'jpw_rt';
+export const ALLOWED_AVATAR_KEYS = new Set([
+  'fox',
+  'cat',
+  'owl',
+  'coffee',
+  'headphones',
+  'plant',
+  'compass',
+  'wave',
+  'astronaut',
+  'robot',
+]);
 
 const VALID_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeAvatarKey(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string') return null;
+  const key = value.trim().toLowerCase();
+  return ALLOWED_AVATAR_KEYS.has(key) ? key : null;
+}
+
+export function parseAvatarKeyInput(value) {
+  if (value === null || value === '') return { valid: true, value: null };
+  if (typeof value !== 'string') return { valid: false, value: null };
+  const key = value.trim().toLowerCase();
+  if (!key) return { valid: true, value: null };
+  if (!ALLOWED_AVATAR_KEYS.has(key)) return { valid: false, value: null };
+  return { valid: true, value: key };
+}
 
 export function sendJson(res, status, data) {
   res.statusCode = status;
@@ -210,6 +238,7 @@ export function sanitizeProfile(row) {
     displayName: row.display_name,
     role: row.role,
     status: row.status,
+    avatarKey: normalizeAvatarKey(row.avatar_key),
     inviteCodeId: row.invite_code_id ?? null,
     lastSignInAt: row.last_sign_in_at ?? null,
     createdAt: row.created_at ?? null,
@@ -282,7 +311,7 @@ export async function getSessionContext(req, res, { env = process.env, fetchImpl
 
   const profileRes = await supabaseRequest(
     config,
-    `/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&select=id,email,display_name,role,status,invite_code_id,last_sign_in_at,created_at&limit=1`,
+    `/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&limit=1`,
     { method: 'GET', keyType: 'secret' },
     fetchImpl
   );

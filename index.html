@@ -241,7 +241,7 @@
       </button>
 
       <div class="auth-topbar-area" id="auth-topbar-area">
-        <button id="topbar-login-btn" class="topbar-login-btn" type="button" title="Sign in or redeem invitation code">
+        <button id="topbar-login-btn" class="topbar-login-btn" type="button" title="Sign in or redeem invitation code" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
           <span>Sign In</span>
         </button>
@@ -255,11 +255,17 @@
 
           <div id="topbar-account-popover" class="topbar-account-popover" role="group" aria-label="Signed in account" hidden>
             <div class="account-popover-header">
-              <span id="account-popover-name" class="account-popover-name">Workspace User</span>
-              <span id="account-popover-email" class="account-popover-email">user@example.com</span>
-              <span id="account-popover-role" class="auth-field-hint">Operations Agent</span>
+              <div class="account-popover-identity">
+                <span id="account-popover-avatar" class="account-popover-avatar" aria-hidden="true">JP</span>
+                <div class="account-popover-meta">
+                  <span id="account-popover-name" class="account-popover-name">Workspace User</span>
+                  <span id="account-popover-email" class="account-popover-email">user@example.com</span>
+                  <span id="account-popover-role" class="auth-field-hint">Operations Agent</span>
+                </div>
+              </div>
             </div>
             <div class="account-popover-actions">
+              <button id="topbar-customize-avatar-btn" class="btn btn-sm btn-ghost" type="button">Customize Avatar</button>
               <button id="topbar-account-admin-btn" class="btn btn-sm btn-ghost" type="button" hidden>Open Admin Dashboard</button>
               <button id="topbar-logout-btn" class="btn btn-sm btn-ghost" type="button">Sign Out</button>
             </div>
@@ -4833,7 +4839,17 @@
          VIEW 7: Split-Screen Login & Invite Registration (#authview)
          ==================================================================== -->
     <section id="authview" class="workspace-panel auth-panel" aria-labelledby="auth-hero-title" hidden>
-      <div class="auth-split-shell">
+      <div id="auth-checking-shell" class="auth-checking-shell" role="status" aria-live="polite" hidden>
+        <div class="auth-checking-card">
+          <div class="auth-checking-spinner" aria-hidden="true"></div>
+          <div class="auth-checking-copy">
+            <strong>Restoring your workspace session...</strong>
+            <span>Verifying credentials with JP Workspace</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="auth-split-shell" class="auth-split-shell">
         <div class="auth-showcase">
           <div class="auth-showcase-top">
             <div class="auth-brand-lockup">
@@ -5392,6 +5408,35 @@
         <div class="creator-modal-actions">
           <a id="creator-contact-mailto" href="mailto:johnpaulwalkerlacaron@gmail.com" class="btn btn-sm btn-primary">Open in Mail App</a>
           <button type="button" id="creator-contact-reset" class="btn btn-sm btn-ghost">Write Another Note</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Avatar Picker Modal -->
+  <div id="avatar-picker-modal" class="avatar-modal-overlay" hidden>
+    <div class="avatar-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title" aria-describedby="avatar-modal-subtitle">
+      <div class="avatar-modal-head">
+        <div class="avatar-modal-summary">
+          <div id="avatar-modal-preview" class="avatar-modal-preview" aria-hidden="true">JP</div>
+          <div>
+            <p class="avatar-modal-eyebrow">Profile Identity</p>
+            <h2 id="avatar-modal-title">Choose Your Avatar</h2>
+            <p id="avatar-modal-subtitle" class="avatar-modal-subtitle">Select an illustrated desk badge or use your initials. Saved to your account.</p>
+          </div>
+        </div>
+        <button id="avatar-modal-close" class="creator-modal-close" type="button" aria-label="Close avatar chooser">&times;</button>
+      </div>
+
+      <div id="avatar-picker-alert" class="auth-alert" role="alert" hidden></div>
+
+      <div id="avatar-picker-grid" class="avatar-picker-grid" role="radiogroup" aria-label="Preloaded workspace avatars"></div>
+
+      <div class="avatar-modal-footer">
+        <button id="avatar-reset-initials-btn" class="btn btn-sm btn-ghost" type="button">Use Initials</button>
+        <div class="avatar-modal-footer-actions">
+          <button id="avatar-modal-cancel" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+          <button id="avatar-modal-save" class="btn btn-sm btn-primary" type="button">Save Avatar</button>
         </div>
       </div>
     </div>
