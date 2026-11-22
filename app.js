@@ -6,6 +6,7 @@
 
 // --- 1. THEME CONTROLLER & PERSISTENCE ---
 const THEME_STORAGE_KEY = 'jp-workspace.theme.v1';
+let themeTransitionTimer = null;
 
 function syncCreatorShowcaseTheme(theme) {
   const isDark = theme === 'dark';
@@ -38,7 +39,7 @@ function syncCreatorShowcaseTheme(theme) {
 }
 
 function applyWorkspaceTheme(theme) {
-  const normalized = theme === 'dark' ? 'dark' : 'light';
+  const normalized = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
   const button = document.getElementById('theme-toggle');
   const label = document.getElementById('theme-label');
@@ -50,21 +51,30 @@ function applyWorkspaceTheme(theme) {
   if (button) {
     if (typeof button.setAttribute === 'function') {
       button.setAttribute('aria-pressed', String(dark));
-      button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+      button.setAttribute('aria-label', dark ? 'Switch to Day Mode' : 'Switch to Night Mode');
     }
-    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    button.title = dark ? 'Switch to Day Mode' : 'Switch to Night Mode';
   }
-  if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
+  if (label) label.textContent = dark ? 'Day Mode' : 'Night Mode';
   syncCreatorShowcaseTheme(normalized);
   return normalized;
 }
 
 function getWorkspaceTheme() {
   const root = document.documentElement;
-  return root && root.dataset && root.dataset.theme === 'dark' ? 'dark' : 'light';
+  return root && root.dataset && root.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
 function setWorkspaceTheme(theme, { persist = true } = {}) {
+  const root = document.documentElement;
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (!reducedMotion && root && root.classList && typeof root.classList.add === 'function') {
+    root.classList.add('theme-transitioning');
+    clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = setTimeout(() => {
+      root.classList?.remove('theme-transitioning');
+    }, 240);
+  }
   const applied = applyWorkspaceTheme(theme);
   if (persist) {
     try { localStorage.setItem(THEME_STORAGE_KEY, applied); } catch { }
@@ -84,17 +94,11 @@ function setWorkspaceTheme(theme, { persist = true } = {}) {
       if (saved === 'dark' || saved === 'light') preference = saved;
     }
   } catch { }
-  const media = globalThis.window?.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  applyWorkspaceTheme(preference || 'light');
+  applyWorkspaceTheme(preference || 'dark');
   if (button && typeof button.addEventListener === 'function') {
     button.addEventListener('click', () => {
       preference = getWorkspaceTheme() === 'dark' ? 'light' : 'dark';
       setWorkspaceTheme(preference);
-    });
-  }
-  if (media?.addEventListener) {
-    media.addEventListener('change', event => {
-      if (!preference) applyWorkspaceTheme(event.matches ? 'dark' : 'light');
     });
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -12070,10 +12074,19 @@ function restoreRoute() {
     if (hash === '#why-built' || hash === '#story-details') {
       setTimeout(() => $('story-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
     }
-  } else if (hash === '#home' || hash === '#overview' || hash === '#workspace-destinations') {
+  } else if (
+    hash === '#home' || hash === '#overview' || hash === '#home-hero-section' ||
+    hash === '#home-problem' || hash === '#workspace-destinations' ||
+    hash === '#home-preview-section' || hash === '#home-philosophy' || hash === '#home-final-cta'
+  ) {
     routeTo(currentDesk, 'home', false);
-    if (hash === '#workspace-destinations') {
-      setTimeout(() => $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    const targetAnchorId = hash.slice(1);
+    if (
+      targetAnchorId === 'home-problem' || targetAnchorId === 'workspace-destinations' ||
+      targetAnchorId === 'home-preview-section' || targetAnchorId === 'home-philosophy' ||
+      targetAnchorId === 'home-final-cta'
+    ) {
+      setTimeout(() => $(targetAnchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
     }
   } else if (hash === '#notes' || hash === '#phone-notes' || hash === '#epic-notes' || hash === '#phone-desk') {
     routeTo('phone', 'notes', false);
@@ -12115,7 +12128,11 @@ if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentD
 
 // Homepage Buttons & Direct Links
 if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');
+if ($('home-open-phone-payroll')) $('home-open-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'payoff');
+if ($('home-open-chat-formatter')) $('home-open-chat-formatter').onclick = () => routeTo('chat', 'formatter');
+if ($('home-open-bank')) $('home-open-bank').onclick = () => routeTo(currentDesk, 'bank');
+if ($('home-open-bank-dir')) $('home-open-bank-dir').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('home-about-link')) {
   $('home-about-link').onclick = e => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -12124,9 +12141,61 @@ if ($('home-about-link')) {
 }
 if ($('home-hero-explore-btn')) {
   $('home-hero-explore-btn').onclick = e => {
-    e.preventDefault();
-    $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth' });
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+}
+if ($('home-hero-discover-btn')) {
+  $('home-hero-discover-btn').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    $('home-problem')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
+if ($('home-hero-cmd-btn')) $('home-hero-cmd-btn').onclick = () => openCommandPalette();
+if ($('home-final-enter-btn')) $('home-final-enter-btn').onclick = () => routeTo('chat', 'payoff');
+if ($('home-final-phone-btn')) $('home-final-phone-btn').onclick = () => routeTo('phone', 'notes');
+if ($('home-final-bank-btn')) $('home-final-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
+if ($('home-final-about-btn')) $('home-final-about-btn').onclick = () => routeTo(currentDesk, 'about');
+if ($('footer-nav-home')) {
+  $('footer-nav-home').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo(currentDesk, 'home');
+  };
+}
+if ($('footer-nav-chat')) {
+  $('footer-nav-chat').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo('chat', 'payoff');
+  };
+}
+if ($('footer-nav-phone')) {
+  $('footer-nav-phone').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo('phone', 'notes');
+  };
+}
+if ($('footer-nav-bank')) {
+  $('footer-nav-bank').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo(currentDesk, 'bank');
+  };
+}
+if ($('footer-nav-about')) {
+  $('footer-nav-about').onclick = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    routeTo(currentDesk, 'about');
+  };
+}
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('.home-jump-nav a[data-home-jump]').forEach(link => {
+    link.addEventListener('click', e => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const targetId = link.dataset?.homeJump;
+      if (targetId && $(targetId)) {
+        $(targetId).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
 }
 if ($('home-shortcut-notes')) $('home-shortcut-notes').onclick = () => routeTo('phone', 'notes');
 if ($('home-shortcut-faqs')) $('home-shortcut-faqs').onclick = () => routeTo('phone', 'faqs');
@@ -12602,6 +12671,32 @@ const HOME_DEMO_MODES = {
         ['Early Payoff:', 'No prepayment penalties; save on interest']
       ]
     }
+  },
+  bank: {
+    tag: 'BANK LOOKUP (MOCK)',
+    desk: 'chat',
+    section: 'bank',
+    launchLabel: 'Open Bank Lookup',
+    default: {
+      optionLabel: 'Sample: 121000358',
+      caption: 'Local ABA checksum check + historical Nov 2018 fixture (mock reference).',
+      status: 'Mock / historical reference only | Not a live banking API',
+      lines: [
+        ['Validation:', '121000358 passes weighted mod-10 ABA checksum'],
+        ['Sample Bank:', 'BANK OF AMERICA, N.A. (Henrico, VA)'],
+        ['Notice:', 'Nov 2018 fixture | Current status: Unknown / not verified']
+      ]
+    },
+    alt: {
+      optionLabel: 'Sample: 121000359',
+      caption: 'Invalid digits fail local mod-10 ABA validation immediately.',
+      status: 'Checksum failed locally (zero external requests)',
+      lines: [
+        ['Input Check:', '121000359 fails ABA weighted checksum'],
+        ['Guidance:', 'Re-check all nine digits of the routing number'],
+        ['Boundary:', 'Offline validation only; never queries live banking APIs']
+      ]
+    }
   }
 };
 
@@ -12821,14 +12916,11 @@ function dismissWorkspaceBootScreen() {
 function runWorkspaceBootSequence({ force = false } = {}) {
   const screen = $('workspace-boot-screen');
   if (!screen) return false;
-  const bootStorage = getBootSessionStorage();
-  if (!force && bootStorage) {
-    try {
-      if (bootStorage.getItem(WORKSPACE_BOOT_KEY) === '1') {
-        screen.hidden = true;
-        return false;
-      }
-    } catch { }
+  if (!force) {
+    clearBootTimers();
+    screen.classList?.remove('is-exiting');
+    screen.hidden = true;
+    return false;
   }
 
   clearBootTimers();
@@ -13155,6 +13247,441 @@ function initStoryCarousel() {
   }
 }
 
+const HOME_SANDBOX_CHAT_SCENARIOS = {
+  payment: {
+    concern: 'Customer inquired about upcoming scheduled payment confirmation and debit date.',
+    lines: [
+      { time: '09:14 AM', speaker: 'Customer (Alex Morgan)', text: 'Hi, my name is Alex Morgan. Can you confirm if my upcoming payment is scheduled?' },
+      { time: '09:15 AM', speaker: 'Agent', text: 'Hello Alex. I would be happy to check your payment schedule for you.' },
+      { time: '09:16 AM', speaker: 'Customer (Alex Morgan)', text: 'Thank you, I just wanted to double-check the debit date.' }
+    ]
+  },
+  payoff: {
+    concern: 'Customer requested a same-day Pay in Full quote and payment authorization steps.',
+    lines: [
+      { time: '10:02 AM', speaker: 'Customer (Jordan Taylor)', text: 'Hi, this is Jordan Taylor. What would my payoff amount be if I pay today?' },
+      { time: '10:03 AM', speaker: 'Agent', text: 'Hello Jordan. Let me calculate your Pay in Full quote for today\'s date.' },
+      { time: '10:04 AM', speaker: 'Customer (Jordan Taylor)', text: 'Sounds good, please share the next steps.' }
+    ]
+  },
+  verify: {
+    concern: 'Customer requested verification to update primary callback contact information.',
+    lines: [
+      { time: '11:20 AM', speaker: 'Customer (Sam Patel)', text: 'Hello, this is Sam Patel. I need to update my callback phone number.' },
+      { time: '11:21 AM', speaker: 'Agent', text: 'Certainly Sam. After verifying your profile, I can walk you through updating that contact detail.' },
+      { time: '11:22 AM', speaker: 'Customer (Sam Patel)', text: 'Appreciate the quick help.' }
+    ]
+  }
+};
+
+const HOME_SANDBOX_PHONE_SCENARIOS = {
+  biweekly: {
+    leftTitle: 'SYNTHETIC TRANSACTION ROWS',
+    rightTitle: '4-DEPOSIT PAYROLL SUMMARY',
+    employer: 'Northwind Logistics',
+    meta: 'Biweekly payroll schedule | Exact integer-cent 4-deposit average',
+    rows: [
+      { label: '11/15/2026 Payroll Deposit', cents: 142500 },
+      { label: '11/01/2026 Payroll Deposit', cents: 138000 },
+      { label: '10/18/2026 Payroll Deposit', cents: 144500 },
+      { label: '10/04/2026 Payroll Deposit', cents: 140500 }
+    ]
+  },
+  semimonthly: {
+    leftTitle: 'SYNTHETIC TRANSACTION ROWS',
+    rightTitle: '4-DEPOSIT PAYROLL SUMMARY',
+    employer: 'Brightleaf Services',
+    meta: 'Semi-monthly schedule (1st & 15th) | Exact integer-cent 4-deposit average',
+    rows: [
+      { label: '11/15/2026 Payroll Deposit', cents: 164000 },
+      { label: '11/01/2026 Payroll Deposit', cents: 161000 },
+      { label: '10/15/2026 Payroll Deposit', cents: 163500 },
+      { label: '10/01/2026 Payroll Deposit', cents: 161500 }
+    ]
+  },
+  'payoff-note': {
+    leftTitle: 'SYNTHETIC PAYOFF INPUTS',
+    rightTitle: 'STRUCTURED NOTATION PREVIEW',
+    employer: 'Jordan Taylor (Sample Profile)',
+    meta: 'Structured notation checklist using synthetic placeholder fields',
+    fields: [
+      ['Customer Name', 'Jordan Taylor'],
+      ['Payoff Quote Amount', '$845.00'],
+      ['Authorization Date', 'Next U.S. Business Day'],
+      ['Account Ending', '****4210'],
+      ['Pending Payment', 'NA']
+    ],
+    outputLines: [
+      ['Document Type', 'Structured Payoff Summary'],
+      ['Required Gate', 'All required fields present'],
+      ['Business-Day Check', 'Skips weekends and U.S. federal holidays'],
+      ['Processing Mode', 'Browser tab only | Zero server uploads']
+    ]
+  }
+};
+
+let activeHomeProblemView = 'both';
+let homeEnvChatShowConcern = false;
+let homeEnvPhoneShowNote = false;
+let activeHomeSandboxDesk = 'chat';
+let activeHomeSandboxChatScenario = 'payment';
+let activeHomeSandboxChatOpts = { timestamps: false, concern: true, termination: true };
+let activeHomeSandboxPhoneScenario = 'biweekly';
+let sandboxCopyTimer = null;
+
+function setHomeProblemView(focus = 'both') {
+  const safeFocus = (focus === 'before' || focus === 'after') ? focus : 'both';
+  activeHomeProblemView = safeFocus;
+  const grid = $('home-problem-grid');
+  if (grid && grid.dataset) {
+    grid.dataset.compareFocus = safeFocus;
+  }
+  const map = [
+    ['home-problem-toggle-both', 'both'],
+    ['home-problem-toggle-fragmented', 'before'],
+    ['home-problem-toggle-unified', 'after']
+  ];
+  map.forEach(([id, key]) => {
+    const btn = $(id);
+    if (!btn) return;
+    const isActive = safeFocus === key;
+    btn.classList?.toggle('active', isActive);
+    btn.setAttribute?.('aria-pressed', isActive ? 'true' : 'false');
+  });
+  return safeFocus;
+}
+
+function renderHomeEnvChatPreview() {
+  const container = $('home-env-chat-preview');
+  const toggleBtn = $('home-env-chat-toggle');
+  if (toggleBtn) {
+    toggleBtn.setAttribute?.('aria-pressed', homeEnvChatShowConcern ? 'true' : 'false');
+    toggleBtn.textContent = homeEnvChatShowConcern ? 'View: Clean Transcript' : 'View: Concern Extract';
+  }
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  const entries = homeEnvChatShowConcern
+    ? [
+        ['Detected Concern:', 'Borrower requested a Friday payoff quote figure.'],
+        ['Formatted Lead:', 'Payoff quote inquiry | Channel: Five9 Chat'],
+        ['Status:', 'Ready for Payoff Quote calculator in 1 click']
+      ]
+    : [
+        ['Customer (Jordan Taylor):', 'Hi, can I request a payoff quote for Friday?'],
+        ['Agent:', 'I would be glad to help review your payoff quote.'],
+        ['System:', 'Chat terminated by the agent']
+      ];
+  container.replaceChildren();
+  entries.forEach(([speaker, text]) => {
+    const row = document.createElement('div');
+    row.className = 'home-mini-line';
+    const s1 = document.createElement('span');
+    s1.textContent = speaker;
+    const s2 = document.createElement('span');
+    s2.textContent = text;
+    row.appendChild(s1);
+    row.appendChild(s2);
+    container.appendChild(row);
+  });
+}
+
+function renderHomeEnvPhonePreview() {
+  const container = $('home-env-phone-preview');
+  const toggleBtn = $('home-env-phone-toggle');
+  if (toggleBtn) {
+    toggleBtn.setAttribute?.('aria-pressed', homeEnvPhoneShowNote ? 'true' : 'false');
+    toggleBtn.textContent = homeEnvPhoneShowNote ? 'View: Payroll Finder' : 'View: Payoff Note';
+  }
+  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  const rows = homeEnvPhoneShowNote
+    ? [
+        ['Customer (Sample)', 'Jordan Taylor (****4210)', false],
+        ['Quoted Payoff', '$845.00 (Next U.S. Business Day)', false],
+        ['Pending Payment', 'NA (Verified before notation copy)', false],
+        ['Notation Status', 'Required Fields Complete & Verified', true]
+      ]
+    : [
+        ['11/01/2026 · NORTHWIND LOGISTICS', '$1,350.00', false],
+        ['10/18/2026 · NORTHWIND LOGISTICS', '$1,400.00', false],
+        ['10/04/2026 · NORTHWIND LOGISTICS', '$1,360.00', false],
+        ['4-Deposit Synthetic Average', '$1,375.00', true]
+      ];
+  container.replaceChildren();
+  rows.forEach(([left, right, isTotal]) => {
+    const row = document.createElement('div');
+    row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
+    const s = document.createElement('span');
+    s.textContent = left;
+    const st = document.createElement('strong');
+    st.textContent = right;
+    row.appendChild(s);
+    row.appendChild(st);
+    container.appendChild(row);
+  });
+}
+
+function renderHomeSandboxChat() {
+  const rawEl = $('sandbox-chat-raw');
+  const outEl = $('sandbox-chat-formatted');
+  const concernEl = $('sandbox-chat-concern-box');
+  const spec = HOME_SANDBOX_CHAT_SCENARIOS[activeHomeSandboxChatScenario] || HOME_SANDBOX_CHAT_SCENARIOS.payment;
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-sandbox-chat-scenario]').forEach(btn => {
+      const match = btn.dataset?.sandboxChatScenario === activeHomeSandboxChatScenario;
+      btn.classList?.toggle('active', match);
+      btn.setAttribute?.('aria-pressed', match ? 'true' : 'false');
+    });
+  }
+
+  const tsBtn = $('sandbox-chat-ts');
+  if (tsBtn) {
+    tsBtn.classList?.toggle('active', activeHomeSandboxChatOpts.timestamps);
+    tsBtn.setAttribute?.('aria-pressed', activeHomeSandboxChatOpts.timestamps ? 'true' : 'false');
+    tsBtn.textContent = activeHomeSandboxChatOpts.timestamps ? 'Timestamps: ON' : 'Timestamps: OFF';
+  }
+  const concernBtn = $('sandbox-chat-concern');
+  if (concernBtn) {
+    concernBtn.classList?.toggle('active', activeHomeSandboxChatOpts.concern);
+    concernBtn.setAttribute?.('aria-pressed', activeHomeSandboxChatOpts.concern ? 'true' : 'false');
+    concernBtn.textContent = activeHomeSandboxChatOpts.concern ? 'Extract Concern: ON' : 'Extract Concern: OFF';
+  }
+  const termBtn = $('sandbox-chat-term');
+  if (termBtn) {
+    termBtn.classList?.toggle('active', activeHomeSandboxChatOpts.termination);
+    termBtn.setAttribute?.('aria-pressed', activeHomeSandboxChatOpts.termination ? 'true' : 'false');
+    termBtn.textContent = activeHomeSandboxChatOpts.termination ? 'Termination Tag: ON' : 'Termination Tag: OFF';
+  }
+
+  if (rawEl) {
+    rawEl.textContent = spec.lines.map(item => `[${item.time}] ${item.speaker}: ${item.text}`).join('\n');
+  }
+  if (outEl) {
+    const formatted = spec.lines.map(item => {
+      const prefix = activeHomeSandboxChatOpts.timestamps ? `${item.speaker} (${item.time})` : item.speaker;
+      return `${prefix}: ${item.text}`;
+    });
+    if (activeHomeSandboxChatOpts.termination) {
+      formatted.push('System: Chat terminated by the agent');
+    }
+    outEl.textContent = formatted.join('\n');
+  }
+  if (concernEl) {
+    concernEl.hidden = !activeHomeSandboxChatOpts.concern;
+    if (activeHomeSandboxChatOpts.concern) {
+      concernEl.textContent = `Extracted Concern: ${spec.concern}`;
+    }
+  }
+}
+
+function renderHomeSandboxPhone() {
+  const spec = HOME_SANDBOX_PHONE_SCENARIOS[activeHomeSandboxPhoneScenario] || HOME_SANDBOX_PHONE_SCENARIOS.biweekly;
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-sandbox-phone-scenario]').forEach(btn => {
+      const match = btn.dataset?.sandboxPhoneScenario === activeHomeSandboxPhoneScenario;
+      btn.classList?.toggle('active', match);
+      btn.setAttribute?.('aria-pressed', match ? 'true' : 'false');
+    });
+  }
+  if ($('sandbox-phone-left-title')) $('sandbox-phone-left-title').textContent = spec.leftTitle;
+  if ($('sandbox-phone-right-title')) $('sandbox-phone-right-title').textContent = spec.rightTitle;
+  if ($('sandbox-phone-employer')) $('sandbox-phone-employer').textContent = spec.employer;
+  if ($('sandbox-phone-meta')) $('sandbox-phone-meta').textContent = spec.meta;
+
+  const inputEl = $('sandbox-phone-input');
+  const outputEl = $('sandbox-phone-output');
+  if (!inputEl || !outputEl || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+
+  inputEl.replaceChildren();
+  outputEl.replaceChildren();
+
+  if (spec.rows) {
+    const totalCents = spec.rows.reduce((sum, r) => sum + r.cents, 0);
+    const avgCents = Math.round(totalCents / spec.rows.length);
+    spec.rows.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'home-mini-ledger-row';
+      const s = document.createElement('span');
+      s.textContent = item.label;
+      const st = document.createElement('strong');
+      st.textContent = formatCurrency(item.cents);
+      row.appendChild(s);
+      row.appendChild(st);
+      inputEl.appendChild(row);
+    });
+    const outSummary = [
+      ['Total across 4 deposits', formatCurrency(totalCents), false],
+      ['Average net deposit', formatCurrency(avgCents), true],
+      ['Calculation precision', 'Exact integer cents (zero float drift)', false]
+    ];
+    outSummary.forEach(([k, v, isTotal]) => {
+      const row = document.createElement('div');
+      row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
+      const s = document.createElement('span');
+      s.textContent = k;
+      const st = document.createElement('strong');
+      st.textContent = v;
+      row.appendChild(s);
+      row.appendChild(st);
+      outputEl.appendChild(row);
+    });
+  } else {
+    spec.fields.forEach(([k, v]) => {
+      const row = document.createElement('div');
+      row.className = 'home-mini-ledger-row';
+      const s = document.createElement('span');
+      s.textContent = k;
+      const st = document.createElement('strong');
+      st.textContent = v;
+      row.appendChild(s);
+      row.appendChild(st);
+      inputEl.appendChild(row);
+    });
+    spec.outputLines.forEach(([k, v], i) => {
+      const row = document.createElement('div');
+      row.className = i === 1 ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
+      const s = document.createElement('span');
+      s.textContent = k;
+      const st = document.createElement('strong');
+      st.textContent = v;
+      row.appendChild(s);
+      row.appendChild(st);
+      outputEl.appendChild(row);
+    });
+  }
+}
+
+function validateHomeSandboxRouting(rawValue = '') {
+  const routing = String(rawValue || '').trim();
+  const externalValidator = globalThis.JPBankLookup?.validateRoutingNumber;
+  let validation;
+  if (typeof externalValidator === 'function') {
+    validation = externalValidator(routing);
+  } else if (!routing) {
+    validation = { valid: false, message: 'Enter a nine-digit routing number.' };
+  } else if (!/^[0-9]{9}$/.test(routing)) {
+    validation = { valid: false, message: 'Use exactly nine digits (0-9), without spaces or punctuation.' };
+  } else {
+    const prefix = Number(routing.slice(0, 2));
+    const allowedPrefix = prefix <= 12 || (prefix >= 21 && prefix <= 32) || (prefix >= 61 && prefix <= 72) || prefix === 80;
+    const weights = [3, 7, 1, 3, 7, 1, 3, 7, 1];
+    const sum = [...routing].reduce((acc, d, idx) => acc + Number(d) * weights[idx], 0);
+    if (routing === '000000000' || !allowedPrefix || sum % 10 !== 0) {
+      validation = { valid: false, message: 'This routing number fails ABA validation. Check all nine digits.' };
+    } else {
+      validation = { valid: true, routingNumber: routing, message: '' };
+    }
+  }
+
+  let weightedSum = null;
+  let mod10 = null;
+  if (/^[0-9]{9}$/.test(routing)) {
+    const weights = [3, 7, 1, 3, 7, 1, 3, 7, 1];
+    weightedSum = [...routing].reduce((acc, d, idx) => acc + Number(d) * weights[idx], 0);
+    mod10 = weightedSum % 10;
+  }
+
+  const isHistoricalFixture = Boolean(validation.valid && routing === '121000358');
+  return {
+    valid: Boolean(validation.valid),
+    routingNumber: routing,
+    message: validation.message || (validation.valid ? 'Passed mod-10 weighted checksum & Federal Reserve prefix check.' : 'Validation failed.'),
+    weightedSum,
+    mod10,
+    isHistoricalFixture,
+    fixtureRecord: isHistoricalFixture
+      ? {
+          bankName: 'BANK OF AMERICA, N.A.',
+          location: 'HENRICO, VA',
+          directoryDate: 'November 2018',
+          liveStatus: 'Unknown (mock fixture; not verified)'
+        }
+      : null,
+    disclosure: 'Mock / historical reference only. Not a live banking API.'
+  };
+}
+
+function renderHomeSandboxBank(rawValue) {
+  const input = $('sandbox-bank-input');
+  const routing = rawValue !== undefined ? String(rawValue) : (input ? input.value : '121000358');
+  if (input && rawValue !== undefined) input.value = routing;
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-sandbox-routing]').forEach(btn => {
+      const match = btn.dataset?.sandboxRouting === routing.trim();
+      btn.classList?.toggle('active', match);
+    });
+  }
+
+  const out = $('sandbox-bank-output');
+  if (!out || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return validateHomeSandboxRouting(routing);
+  }
+  const result = validateHomeSandboxRouting(routing);
+  out.replaceChildren();
+
+  const stats = [
+    {
+      label: 'ABA CHECKSUM RESULT',
+      value: result.valid ? 'VALID ABA CHECKSUM' : 'INVALID ROUTING INPUT',
+      cls: result.valid ? 'is-valid' : 'is-invalid'
+    },
+    {
+      label: 'MOD-10 WEIGHTED CHECK',
+      value: result.weightedSum !== null ? `Sum ${result.weightedSum} (mod 10 = ${result.mod10})` : result.message,
+      cls: ''
+    },
+    {
+      label: 'HISTORICAL FIXTURE LOOKUP (NOV 2018)',
+      value: result.fixtureRecord
+        ? `${result.fixtureRecord.bankName} (${result.fixtureRecord.location})`
+        : result.valid
+          ? 'No record in local sample fixture (valid checksum only)'
+          : result.message,
+      cls: ''
+    },
+    {
+      label: 'VERIFICATION BOUNDARY',
+      value: result.fixtureRecord ? result.fixtureRecord.liveStatus : result.disclosure,
+      cls: ''
+    }
+  ];
+
+  stats.forEach(item => {
+    const card = document.createElement('div');
+    card.className = item.cls ? `home-bank-stat ${item.cls}` : 'home-bank-stat';
+    const labelEl = document.createElement('span');
+    labelEl.textContent = item.label;
+    const valEl = document.createElement('strong');
+    valEl.textContent = item.value;
+    card.appendChild(labelEl);
+    card.appendChild(valEl);
+    out.appendChild(card);
+  });
+  return result;
+}
+
+function setHomeSandboxDesk(desk = 'chat') {
+  const safeDesk = (desk === 'phone' || desk === 'bank') ? desk : 'chat';
+  activeHomeSandboxDesk = safeDesk;
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#home-sandbox-tabs [data-sandbox-desk]').forEach(tab => {
+      const isSelected = tab.dataset?.sandboxDesk === safeDesk;
+      tab.classList?.toggle('active', isSelected);
+      tab.setAttribute?.('aria-selected', isSelected ? 'true' : 'false');
+    });
+  }
+
+  if ($('home-sandbox-chat')) $('home-sandbox-chat').hidden = safeDesk !== 'chat';
+  if ($('home-sandbox-phone')) $('home-sandbox-phone').hidden = safeDesk !== 'phone';
+  if ($('home-sandbox-bank')) $('home-sandbox-bank').hidden = safeDesk !== 'bank';
+
+  if (safeDesk === 'chat') renderHomeSandboxChat();
+  if (safeDesk === 'phone') renderHomeSandboxPhone();
+  if (safeDesk === 'bank') renderHomeSandboxBank();
+  return safeDesk;
+}
+
 function initHomeExperience() {
   if ($('home-demo-option-btn')) $('home-demo-option-btn').onclick = toggleHomeDemoOption;
   if ($('home-demo-launch-btn')) {
@@ -13166,6 +13693,78 @@ function initHomeExperience() {
   }
   if ($('boot-skip-btn')) $('boot-skip-btn').onclick = dismissWorkspaceBootScreen;
   if ($('home-replay-boot-btn')) $('home-replay-boot-btn').onclick = () => runWorkspaceBootSequence({ force: true });
+  if ($('home-problem-toggle-both')) $('home-problem-toggle-both').onclick = () => setHomeProblemView('both');
+  if ($('home-problem-toggle-fragmented')) $('home-problem-toggle-fragmented').onclick = () => setHomeProblemView('before');
+  if ($('home-problem-toggle-unified')) $('home-problem-toggle-unified').onclick = () => setHomeProblemView('after');
+
+  if ($('home-env-chat-toggle')) {
+    $('home-env-chat-toggle').onclick = () => {
+      homeEnvChatShowConcern = !homeEnvChatShowConcern;
+      renderHomeEnvChatPreview();
+    };
+  }
+  if ($('home-env-phone-toggle')) {
+    $('home-env-phone-toggle').onclick = () => {
+      homeEnvPhoneShowNote = !homeEnvPhoneShowNote;
+      renderHomeEnvPhonePreview();
+    };
+  }
+
+  if ($('sandbox-chat-ts')) {
+    $('sandbox-chat-ts').onclick = () => {
+      activeHomeSandboxChatOpts.timestamps = !activeHomeSandboxChatOpts.timestamps;
+      renderHomeSandboxChat();
+    };
+  }
+  if ($('sandbox-chat-concern')) {
+    $('sandbox-chat-concern').onclick = () => {
+      activeHomeSandboxChatOpts.concern = !activeHomeSandboxChatOpts.concern;
+      renderHomeSandboxChat();
+    };
+  }
+  if ($('sandbox-chat-term')) {
+    $('sandbox-chat-term').onclick = () => {
+      activeHomeSandboxChatOpts.termination = !activeHomeSandboxChatOpts.termination;
+      renderHomeSandboxChat();
+    };
+  }
+  if ($('sandbox-chat-copy')) {
+    $('sandbox-chat-copy').onclick = async () => {
+      const text = $('sandbox-chat-formatted')?.textContent || '';
+      const btn = $('sandbox-chat-copy');
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        if (btn) {
+          btn.textContent = 'Copied Demo';
+          clearTimeout(sandboxCopyTimer);
+          sandboxCopyTimer = setTimeout(() => {
+            btn.textContent = 'Copy Output';
+          }, 1800);
+        }
+      } catch {
+        if (btn) btn.textContent = 'Ready to Copy';
+      }
+    };
+  }
+  if ($('sandbox-open-chat')) $('sandbox-open-chat').onclick = () => routeTo('chat', 'formatter');
+  if ($('sandbox-open-phone')) $('sandbox-open-phone').onclick = () => routeTo('phone', 'payroll');
+  if ($('sandbox-open-bank')) $('sandbox-open-bank').onclick = () => routeTo(currentDesk, 'bank');
+
+  if ($('sandbox-bank-validate')) {
+    $('sandbox-bank-validate').onclick = () => renderHomeSandboxBank();
+  }
+  if ($('sandbox-bank-input') && typeof $('sandbox-bank-input').addEventListener === 'function') {
+    $('sandbox-bank-input').addEventListener('input', () => renderHomeSandboxBank());
+    $('sandbox-bank-input').addEventListener('keydown', e => {
+      if (e && e.key === 'Enter') {
+        e.preventDefault?.();
+        renderHomeSandboxBank();
+      }
+    });
+  }
+
   if ($('story-compare-before')) $('story-compare-before').onclick = () => setStoryCompareMode('before');
   if ($('story-compare-after')) $('story-compare-after').onclick = () => setStoryCompareMode('after');
   if ($('creator-theme-switch')) {
@@ -13188,12 +13787,34 @@ function initHomeExperience() {
     document.querySelectorAll('#home-demo-tabs [data-home-demo]').forEach(tab => {
       tab.addEventListener('click', () => setHomeDemoMode(tab.dataset.homeDemo, false));
     });
+    document.querySelectorAll('#home-sandbox-tabs [data-sandbox-desk]').forEach(tab => {
+      tab.addEventListener('click', () => setHomeSandboxDesk(tab.dataset.sandboxDesk));
+    });
+    document.querySelectorAll('[data-sandbox-chat-scenario]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeHomeSandboxChatScenario = btn.dataset.sandboxChatScenario;
+        renderHomeSandboxChat();
+      });
+    });
+    document.querySelectorAll('[data-sandbox-phone-scenario]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeHomeSandboxPhoneScenario = btn.dataset.sandboxPhoneScenario;
+        renderHomeSandboxPhone();
+      });
+    });
+    document.querySelectorAll('[data-sandbox-routing]').forEach(btn => {
+      btn.addEventListener('click', () => renderHomeSandboxBank(btn.dataset.sandboxRouting));
+    });
     document.querySelectorAll('#story-chapters [data-story-chapter]').forEach(btn => {
       btn.addEventListener('click', () => setStoryChapter(btn.dataset.storyChapter));
     });
   }
 
   setHomeDemoMode('formatter', false);
+  setHomeProblemView('both');
+  renderHomeEnvChatPreview();
+  renderHomeEnvPhonePreview();
+  setHomeSandboxDesk('chat');
   setStoryChapter('bottleneck');
   setStoryCompareMode('after');
   syncCreatorShowcaseTheme(getWorkspaceTheme());
@@ -13208,7 +13829,7 @@ function initHomeExperience() {
 restoreRoute();
 restoreChatSlots();
 initHomeExperience();
-runWorkspaceBootSequence();
+runWorkspaceBootSequence({ force: false });
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -13349,6 +13970,9 @@ if (typeof module !== 'undefined' && module.exports) {
     initFive9Worksheet,
     setHomeDemoMode,
     toggleHomeDemoOption,
+    setHomeProblemView,
+    setHomeSandboxDesk,
+    validateHomeSandboxRouting,
     STORY_CHAPTER_ORDER,
     setStoryChapter,
     stepStoryChapter,

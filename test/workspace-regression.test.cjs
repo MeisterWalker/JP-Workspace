@@ -49,39 +49,40 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
 });
 test('theme controller toggles and persists both themes', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="light">/i, 'initial HTML defaults to light mode');
+  assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="dark">/i, 'initial HTML defaults to Night Mode');
+  assert.match(html, /localStorage\.getItem\(['"]jp-workspace\.theme\.v1['"]\)[\s\S]*?'dark'/, 'pre-paint inline theme initializer must exist before stylesheets');
 
   const h = loadApp();
-  assert.equal(h.root.dataset.theme, 'light');
-  h.themeHandlers[0]();
   assert.equal(h.root.dataset.theme, 'dark');
-  assert.equal(h.stored['jp-workspace.theme.v1'], 'dark');
   h.themeHandlers[0]();
   assert.equal(h.root.dataset.theme, 'light');
   assert.equal(h.stored['jp-workspace.theme.v1'], 'light');
+  h.themeHandlers[0]();
+  assert.equal(h.root.dataset.theme, 'dark');
+  assert.equal(h.stored['jp-workspace.theme.v1'], 'dark');
 
-  // Even if OS prefers dark mode, unstored visitors still default to light mode.
-  const darkOsStored = {}, darkOsRoot = { dataset: {}, style: {} };
-  const darkOsCtx = {
-    document: { documentElement: darkOsRoot, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, addEventListener() { } },
-    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: true, addEventListener() { } }) },
+  // Even when OS prefers light mode, unstored first-time visitors default to Night Mode.
+  const lightOsStored = {}, lightOsRoot = { dataset: {}, style: {} };
+  const lightOsCtx = {
+    document: { documentElement: lightOsRoot, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, addEventListener() { } },
+    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: false, addEventListener() { } }) },
     location: { protocol: 'file:', hash: '', search: '' },
-    localStorage: { getItem: key => darkOsStored[key], setItem: (k, v) => { darkOsStored[k] = v; } },
+    localStorage: { getItem: key => lightOsStored[key], setItem: (k, v) => { lightOsStored[k] = v; } },
     URLSearchParams, URL, Intl, Date,
     Option: function Option(text = '', value = text) { return { text, value }; },
     setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
     fetch() { throw Error('No network'); },
     module: { exports: {} }
   };
-  darkOsCtx.window.location = darkOsCtx.location;
-  vm.createContext(darkOsCtx); vm.runInContext(source, darkOsCtx);
-  assert.equal(darkOsRoot.dataset.theme, 'light', 'must default to light even when OS prefers dark');
+  lightOsCtx.window.location = lightOsCtx.location;
+  vm.createContext(lightOsCtx); vm.runInContext(source, lightOsCtx);
+  assert.equal(lightOsRoot.dataset.theme, 'dark', 'must default to Night Mode for unstored visitors');
 
-  // Saved dark preference in localStorage is respected.
-  darkOsStored['jp-workspace.theme.v1'] = 'dark';
-  const savedDarkCtx = { ...darkOsCtx, document: { ...darkOsCtx.document, documentElement: { dataset: {}, style: {} } }, module: { exports: {} } };
-  vm.createContext(savedDarkCtx); vm.runInContext(source, savedDarkCtx);
-  assert.equal(savedDarkCtx.document.documentElement.dataset.theme, 'dark', 'saved dark preference must be respected');
+  // Saved light preference in localStorage is respected.
+  lightOsStored['jp-workspace.theme.v1'] = 'light';
+  const savedLightCtx = { ...lightOsCtx, document: { ...lightOsCtx.document, documentElement: { dataset: {}, style: {} } }, module: { exports: {} } };
+  vm.createContext(savedLightCtx); vm.runInContext(source, savedLightCtx);
+  assert.equal(savedLightCtx.document.documentElement.dataset.theme, 'light', 'saved Day Mode preference must be respected');
 });
 test('EPIC search prioritizes titles and isolates saved template values', () => {
   const { api } = loadApp();
@@ -2534,7 +2535,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   };
   assert.ok(ticketContrast(ticketCoralLight[1], '#ffffff') >= 4.5, 'Light Coral Card 2 must meet WCAG AA 4.5:1 against white text');
   assert.ok(ticketContrast(ticketCoralDark[1], '#ffffff') >= 4.5, 'Dark Coral Card 2 must meet WCAG AA 4.5:1 against white text');
-  assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
+  assert.match(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/, 'Boot screen must stay hidden on load so homepage access is never blocked');
   assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
   assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);
 
@@ -2644,7 +2645,11 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   vm.runInContext(source, ctx);
   const api = ctx.module.exports;
 
-  // Fresh visit triggers boot screen until dismissed or skipped
+  // Non-blocking boot overlay stays hidden on initial load and starts only when user triggers it
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(api.runWorkspaceBootSequence({ force: false }), false);
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(api.runWorkspaceBootSequence({ force: true }), true);
   assert.equal(els['workspace-boot-screen'].hidden, false);
   assert.equal(els['boot-progress-fill'].dataset.stage, '0');
   assert.equal(els['boot-progress-fill'].style.width, '25%');
@@ -2652,9 +2657,6 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(sessionStored.jp_workspace_booted_v1, '1');
 
-  // Replay works cleanly even after sessionStorage marks it booted
-  assert.equal(api.runWorkspaceBootSequence({ force: false }), false);
-  assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(api.runWorkspaceBootSequence({ force: true }), true);
   assert.equal(els['workspace-boot-screen'].hidden, false);
   els['boot-skip-btn'].onclick();
@@ -2671,6 +2673,9 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Payoff & Quote');
   api.setHomeDemoMode('notes', true);
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Customer FAQs');
+  api.setHomeDemoMode('bank', false);
+  assert.equal(els['home-demo-tag'].textContent, 'BANK LOOKUP (MOCK)');
+  assert.equal(els['home-demo-launch-btn'].textContent, 'Open Bank Lookup');
 
   // Interactive Founder Story horizontal carousel & workflow comparison
   assert.equal(els['story-carousel-counter'].textContent, '01 / 04');
@@ -5827,25 +5832,26 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   h.api.restoreRoute();
   assert.equal(els['aboutview'].hidden, false);
 
-  // 4. Dual Day/Night scene synchronization with workspace theme
-  assert.equal(h.api.getWorkspaceTheme(), 'light');
-  assert.equal(els['creator-showcase'].dataset.scene, 'day');
-  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
-
-  h.api.setWorkspaceTheme('dark');
-  assert.equal(h.root.dataset.theme, 'dark');
-  assert.equal(h.stored['jp-workspace.theme.v1'], 'dark');
-  assert.equal(els['theme-toggle'].getAttribute('aria-pressed'), 'true');
+  // 4. Dual Day/Night scene synchronization with workspace theme (Night Mode default)
+  assert.equal(h.api.getWorkspaceTheme(), 'dark');
   assert.equal(els['creator-showcase'].dataset.scene, 'night');
   assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'true');
   assert.equal(els['creator-night-btn'].classList.contains('is-active'), true);
 
-  // Scenic switch click flips back to Light/Day cleanly
-  els['creator-theme-switch'].onclick();
+  h.api.setWorkspaceTheme('light');
   assert.equal(h.root.dataset.theme, 'light');
+  assert.equal(h.stored['jp-workspace.theme.v1'], 'light');
+  assert.equal(els['theme-toggle'].getAttribute('aria-pressed'), 'false');
   assert.equal(els['creator-showcase'].dataset.scene, 'day');
   assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'false');
   assert.equal(els['creator-day-btn'].classList.contains('is-active'), true);
+
+  // Scenic switch click flips back to Dark/Night cleanly
+  els['creator-theme-switch'].onclick();
+  assert.equal(h.root.dataset.theme, 'dark');
+  assert.equal(els['creator-showcase'].dataset.scene, 'night');
+  assert.equal(els['creator-theme-switch'].getAttribute('aria-checked'), 'true');
+  assert.equal(els['creator-night-btn'].classList.contains('is-active'), true);
 
   // 5. Cebu, PH 24-hour PHT clock formatting
   assert.equal(h.api.formatCebuClock(new Date('2026-11-21T16:30:00Z')), '00:30');
@@ -5871,4 +5877,157 @@ test('Homepage Creator Showcase optimizes image assets, syncs dual Day/Night sce
   assert.equal(h.api.closeCreatorContactModal(), true);
   assert.equal(els['creator-contact-modal'].hidden, true);
   assert.equal(focusTarget, 'creator-contact-btn');
+});
+
+test('Revamped 6-section interactive homepage renders all sections, enforces mock disclosures, runs interactive previews, and meets WCAG AA contrast', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const homeSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+
+  // 1. All 6 sections and required IDs exist once inside #homeview
+  for (const id of [
+    'home-hero-section', 'home-problem', 'workspace-destinations',
+    'home-preview-section', 'home-philosophy', 'home-final-cta',
+    'home-hero-explore-btn', 'home-hero-discover-btn', 'home-hero-cmd-btn',
+    'home-problem-grid', 'home-problem-toggle-both', 'home-problem-toggle-fragmented', 'home-problem-toggle-unified',
+    'home-card-chat', 'home-card-phone', 'home-card-bank',
+    'home-env-chat-toggle', 'home-env-phone-toggle',
+    'home-sandbox', 'home-sandbox-tabs', 'home-sandbox-chat', 'home-sandbox-phone', 'home-sandbox-bank',
+    'sandbox-bank-input', 'sandbox-bank-validate', 'sandbox-bank-output',
+    'home-final-enter-btn', 'footer-nav-home', 'footer-nav-chat', 'footer-nav-phone', 'footer-nav-bank', 'footer-nav-about'
+  ]) {
+    assert.equal((homeSlice.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once inside #homeview`);
+  }
+
+  // Unique SVG logo gradient IDs preserved (3 .brand-logo-svg + 2 .home-mark-svg)
+  assert.equal((html.match(/class="home-mark-svg"/g) || []).length, 2, 'Hero and Final CTA must render unique home-mark-svg marks');
+  for (const gradId of ['jp-logo-grad-hero', 'jp-logo-grad-finale']) {
+    assert.equal((html.match(new RegExp(`id="${gradId}"`, 'g')) || []).length, 1, `${gradId} must be unique`);
+  }
+
+  // 2. Accuracy & Mock Disclosures (no invented live banking verification claims)
+  assert.match(homeSlice, /Mock \/ Reference Implementation:/);
+  assert.match(homeSlice, /Not a live banking verification service or API/i);
+  assert.match(homeSlice, /November 2018/);
+  assert.doesNotMatch(homeSlice, /John Paul Lacaron.*team of/i, 'Must not fabricate user counts or personal bio inside Section 05');
+
+  // 3. WCAG AA contrast check for default Coral Light & Dark homepage primary CTAs
+  const lum = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return ch[0] * 0.2126 + ch[1] * 0.7152 + ch[2] * 0.0722;
+  };
+  const cr = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  assert.ok(cr('#c93a1c', '#ffffff') >= 4.5, 'Day Mode default Coral CTA must meet WCAG AA 4.5:1');
+  assert.ok(cr('#bf3619', '#ffffff') >= 4.5, 'Night Mode default Coral CTA must meet WCAG AA 4.5:1');
+  assert.match(style, /prefers-reduced-motion:\s*reduce[\s\S]*\.home-hub-path/);
+
+  // 4. Interactive sandbox & section state logic
+  const els = {};
+  const selectorNodes = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, hidden: id === 'home-sandbox-phone' || id === 'home-sandbox-bank',
+      textContent: '', value: id === 'sandbox-bank-input' ? '121000358' : '',
+      dataset: {}, attrs, style: {}, children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      scrollIntoView() { node.scrollCount = (node.scrollCount || 0) + 1; },
+      addEventListener() { }
+    };
+    els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'notesview', 'faqview', 'formatview',
+    'payoffview', 'brandsview', 'payrollview', 'worksheetview', 'usage-panel',
+    'home-problem-grid', 'home-problem-toggle-both', 'home-problem-toggle-fragmented', 'home-problem-toggle-unified',
+    'home-env-chat-toggle', 'home-env-chat-preview', 'home-env-phone-toggle', 'home-env-phone-preview',
+    'home-sandbox-chat', 'home-sandbox-phone', 'home-sandbox-bank',
+    'sandbox-chat-ts', 'sandbox-chat-concern', 'sandbox-chat-term', 'sandbox-chat-raw', 'sandbox-chat-formatted', 'sandbox-chat-concern-box',
+    'sandbox-phone-left-title', 'sandbox-phone-right-title', 'sandbox-phone-employer', 'sandbox-phone-meta', 'sandbox-phone-input', 'sandbox-phone-output',
+    'sandbox-bank-input', 'sandbox-bank-output'
+  ]) {
+    makeNode(id);
+  }
+  selectorNodes['#home-sandbox-tabs [data-sandbox-desk]'] = ['chat', 'phone', 'bank'].map(d => {
+    const n = makeNode(`sb-tab-${d}`, 'BUTTON');
+    n.dataset.sandboxDesk = d;
+    return n;
+  });
+
+  const ctx = {
+    document: {
+      documentElement: { dataset: {}, style: {} },
+      getElementById: id => els[id] || null,
+      querySelectorAll: sel => selectorNodes[sel] || [],
+      querySelector: () => null,
+      createElement: tag => makeNode(`dyn-${tag}-${Math.random().toString(36).slice(2, 6)}`, tag.toUpperCase()),
+      createTextNode: text => ({ textContent: String(text) }),
+      addEventListener() { }
+    },
+    window: { addEventListener() { }, scrollTo() { }, matchMedia: () => ({ matches: false, addEventListener() { } }) },
+    location: { protocol: 'file:', hash: '#home-preview-section', search: '' },
+    localStorage: { getItem() { return undefined; }, setItem() { } },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
+    fetch() { throw Error('No network'); },
+    module: { exports: {} }
+  };
+  ctx.window.location = ctx.location;
+  vm.createContext(ctx);
+  vm.runInContext(source, ctx);
+  const api = ctx.module.exports;
+
+  // Hash route #home-preview-section stays on #homeview
+  assert.equal(els['homeview'].hidden, false);
+  assert.equal(els['aboutview'].hidden, true);
+
+  // Problem comparison switcher
+  assert.equal(api.setHomeProblemView('before'), 'before');
+  assert.equal(els['home-problem-grid'].dataset.compareFocus, 'before');
+  assert.equal(api.setHomeProblemView('after'), 'after');
+  assert.equal(els['home-problem-toggle-unified'].getAttribute('aria-pressed'), 'true');
+  api.setHomeProblemView('both');
+  assert.equal(els['home-problem-grid'].dataset.compareFocus, 'both');
+
+  // Sandbox desk switching: Chat -> Phone -> Bank
+  assert.equal(els['home-sandbox-chat'].hidden, false);
+  assert.match(els['sandbox-chat-formatted'].textContent, /Alex Morgan/);
+  assert.equal(api.setHomeSandboxDesk('phone'), 'phone');
+  assert.equal(els['home-sandbox-phone'].hidden, false);
+  assert.equal(els['home-sandbox-chat'].hidden, true);
+  assert.equal(els['sandbox-phone-employer'].textContent, 'Northwind Logistics');
+  assert.equal(els['sandbox-phone-output'].children[1].children[1].textContent, '$1,413.75');
+
+  assert.equal(api.setHomeSandboxDesk('bank'), 'bank');
+  assert.equal(els['home-sandbox-bank'].hidden, false);
+  assert.equal(els['home-sandbox-phone'].hidden, true);
+
+  // Local ABA checksum & historical fixture boundary validation
+  const validSample = api.validateHomeSandboxRouting('121000358');
+  assert.equal(validSample.valid, true);
+  assert.equal(validSample.isHistoricalFixture, true);
+  assert.equal(validSample.fixtureRecord.bankName, 'BANK OF AMERICA, N.A.');
+
+  const validNonSample = api.validateHomeSandboxRouting('021000021');
+  assert.equal(validNonSample.valid, true);
+  assert.equal(validNonSample.isHistoricalFixture, false);
+  assert.equal(validNonSample.fixtureRecord, null);
+
+  const invalidChecksum = api.validateHomeSandboxRouting('121000359');
+  assert.equal(invalidChecksum.valid, false);
+  assert.equal(invalidChecksum.fixtureRecord, null);
 });

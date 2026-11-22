@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>JP Workspace | Agent Workstation</title>
-  <meta name="description" content="JP Workspace by John Paul Lacaron. Raycast-inspired productivity station for Phone and Chat agents: Five9 chat formatting, payoff authorization scripts, brand routing directory, and DecisionLogic payroll finder.">
+  <meta name="color-scheme" content="dark light">
+  <title>JP Workspace | Centralized Support Operations</title>
+  <meta name="description" content="JP Workspace by John Paul Lacaron. A centralized browser workspace for everyday chat and phone support operations: Five9 chat formatting, payoff utilities, payroll deposit finder, and ABA reference validation.">
   <link rel="canonical" href="https://jp-workspace.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="JP Workspace">
@@ -25,14 +25,42 @@
   <meta name="twitter:image:alt" content="JP Workspace - Raycast-inspired agent workstation for Phone Desk and Chat Desk representatives">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var params = new URLSearchParams(window.location.search || '');
+        var urlTheme = params.get('theme');
+        var savedTheme = localStorage.getItem('jp-workspace.theme.v1');
+        var theme = (urlTheme === 'light' || urlTheme === 'dark')
+          ? urlTheme
+          : (savedTheme === 'light' || savedTheme === 'dark') ? savedTheme : 'dark';
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+
+        var urlPalette = params.get('palette');
+        var palette = (urlPalette || localStorage.getItem('jp-workspace.palette.v1') || 'default').trim().toLowerCase();
+        if (['default', 'pink', 'ocean', 'emerald', 'violet'].indexOf(palette) === -1) palette = 'default';
+        root.dataset.palette = palette;
+
+        var font = (localStorage.getItem('jp-workspace.font.v1') || 'default').trim().toLowerCase();
+        if (font === 'serif') font = 'times';
+        if (['default', 'arial', 'times'].indexOf(font) === -1) font = 'default';
+        root.dataset.font = font;
+
+        var density = (localStorage.getItem('jp-workspace.density.v1') || '').trim().toLowerCase();
+        root.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
+      } catch (e) { }
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bank-lookup.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
 
-  <!-- Fresh-Visit Workstation Boot / Loading Screen -->
-  <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace">
+  <!-- User-Initiated Workstation Boot / Loading Overlay -->
+  <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace" hidden>
     <div class="boot-card">
       <div class="boot-header">
         <div class="boot-brand">
@@ -199,10 +227,10 @@
         </div>
       </div>
 
-      <button id="theme-toggle" class="theme-toggle-btn" type="button" aria-label="Toggle dark/light mode" title="Toggle theme">
+      <button id="theme-toggle" class="theme-toggle-btn" type="button" aria-label="Switch to Day Mode" aria-pressed="true" title="Switch to Day Mode">
         <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-        <span id="theme-label" hidden>Theme</span>
+        <span id="theme-label" class="theme-toggle-label">Day Mode</span>
       </button>
     </div>
   </header>
@@ -290,225 +318,673 @@
   <main class="main-content" id="main-content">
 
     <!-- ====================================================================
-         VIEW 0: JP Workspace Homepage (Overview & Founder Story)
+         VIEW 0: JP Workspace Homepage (Interactive Product Introduction)
          ==================================================================== -->
     <section id="homeview" class="workspace-panel homeview-panel" aria-label="Workspace home">
-            <!-- Live U.S. Time Zones Clock Strip -->
-      <div class="dashboard-clocks-strip" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
-        <div class="dashboard-clock-card" id="clock-card-et">
-          <div class="dashboard-clock-meta">
-            <div class="dashboard-clock-title-group">
-              <span class="dashboard-clock-code">ET</span>
-              <span class="dashboard-clock-name">EASTERN TIME</span>
+      <!-- Compact Operational Header Bar: Live U.S. Time Zones + Section Navigation -->
+      <div class="home-utility-bar">
+        <div class="dashboard-clocks-strip home-clocks-compact" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
+          <div class="dashboard-clock-card" id="clock-card-et">
+            <div class="dashboard-clock-meta">
+              <div class="dashboard-clock-title-group">
+                <span class="dashboard-clock-code">ET</span>
+                <span class="dashboard-clock-name">EASTERN TIME</span>
+              </div>
+              <span class="dashboard-clock-abbr" id="clock-et-abbr">EST</span>
             </div>
-            <span class="dashboard-clock-abbr" id="clock-et-abbr">EST</span>
+            <div class="dashboard-clock-time" id="clock-et-time">--:--:-- --</div>
+            <div class="dashboard-clock-date" id="clock-et-date">Loading date...</div>
           </div>
-          <div class="dashboard-clock-time" id="clock-et-time">--:--:-- --</div>
-          <div class="dashboard-clock-date" id="clock-et-date">Loading date...</div>
-        </div>
 
-        <div class="dashboard-clock-card" id="clock-card-ct">
-          <div class="dashboard-clock-meta">
-            <div class="dashboard-clock-title-group">
-              <span class="dashboard-clock-code">CT</span>
-              <span class="dashboard-clock-name">CENTRAL TIME</span>
+          <div class="dashboard-clock-card" id="clock-card-ct">
+            <div class="dashboard-clock-meta">
+              <div class="dashboard-clock-title-group">
+                <span class="dashboard-clock-code">CT</span>
+                <span class="dashboard-clock-name">CENTRAL TIME</span>
+              </div>
+              <span class="dashboard-clock-abbr" id="clock-ct-abbr">CST</span>
             </div>
-            <span class="dashboard-clock-abbr" id="clock-ct-abbr">CST</span>
+            <div class="dashboard-clock-time" id="clock-ct-time">--:--:-- --</div>
+            <div class="dashboard-clock-date" id="clock-ct-date">Loading date...</div>
           </div>
-          <div class="dashboard-clock-time" id="clock-ct-time">--:--:-- --</div>
-          <div class="dashboard-clock-date" id="clock-ct-date">Loading date...</div>
-        </div>
 
-        <div class="dashboard-clock-card" id="clock-card-pt">
-          <div class="dashboard-clock-meta">
-            <div class="dashboard-clock-title-group">
-              <span class="dashboard-clock-code">PT</span>
-              <span class="dashboard-clock-name">PACIFIC TIME</span>
+          <div class="dashboard-clock-card" id="clock-card-pt">
+            <div class="dashboard-clock-meta">
+              <div class="dashboard-clock-title-group">
+                <span class="dashboard-clock-code">PT</span>
+                <span class="dashboard-clock-name">PACIFIC TIME</span>
+              </div>
+              <span class="dashboard-clock-abbr" id="clock-pt-abbr">PST</span>
             </div>
-            <span class="dashboard-clock-abbr" id="clock-pt-abbr">PST</span>
-          </div>
-          <div class="dashboard-clock-time" id="clock-pt-time">--:--:-- --</div>
-          <div class="dashboard-clock-date" id="clock-pt-date">Loading date...</div>
-        </div>
-      </div>
-      <!-- Original Hero Section with Five9 Formatter Illustrative Example -->
-      <div class="home-hero">
-        <div class="home-hero-text">
-          <p class="home-byline">BUILT BY JOHN PAUL LACARON</p>
-          <h2>Practical tools<br>for every agent.</h2>
-          <p class="home-intro">For chat and phone support. Spend less time updating records and preparing responses, and more time helping the customer.</p>
-          <div class="home-hero-actions">
-            <a class="home-primary-link" href="#workspace-destinations" id="home-hero-explore-btn">
-              <span>Explore the Desks</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-            <a class="home-about-link" href="#about-jp" id="home-about-link">About JP &amp; Story</a>
-            <button id="home-replay-boot-btn" class="btn btn-sm btn-ghost home-replay-boot-btn" type="button">Replay Intro</button>
+            <div class="dashboard-clock-time" id="clock-pt-time">--:--:-- --</div>
+            <div class="dashboard-clock-date" id="clock-pt-date">Loading date...</div>
           </div>
         </div>
 
-        <!-- Interactive Live Workstation Preview -->
-        <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
-          <header>
-            <div class="home-demo-tabs" id="home-demo-tabs" role="tablist" aria-label="Homepage preview modes">
-              <button type="button" class="home-demo-tab active" data-home-demo="formatter" role="tab" aria-selected="true">Chat Formatter</button>
-              <button type="button" class="home-demo-tab" data-home-demo="pif" role="tab" aria-selected="false">PIF &amp; Fee Calc</button>
-              <button type="button" class="home-demo-tab" data-home-demo="notes" role="tab" aria-selected="false">EPIC Notes</button>
-            </div>
-            <span class="home-example-tag" id="home-demo-tag">FIVE9 / EPICLOAN</span>
-          </header>
-          <div class="home-demo-toolbar">
-            <p class="example-caption" id="home-demo-caption">A clean record, ready to paste.</p>
-            <button type="button" class="home-demo-option-btn" id="home-demo-option-btn">Timestamps: OFF</button>
-          </div>
-          <div class="example-convo" id="home-demo-convo" aria-live="polite">
-            <p><b>Customer:</b> Can you check my payment?</p>
-            <p><b>Advice:</b> I can help with that.</p>
-            <p><b>System:</b> Chat terminated by the agent</p>
-          </div>
-          <footer>
-            <span id="home-demo-status">Original message order preserved</span>
-            <button type="button" class="home-demo-launch-btn" id="home-demo-launch-btn">Open Chat Formatter</button>
-          </footer>
-        </div>
+        <nav class="home-jump-nav" aria-label="Homepage sections">
+          <a href="#home-problem" data-home-jump="home-problem">The Problem</a>
+          <a href="#workspace-destinations" data-home-jump="workspace-destinations">Workspace</a>
+          <a href="#home-preview-section" data-home-jump="home-preview-section">Live Preview</a>
+          <a href="#home-philosophy" data-home-jump="home-philosophy">Philosophy</a>
+          <a href="#about-jp" id="home-about-link" class="home-jump-about">About JP</a>
+          <button id="home-replay-boot-btn" class="btn btn-sm btn-ghost home-replay-boot-btn" type="button">Watch Intro</button>
+        </nav>
       </div>
 
-      <!-- Workspace Destinations (Phone Desk & Chat Desk) -->
-      <div class="home-heading" id="workspace-destinations">
-        <span>PRIMARY WORKSPACES</span>
-        <span class="home-heading-hint">Choose your workspace or switch anytime with <kbd class="kbd">Ctrl K</kbd></span>
-      </div>
-
-      <div class="home-desks-grid home-reveal">
-        <!-- Phone Desk Destination Card -->
-        <article class="home-desk-card" id="home-card-phone">
-          <div class="home-desk-top">
-            <div class="home-desk-icon-badge phone-badge">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      <!-- SECTION 01: HERO -->
+      <section class="home-hero-stage" id="home-hero-section" aria-labelledby="home-hero-heading">
+        <div class="home-stage-grid-bg" aria-hidden="true"></div>
+        <div class="home-hero">
+          <div class="home-hero-text">
+            <div class="home-hero-brandline">
+              <span class="home-hero-logo" aria-hidden="true">
+                <svg class="home-mark-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-hero)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                  <defs>
+                    <linearGradient id="jp-logo-grad-hero" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ff6647"/>
+                      <stop offset="100%" stop-color="#d43518"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="home-step-coord">01 / 06</span>
+              <span class="home-byline">ONE WORKSPACE &middot; LESS SWITCHING</span>
             </div>
-            <span class="home-desk-tag">ACTIVE CALL HUB</span>
+
+            <h1 id="home-hero-heading" class="home-hero-headline">
+              Less switching.
+              <span class="home-serif-accent">Better workflow.</span>
+            </h1>
+
+            <p class="home-intro">A centralized workspace for everyday support operations. Bring essential tools, resources, and workflows together in one organized environment.</p>
+
+            <div class="home-hero-actions">
+              <a class="home-primary-link" href="#workspace-destinations" id="home-hero-explore-btn">
+                <span>Explore the Workspace</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </a>
+              <a class="home-secondary-link" href="#home-problem" id="home-hero-discover-btn">
+                <span>Discover What It Does</span>
+              </a>
+            </div>
+
+            <button type="button" class="home-hero-keybar" id="home-hero-cmd-btn">
+              <span class="home-keycap-cluster" aria-hidden="true">
+                <kbd class="home-keycap">Ctrl</kbd>
+                <kbd class="home-keycap">K</kbd>
+              </span>
+              <span class="home-keybar-copy">Command palette across every desk &amp; tool</span>
+            </button>
           </div>
-          <h2>Phone Desk</h2>
-          <p>For agents handling calls, verification, payroll deposits, payoff responses, and related workflows.</p>
-          <div class="home-desk-tools">
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-              <span>Five9 Worksheet</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
-              <span>EPIC Notes (62)</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span>Customer FAQs (23)</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
-              <span>PIF Quote</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-              <span>Brand Directory (8)</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>Payroll Deposit Finder</span>
-            </span>
+
+          <!-- Layered Application Preview Window -->
+          <div class="home-hero-preview-shell">
+            <div class="home-preview-backdrop-card" aria-hidden="true">
+              <span>Chat Desk</span>
+              <span>Phone Desk</span>
+              <span>Bank Lookup (mock)</span>
+            </div>
+
+            <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
+              <header>
+                <div class="home-demo-chrome">
+                  <span class="home-chrome-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <div class="home-demo-tabs" id="home-demo-tabs" role="tablist" aria-label="Homepage preview modes">
+                    <button type="button" class="home-demo-tab active" data-home-demo="formatter" role="tab" aria-selected="true">Chat Formatter</button>
+                    <button type="button" class="home-demo-tab" data-home-demo="pif" role="tab" aria-selected="false">PIF &amp; Fee Calc</button>
+                    <button type="button" class="home-demo-tab" data-home-demo="notes" role="tab" aria-selected="false">EPIC Notes</button>
+                    <button type="button" class="home-demo-tab" data-home-demo="bank" role="tab" aria-selected="false">Bank Lookup</button>
+                  </div>
+                </div>
+                <span class="home-example-tag" id="home-demo-tag">FIVE9 / EPICLOAN</span>
+              </header>
+              <div class="home-demo-toolbar">
+                <p class="example-caption" id="home-demo-caption">A clean record, ready to paste.</p>
+                <button type="button" class="home-demo-option-btn" id="home-demo-option-btn">Timestamps: OFF</button>
+              </div>
+              <div class="example-convo" id="home-demo-convo" aria-live="polite">
+                <p><b>Customer:</b> Can you check my payment?</p>
+                <p><b>Advice:</b> I can help with that.</p>
+                <p><b>System:</b> Chat terminated by the agent</p>
+              </div>
+              <footer>
+                <span id="home-demo-status">Original message order preserved</span>
+                <button type="button" class="home-demo-launch-btn" id="home-demo-launch-btn">Open Chat Formatter</button>
+              </footer>
+            </div>
+
+            <div class="home-preview-layer-footer">
+              <span>Synthetic demonstration data</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>100% in-browser execution</span>
+            </div>
           </div>
-          <button class="home-desk-btn" id="home-open-phone" type="button">
-            <span>Open Phone Desk</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </div>
+      </section>
+
+      <!-- SECTION 02: THE PROBLEM -->
+      <section class="home-section home-problem-section home-reveal" id="home-problem" aria-labelledby="home-problem-heading">
+        <div class="home-section-head">
+          <div class="home-section-meta">
+            <span class="home-step-coord">02 / 06</span>
+            <span class="home-section-eyebrow">THE PROBLEM</span>
+          </div>
+          <div class="home-section-title-row">
+            <div>
+              <h2 id="home-problem-heading" class="home-section-headline">
+                Too many tools.
+                <span class="home-serif-accent">Too much switching.</span>
+              </h2>
+              <p class="home-section-lead">Everyday support operations often involve jumping between browser tabs, searching for information, and repeating tasks across disconnected resources. JP Workspace was created to make that workflow more organized.</p>
+            </div>
+            <div class="home-segmented-control" role="group" aria-label="Compare fragmented and centralized workflows">
+              <button type="button" class="home-seg-btn active" id="home-problem-toggle-both" aria-pressed="true">Compare Both</button>
+              <button type="button" class="home-seg-btn" id="home-problem-toggle-fragmented" aria-pressed="false">Fragmented</button>
+              <button type="button" class="home-seg-btn" id="home-problem-toggle-unified" aria-pressed="false">Centralized</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-problem-grid" id="home-problem-grid" data-compare-focus="both">
+          <!-- Left Visual: Fragmented Disconnected Browser Resources -->
+          <article class="home-problem-card home-problem-fragmented" aria-label="Fragmented workflow comparison">
+            <div class="home-problem-card-head">
+              <span class="home-problem-badge is-muted">FRAGMENTED WORKFLOW</span>
+              <span class="home-problem-sub">Disconnected tabs &amp; scratchpads</span>
+            </div>
+            <div class="home-scattered-stage" aria-hidden="true">
+              <svg class="home-scattered-lines" viewBox="0 0 420 220" preserveAspectRatio="none">
+                <path d="M55 48 L210 105 L340 42" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
+                <path d="M90 170 L210 105 L355 162" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
+                <path d="M185 28 L210 105 L165 186" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
+              </svg>
+              <span class="home-tab-chip chip-a">Five9 Chat Tab</span>
+              <span class="home-tab-chip chip-b">Local Notepad</span>
+              <span class="home-tab-chip chip-c">FAQ Reference Doc</span>
+              <span class="home-tab-chip chip-d">Routing Lookup Sheet</span>
+              <span class="home-tab-chip chip-e">Transaction History</span>
+              <span class="home-tab-chip chip-f">Brand Phone List</span>
+            </div>
+            <ul class="home-problem-points">
+              <li>Multiple disconnected browser tabs and static text files open side by side</li>
+              <li>Repeating routine formatting, date checks, and lookup steps across windows</li>
+              <li>Context switching between chat queues, phone calls, and reference lookup</li>
+            </ul>
+          </article>
+
+          <!-- Right Visual: One Centralized Workspace Hub -->
+          <article class="home-problem-card home-problem-centralized" aria-label="One centralized workspace comparison">
+            <div class="home-problem-card-head">
+              <span class="home-problem-badge is-accent">ONE CENTRALIZED WORKSPACE</span>
+              <span class="home-problem-sub">Organized inside a single tab</span>
+            </div>
+            <div class="home-hub-stage" aria-hidden="true">
+              <svg class="home-hub-lines" viewBox="0 0 420 220" preserveAspectRatio="none">
+                <path class="home-hub-path" d="M210 52 L210 110 L96 110 L96 156" fill="none"/>
+                <path class="home-hub-path" d="M210 52 L210 156" fill="none"/>
+                <path class="home-hub-path" d="M210 52 L210 110 L324 110 L324 156" fill="none"/>
+                <circle class="home-hub-pulse" cx="210" cy="110" r="3.5"/>
+              </svg>
+              <div class="home-hub-core">
+                <span class="home-hub-core-dot"></span>
+                <strong>JP Workspace</strong>
+                <small>Ctrl + K Unified Navigation</small>
+              </div>
+              <div class="home-hub-spokes">
+                <div class="home-hub-node">
+                  <strong>Chat Desk</strong>
+                  <small>Transcripts &amp; Quotes</small>
+                </div>
+                <div class="home-hub-node">
+                  <strong>Phone Desk</strong>
+                  <small>Payroll &amp; Notes</small>
+                </div>
+                <div class="home-hub-node">
+                  <strong>Bank Lookup</strong>
+                  <small>ABA &amp; Mock Ref</small>
+                </div>
+              </div>
+            </div>
+            <ul class="home-problem-points">
+              <li>Chat Desk, Phone Desk, and Bank Lookup reachable from one persistent header</li>
+              <li>Client-side browser execution keeps entered details inside the active session</li>
+              <li>Consistent Night and Day interfaces tailored for extended daily use</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 03: THE WORKSPACE (Three Core Environments) -->
+      <section class="home-section home-workspace-section home-reveal" id="workspace-destinations" aria-labelledby="home-workspace-heading">
+        <div class="home-section-head">
+          <div class="home-section-meta">
+            <span class="home-step-coord">03 / 06</span>
+            <span class="home-section-eyebrow">THE WORKSPACE</span>
+          </div>
+          <h2 id="home-workspace-heading" class="home-section-headline">
+            Three focused environments,
+            <span class="home-serif-accent">one workspace.</span>
+          </h2>
+          <p class="home-section-lead">Each area in JP Workspace is structured around the real operational tasks handled on a support shift, using actual tools built into the application.</p>
+        </div>
+
+        <div class="home-env-stack">
+          <!-- Environment 1: Chat Desk -->
+          <article class="home-env-band" id="home-card-chat">
+            <div class="home-env-copy">
+              <div class="home-env-label-row">
+                <span class="home-desk-icon-badge chat-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span class="home-desk-tag">FIVE9 QUEUE HUB</span>
+              </div>
+              <h3>Chat Desk</h3>
+              <p class="home-env-desc">A dedicated environment bringing everyday chat support utilities together cleanly inside one browser workspace.</p>
+              <ul class="home-env-features">
+                <li>Five9 chat transcript formatter &amp; multi-speaker conversation formatting</li>
+                <li>Automatic customer concern extraction &amp; optional timestamp controls</li>
+                <li>Payoff quote, Pay in Full response utilities &amp; fee calculations</li>
+                <li>Brand directory lookup, FAQ search &amp; aggregate productivity counters</li>
+              </ul>
+              <div class="home-env-actions">
+                <button class="home-desk-btn" id="home-open-chat" type="button">
+                  <span>Open Chat Desk</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>
+                <button class="home-env-secondary-btn" id="home-open-chat-formatter" type="button">Launch Chat Formatter</button>
+              </div>
+            </div>
+
+            <div class="home-env-preview" aria-label="Chat Desk synthetic interface preview">
+              <div class="home-env-preview-bar">
+                <span class="home-env-preview-title">Five9 Formatter &middot; Synthetic Sample</span>
+                <button type="button" class="home-env-mini-toggle" id="home-env-chat-toggle" aria-pressed="false">View: Concern Extract</button>
+              </div>
+              <div class="home-env-preview-body" id="home-env-chat-preview">
+                <div class="home-mini-line"><span>Customer (Jordan Taylor):</span><span>Hi, can I request a payoff quote for Friday?</span></div>
+                <div class="home-mini-line"><span>Agent:</span><span>I would be glad to help review your payoff quote.</span></div>
+                <div class="home-mini-line"><span>System:</span><span>Chat terminated by the agent</span></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Environment 2: Phone Desk -->
+          <article class="home-env-band home-env-band-reverse" id="home-card-phone">
+            <div class="home-env-copy">
+              <div class="home-env-label-row">
+                <span class="home-desk-icon-badge phone-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                </span>
+                <span class="home-desk-tag">ACTIVE CALL HUB</span>
+              </div>
+              <h3>Phone Desk</h3>
+              <p class="home-env-desc">A structured call environment supporting DecisionLogic-style payroll review, verification workflow steps, and notation generation.</p>
+              <ul class="home-env-features">
+                <li>Payroll deposit finder using DecisionLogic-style transaction rows</li>
+                <li>Payoff notes, EPIC structured notation templates &amp; required-field checks</li>
+                <li>Brand routing directory (8 profiles) &amp; searchable customer FAQs</li>
+                <li>Integrated Five9 call worksheet &amp; productivity counters</li>
+              </ul>
+              <div class="home-env-actions">
+                <button class="home-desk-btn" id="home-open-phone" type="button">
+                  <span>Open Phone Desk</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>
+                <button class="home-env-secondary-btn" id="home-open-phone-payroll" type="button">Open Payroll Finder</button>
+              </div>
+            </div>
+
+            <div class="home-env-preview" aria-label="Phone Desk synthetic interface preview">
+              <div class="home-env-preview-bar">
+                <span class="home-env-preview-title">Payroll Deposit Finder &middot; Synthetic Rows</span>
+                <button type="button" class="home-env-mini-toggle" id="home-env-phone-toggle" aria-pressed="false">View: Payoff Note</button>
+              </div>
+              <div class="home-env-preview-body" id="home-env-phone-preview">
+                <div class="home-mini-ledger-row"><span>11/01/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,350.00</strong></div>
+                <div class="home-mini-ledger-row"><span>10/18/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,400.00</strong></div>
+                <div class="home-mini-ledger-row"><span>10/04/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,360.00</strong></div>
+                <div class="home-mini-ledger-total"><span>4-Deposit Synthetic Average</span><strong>$1,375.00</strong></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Environment 3: Bank Lookup -->
+          <article class="home-env-band" id="home-card-bank">
+            <div class="home-env-copy">
+              <div class="home-env-label-row">
+                <span class="home-desk-icon-badge bank-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
+                </span>
+                <span class="home-desk-tag">REFERENCE UTILITY (MOCK)</span>
+              </div>
+              <h3>Bank Lookup</h3>
+              <p class="home-env-desc">A separate banking reference and 9-digit ABA routing validation utility with transparent historical boundary notices.</p>
+              <ul class="home-env-features">
+                <li>Local ABA routing number checksum validation (mod-10 &amp; prefix rules)</li>
+                <li>Historical November 2018 sample fixture lookup (reference only)</li>
+                <li>Explicit historical context and non-verified status warnings</li>
+              </ul>
+              <div class="home-mock-disclosure" role="note">
+                <strong>Mock / Reference Implementation:</strong>
+                <span>Bank Lookup is a local reference and ABA checksum validation tool using a static November 2018 sample fixture. It is not a live banking verification service or API.</span>
+              </div>
+              <div class="home-env-actions">
+                <button class="home-desk-btn" id="home-open-bank" type="button">
+                  <span>Open Bank Lookup</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>
+                <button class="home-env-secondary-btn" id="home-open-bank-dir" type="button">Open Bank Directory</button>
+              </div>
+            </div>
+
+            <div class="home-env-preview" aria-label="Bank Lookup mock interface preview">
+              <div class="home-env-preview-bar">
+                <span class="home-env-preview-title">ABA Routing Reference</span>
+                <span class="home-mock-pill">MOCK / HISTORICAL SAMPLE</span>
+              </div>
+              <div class="home-env-preview-body">
+                <div class="home-mini-ledger-row"><span>Routing Number</span><strong>121000358 (Checksum Valid)</strong></div>
+                <div class="home-mini-ledger-row"><span>Sample Fixture Bank</span><strong>BANK OF AMERICA, N.A.</strong></div>
+                <div class="home-mini-ledger-row"><span>Directory Context</span><strong>November 2018 (Henrico, VA)</strong></div>
+                <div class="home-mini-ledger-total is-warning"><span>Live Status</span><strong>Unknown &middot; Not verified</strong></div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Compact Quick Direct Tool Shortcuts Rail -->
+        <div class="home-shortcuts">
+          <h3>Direct Tool Access</h3>
+          <button id="home-shortcut-notes" type="button">
+            <span>EPIC Notes<small>Structured notation library</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
-        </article>
-
-        <!-- Chat Desk Destination Card -->
-        <article class="home-desk-card" id="home-card-chat">
-          <div class="home-desk-top">
-            <div class="home-desk-icon-badge chat-badge">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            </div>
-            <span class="home-desk-tag">FIVE9 QUEUE HUB</span>
-          </div>
-          <h2>Chat Desk</h2>
-          <p>For agents handling Five9 conversations, customer messaging, transcript formatting, and written responses.</p>
-          <div class="home-desk-tools">
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span>Five9 Chat Formatter</span>
-            </span>
-            <span class="desk-tool-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              <span>Script/Canned Response &amp; Epic Notes</span>
-            </span>
-          </div>
-          <button class="home-desk-btn" id="home-open-chat" type="button">
-            <span>Open Chat Desk</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          <button id="home-shortcut-faqs" type="button">
+            <span>Customer FAQs<small>Searchable FAQ reference</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
-        </article>
-      </div>
+          <button id="home-shortcut-formatter" type="button">
+            <span>Chat Formatter<small>Five9 transcript cleanup</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-quote" type="button">
+            <span>PIF Quote<small>Payoff quote and quote date</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-brands" type="button">
+            <span>Brand Directory<small>Brand phone routing directory</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-payroll" type="button">
+            <span>Payroll Finder<small>4-deposit average calculator</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+      </section>
 
-      <!-- Quick Direct Tool Shortcuts -->
-      <div class="home-shortcuts home-reveal">
-        <h3>Go straight to a tool</h3>
-        <button id="home-shortcut-notes" type="button">
-          <span>EPIC Notes<small>62 approved note templates</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-        <button id="home-shortcut-faqs" type="button">
-          <span>Customer FAQs<small>23 official canned responses</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-        <button id="home-shortcut-formatter" type="button">
-          <span>Chat Formatter<small>Five9 transcript to EpicLoan</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-        <button id="home-shortcut-quote" type="button">
-          <span>PIF Quote<small>Amount and quote date</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-        <button id="home-shortcut-brands" type="button">
-          <span>Brand Directory<small>8 routing lines with 1-click copy</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-        <button id="home-shortcut-payroll" type="button">
-          <span>Payroll Finder<small>DecisionLogic 4-deposit averager</small></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-      </div>
+      <!-- SECTION 04: INTERACTIVE PRODUCT PREVIEW SANDBOX -->
+      <section class="home-section home-sandbox-section home-reveal" id="home-preview-section" aria-labelledby="home-preview-heading">
+        <div class="home-section-head home-section-head-centered">
+          <div class="home-section-meta">
+            <span class="home-step-coord">04 / 06</span>
+            <span class="home-section-eyebrow">INTERACTIVE PRODUCT PREVIEW</span>
+          </div>
+          <h2 id="home-preview-heading" class="home-section-headline">
+            Try the workspace
+            <span class="home-serif-accent">before you enter.</span>
+          </h2>
+          <p class="home-section-lead">Switch between Chat Desk, Phone Desk, and Bank Lookup below. All previews run locally using synthetic demonstration inputs.</p>
+        </div>
 
-      <!-- Security / Processing Note -->
-      <div class="home-note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand phone settings, and desk selections stay in this browser. Only anonymous tool activity signals are sent for aggregate usage counts. Clear customer details between interactions.</p>
-      </div>
+        <div class="home-sandbox" id="home-sandbox">
+          <div class="home-sandbox-header">
+            <div class="home-sandbox-tabs" id="home-sandbox-tabs" role="tablist" aria-label="Interactive workspace preview selector">
+              <button type="button" class="home-sandbox-tab active" data-sandbox-desk="chat" role="tab" aria-selected="true" aria-controls="home-sandbox-chat">Chat Desk</button>
+              <button type="button" class="home-sandbox-tab" data-sandbox-desk="phone" role="tab" aria-selected="false" aria-controls="home-sandbox-phone">Phone Desk</button>
+              <button type="button" class="home-sandbox-tab" data-sandbox-desk="bank" role="tab" aria-selected="false" aria-controls="home-sandbox-bank">Bank Lookup</button>
+            </div>
+            <span class="home-sandbox-badge">SYNTHETIC DEMO &middot; CLIENT-SIDE</span>
+          </div>
 
-      <!-- Public Footer Attribution -->
-      <footer class="home-footer">
-        <div class="home-footer-brand">
-          <span class="brand-badge" aria-hidden="true">
-            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+          <!-- Sandbox Panel 1: Chat Desk -->
+          <div class="home-sandbox-panel" id="home-sandbox-chat" role="tabpanel" aria-label="Chat Desk interactive demo">
+            <div class="home-sandbox-controls">
+              <div class="home-sandbox-scenarios" role="group" aria-label="Chat sample scenarios">
+                <button type="button" class="home-chip-btn active" data-sandbox-chat-scenario="payment" aria-pressed="true">Payment Check</button>
+                <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="payoff" aria-pressed="false">Payoff Quote</button>
+                <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="verify" aria-pressed="false">Account Verification</button>
+              </div>
+              <div class="home-sandbox-toggles" role="group" aria-label="Formatting toggles">
+                <button type="button" class="home-toggle-chip" id="sandbox-chat-ts" aria-pressed="false">Timestamps: OFF</button>
+                <button type="button" class="home-toggle-chip active" id="sandbox-chat-concern" aria-pressed="true">Extract Concern: ON</button>
+                <button type="button" class="home-toggle-chip active" id="sandbox-chat-term" aria-pressed="true">Termination Tag: ON</button>
+              </div>
+            </div>
+            <div class="home-sandbox-grid">
+              <div class="home-sandbox-pane">
+                <div class="home-sandbox-pane-head">
+                  <span>SYNTHETIC RAW CHAT LOG</span>
+                  <span>Alex Morgan (Sample)</span>
+                </div>
+                <pre class="home-sandbox-code" id="sandbox-chat-raw"></pre>
+              </div>
+              <div class="home-sandbox-pane is-output">
+                <div class="home-sandbox-pane-head">
+                  <span>FORMATTED WORKSPACE OUTPUT</span>
+                  <button type="button" class="home-mini-action" id="sandbox-chat-copy">Copy Output</button>
+                </div>
+                <pre class="home-sandbox-code" id="sandbox-chat-formatted"></pre>
+                <div class="home-sandbox-concern" id="sandbox-chat-concern-box"></div>
+              </div>
+            </div>
+            <div class="home-sandbox-footer">
+              <span>Reproduces real Five9 transcript formatting and customer concern extraction logic using fictional sample text.</span>
+              <button type="button" class="home-sandbox-launch" id="sandbox-open-chat">Open Full Chat Desk &rarr;</button>
+            </div>
+          </div>
+
+          <!-- Sandbox Panel 2: Phone Desk -->
+          <div class="home-sandbox-panel" id="home-sandbox-phone" role="tabpanel" aria-label="Phone Desk interactive demo" hidden>
+            <div class="home-sandbox-controls">
+              <div class="home-sandbox-scenarios" role="group" aria-label="Phone Desk scenarios">
+                <button type="button" class="home-chip-btn active" data-sandbox-phone-scenario="biweekly" aria-pressed="true">Biweekly Payroll</button>
+                <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="semimonthly" aria-pressed="false">Semi-Monthly Payroll</button>
+                <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="payoff-note" aria-pressed="false">Payoff Note Structure</button>
+              </div>
+              <span class="home-sandbox-meta" id="sandbox-phone-meta">Exact integer-cent 4-deposit average</span>
+            </div>
+            <div class="home-sandbox-grid">
+              <div class="home-sandbox-pane">
+                <div class="home-sandbox-pane-head">
+                  <span id="sandbox-phone-left-title">SYNTHETIC TRANSACTION ROWS</span>
+                  <span id="sandbox-phone-employer">Northwind Logistics</span>
+                </div>
+                <div class="home-sandbox-list" id="sandbox-phone-input"></div>
+              </div>
+              <div class="home-sandbox-pane is-output">
+                <div class="home-sandbox-pane-head">
+                  <span id="sandbox-phone-right-title">COMPUTED RESULT</span>
+                  <span>Integer-Cent Verified</span>
+                </div>
+                <div class="home-sandbox-result" id="sandbox-phone-output"></div>
+              </div>
+            </div>
+            <div class="home-sandbox-footer">
+              <span>Demonstrates Phone Desk payroll deposit averaging and structured payoff notation with fictional employers.</span>
+              <button type="button" class="home-sandbox-launch" id="sandbox-open-phone">Open Full Phone Desk &rarr;</button>
+            </div>
+          </div>
+
+          <!-- Sandbox Panel 3: Bank Lookup -->
+          <div class="home-sandbox-panel" id="home-sandbox-bank" role="tabpanel" aria-label="Bank Lookup interactive demo" hidden>
+            <div class="home-mock-disclosure is-banner" role="note">
+              <strong>Mock / Reference Implementation Only:</strong>
+              <span>Validates 9-digit ABA checksums locally and references one November 2018 fixture (121000358). Not a live banking API or eligibility check.</span>
+            </div>
+            <div class="home-sandbox-controls home-bank-controls">
+              <div class="home-bank-input-row">
+                <label class="sr-only" for="sandbox-bank-input">Nine-digit ABA routing number</label>
+                <input id="sandbox-bank-input" class="home-bank-input" type="text" inputmode="numeric" maxlength="9" value="121000358" placeholder="Enter 9-digit ABA routing #">
+                <button type="button" class="home-bank-submit" id="sandbox-bank-validate">Validate ABA</button>
+              </div>
+              <div class="home-sandbox-samples" role="group" aria-label="Sample routing numbers">
+                <button type="button" class="home-chip-btn active" data-sandbox-routing="121000358">121000358 (Historical Sample)</button>
+                <button type="button" class="home-chip-btn" data-sandbox-routing="021000021">021000021 (Valid Checksum)</button>
+                <button type="button" class="home-chip-btn" data-sandbox-routing="121000359">121000359 (Invalid Checksum)</button>
+              </div>
+            </div>
+            <div class="home-sandbox-bank-output" id="sandbox-bank-output" aria-live="polite"></div>
+            <div class="home-sandbox-footer">
+              <span>Runs real local mod-10 ABA validation without sending network requests.</span>
+              <button type="button" class="home-sandbox-launch" id="sandbox-open-bank">Open Full Bank Lookup &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 05: THE PHILOSOPHY -->
+      <section class="home-section home-philosophy-section home-reveal" id="home-philosophy" aria-labelledby="home-philosophy-heading">
+        <div class="home-philosophy-grid">
+          <div class="home-philosophy-copy">
+            <div class="home-section-meta">
+              <span class="home-step-coord">05 / 06</span>
+              <span class="home-section-eyebrow">THE PHILOSOPHY</span>
+            </div>
+            <h2 id="home-philosophy-heading" class="home-section-headline">
+              Built around the work.
+              <span class="home-serif-accent">Not the other way around.</span>
+            </h2>
+            <p class="home-section-lead">JP Workspace started with a simple idea: everyday tools should be easier to access, easier to use, and better organized around the people who depend on them. It is an evolving workspace shaped by practical operational needs.</p>
+
+            <ul class="home-principles-list">
+              <li>
+                <strong>Practical problem solving</strong>
+                <span>Every utility exists to resolve a concrete friction point in daily chat and phone workflows.</span>
+              </li>
+              <li>
+                <strong>Simplified workflows</strong>
+                <span>Inputs, date checks, and formatting live alongside the final output so teams stop repeating manual steps.</span>
+              </li>
+              <li>
+                <strong>Accessible tools</strong>
+                <span>Readable Night and Day themes, keyboard command navigation (Ctrl+K), and responsive layouts down to mobile.</span>
+              </li>
+              <li>
+                <strong>Continuous improvement</strong>
+                <span>Refined iteratively based on real shift edge cases rather than static slide-deck concepts.</span>
+              </li>
+              <li>
+                <strong>Thoughtful product development</strong>
+                <span>Clear boundaries between active utilities, synthetic demos, and mock historical reference tools.</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Architectural Browser-Execution Chamber Visual -->
+          <aside class="home-spec-vault" aria-label="Workspace architecture summary">
+            <div class="home-vault-rings" aria-hidden="true">
+              <span class="home-vault-ring ring-outer"></span>
+              <span class="home-vault-ring ring-inner"></span>
+              <span class="home-vault-emblem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+            </div>
+            <div class="home-vault-label">CLIENT-SIDE WORKSPACE ARCHITECTURE</div>
+            <dl class="home-vault-specs">
+              <div><dt>Processing</dt><dd>In-browser execution only</dd></div>
+              <div><dt>Customer Inputs</dt><dd>Never uploaded to external servers</dd></div>
+              <div><dt>Navigation</dt><dd>Ctrl + K command palette + hash routes</dd></div>
+              <div><dt>Themes</dt><dd>Night Mode default + Day Mode + 5 palettes</dd></div>
+              <div><dt>Bank Lookup</dt><dd>Local ABA check + mock 2018 sample</dd></div>
+            </dl>
+          </aside>
+        </div>
+      </section>
+
+      <!-- SECTION 06: FINAL CALL TO ACTION & FOOTER -->
+      <section class="home-section home-finale-section home-reveal" id="home-final-cta" aria-labelledby="home-final-heading">
+        <div class="home-finale-card">
+          <div class="home-finale-logo" aria-hidden="true">
+            <svg class="home-mark-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-finale)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
               <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
               <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
               <defs>
-                <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <linearGradient id="jp-logo-grad-finale" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stop-color="#ff6647"/>
                   <stop offset="100%" stop-color="#d43518"/>
                 </linearGradient>
               </defs>
             </svg>
-          </span>
-          <span><span class="sr-only">JP </span>Workspace</span>
+          </div>
+          <span class="home-step-coord">06 / 06</span>
+          <h2 id="home-final-heading" class="home-finale-headline">
+            Make room for a
+            <span class="home-serif-accent">better workflow.</span>
+          </h2>
+          <p class="home-finale-lead">Explore JP Workspace and discover a more organized way to handle everyday support operations.</p>
+          <div class="home-finale-actions">
+            <button type="button" class="home-finale-cta" id="home-final-enter-btn">
+              <span>Enter JP Workspace</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+          <div class="home-finale-sublinks">
+            <button type="button" id="home-final-phone-btn">Open Phone Desk</button>
+            <span aria-hidden="true">&middot;</span>
+            <button type="button" id="home-final-bank-btn">Open Bank Lookup (mock)</button>
+            <span aria-hidden="true">&middot;</span>
+            <button type="button" id="home-final-about-btn">About JP</button>
+          </div>
+          <div class="home-finale-platforms">CHAT DESK &middot; PHONE DESK &middot; BANK LOOKUP (MOCK) &middot; CLIENT-SIDE BROWSER</div>
         </div>
-        <div class="home-footer-meta">
-          <span>Created by John Paul Lacaron</span>
-          <span class="meta-dot">&middot;</span>
-          <span>Client-side tools for the workday</span>
+
+        <!-- Privacy / Processing Note -->
+        <div class="home-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand settings, and desk selections stay in this browser. Clear customer details between interactions.</p>
         </div>
-      </footer>
+
+        <!-- Clean Footer -->
+        <footer class="home-footer">
+          <div class="home-footer-brand">
+            <span class="brand-badge" aria-hidden="true">
+              <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                <defs>
+                  <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ff6647"/>
+                    <stop offset="100%" stop-color="#d43518"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+            <span><span class="sr-only">JP </span>Workspace</span>
+          </div>
+
+          <nav class="home-footer-links" aria-label="Footer navigation">
+            <a href="#home" id="footer-nav-home">Home</a>
+            <a href="#pay-off" id="footer-nav-chat">Chat Desk</a>
+            <a href="#notes" id="footer-nav-phone">Phone Desk</a>
+            <a href="#bank-lookup" id="footer-nav-bank">Bank Lookup</a>
+            <a href="#about-jp" id="footer-nav-about">About JP</a>
+          </nav>
+
+          <div class="home-footer-meta">
+            <span>Created by John Paul Lacaron</span>
+            <span class="meta-dot">&middot;</span>
+            <span>Client-side tools for everyday support operations</span>
+          </div>
+        </footer>
+      </section>
     </section>
 
     <!-- ====================================================================
@@ -517,7 +993,7 @@
     <section id="aboutview" class="workspace-panel aboutview-panel" aria-label="About John Paul Lacaron" hidden>
       <!-- Creator Showcase & "Why I Built JP Workspace" Section -->
       <div class="home-creator-section" id="why-built" aria-labelledby="why-heading">
-        <div class="creator-showcase home-reveal" id="creator-showcase" data-scene="day" aria-label="About John Paul Lacaron">
+        <div class="creator-showcase home-reveal" id="creator-showcase" data-scene="night" aria-label="About John Paul Lacaron">
           <!-- Dual Overlook Backdrop (Day sunrise + Night skyline synchronized with workspace theme) -->
           <div class="creator-backdrop" aria-hidden="true">
             <div class="creator-backdrop-fallback"></div>
@@ -574,7 +1050,7 @@
                   <span class="creator-role-badge">Internal Tools</span>
                 </div>
                 <p class="creator-disciplines">
-                  <span>Operations</span>
+                  <span>Workflow Builder</span>
                   <span class="creator-sep" aria-hidden="true">/</span>
                   <span>Customer Experience</span>
                   <span class="creator-sep" aria-hidden="true">/</span>
@@ -592,7 +1068,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10"/><path d="M17 7v10H7"/></svg>
               </div>
               <h3 class="creator-headline">A little curiosity can change how work gets done.</h3>
-              <p class="creator-bio">I'm John Paul Lacaron. With a background in customer service and loan processing, I enjoy spotting redundant or repetitive tasks and turning them into smoother, more dependable workflows. I love innovating on practical tools and leveraging AI along the way to make everyday operations faster and easier for everyone on the floor.</p>
+              <div class="creator-bio-group">
+                <p class="creator-bio">I'm John Paul Lacaron. With a background in customer service and loan processing, I enjoy spotting redundant or repetitive tasks and turning them into smoother, more dependable workflows.</p>
+                <p class="creator-bio">I love innovating on practical tools and leveraging AI along the way to make everyday operations faster and easier for everyone on the floor.</p>
+              </div>
               <div class="creator-actions">
                 <button type="button" id="creator-contact-btn" class="creator-primary-btn">Let's talk</button>
                 <a href="#story-details" id="creator-read-story-link" class="creator-story-link">
@@ -618,8 +1097,8 @@
           <!-- Bottom-Center Frosted Pill Dock: Scenic Day / Night Theme Switch -->
           <div class="creator-dock">
             <div class="creator-dock-pill" role="group" aria-label="Workspace Day and Night theme switch">
-              <button type="button" id="creator-day-btn" class="creator-mode-btn is-active" aria-pressed="true">Day</button>
-              <button type="button" id="creator-theme-switch" class="creator-sky-switch" role="switch" aria-checked="false" aria-label="Switch to Night Mode">
+              <button type="button" id="creator-day-btn" class="creator-mode-btn" aria-pressed="false">Day</button>
+              <button type="button" id="creator-theme-switch" class="creator-sky-switch" role="switch" aria-checked="true" aria-label="Switch to Day Mode">
                 <span class="creator-sky-layer creator-sky-night" aria-hidden="true"></span>
                 <span class="creator-sky-layer creator-sky-day" aria-hidden="true"></span>
                 <svg class="creator-sky-stars" viewBox="0 0 88 40" aria-hidden="true">
@@ -660,7 +1139,7 @@
                 </span>
                 <span class="creator-sky-bevel" aria-hidden="true"></span>
               </button>
-              <button type="button" id="creator-night-btn" class="creator-mode-btn" aria-pressed="false">Night</button>
+              <button type="button" id="creator-night-btn" class="creator-mode-btn is-active" aria-pressed="true">Night</button>
             </div>
           </div>
         </div>
