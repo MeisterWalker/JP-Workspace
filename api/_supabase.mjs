@@ -22,6 +22,13 @@ export function normalizeAvatarKey(value) {
   return ALLOWED_AVATAR_KEYS.has(key) ? key : null;
 }
 
+export const ALLOWED_UPDATE_CATEGORIES = new Set([
+  'feature',
+  'improvement',
+  'fix',
+  'announcement',
+]);
+
 export function parseAvatarKeyInput(value) {
   if (value === null || value === '') return { valid: true, value: null };
   if (typeof value !== 'string') return { valid: false, value: null };
@@ -29,6 +36,33 @@ export function parseAvatarKeyInput(value) {
   if (!key) return { valid: true, value: null };
   if (!ALLOWED_AVATAR_KEYS.has(key)) return { valid: false, value: null };
   return { valid: true, value: key };
+}
+
+export function formatSiteUpdateRow(row, profileById = new Map()) {
+  if (!row) return null;
+  const author = row.published_by ? profileById.get(row.published_by) : null;
+  return {
+    id: row.id,
+    title: row.title,
+    summary: row.summary,
+    category: ALLOWED_UPDATE_CATEGORIES.has(row.category) ? row.category : 'feature',
+    versionTag: row.version_tag || '',
+    isPinned: Boolean(row.is_pinned),
+    authorName: author?.display_name || author?.displayName || 'Workspace Admin',
+    authorAvatarKey: normalizeAvatarKey(author?.avatar_key ?? author?.avatarKey),
+    createdAt: row.created_at || null,
+  };
+}
+
+export function sortAndMapSiteUpdates(rows = [], profileById = new Map()) {
+  return [...rows]
+    .sort((a, b) => {
+      const pinDiff = Number(Boolean(b?.is_pinned)) - Number(Boolean(a?.is_pinned));
+      if (pinDiff !== 0) return pinDiff;
+      return String(b?.created_at || '').localeCompare(String(a?.created_at || ''));
+    })
+    .map(row => formatSiteUpdateRow(row, profileById))
+    .filter(Boolean);
 }
 
 export function sendJson(res, status, data) {

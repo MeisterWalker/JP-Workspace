@@ -7209,7 +7209,7 @@ select.dynamic-select:focus {
 }
 
 /* ==========================================================================
-   DATE PICKER INTERACTION ENHANCEMENT
+   DATE PICKER INTERACTION ENHANCEMENT (Type-First Combo Inputs)
    ========================================================================== */
 input[type="date"] {
   cursor: pointer;
@@ -7222,6 +7222,80 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 0.8;
+}
+
+.date-combo-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.date-combo-wrap input[data-date-input="true"] {
+  width: 100%;
+  padding-right: 36px;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-combo-wrap input[data-date-input="true"].is-date-invalid {
+  border-color: var(--danger);
+}
+
+.date-combo-wrap input[data-date-input="true"].is-date-invalid:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.date-combo-picker-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--transition-fast, 120ms ease), color var(--transition-fast, 120ms ease);
+}
+
+.date-combo-picker-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.date-combo-picker-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.date-combo-picker-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.date-combo-native-picker {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-density="compact"] .date-combo-picker-btn {
+  width: 24px;
+  height: 24px;
 }
 
 /* ==========================================================================
@@ -7605,6 +7679,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
   max-height: calc(100vh - 235px);
   padding: 14px 18px 18px;
   background: var(--bg-surface);
@@ -7726,6 +7801,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transition: all var(--transition-fast, 120ms ease);
   text-align: left;
   position: relative;
+  min-width: 0;
 }
 
 .notes-browse-card:hover,
@@ -7748,6 +7824,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.3;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .notes-browse-card-cat {

@@ -1,16 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import {
+  ALLOWED_UPDATE_CATEGORIES,
   checkSameOrigin,
+  formatSiteUpdateRow,
   getSessionContext,
   normalizeAvatarKey,
   readJsonBody,
   sanitizeProfile,
   sendJson,
+  sortAndMapSiteUpdates,
   supabaseRequest,
 } from './_supabase.mjs';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ALLOWED_ADMIN_ACTIONS = new Set(['create-invite', 'revoke-invite', 'update-user-status']);
+const ALLOWED_ADMIN_ACTIONS = new Set([
+  'create-invite',
+  'revoke-invite',
+  'update-user-status',
+  'create-update',
+  'delete-update',
+]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function generateInviteCode(randomBytesFn = randomBytes) {
@@ -66,6 +75,7 @@ export function buildAdminDashboardPayload({
   profiles = [],
   invites = [],
   events = [],
+  updates = [],
   redisTotals = null,
   now = new Date(),
 } = {}) {
@@ -249,6 +259,8 @@ export function buildAdminDashboardPayload({
       };
     });
 
+  const mappedUpdates = sortAndMapSiteUpdates(updates, profileById);
+
   const summary = {
     totalUsers: mappedUsers.length,
     activeUsers: mappedUsers.filter(u => u.status === 'active').length,
@@ -257,6 +269,7 @@ export function buildAdminDashboardPayload({
     usedInvites: mappedInvites.filter(i => i.effectiveStatus === 'used').length,
     revokedInvites: mappedInvites.filter(i => i.effectiveStatus === 'revoked').length,
     expiredInvites: mappedInvites.filter(i => i.effectiveStatus === 'expired').length,
+    totalUpdates: mappedUpdates.length,
     totalToolUses30d,
     totalNoteUses30d,
     topToolKey: tools[0]?.toolKey || null,
@@ -268,6 +281,7 @@ export function buildAdminDashboardPayload({
     summary,
     users: mappedUsers,
     invites: mappedInvites,
+    updates: mappedUpdates,
     analytics: {
       tools,
       topNotes,
@@ -318,7 +332,7 @@ export function createAdminHandler({
       if (req.method === 'GET') {
         const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
 
-        const [profilesRes, invitesRes, eventsRes, redisTotals] = await Promise.all([
+        const [profilesRes, invitesRes, eventsRes, updatesRes, redisTotals] = await Promise.all([
           supabaseRequest(
             config,
             '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
@@ -337,6 +351,12 @@ export function createAdminHandler({
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
+          supabaseRequest(
+            config,
+            '/rest/v1/site_updates?select=id,title,summary,category,version_tag,is_pinned,published_by,created_at&order=is_pinned.desc,created_at.desc&limit=100',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ),
           readRedisToolTotals(env, fetchImpl),
         ]);
 
@@ -348,6 +368,7 @@ export function createAdminHandler({
           profiles: Array.isArray(profilesRes.data) ? profilesRes.data : [],
           invites: Array.isArray(invitesRes.data) ? invitesRes.data : [],
           events: Array.isArray(eventsRes.data) ? eventsRes.data : [],
+          updates: updatesRes.ok && Array.isArray(updatesRes.data) ? updatesRes.data : [],
           redisTotals,
         });
 
@@ -526,6 +547,67 @@ export function createAdminHandler({
         return sendJson(res, 200, {
           user: sanitizeProfile(updatedProfile),
         });
+      }
+
+      if (action === 'create-update') {
+        const title = String(body.title || '').trim().replace(/\s+/g, ' ');
+        const summary = String(body.summary || '').trim();
+        const category = String(body.category || 'feature').trim().toLowerCase();
+        const versionTag = String(body.versionTag || '').trim().slice(0, 24);
+        const isPinned = Boolean(body.isPinned);
+
+        if (title.length < 3 || title.length > 140) {
+          return sendJson(res, 400, { error: 'Update title must be between 3 and 140 characters.' });
+        }
+        if (summary.length < 10 || summary.length > 2000) {
+          return sendJson(res, 400, { error: 'Update summary must be between 10 and 2000 characters.' });
+        }
+        if (!ALLOWED_UPDATE_CATEGORIES.has(category)) {
+          return sendJson(res, 400, { error: 'Invalid update category.' });
+        }
+
+        const insertRes = await supabaseRequest(config, '/rest/v1/site_updates', {
+          method: 'POST',
+          keyType: 'secret',
+          headers: { Prefer: 'return=representation' },
+          body: {
+            title,
+            summary,
+            category,
+            version_tag: versionTag,
+            is_pinned: isPinned,
+            published_by: session.user.id,
+          },
+        }, fetchImpl);
+
+        const created = Array.isArray(insertRes.data) ? insertRes.data[0] : null;
+        if (!insertRes.ok || !created) {
+          return sendJson(res, 503, { error: 'Unable to publish workspace update.' });
+        }
+
+        const authorMap = new Map([[session.user.id, session.user]]);
+        return sendJson(res, 201, {
+          update: formatSiteUpdateRow(created, authorMap),
+        });
+      }
+
+      if (action === 'delete-update') {
+        const updateId = Number(body.updateId);
+        if (!Number.isInteger(updateId) || updateId <= 0) {
+          return sendJson(res, 400, { error: 'Valid update ID is required.' });
+        }
+
+        const deleteRes = await supabaseRequest(
+          config,
+          `/rest/v1/site_updates?id=eq.${encodeURIComponent(updateId)}`,
+          { method: 'DELETE', keyType: 'secret' },
+          fetchImpl
+        );
+        if (!deleteRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to delete workspace update.' });
+        }
+
+        return sendJson(res, 200, { ok: true, deletedId: updateId });
       }
     } catch {
       return sendJson(res, 503, { error: 'Admin operation failed.' });

@@ -6056,3 +6056,85 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
   assert.equal(invalidChecksum.valid, false);
   assert.equal(invalidChecksum.fixtureRecord, null);
 });
+
+test('All static notation date inputs use typeable text boxes and normalize flexible date entry accurately', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const dateIds = [
+    'note-reqdate', 'note-procdate', 'quote-date', 'pay-authdate', 'pay-date',
+    'lt-first-pay-date', 'lo-first-pay-date', 'rescind-debit-date', 'rescind-auth-date',
+    'tu-first-pay-date', 'sp-orig-date', 'sp-next-date', 'sp-final-date',
+    'pp-debit-date', 'pp-auth-date',
+  ];
+
+  assert.equal(html.includes('type="date"'), false, 'Static HTML should not contain raw browser type="date" inputs that trap keyboard input');
+  for (const id of dateIds) {
+    assert.match(
+      html,
+      new RegExp(`<input[^>]*id="${id}"[^>]*data-date-input="true"`),
+      `${id} must have data-date-input="true"`
+    );
+  }
+
+  const els = {};
+  const makeDateEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id,
+      value,
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      options: [],
+      add(o) { this.options.push(o); },
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute() {},
+      getAttribute() { return ''; },
+      addEventListener() {},
+      focus() {},
+    };
+    return els[id];
+  };
+
+  [
+    ['pay-brand', 'Minto Money'], ['pay-name', 'Jane Doe'], ['pay-amount', '$752.30'],
+    ['pay-epicamount', '$752.30'], ['pay-originterest', '$'], ['pay-authdate', '12/01/2025'],
+    ['pay-date', '01/05/2026'], ['pay-lastfour', '1234'], ['pay-phone', '800-555-0199'],
+    ['pay-method', 'ACH'], ['pay-dc-dispute', 'NA'], ['pay-ach-policy', 'NA'],
+    ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+  ].forEach(([id, val]) => makeDateEl(id, val));
+  ['payoff-notation-output', 'payoff-notation-status', 'payoff-notation-blocker-banner'].forEach(id => makeDateEl(id));
+
+  const { api, context } = loadApp(els);
+
+  assert.equal(api.normalizeFlexibleDateToIso('11/25/2026'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('11/25/26'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('11-5-26'), '2026-11-05');
+  assert.equal(api.normalizeFlexibleDateToIso('11.25.2026'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('112526'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('11252026'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('2026-11-25'), '2026-11-25');
+  assert.equal(api.normalizeFlexibleDateToIso('02/29/2028'), '2028-02-29');
+  assert.equal(api.normalizeFlexibleDateToIso('02/29/2026'), '');
+  assert.equal(api.normalizeFlexibleDateToIso('13/45/2026'), '');
+
+  assert.equal(context.responseDate('112526'), '11/25/26');
+  assert.equal(api.formatDateMMDDYYYY('112526'), '11/25/2026');
+
+  const sameDayQuote = context.makeQuote({ amount: '$500.00', date: '11/22/2026', today: '2026-11-22' });
+  assert.match(sameDayQuote, /only good for today since the interest accumulates daily/);
+
+  // Cross-year comparison: 12/01/2025 auth -> 01/05/2026 debit is chronologically valid (and accepts typed MMDDYY)
+  els['pay-authdate'].value = '12/01/2025';
+  els['pay-date'].value = '010526';
+  api.updatePayoffNotation();
+  assert.match(els['payoff-notation-output'].value, /Customer requested to Pay in Full on: 12\/01\/25/);
+  assert.match(els['payoff-notation-output'].value, /PIF Processing Date: 01\/05\/26/);
+});

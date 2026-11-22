@@ -466,11 +466,173 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
-function responseDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
-  const [year, month, day] = value.split('-').map(Number), d = new Date(year, month - 1, day);
+function buildValidIsoDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return '';
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1 || day > 31) return '';
+  const d = new Date(year, month - 1, day);
   if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return '';
-  return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${String(year).slice(-2)}`;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function normalizeFlexibleDateToIso(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+
+  // 1. ISO YYYY-MM-DD (also allows single-digit M/D after YYYY-)
+  const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    return buildValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+  }
+
+  // 2. US delimited dates: M/D/YY, MM/DD/YYYY, M-D-YYYY, M.D.YYYY
+  const usMatch = raw.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+  if (usMatch) {
+    const month = Number(usMatch[1]);
+    const day = Number(usMatch[2]);
+    const rawYear = usMatch[3];
+    const year = rawYear.length === 2
+      ? (Number(rawYear) >= 70 ? 1900 + Number(rawYear) : 2000 + Number(rawYear))
+      : Number(rawYear);
+    return buildValidIsoDate(year, month, day);
+  }
+
+  // 3. Compact numeric dates: MMDDYY (6 digits) or MMDDYYYY (8 digits)
+  const digitsMatch6 = raw.match(/^(\d{2})(\d{2})(\d{2})$/);
+  if (digitsMatch6) {
+    const yy = Number(digitsMatch6[3]);
+    const year = yy >= 70 ? 1900 + yy : 2000 + yy;
+    return buildValidIsoDate(year, Number(digitsMatch6[1]), Number(digitsMatch6[2]));
+  }
+
+  const digitsMatch8 = raw.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (digitsMatch8) {
+    return buildValidIsoDate(Number(digitsMatch8[3]), Number(digitsMatch8[1]), Number(digitsMatch8[2]));
+  }
+
+  return '';
+}
+
+function responseDate(value) {
+  const iso = normalizeFlexibleDateToIso(value);
+  if (!iso) return '';
+  const [year, month, day] = iso.split('-');
+  return `${month}/${day}/${year.slice(-2)}`;
+}
+
+function setDateInputValue(inputEl, rawVal, { preserveRaw = false } = {}) {
+  if (!inputEl) return;
+  const iso = normalizeFlexibleDateToIso(rawVal);
+  inputEl.value = preserveRaw
+    ? String(rawVal ?? '')
+    : (iso ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : String(rawVal || ''));
+  inputEl.classList?.remove?.('is-date-invalid');
+  inputEl.setAttribute?.('aria-invalid', 'false');
+  if (inputEl._datePickerEl) {
+    inputEl._datePickerEl.value = iso;
+  }
+}
+
+function dispatchInputChange(el) {
+  if (!el || typeof el.dispatchEvent !== 'function' || typeof Event !== 'function') return;
+  try {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  } catch { }
+}
+
+function enhanceDateInput(input) {
+  if (!input || input.dataset?.dateEnhanced === 'true') return input;
+  if (!input.parentNode || typeof input.parentNode.insertBefore !== 'function' || typeof document?.createElement !== 'function') {
+    return input;
+  }
+  if (input.dataset) input.dataset.dateEnhanced = 'true';
+  input.type = 'text';
+  input.inputMode = 'numeric';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  if (!input.placeholder) input.placeholder = 'MM/DD/YYYY';
+
+  const existingIso = normalizeFlexibleDateToIso(input.value);
+  if (existingIso) {
+    input.value = `${existingIso.slice(5, 7)}/${existingIso.slice(8, 10)}/${existingIso.slice(0, 4)}`;
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = 'date-combo-wrap';
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(input);
+
+  const picker = document.createElement('input');
+  picker.type = 'date';
+  picker.className = 'date-combo-native-picker';
+  picker.tabIndex = -1;
+  picker.setAttribute('aria-hidden', 'true');
+  if (existingIso) picker.value = existingIso;
+  input._datePickerEl = picker;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'date-combo-picker-btn';
+  btn.setAttribute('aria-label', 'Open calendar picker');
+  btn.title = 'Open calendar picker';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+
+  wrap.appendChild(picker);
+  wrap.appendChild(btn);
+
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const iso = normalizeFlexibleDateToIso(input.value);
+    picker.value = iso || '';
+    if (typeof picker.showPicker === 'function') {
+      try {
+        picker.showPicker();
+        return;
+      } catch { }
+    }
+    picker.focus?.();
+    picker.click?.();
+  });
+
+  picker.addEventListener('change', () => {
+    if (!picker.value) return;
+    setDateInputValue(input, picker.value);
+    dispatchInputChange(input);
+    input.focus?.();
+  });
+
+  input.addEventListener('input', () => {
+    const raw = String(input.value || '').trim();
+    const iso = normalizeFlexibleDateToIso(raw);
+    if (!raw || iso) {
+      input.classList?.remove?.('is-date-invalid');
+      input.setAttribute?.('aria-invalid', 'false');
+    }
+    if (picker.value !== iso) picker.value = iso;
+  });
+
+  input.addEventListener('blur', () => {
+    const raw = String(input.value || '').trim();
+    if (!raw) {
+      input.classList?.remove?.('is-date-invalid');
+      input.setAttribute?.('aria-invalid', 'false');
+      picker.value = '';
+      return;
+    }
+    const iso = normalizeFlexibleDateToIso(raw);
+    if (iso) {
+      const formatted = `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+      const changed = input.value !== formatted;
+      setDateInputValue(input, iso);
+      if (changed) dispatchInputChange(input);
+    } else {
+      input.classList?.add?.('is-date-invalid');
+      input.setAttribute?.('aria-invalid', 'true');
+    }
+  });
+
+  return input;
 }
 function normalizeCurrencyInput(value) {
   const cleaned = String(value ?? '').replace(/\$/g, '').trimStart();
@@ -837,7 +999,7 @@ function responsePhone(value) {
 function makeQuote({ amount, date, today = localDateValue() }) {
   const money = responseAmount(amount), formattedDate = responseDate(date);
   if (!money || !formattedDate) return '';
-  const sameDay = date === today;
+  const sameDay = normalizeFlexibleDateToIso(date) === normalizeFlexibleDateToIso(today);
   return `Your payoff amount as of ${formattedDate} is ${money}. The payoff amount quoted is only good for ${sameDay ? 'today' : formattedDate} since the interest accumulates daily. Would you like to have your payoff scheduled ${sameDay ? 'today' : 'for ' + formattedDate}?`;
 }
 // Stage 1 question. Uses the same strict 4-digit rule as Stage 2; until the Account Last 4
@@ -1122,9 +1284,9 @@ let manualPayDateSelected = false;
 function initPayoffDates() {
   const usToday = getUsBusinessToday();
   const nextBiz = getNextBusinessDay(usToday);
-  if ($('quote-date') && !$('quote-date').value) $('quote-date').value = usToday;
-  if ($('pay-authdate') && !$('pay-authdate').value) $('pay-authdate').value = usToday;
-  if ($('pay-date') && !manualPayDateSelected) $('pay-date').value = nextBiz;
+  if ($('quote-date') && !$('quote-date').value) setDateInputValue($('quote-date'), usToday);
+  if ($('pay-authdate') && !$('pay-authdate').value) setDateInputValue($('pay-authdate'), usToday);
+  if ($('pay-date') && !manualPayDateSelected) setDateInputValue($('pay-date'), nextBiz);
   updatePayDateWarning();
 }
 initPayoffDates();
@@ -1136,9 +1298,10 @@ function updatePayDateWarning() {
   const payDate = $('pay-date')?.value;
   const warningEl = $('pay-date-warning');
   const hintEl = $('pay-date-hint');
-  if (!payDate) return;
+  const payIso = normalizeFlexibleDateToIso(payDate);
+  if (!payIso) return;
 
-  const status = getDateStatus(payDate);
+  const status = getDateStatus(payIso);
   if (warningEl) {
     if (status.isHoliday) {
       warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; ACH processing will occur on the next business day.`;
@@ -1153,36 +1316,7 @@ function updatePayDateWarning() {
 
   if (hintEl) {
     const nextBiz = getNextBusinessDay(getUsBusinessToday());
-    if (payDate === nextBiz) {
-      hintEl.textContent = 'Suggested next U.S. business day';
-    } else {
-      hintEl.textContent = `Scheduled: ${status.dowName}`;
-    }
-  }
-}
-
-function updatePayDateWarning() {
-  const payDate = $('pay-date')?.value;
-  const warningEl = $('pay-date-warning');
-  const hintEl = $('pay-date-hint');
-  if (!payDate) return;
-
-  const status = getDateStatus(payDate);
-  if (warningEl) {
-    if (status.isHoliday) {
-      warningEl.textContent = `⚠️ Federal holiday: ${status.holidayName}. Banking is closed; ACH processing will occur on the next business day.`;
-      warningEl.hidden = false;
-    } else if (status.isWeekend) {
-      warningEl.textContent = `⚠️ Weekend date (${status.dowName}). ACH processing will occur on the next business day.`;
-      warningEl.hidden = false;
-    } else {
-      warningEl.hidden = true;
-    }
-  }
-
-  if (hintEl) {
-    const nextBiz = getNextBusinessDay(getUsBusinessToday());
-    if (payDate === nextBiz) {
+    if (payIso === nextBiz) {
       hintEl.textContent = 'Suggested next U.S. business day';
     } else {
       hintEl.textContent = `Scheduled: ${status.dowName}`;
@@ -2190,6 +2324,8 @@ function updatePayoffNotation() {
 
   const reqDate = $('pay-authdate')?.value;
   const procDate = $('pay-date')?.value;
+  const reqIso = normalizeFlexibleDateToIso(reqDate);
+  const procIso = normalizeFlexibleDateToIso(procDate);
   const amount = $('pay-amount')?.value;
   const method = $('pay-method')?.value || '';
   const dcDispute = $('pay-dc-dispute')?.value || 'NA';
@@ -2198,8 +2334,8 @@ function updatePayoffNotation() {
   const disclosure = $('pay-disclosure')?.value || '';
   const authEmail = $('pay-authemail')?.value || '';
 
-  const reqValid = !!responseDate(reqDate);
-  const procValid = !!responseDate(procDate);
+  const reqValid = Boolean(reqIso);
+  const procValid = Boolean(procIso);
 
   const missing = [];
   if (!reqValid) missing.push('authorization date');
@@ -2210,7 +2346,7 @@ function updatePayoffNotation() {
   if (!['Y', 'N', 'NA'].includes(achPolicy)) missing.push('ACH Policy review (Y, N, or NA)');
   if (disclosure !== 'Y' && disclosure !== 'N') missing.push('payment disclosure read (Yes or No)');
   if (authEmail !== 'Y' && authEmail !== 'N') missing.push('payment authorization email sent (Yes or No)');
-  if (reqValid && procValid && reqDate > procDate) missing.push('ACH debit date on or after the authorization date');
+  if (reqValid && procValid && reqIso > procIso) missing.push('ACH debit date on or after the authorization date');
 
   const rawNotation = missing.length ? '' : generatePifNote({
     requestDate: reqDate,
@@ -2236,7 +2372,7 @@ function updatePayoffNotation() {
 
   const payNotationMissing = [
     ...(!reqValid ? [{ el: $('pay-authdate'), label: 'Authorization Date' }] : []),
-    ...(!procValid || (reqValid && procValid && reqDate > procDate) ? [{ el: $('pay-date'), label: 'ACH Debit Date' }] : []),
+    ...(!procValid || (reqValid && procValid && reqIso > procIso) ? [{ el: $('pay-date'), label: 'ACH Debit Date' }] : []),
     ...(!responseAmount(amount) ? [{ el: $('pay-amount'), label: "Today's PIF Amount ($)" }] : []),
     ...(!method ? [{ el: $('pay-method'), label: 'Payment Method' }] : []),
     ...(!['Y', 'N', 'NA'].includes(dcDispute) ? [{ el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account' }] : []),
@@ -2251,7 +2387,7 @@ function updatePayoffNotation() {
     { el: $('pay-name'), label: 'Customer Full Name', valid: Boolean($('pay-name')?.value.trim()) },
     { el: $('pay-amount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount($('pay-amount')?.value)) },
     { el: $('pay-authdate'), label: 'Authorization Date', valid: reqValid },
-    { el: $('pay-date'), label: 'ACH Debit Date', valid: procValid && !(reqValid && reqDate > procDate) },
+    { el: $('pay-date'), label: 'ACH Debit Date', valid: procValid && !(reqValid && reqIso > procIso) },
     { el: $('pay-lastfour'), label: 'Account Last 4', valid: /^\d{4}$/.test($('pay-lastfour')?.value || '') },
     { el: $('pay-phone'), label: 'Customer Care Phone', valid: Boolean(responsePhone($('pay-phone')?.value || '')) },
     { el: $('pay-method'), label: 'Payment Method', valid: Boolean(method) },
@@ -2734,8 +2870,8 @@ function initRescindDefaults() {
   const nextBiz = getNextBusinessDay(usToday);
   const activeBrand = $('pay-brand')?.value || payoffBrands[0];
   const activePhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
-  if ($('rescind-auth-date') && !$('rescind-auth-date').value) $('rescind-auth-date').value = usToday;
-  if ($('rescind-debit-date') && !$('rescind-debit-date').value) $('rescind-debit-date').value = nextBiz;
+  if ($('rescind-auth-date') && !$('rescind-auth-date').value) setDateInputValue($('rescind-auth-date'), usToday);
+  if ($('rescind-debit-date') && !$('rescind-debit-date').value) setDateInputValue($('rescind-debit-date'), nextBiz);
   if ($('rescind-dba') && !$('rescind-dba').value) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone') && !$('rescind-phone').value) $('rescind-phone').value = activePhone;
   if ($('rescind-funding-received') && !$('rescind-funding-received').value) $('rescind-funding-received').value = 'Y';
@@ -3065,21 +3201,7 @@ if ($('copy-fu-notation')) {
 
 // ─── Skip Payment - Courtesy Script & EpicLoan Notation Controller ───────────
 function formatSkipPaymentDate(dateStr) {
-  const raw = String(dateStr || '').trim();
-  if (!raw) return '';
-  if (responseDate(raw)) return responseDate(raw);
-  const usMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
-  if (usMatch) {
-    const month = Number(usMatch[1]);
-    const day = Number(usMatch[2]);
-    const rawYear = usMatch[3];
-    const year = rawYear.length === 2 ? 2000 + Number(rawYear) : Number(rawYear);
-    const d = new Date(year, month - 1, day);
-    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
-      return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${String(year).slice(-2)}`;
-    }
-  }
-  return '';
+  return responseDate(dateStr);
 }
 
 function makeSkipPaymentScript({
@@ -3418,7 +3540,7 @@ for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-pay-amount', 'pp-epi
   attachCurrencyInput($(id));
 }
 if ($('pp-auth-date') && !$('pp-auth-date').value) {
-  $('pp-auth-date').value = getUsBusinessToday();
+  setDateInputValue($('pp-auth-date'), getUsBusinessToday());
 }
 
 let ppScriptVersion = 'v1';
@@ -3790,8 +3912,8 @@ function updatePendingPifNotation() {
   const notationText = formatNotationWithTitle('PAY IN FULL', rawNotation);
 
   const requiredChecks = [
-    { el: $('pp-auth-date'), label: 'Authorization Date', valid: Boolean(requestDate) },
-    { el: $('pp-debit-date'), label: 'Debit Date', valid: Boolean(processDate) },
+    { el: $('pp-auth-date'), label: 'Authorization Date', valid: Boolean(responseDate(requestDate)) },
+    { el: $('pp-debit-date'), label: 'Debit Date', valid: Boolean(responseDate(processDate)) },
     { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
     { el: $('pp-method'), label: 'Payment Method', valid: Boolean(method) },
     { el: $('pp-dc-dispute'), label: 'DC Dispute Flag Validated', valid: Boolean(dcDispute) },
@@ -4430,11 +4552,11 @@ function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
     if (parsed.origInterest && $('pay-originterest')) $('pay-originterest').value = parsed.origInterest;
     if (parsed.lastFour && $('pay-lastfour')) $('pay-lastfour').value = parsed.lastFour;
     if (dateToUse && $('pay-date')) {
-      $('pay-date').value = dateToUse;
+      setDateInputValue($('pay-date'), dateToUse);
       manualPayDateSelected = true;
     }
     if (procToUse && $('quote-date') && $('quote-view') && !$('quote-view').hidden) {
-      $('quote-date').value = procToUse;
+      setDateInputValue($('quote-date'), procToUse);
     }
     if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
     if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
@@ -4443,7 +4565,7 @@ function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
     if (currentEpicNoteId === 'note-pay-in-full') {
       if (parsed.pifAmount && $('note-pifamount')) $('note-pifamount').value = parsed.pifAmount;
       if (parsed.origInterest && $('note-originterest')) $('note-originterest').value = parsed.origInterest;
-      if (procToUse && $('note-procdate')) $('note-procdate').value = procToUse;
+      if (procToUse && $('note-procdate')) setDateInputValue($('note-procdate'), procToUse);
       if (typeof updateNotes === 'function') updateNotes();
     } else if (currentEpicNoteId) {
       const activeNote = availableEpicNotes.find(n => n.id === currentEpicNoteId);
@@ -4455,10 +4577,11 @@ function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
           if (/name|customer|borrower/.test(lower) && parsed.customerName) val = parsed.customerName;
           else if ((p.type === 'currency' || /amount|payoff|pif|balance/.test(lower)) && parsed.pifAmount) val = parsed.pifAmount;
           else if (/last\s*4|ending|acct|account/.test(lower) && parsed.lastFour) val = parsed.lastFour;
-          else if ((p.type === 'date' || /date/.test(lower)) && (procToUse || dateToUse)) val = procToUse || dateToUse;
+          else if ((p.type === 'date' || /date/.test(lower)) && (procToUse || dateToUse)) val = formatDateMMDDYYYY(procToUse || dateToUse) || (procToUse || dateToUse);
           if (val) {
             setTemplateValue(activeNote.id, p.raw, val);
-            if ($(`dyn-field-${idx}`)) $(`dyn-field-${idx}`).value = val;
+            if (p.type === 'date') setDateInputValue($(`dyn-field-${idx}`), val);
+            else if ($(`dyn-field-${idx}`)) $(`dyn-field-${idx}`).value = val;
           }
         });
         if (typeof updateDynamicNote === 'function') updateDynamicNote(activeNote);
@@ -5022,8 +5145,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pay-name')) $('pay-name').value = slot.payName ?? '';
     if ($('pay-amount')) $('pay-amount').value = slot.payAmount || '$';
     if ($('pay-epicamount')) $('pay-epicamount').value = slot.payEpicAmount || '$';
-    if ($('pay-authdate')) $('pay-authdate').value = slot.payAuthDate || getUsBusinessToday();
-    if ($('pay-date')) $('pay-date').value = slot.payDate || getNextBusinessDay(getUsBusinessToday());
+    if ($('pay-authdate')) setDateInputValue($('pay-authdate'), slot.payAuthDate || getUsBusinessToday());
+    if ($('pay-date')) setDateInputValue($('pay-date'), slot.payDate || getNextBusinessDay(getUsBusinessToday()));
     manualPayDateSelected = Boolean(slot.manualPayDateSelected);
     if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
     if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
@@ -5042,7 +5165,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     prevPayDiffNonZero = Boolean(slot.prevPayDiffNonZero);
 
     if ($('quote-amount')) $('quote-amount').value = slot.quoteAmount || '$';
-    if ($('quote-date')) $('quote-date').value = slot.quoteDate || getUsBusinessToday();
+    if ($('quote-date')) setDateInputValue($('quote-date'), slot.quoteDate || getUsBusinessToday());
     if ($('quote-decision')) $('quote-decision').value = slot.quoteDecision ?? '';
     if ($('quote-pending')) $('quote-pending').value = slot.quotePending || 'NA';
 
@@ -5058,7 +5181,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('lt-remaining-payments')) $('lt-remaining-payments').value = slot.ltRemainingPayments ?? '';
     if ($('lt-amount-financed')) $('lt-amount-financed').value = slot.ltAmountFinanced || '$';
     if ($('lt-regular-payment')) $('lt-regular-payment').value = slot.ltRegularPayment || '$';
-    if ($('lt-first-pay-date')) $('lt-first-pay-date').value = slot.ltFirstPayDate ?? '';
+    if ($('lt-first-pay-date')) setDateInputValue($('lt-first-pay-date'), slot.ltFirstPayDate ?? '');
     if ($('lt-pif-first-date')) $('lt-pif-first-date').value = slot.ltPifFirstDate || '$';
     if ($('lt-apr')) $('lt-apr').value = slot.ltApr ?? '';
     if ($('lt-term-months')) $('lt-term-months').value = slot.ltTermMonths ?? '';
@@ -5075,7 +5198,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
 
     if ($('lo-amount-financed')) $('lo-amount-financed').value = slot.loAmountFinanced || '$';
     if ($('lo-regular-payment')) $('lo-regular-payment').value = slot.loRegularPayment || '$';
-    if ($('lo-first-pay-date')) $('lo-first-pay-date').value = slot.loFirstPayDate ?? '';
+    if ($('lo-first-pay-date')) setDateInputValue($('lo-first-pay-date'), slot.loFirstPayDate ?? '');
     if ($('lo-pif-first-date')) $('lo-pif-first-date').value = slot.loPifFirstDate || '$';
     if ($('lo-apr')) $('lo-apr').value = slot.loApr ?? '';
     if ($('lo-term-months')) $('lo-term-months').value = slot.loTermMonths ?? '';
@@ -5088,8 +5211,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rescind-salutation')) $('rescind-salutation').value = slot.rescindSalutation ?? '';
     if ($('rescind-name')) $('rescind-name').value = slot.rescindName ?? '';
     if ($('rescind-amount')) $('rescind-amount').value = slot.rescindAmount || '$';
-    if ($('rescind-debit-date')) $('rescind-debit-date').value = slot.rescindDebitDate || getNextBusinessDay(getUsBusinessToday());
-    if ($('rescind-auth-date')) $('rescind-auth-date').value = slot.rescindAuthDate || getUsBusinessToday();
+    if ($('rescind-debit-date')) setDateInputValue($('rescind-debit-date'), slot.rescindDebitDate || getNextBusinessDay(getUsBusinessToday()));
+    if ($('rescind-auth-date')) setDateInputValue($('rescind-auth-date'), slot.rescindAuthDate || getUsBusinessToday());
     if ($('rescind-dba')) $('rescind-dba').value = slot.rescindDba || activeBrand;
     if ($('rescind-phone')) $('rescind-phone').value = slot.rescindPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
     if ($('rescind-reason')) $('rescind-reason').value = slot.rescindReason ?? '';
@@ -5102,7 +5225,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('tu-topup-amount')) $('tu-topup-amount').value = slot.tuTopUpAmount || '$';
     if ($('tu-total-new-loan')) $('tu-total-new-loan').value = slot.tuTotalNewLoan || '$';
     if ($('tu-regular-payment')) $('tu-regular-payment').value = slot.tuRegularPayment || '$';
-    if ($('tu-first-pay-date')) $('tu-first-pay-date').value = slot.tuFirstPayDate ?? '';
+    if ($('tu-first-pay-date')) setDateInputValue($('tu-first-pay-date'), slot.tuFirstPayDate ?? '');
     if ($('tu-pif-first-date')) $('tu-pif-first-date').value = slot.tuPifFirstDate || '$';
     if ($('tu-apr')) $('tu-apr').value = slot.tuApr ?? '';
     if ($('tu-term-months')) $('tu-term-months').value = slot.tuTermMonths ?? '';
@@ -5116,11 +5239,11 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
 
     spFinalOverridden = Boolean(slot.spFinalOverridden);
     spFinalAutoPopulated = Boolean(slot.spFinalAutoPopulated);
-    if ($('sp-orig-date')) $('sp-orig-date').value = slot.spOrigDate ?? '';
-    if ($('sp-final-date')) $('sp-final-date').value = slot.spFinalDate ?? '';
+    if ($('sp-orig-date')) setDateInputValue($('sp-orig-date'), slot.spOrigDate ?? '', { preserveRaw: true });
+    if ($('sp-final-date')) setDateInputValue($('sp-final-date'), slot.spFinalDate ?? '', { preserveRaw: true });
     if ($('sp-last-reg-amount')) $('sp-last-reg-amount').value = slot.spLastRegAmount || '$';
     if ($('sp-final-amount')) $('sp-final-amount').value = slot.spFinalAmount || '$';
-    if ($('sp-next-date')) $('sp-next-date').value = slot.spNextDate ?? '';
+    if ($('sp-next-date')) setDateInputValue($('sp-next-date'), slot.spNextDate ?? '', { preserveRaw: true });
     if ($('sp-next-amount')) $('sp-next-amount').value = slot.spNextAmount || '$';
     if ($('sp-phone')) $('sp-phone').value = slot.spPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
     if ($('sp-courtesy')) $('sp-courtesy').value = slot.spCourtesy || 'Y';
@@ -5133,10 +5256,10 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-pif-amount')) $('pp-pif-amount').value = slot.ppPifAmount || '$';
     if ($('pp-pending-amount')) $('pp-pending-amount').value = slot.ppPendingAmount || '$';
     if ($('pp-pay-amount')) $('pp-pay-amount').value = slot.ppPayAmount || '$';
-    if ($('pp-debit-date')) $('pp-debit-date').value = slot.ppDebitDate ?? '';
+    if ($('pp-debit-date')) setDateInputValue($('pp-debit-date'), slot.ppDebitDate ?? '');
     if ($('pp-pay-type')) $('pp-pay-type').value = slot.ppPayType || 'bank account';
     if ($('pp-lastfour')) $('pp-lastfour').value = slot.ppLastFour ?? '';
-    if ($('pp-auth-date')) $('pp-auth-date').value = slot.ppAuthDate || getUsBusinessToday();
+    if ($('pp-auth-date')) setDateInputValue($('pp-auth-date'), slot.ppAuthDate || getUsBusinessToday());
     if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
     if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
     if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
@@ -5350,7 +5473,7 @@ function proceedQuoteToPayoff() {
     $('pay-amount').value = quoteAmt;
   }
   if (!manualPayDateSelected && $('pay-date')) {
-    $('pay-date').value = getNextBusinessDay(getUsBusinessToday());
+    setDateInputValue($('pay-date'), getNextBusinessDay(getUsBusinessToday()));
     updatePayDateWarning();
   }
 
@@ -7293,10 +7416,11 @@ function isBusinessDay(year, month, day) {
 }
 
 function getNextBusinessDay(dateStr) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    dateStr = getUsBusinessToday();
+  let iso = normalizeFlexibleDateToIso(dateStr);
+  if (!iso) {
+    iso = getUsBusinessToday();
   }
-  const [y, m, d] = dateStr.split('-').map(Number);
+  const [y, m, d] = iso.split('-').map(Number);
   let dt = new Date(y, m - 1, d, 12, 0, 0);
 
   while (true) {
@@ -7330,10 +7454,11 @@ function getUsBusinessToday(timeZone = 'America/Chicago') {
 }
 
 function getDateStatus(dateStr) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+  const iso = normalizeFlexibleDateToIso(dateStr);
+  if (!iso) {
     return { isBusinessDay: false, isWeekend: false, isHoliday: false, holidayName: '', dowName: '' };
   }
-  const [y, m, d] = dateStr.split('-').map(Number);
+  const [y, m, d] = iso.split('-').map(Number);
   const dow = getDayOfWeek(y, m, d);
   const dowNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const dowName = dowNames[dow];
@@ -7357,8 +7482,9 @@ function getSuggestedProcessingDate(method, baseDate) {
 }
 
 function formatDateMMDDYYYY(dateStr) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
-  const [y, m, d] = dateStr.split('-');
+  const iso = normalizeFlexibleDateToIso(dateStr);
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
   return `${m}/${d}/${y}`;
 }
 
@@ -7367,12 +7493,12 @@ let manualProcDateSelected = false;
 function initPifDates(force = false) {
   const usToday = getUsBusinessToday();
   if ($('note-reqdate') && (force || !$('note-reqdate').value)) {
-    $('note-reqdate').value = usToday;
+    setDateInputValue($('note-reqdate'), usToday);
   }
   const method = $('note-paymethod')?.value || 'ACH';
   const suggested = getSuggestedProcessingDate(method, usToday);
   if ($('note-procdate') && (force || !manualProcDateSelected)) {
-    $('note-procdate').value = suggested;
+    setDateInputValue($('note-procdate'), suggested);
     manualProcDateSelected = false;
   }
   updateProcDateWarning();
@@ -7383,9 +7509,10 @@ function updateProcDateWarning() {
   const warningEl = $('note-procdate-warning');
   const hintEl = $('note-procdate-hint');
   const method = $('note-paymethod')?.value || 'ACH';
-  if (!procDate) return;
+  const procIso = normalizeFlexibleDateToIso(procDate);
+  if (!procIso) return;
 
-  const status = getDateStatus(procDate);
+  const status = getDateStatus(procIso);
   const usToday = getUsBusinessToday();
   const nextBiz = getNextBusinessDay(usToday);
 
@@ -7399,7 +7526,7 @@ function updateProcDateWarning() {
       if (warningEl) warningEl.hidden = true;
     }
     if (hintEl) {
-      hintEl.textContent = procDate === usToday ? 'Suggested: Same-day debit processing' : `Scheduled: ${status.dowName}`;
+      hintEl.textContent = procIso === usToday ? 'Suggested: Same-day debit processing' : `Scheduled: ${status.dowName}`;
     }
   } else if (method === 'ACH') {
     if (warningEl) {
@@ -7414,7 +7541,7 @@ function updateProcDateWarning() {
       }
     }
     if (hintEl) {
-      if (procDate === nextBiz) {
+      if (procIso === nextBiz) {
         hintEl.textContent = 'Next U.S. business day';
       } else {
         hintEl.textContent = `Scheduled: ${status.dowName}`;
@@ -7429,29 +7556,30 @@ function updateProcDateWarning() {
 function handlePifPayMethodChange() {
   const method = $('note-paymethod')?.value;
   const currentProcDate = $('note-procdate')?.value;
+  const currentProcIso = normalizeFlexibleDateToIso(currentProcDate);
   const usToday = getUsBusinessToday();
   const nextBiz = getNextBusinessDay(usToday);
   const pifAmount = $('note-pifamount')?.value;
 
   if (method === 'ACH') {
-    if (manualProcDateSelected && currentProcDate && currentProcDate !== nextBiz) {
-      const ok = confirm(`Payment method changed to ACH. Replace manual processing date (${currentProcDate}) with suggested next business day (${nextBiz})?`);
+    if (manualProcDateSelected && currentProcIso && currentProcIso !== nextBiz) {
+      const ok = confirm(`Payment method changed to ACH. Replace manual processing date (${formatDateMMDDYYYY(currentProcIso) || currentProcDate}) with suggested next business day (${formatDateMMDDYYYY(nextBiz)})?`);
       if (ok) {
-        if ($('note-procdate')) $('note-procdate').value = nextBiz;
+        setDateInputValue($('note-procdate'), nextBiz);
         manualProcDateSelected = false;
       }
     } else if (!manualProcDateSelected) {
-      if ($('note-procdate')) $('note-procdate').value = nextBiz;
+      setDateInputValue($('note-procdate'), nextBiz);
     }
   } else if (method === 'Debit Card') {
-    if (manualProcDateSelected && currentProcDate && currentProcDate !== usToday) {
-      const ok = confirm(`Payment method changed to Debit Card. Replace manual processing date (${currentProcDate}) with suggested same-day date (${usToday})?`);
+    if (manualProcDateSelected && currentProcIso && currentProcIso !== usToday) {
+      const ok = confirm(`Payment method changed to Debit Card. Replace manual processing date (${formatDateMMDDYYYY(currentProcIso) || currentProcDate}) with suggested same-day date (${formatDateMMDDYYYY(usToday)})?`);
       if (ok) {
-        if ($('note-procdate')) $('note-procdate').value = usToday;
+        setDateInputValue($('note-procdate'), usToday);
         manualProcDateSelected = false;
       }
     } else if (!manualProcDateSelected) {
-      if ($('note-procdate')) $('note-procdate').value = usToday;
+      setDateInputValue($('note-procdate'), usToday);
     }
   }
 
@@ -8483,7 +8611,8 @@ function renderDynamicForm(note) {
   if (isPifQuote) {
     const qDateKey = '(Insert the Pay Off Date for the PIF Quote MM/DD/YY)';
     if (!getTemplateValue(note.id, qDateKey)) {
-      setTemplateValue(note.id, qDateKey, getUsBusinessToday());
+      const todayIso = getUsBusinessToday();
+      setTemplateValue(note.id, qDateKey, formatDateMMDDYYYY(todayIso) || todayIso);
     }
     const qPendingKey = '(Y/N)';
     if (!getTemplateValue(note.id, qPendingKey)) {
@@ -8683,10 +8812,16 @@ function renderDynamicForm(note) {
       group.appendChild(hint);
     } else {
       const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
+      const isDateField = p.type === 'date';
       const input = document.createElement('input');
       input.id = fieldId;
-      input.type = p.type === 'date' ? 'date' : 'text';
+      input.type = 'text';
       input.autocomplete = 'off';
+      if (isDateField) {
+        if (input.dataset) input.dataset.dateInput = 'true';
+        input.inputMode = 'numeric';
+        input.spellcheck = false;
+      }
 
       if (isManagedFee) {
         input.inputMode = 'text';
@@ -8825,6 +8960,9 @@ function renderDynamicForm(note) {
           input.value = val ? normalizeCurrencyInput(val) : '$';
           input.placeholder = '$0.00';
           attachCurrencyInput(input);
+        } else if (isDateField) {
+          input.value = val ? (formatDateMMDDYYYY(val) || val) : '';
+          input.placeholder = 'MM/DD/YYYY';
         } else {
           input.value = val;
           input.placeholder = `Enter ${p.label.toLowerCase()}`;
@@ -8835,6 +8973,7 @@ function renderDynamicForm(note) {
           if (isPifQuote) syncProceedButtonState(note);
         });
         group.appendChild(input);
+        if (isDateField) enhanceDateInput(input);
       }
     }
 
@@ -9433,15 +9572,9 @@ if ($('copy-note-title')) $('copy-note-title').onclick = copyNoteTitle;
 if ($('note-copy-title-top')) $('note-copy-title-top').onclick = copyNoteTitle;
 
 
-// Make date inputs fully clickable across browsers
+// Enhance all static type-first date combo inputs (typing without interrupting calendar popup)
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-  document.querySelectorAll('input[type="date"]').forEach(input => {
-    input.addEventListener('click', () => {
-      try {
-        if (typeof input.showPicker === 'function') input.showPicker();
-      } catch { }
-    });
-  });
+  document.querySelectorAll('input[data-date-input="true"]').forEach(enhanceDateInput);
 }
 
 // Initialize PIF Inputs defaults with next U.S. business day
@@ -11958,6 +12091,7 @@ function showSection(section) {
   const isBank = section === 'bank';
   const isBankDir = section === 'bank-directory';
   const isLogin = section === 'login';
+  const isUpdates = section === 'updates';
   const isAdmin = section === 'admin';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
@@ -11974,6 +12108,7 @@ function showSection(section) {
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('authview')) $('authview').hidden = !isLogin;
+  if ($('updatesview')) $('updatesview').hidden = !isUpdates;
   if ($('adminview')) $('adminview').hidden = !isAdmin;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
@@ -11985,7 +12120,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isLogin || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isLogin || isUpdates || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -12025,6 +12160,7 @@ function showSection(section) {
     bank: 'Bank Lookup (mock)',
     'bank-directory': 'Bank Customer Service Directory',
     login: 'Sign In & Invite Registration',
+    updates: 'Workspace Updates',
     admin: 'Admin Control Center',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
@@ -12039,13 +12175,96 @@ function showSection(section) {
   if ($('status-current-tool')) {
     $('status-current-tool').textContent = toolTitles[section] || 'Tool';
   }
+  const topbarTitles = {
+    home: 'Overview',
+    about: 'About JP',
+    bank: 'Bank Lookup',
+    'bank-directory': 'Bank Directory',
+    login: 'Sign In',
+    updates: 'Updates',
+    admin: 'Admin Control Center',
+    notes: 'Phone Desk',
+    faqs: 'Phone Desk',
+    brands: 'Phone Desk',
+    payroll: 'Phone Desk',
+    worksheet: 'Phone Desk',
+    formatter: 'Chat Desk',
+    payoff: 'Chat Desk',
+    quote: 'Chat Desk',
+    usage: 'Workspace Activity',
+  };
+  if ($('topbar-section-title')) {
+    $('topbar-section-title').textContent = topbarTitles[section] || 'JP Workspace';
+  }
 
   // Sync Presence
   const presenceKey = isFormatter ? 'chat-formatter' : isPayroll ? 'payroll-deposits' : isPayoff ? ($('pay-view')?.hidden ? 'pif-quote' : 'pay-off') : null;
   globalThis.JPUsage?.setTool(presenceKey);
 }
 
+const SIDEBAR_STORAGE_KEY = 'jp-workspace.sidebar.v1';
+
+function setSidebarCollapsed(collapsed, { persist = true } = {}) {
+  const isCollapsed = Boolean(collapsed);
+  if (typeof document !== 'undefined' && document.documentElement?.dataset) {
+    document.documentElement.dataset.sidebar = isCollapsed ? 'collapsed' : 'expanded';
+  }
+  const btn = $('sidebar-collapse-btn');
+  if (btn) {
+    btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    btn.setAttribute('aria-label', isCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    btn.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+  if (persist) {
+    try {
+      globalThis.localStorage?.setItem(SIDEBAR_STORAGE_KEY, isCollapsed ? 'collapsed' : 'expanded');
+    } catch { }
+  }
+}
+
+function closeMobileSidebar() {
+  const sidebar = $('workspace-sidebar');
+  const backdrop = $('sidebar-backdrop');
+  const openBtn = $('sidebar-mobile-open-btn');
+  sidebar?.classList?.remove('is-mobile-open');
+  if (backdrop) backdrop.hidden = true;
+  openBtn?.setAttribute?.('aria-expanded', 'false');
+}
+
+function openMobileSidebar() {
+  const sidebar = $('workspace-sidebar');
+  const backdrop = $('sidebar-backdrop');
+  const openBtn = $('sidebar-mobile-open-btn');
+  sidebar?.classList?.add('is-mobile-open');
+  if (backdrop) backdrop.hidden = false;
+  openBtn?.setAttribute?.('aria-expanded', 'true');
+}
+
+try {
+  const savedSidebarPref = globalThis.localStorage?.getItem(SIDEBAR_STORAGE_KEY);
+  setSidebarCollapsed(savedSidebarPref === 'collapsed', { persist: false });
+} catch {
+  setSidebarCollapsed(false, { persist: false });
+}
+
+if ($('sidebar-collapse-btn')) {
+  $('sidebar-collapse-btn').onclick = () => {
+    const isCurrentlyCollapsed = typeof document !== 'undefined' && document.documentElement?.dataset?.sidebar === 'collapsed';
+    setSidebarCollapsed(!isCurrentlyCollapsed);
+  };
+}
+if ($('sidebar-mobile-open-btn')) {
+  $('sidebar-mobile-open-btn').onclick = () => openMobileSidebar();
+}
+if ($('sidebar-mobile-close-btn')) {
+  $('sidebar-mobile-close-btn').onclick = () => closeMobileSidebar();
+}
+if ($('sidebar-backdrop')) {
+  $('sidebar-backdrop').onclick = () => closeMobileSidebar();
+}
+
 function routeTo(desk, section, pushHash = true) {
+  closeMobileSidebar();
   const auth = globalThis.JPAuth;
   const authEnforced = Boolean(auth && typeof auth.isAuthEnforced === 'function' && auth.isAuthEnforced());
   if (authEnforced && !auth.canAccessSection(section)) {
@@ -12070,15 +12289,20 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
   }
+  if ($('desk-updates-btn')) {
+    $('desk-updates-btn').classList.toggle('active', section === 'updates');
+    $('desk-updates-btn').setAttribute('aria-pressed', section === 'updates' ? 'true' : 'false');
+  }
   if ($('desk-admin-btn')) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'login' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'login' || section === 'updates' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     const isLogin = section === 'login';
+    const isUpdates = section === 'updates';
     const isAdmin = section === 'admin';
     currentSection = section;
     showSection(section);
@@ -12107,6 +12331,8 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Workspace \u2022 Restoring session...'
             : isLogin
               ? 'Access Gate \u2022 Sign In or Redeem Invite'
+              : isUpdates
+                ? 'Updates \u2022 Feature Releases & Improvements'
               : isAdmin
                 ? 'Admin \u2022 Invites, Users & Tool Analytics'
                 : 'Bank Lookup \u2022 Mock historical data';
@@ -12120,6 +12346,8 @@ function routeTo(desk, section, pushHash = true) {
             ? 'Bank Directory'
             : isLogin
               ? 'Account Access'
+              : isUpdates
+                ? 'Updates'
               : isAdmin
                 ? 'Admin'
                 : 'Bank Lookup';
@@ -12136,6 +12364,8 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Restoring session...'
             : isLogin
               ? 'Sign In & Invite Registration'
+              : isUpdates
+                ? 'Workspace Changelog'
               : isAdmin
                 ? 'Admin Control Center'
                 : 'Mock historical data';
@@ -12157,6 +12387,8 @@ function routeTo(desk, section, pushHash = true) {
           ? '#bank-directory'
           : isLogin
             ? '#login'
+            : isUpdates
+              ? '#updates'
             : isAdmin
               ? '#admin'
               : '#bank-lookup';
@@ -12203,6 +12435,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank-directory', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
     routeTo(currentDesk, 'login', false);
+  } else if (hash === '#updates' || hash === '#whats-new' || hash === '#changelog') {
+    routeTo(currentDesk, 'updates', false);
   } else if (hash === '#admin') {
     routeTo(currentDesk, 'admin', false);
   } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#story-details' || hash === '#creator') {
@@ -12257,6 +12491,7 @@ window.addEventListener('hashchange', restoreRoute);
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
+if ($('desk-updates-btn')) $('desk-updates-btn').onclick = () => routeTo(currentDesk, 'updates');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'payoff');
@@ -12554,6 +12789,7 @@ function executeCommand(action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-login': routeTo(currentDesk, 'login'); break;
+    case 'open-updates': routeTo(currentDesk, 'updates'); break;
     case 'open-admin': routeTo(currentDesk, 'admin'); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'open-about': routeTo(currentDesk, 'about'); break;
@@ -12591,6 +12827,11 @@ window.addEventListener('keydown', e => {
   }
   // Escape closes overlays only (does NOT wipe user data)
   if (e.key === 'Escape') {
+    if ($('workspace-sidebar')?.classList?.contains('is-mobile-open')) {
+      e.preventDefault();
+      closeMobileSidebar();
+      return;
+    }
     if ($('workspace-boot-screen') && !$('workspace-boot-screen').hidden) {
       e.preventDefault();
       dismissWorkspaceBootScreen();
@@ -12672,17 +12913,7 @@ window.addEventListener('keydown', e => {
 if ($('copy-adj-fee-btn')) $('copy-adj-fee-btn').onclick = copyAdjustedFeeAmount;
 if ($('copy-adj-fee-direct-btn')) $('copy-adj-fee-direct-btn').onclick = copyAdjustedFeeAmount;
 
-// Date Pickers: Entire input interactive across field to trigger showPicker()
-document.addEventListener('click', e => {
-  const target = e.target;
-  if (target && target.tagName === 'INPUT' && target.type === 'date') {
-    if (typeof target.showPicker === 'function') {
-      try {
-        target.showPicker();
-      } catch (err) { }
-    }
-  }
-});
+// Type-first date inputs preserve typing without forced popup interruption.
 
 // Start Live U.S. Clocks (EST, CST, PST)
 startLiveClocks();
@@ -14009,6 +14240,9 @@ if (typeof module !== 'undefined' && module.exports) {
     parseCents,
     getDayOfWeek,
     formatDateStr,
+    normalizeFlexibleDateToIso,
+    setDateInputValue,
+    enhanceDateInput,
     getObservedFederalHolidays,
     isFederalHoliday,
     isBusinessDay,

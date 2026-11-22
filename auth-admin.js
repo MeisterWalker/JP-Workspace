@@ -8,12 +8,19 @@
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'formatter', 'payoff', 'quote',
-    'brands', 'payroll', 'worksheet', 'usage',
+    'brands', 'payroll', 'worksheet', 'usage', 'updates',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
   const AUTH_HINT_STORAGE_KEY = 'jp-workspace.auth-hint.v1';
   const AUTH_HINT_MAX_AGE_MS = 30 * 86400000;
+  const UPDATES_SEEN_STORAGE_KEY = 'jp-workspace.updates-seen.v1';
+  const UPDATE_CATEGORY_LABELS = Object.freeze({
+    feature: 'Feature',
+    improvement: 'Improvement',
+    fix: 'Fix',
+    announcement: 'Announcement',
+  });
 
   const TOOL_META = Object.freeze({
     'chat-formatter': { label: 'Five9 Chat Formatter', desk: 'chat' },
@@ -241,6 +248,10 @@
     userSearch: '',
     adminData: null,
     adminLoading: false,
+    updates: [],
+    updatesLoaded: false,
+    updatesLoading: false,
+    updateFilter: 'all',
     avatarModalOpen: false,
     stagedAvatarKey: null,
     avatarSaving: false,
@@ -449,6 +460,26 @@
       chatBtn.title = locked ? 'Sign in required for Chat Desk' : 'Switch to Chat Desk';
     }
 
+    const sidebarAccountGroup = el('sidebar-account-group');
+    if (sidebarAccountGroup) {
+      sidebarAccountGroup.hidden = !uiAuthed;
+    }
+
+    const updatesNavBtn = el('desk-updates-btn');
+    if (updatesNavBtn) {
+      updatesNavBtn.hidden = !uiAuthed;
+    }
+
+    const cmdUpdatesItem = el('cmd-item-updates');
+    if (cmdUpdatesItem) {
+      cmdUpdatesItem.hidden = !uiAuthed;
+    }
+
+    const updatesOpenAdminBtn = el('updates-open-admin-btn');
+    if (updatesOpenAdminBtn) {
+      updatesOpenAdminBtn.hidden = !uiAdmin;
+    }
+
     const adminNavBtn = el('desk-admin-btn');
     if (adminNavBtn) {
       adminNavBtn.hidden = !uiAdmin;
@@ -457,6 +488,10 @@
     const cmdAdminItem = el('cmd-item-admin');
     if (cmdAdminItem) {
       cmdAdminItem.hidden = !uiAdmin;
+    }
+
+    if (!uiAuthed && el('desk-updates-dot')) {
+      el('desk-updates-dot').hidden = true;
     }
 
     const topLoginBtn = el('topbar-login-btn');
@@ -727,6 +762,10 @@
       syncRedirectNotice();
     }
 
+    if (section === 'updates') {
+      loadUpdates().then(() => markUpdatesSeen());
+    }
+
     if (section === 'admin') {
       loadAdminDashboard();
     }
@@ -768,6 +807,7 @@
     const currentSection = router?.getCurrentSection?.() || '';
 
     if (state.authenticated) {
+      loadUpdates({ silent: currentSection !== 'updates' });
       const pending = consumePendingRoute();
       if (pending) {
         if (canAccessSection(pending.section)) {
@@ -777,6 +817,8 @@
         }
       } else if (currentSection === 'login') {
         router?.routeTo?.('chat', 'payoff', false);
+      } else if (currentSection === 'updates') {
+        markUpdatesSeen();
       } else if (currentSection === 'admin' && isAdmin()) {
         loadAdminDashboard();
       } else if (currentSection === 'admin' && !isAdmin()) {
@@ -833,6 +875,7 @@
       if (el('auth-login-password')) el('auth-login-password').value = '';
       syncLockAndTopbarUI();
       syncAuthViewShell();
+      loadUpdates({ silent: true });
 
       const pending = consumePendingRoute();
       const target = pending && canAccessSection(pending.section)
@@ -922,6 +965,7 @@
       syncAuthViewShell();
 
       if (state.authenticated) {
+        loadUpdates({ silent: true });
         const pending = consumePendingRoute();
         const defaultTarget = data.bootstrappedAdmin
           ? { desk: 'chat', section: 'admin' }
@@ -961,8 +1005,11 @@
     state.authenticated = false;
     state.user = null;
     state.adminData = null;
+    state.updates = [];
+    state.updatesLoaded = false;
     clearAuthHint();
     clearPendingRoute();
+    syncUpdatesUnreadDot();
     syncLockAndTopbarUI();
     syncAuthViewShell();
 
@@ -991,15 +1038,232 @@
     }).catch(() => {});
   }
 
-  // --- ADMIN CONTROL CENTER ---
+  // --- SITE UPDATES & ADMIN CONTROL CENTER ---
+  function getSeenUpdateId() {
+    try {
+      const n = Number(globalThis.localStorage?.getItem(UPDATES_SEEN_STORAGE_KEY) || 0);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function syncUpdatesUnreadDot() {
+    const dot = el('desk-updates-dot');
+    if (!dot) return;
+    if (!isAuthenticated() || !Array.isArray(state.updates) || state.updates.length === 0) {
+      dot.hidden = true;
+      return;
+    }
+    const maxId = state.updates.reduce((max, u) => Math.max(max, Number(u?.id || 0)), 0);
+    dot.hidden = !(maxId > getSeenUpdateId());
+  }
+
+  function markUpdatesSeen() {
+    if (!Array.isArray(state.updates) || state.updates.length === 0) return;
+    const maxId = state.updates.reduce((max, u) => Math.max(max, Number(u?.id || 0)), 0);
+    if (maxId > 0) {
+      try {
+        globalThis.localStorage?.setItem(UPDATES_SEEN_STORAGE_KEY, String(maxId));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    syncUpdatesUnreadDot();
+  }
+
+  function setUpdateAdminAlert(msg = '', tone = 'error') {
+    const alertEl = el('admin-update-alert');
+    if (!alertEl) return;
+    if (!msg) {
+      alertEl.hidden = true;
+      alertEl.textContent = '';
+      if (alertEl.dataset) delete alertEl.dataset.tone;
+      return;
+    }
+    if (alertEl.dataset) alertEl.dataset.tone = tone;
+    alertEl.hidden = false;
+    alertEl.textContent = msg;
+  }
+
+  function renderUpdatesFeed() {
+    const container = el('updates-feed-list');
+    if (!container) return;
+    const all = Array.isArray(state.updates) ? state.updates : [];
+    const filtered = state.updateFilter === 'all'
+      ? all
+      : all.filter(u => u.category === state.updateFilter);
+
+    if (state.updatesLoading && !all.length) {
+      container.innerHTML = '<div class="admin-empty-state">Loading workspace updates...</div>';
+      return;
+    }
+
+    if (!filtered.length) {
+      const msg = state.updateFilter === 'all'
+        ? 'No workspace updates have been published yet. New releases will appear here.'
+        : 'No updates match this category filter yet.';
+      container.innerHTML = `<div class="admin-empty-state">${escapeHtml(msg)}</div>`;
+      return;
+    }
+
+    container.innerHTML = filtered.map(u => {
+      const cat = UPDATE_CATEGORY_LABELS[u.category] ? u.category : 'feature';
+      const catLabel = UPDATE_CATEGORY_LABELS[cat] || 'Feature';
+      const authorName = u.authorName || 'Workspace Admin';
+      const authorAvatar = renderAvatarMarkup(u.authorAvatarKey, getInitials(authorName, ''), 'updates-author-avatar');
+      return `
+        <article class="updates-entry">
+          <div class="updates-entry-meta">
+            <div class="updates-badges">
+              ${u.isPinned ? '<span class="updates-pin-badge">Pinned</span>' : ''}
+              <span class="updates-cat-badge" data-category="${escapeHtml(cat)}">${escapeHtml(catLabel)}</span>
+              ${u.versionTag ? `<span class="updates-version-badge">${escapeHtml(u.versionTag)}</span>` : ''}
+            </div>
+            <span class="updates-date">${escapeHtml(formatRelativeOrDate(u.createdAt))}</span>
+          </div>
+          <h2 class="updates-entry-title">${escapeHtml(u.title)}</h2>
+          <p class="updates-entry-body">${escapeHtml(u.summary)}</p>
+          <div class="updates-entry-author">
+            ${authorAvatar}
+            <span>Published by ${escapeHtml(authorName)}</span>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  async function loadUpdates({ silent = false } = {}) {
+    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return [];
+    state.updatesLoading = true;
+    if (!silent && !state.updatesLoaded) renderUpdatesFeed();
+
+    try {
+      const res = await globalThis.fetch('/api/updates', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.updates)) {
+        return state.updates;
+      }
+      state.updates = data.updates;
+      state.updatesLoaded = true;
+      syncUpdatesUnreadDot();
+      const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+      if (!silent || activeSection === 'updates') {
+        renderUpdatesFeed();
+      }
+      return state.updates;
+    } catch {
+      return state.updates;
+    } finally {
+      state.updatesLoading = false;
+      const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+      if (!silent || activeSection === 'updates') renderUpdatesFeed();
+    }
+  }
+
+  function renderAdminUpdatesList() {
+    const listEl = el('admin-updates-list');
+    if (!listEl) return;
+    const updates = Array.isArray(state.adminData?.updates) ? state.adminData.updates : [];
+    if (!updates.length) {
+      listEl.innerHTML = '<div class="admin-empty-state">No site updates published yet. Use the form above to post your first release note.</div>';
+      return;
+    }
+    listEl.innerHTML = updates.map(u => {
+      const cat = UPDATE_CATEGORY_LABELS[u.category] ? u.category : 'feature';
+      const catLabel = UPDATE_CATEGORY_LABELS[cat] || 'Feature';
+      return `
+        <div class="admin-update-item">
+          <div class="admin-update-item-body">
+            <div class="updates-badges">
+              ${u.isPinned ? '<span class="updates-pin-badge">Pinned</span>' : ''}
+              <span class="updates-cat-badge" data-category="${escapeHtml(cat)}">${escapeHtml(catLabel)}</span>
+              ${u.versionTag ? `<span class="updates-version-badge">${escapeHtml(u.versionTag)}</span>` : ''}
+              <span class="admin-muted-label">${escapeHtml(formatRelativeOrDate(u.createdAt))}</span>
+            </div>
+            <h3>${escapeHtml(u.title)}</h3>
+            <p>${escapeHtml(u.summary)}</p>
+          </div>
+          <button class="btn btn-sm btn-ghost" type="button" data-admin-action="delete-update" data-update-id="${escapeHtml(u.id)}">Delete</button>
+        </div>`;
+    }).join('');
+  }
+
+  async function handleCreateUpdateSubmit(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    setUpdateAdminAlert('');
+
+    const title = String(el('admin-update-title')?.value || '').trim();
+    const versionTag = String(el('admin-update-version')?.value || '').trim();
+    const category = String(el('admin-update-category')?.value || 'feature').trim().toLowerCase();
+    const summary = String(el('admin-update-summary')?.value || '').trim();
+    const isPinned = Boolean(el('admin-update-pinned')?.checked);
+    const submitBtn = el('admin-publish-update-btn');
+
+    if (title.length < 3 || title.length > 140) {
+      setUpdateAdminAlert('Headline must be between 3 and 140 characters.');
+      el('admin-update-title')?.focus?.();
+      return;
+    }
+    if (summary.length < 10 || summary.length > 2000) {
+      setUpdateAdminAlert('Summary must be between 10 and 2000 characters.');
+      el('admin-update-summary')?.focus?.();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Publishing...';
+    }
+
+    try {
+      const res = await globalThis.fetch('/api/admin', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create-update',
+          title,
+          versionTag,
+          category,
+          summary,
+          isPinned,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.update) {
+        setUpdateAdminAlert(data.error || 'Unable to publish workspace update.');
+        return;
+      }
+
+      if (el('admin-update-title')) el('admin-update-title').value = '';
+      if (el('admin-update-version')) el('admin-update-version').value = '';
+      if (el('admin-update-summary')) el('admin-update-summary').value = '';
+      if (el('admin-update-pinned')) el('admin-update-pinned').checked = false;
+      setUpdateAdminAlert('Workspace update published for all signed-in team members.', 'success');
+      await Promise.all([loadAdminDashboard(), loadUpdates({ silent: false })]);
+    } catch {
+      setUpdateAdminAlert('Network error while publishing workspace update.');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Publish Update';
+      }
+    }
+  }
+
   function setAdminTab(tab) {
-    const next = ['analytics', 'invites', 'users'].includes(tab) ? tab : 'analytics';
+    const next = ['analytics', 'invites', 'users', 'updates'].includes(tab) ? tab : 'analytics';
     state.activeAdminTab = next;
 
     const tabs = {
       analytics: { btn: 'admin-tab-analytics', panel: 'admin-panel-analytics' },
       invites: { btn: 'admin-tab-invites', panel: 'admin-panel-invites' },
       users: { btn: 'admin-tab-users', panel: 'admin-panel-users' },
+      updates: { btn: 'admin-tab-updates', panel: 'admin-panel-updates' },
     };
 
     for (const [key, cfg] of Object.entries(tabs)) {
@@ -1243,6 +1507,7 @@
 
     if (el('admin-tab-invites-count')) el('admin-tab-invites-count').textContent = String(data.invites?.length || 0);
     if (el('admin-tab-users-count')) el('admin-tab-users-count').textContent = String(data.users?.length || 0);
+    if (el('admin-tab-updates-count')) el('admin-tab-updates-count').textContent = String(data.updates?.length || 0);
     if (el('admin-last-updated') && data.generatedAt) {
       el('admin-last-updated').textContent = 'Updated ' + formatRelativeOrDate(data.generatedAt);
     }
@@ -1253,6 +1518,7 @@
     renderRecentFeed(data.analytics?.recentEvents || []);
     renderInvitesTable();
     renderUsersTable();
+    renderAdminUpdatesList();
   }
 
   function buildInviteShareUrl(code) {
@@ -1391,6 +1657,32 @@
       } finally {
         target.disabled = false;
       }
+      return;
+    }
+
+    if (action === 'delete-update') {
+      const updateId = Number(target.dataset.updateId);
+      if (!updateId) return;
+      target.disabled = true;
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete-update', updateId }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          setUpdateAdminAlert(data.error || 'Could not remove workspace update.');
+        } else {
+          setUpdateAdminAlert('');
+        }
+        await Promise.all([loadAdminDashboard(), loadUpdates({ silent: false })]);
+      } catch {
+        setUpdateAdminAlert('Network error removing workspace update.');
+      } finally {
+        target.disabled = false;
+      }
     }
   }
 
@@ -1493,8 +1785,16 @@
     el('admin-tab-analytics')?.addEventListener('click', () => setAdminTab('analytics'));
     el('admin-tab-invites')?.addEventListener('click', () => setAdminTab('invites'));
     el('admin-tab-users')?.addEventListener('click', () => setAdminTab('users'));
+    el('admin-tab-updates')?.addEventListener('click', () => setAdminTab('updates'));
     el('admin-refresh-btn')?.addEventListener('click', loadAdminDashboard);
     el('admin-create-invite-form')?.addEventListener('submit', handleCreateInviteSubmit);
+    el('admin-create-update-form')?.addEventListener('submit', handleCreateUpdateSubmit);
+
+    el('updates-refresh-btn')?.addEventListener('click', () => loadUpdates().then(() => markUpdatesSeen()));
+    el('updates-open-admin-btn')?.addEventListener('click', () => {
+      setAdminTab('updates');
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
+    });
 
     el('admin-copy-invite-code')?.addEventListener('click', async () => {
       const code = el('admin-new-invite-banner')?.dataset?.code || el('admin-new-invite-code')?.textContent || '';
@@ -1521,11 +1821,19 @@
     });
 
     if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-      document.querySelectorAll('.admin-filter-pill').forEach(pill => {
+      document.querySelectorAll('#admin-panel-invites .admin-filter-pill').forEach(pill => {
         pill.addEventListener('click', () => {
           state.inviteFilter = pill.dataset.inviteFilter || 'all';
-          document.querySelectorAll('.admin-filter-pill').forEach(p => p.classList.toggle('active', p === pill));
+          document.querySelectorAll('#admin-panel-invites .admin-filter-pill').forEach(p => p.classList.toggle('active', p === pill));
           renderInvitesTable();
+        });
+      });
+
+      document.querySelectorAll('#updates-filter-pills .updates-filter-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          state.updateFilter = pill.dataset.updateFilter || 'all';
+          document.querySelectorAll('#updates-filter-pills .updates-filter-pill').forEach(p => p.classList.toggle('active', p === pill));
+          renderUpdatesFeed();
         });
       });
     }
@@ -1581,6 +1889,9 @@
     initSession,
     loadAdminDashboard,
     renderAdminDashboard,
+    loadUpdates,
+    renderUpdatesFeed,
+    markUpdatesSeen,
     trackEvent,
     logout,
     init,

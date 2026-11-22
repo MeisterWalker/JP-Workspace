@@ -716,8 +716,10 @@ test('Auth, Admin, API, and migration files contain zero em-dash characters', ()
     'api/_supabase.mjs',
     'api/auth.mjs',
     'api/admin.mjs',
+    'api/updates.mjs',
     'supabase/migrations/20261122000001_auth_invites_admin_analytics.sql',
     'supabase/migrations/20261122000002_profile_avatars.sql',
+    'supabase/migrations/20261122000003_site_updates.sql',
     'test/auth-admin.test.cjs',
   ];
   const emDashPattern = new RegExp(['\\u2014', '&' + 'mdash;', '&#' + '8212;', '&#x' + '2014;'].join('|'), 'i');
@@ -1037,4 +1039,288 @@ test('Client avatar hint restore, picker save, and reset to initials update DOM 
   assert.equal(els['topbar-avatar'].classList.contains('has-avatar-img'), false);
   assert.equal(els['topbar-avatar'].textContent, 'RA');
   assert.equal(JSON.parse(localStored['jp-workspace.auth-hint.v1']).avatarKey, null);
+});
+
+test('GET /api/updates requires signed-in session and returns pinned-first updates with author info', async () => {
+  const { createUpdatesHandler } = await import('../api/updates.mjs');
+
+  const handler = createUpdatesHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{
+          id: 'agent-1',
+          email: 'agent@example.com',
+          display_name: 'Riley Agent',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'fox',
+        }]);
+      }
+      if (target.includes('/rest/v1/site_updates')) {
+        return makeResponse(200, [
+          {
+            id: 1,
+            title: 'Older Regular Release',
+            summary: 'Introduced sidebar navigation layout across workspace pages.',
+            category: 'feature',
+            version_tag: 'v2.2',
+            is_pinned: false,
+            published_by: 'admin-1',
+            created_at: '2026-11-21T10:00:00.000Z',
+          },
+          {
+            id: 2,
+            title: 'Typeable Date Inputs Across All Notations',
+            summary: 'Type dates directly without waiting for a forced calendar popup.',
+            category: 'improvement',
+            version_tag: 'v2.3',
+            is_pinned: true,
+            published_by: 'admin-1',
+            created_at: '2026-11-20T10:00:00.000Z',
+          },
+        ]);
+      }
+      if (target.includes('/rest/v1/profiles?select=id,display_name,avatar_key')) {
+        return makeResponse(200, [
+          { id: 'admin-1', display_name: 'John Paul', avatar_key: 'compass' },
+        ]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Method check -> 405
+  const postRes = makeMockRes();
+  await handler(makeReq({ method: 'POST' }), postRes);
+  assert.equal(postRes.statusCode, 405);
+
+  // Anonymous -> 401
+  const anonRes = makeMockRes();
+  await handler(makeReq({ method: 'GET' }), anonRes);
+  assert.equal(anonRes.statusCode, 401);
+
+  // Signed-in agent -> 200 with pinned entry first and resolved author avatar
+  const okRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=valid-token' } }), okRes);
+  assert.equal(okRes.statusCode, 200);
+  const body = okRes.json();
+  assert.equal(body.updates.length, 2);
+  assert.equal(body.updates[0].id, 2);
+  assert.equal(body.updates[0].isPinned, true);
+  assert.equal(body.updates[0].authorName, 'John Paul');
+  assert.equal(body.updates[0].authorAvatarKey, 'compass');
+  assert.equal(body.updates[1].id, 1);
+});
+
+test('GET and POST /api/admin manage site_updates creation, listing, and deletion', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  let deletedIdSeen = null;
+
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.admin-1')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'JP Admin',
+          role: 'admin',
+          status: 'active',
+          avatar_key: 'robot',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?select=')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'JP Admin',
+          role: 'admin',
+          status: 'active',
+          avatar_key: 'robot',
+          created_at: '2026-11-20T00:00:00.000Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/invite_codes')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/tool_usage_events')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/site_updates') && (!init.method || init.method === 'GET')) {
+        return makeResponse(200, [{
+          id: 9,
+          title: 'Typeable Dates Release',
+          summary: 'All static and template date fields are now typeable directly.',
+          category: 'improvement',
+          version_tag: 'v2.3',
+          is_pinned: true,
+          published_by: 'admin-1',
+          created_at: '2026-11-22T00:00:00.000Z',
+        }]);
+      }
+      if (target.endsWith('/rest/v1/site_updates') && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        return makeResponse(201, [{
+          id: 10,
+          ...body,
+          created_at: '2026-11-22T12:00:00.000Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/site_updates?id=eq.') && init.method === 'DELETE') {
+        deletedIdSeen = Number(target.split('id=eq.')[1]);
+        return makeResponse(204, null);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // GET /api/admin includes updates and summary.totalUpdates
+  const getRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=valid-admin' } }), getRes);
+  assert.equal(getRes.statusCode, 200);
+  const getBody = getRes.json();
+  assert.equal(getBody.summary.totalUpdates, 1);
+  assert.equal(getBody.updates[0].title, 'Typeable Dates Release');
+  assert.equal(getBody.updates[0].authorAvatarKey, 'robot');
+
+  // Invalid create-update -> 400
+  const badRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'create-update', title: 'Hi', summary: 'Short', category: 'feature' },
+  }), badRes);
+  assert.equal(badRes.statusCode, 400);
+
+  // Valid create-update -> 201
+  const createRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: {
+      action: 'create-update',
+      title: 'Sidebar & Updates Hub',
+      summary: 'Navigation now sits in a collapsible left rail with an updates log.',
+      category: 'feature',
+      versionTag: 'v2.3',
+      isPinned: true,
+    },
+  }), createRes);
+  assert.equal(createRes.statusCode, 201);
+  assert.equal(createRes.json().update.id, 10);
+  assert.equal(createRes.json().update.isPinned, true);
+  assert.equal(createRes.json().update.authorName, 'JP Admin');
+
+  // Delete update -> 200
+  const delRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'delete-update', updateId: 10 },
+  }), delRes);
+  assert.equal(delRes.statusCode, 200);
+  assert.equal(deletedIdSeen, 10);
+});
+
+test('Updates tab stays hidden while signed out and loads feed + clears unread dot when signed in', async () => {
+  const vm = require('node:vm');
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '', dataset: {}, style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      contains: () => false,
+    };
+  };
+
+  [
+    'sidebar-account-group', 'desk-updates-btn', 'desk-updates-dot', 'cmd-item-updates',
+    'updates-open-admin-btn', 'updates-feed-list', 'desk-admin-btn', 'cmd-item-admin',
+    'topbar-login-btn', 'topbar-account-wrap', 'topbar-account-admin-btn',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {};
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    navigator: {},
+    localStorage: {
+      getItem: k => localStored[k] ?? null,
+      setItem: (k, v) => { localStored[k] = String(v); },
+      removeItem: k => { delete localStored[k]; },
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: { getElementById: id => els[id] || null, querySelectorAll: () => [], addEventListener() {} },
+    fetch: async url => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes('/api/updates') ? {
+        updates: [{
+          id: 5,
+          title: 'Typeable Dates Everywhere',
+          summary: 'Direct keyboard entry enabled across all notation and template dates.',
+          category: 'improvement',
+          versionTag: 'v2.3',
+          isPinned: true,
+          authorName: 'JP Admin',
+          authorAvatarKey: 'fox',
+          createdAt: '2026-11-22T10:00:00.000Z',
+        }],
+      } : {}),
+    }),
+    setTimeout: () => 0, clearTimeout() {}, module: { exports: {} },
+  };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(authJs, context);
+
+  // Anonymous: Updates route is blocked and sidebar links stay hidden
+  assert.equal(context.JPAuth.isPrivateSection('updates'), true);
+  assert.equal(context.JPAuth.canAccessSection('updates'), false);
+  assert.equal(els['sidebar-account-group'].hidden, true);
+  assert.equal(els['desk-updates-btn'].hidden, true);
+  assert.equal(els['cmd-item-updates'].hidden, true);
+
+  // Signed in as agent: Updates nav shows, loads feed with unread dot, markUpdatesSeen clears dot
+  context.JPAuth.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'agent-1', displayName: 'Riley Agent', email: 'riley@example.com', role: 'agent', status: 'active' },
+  });
+  assert.equal(context.JPAuth.canAccessSection('updates'), true);
+  assert.equal(els['sidebar-account-group'].hidden, false);
+  assert.equal(els['desk-updates-btn'].hidden, false);
+  assert.equal(els['cmd-item-updates'].hidden, false);
+  assert.equal(els['updates-open-admin-btn'].hidden, true);
+
+  await context.JPAuth.loadUpdates();
+  assert.equal(els['desk-updates-dot'].hidden, false);
+  assert.match(els['updates-feed-list'].innerHTML, /Typeable Dates Everywhere/);
+  assert.match(els['updates-feed-list'].innerHTML, /assets\/avatars\/fox\.png/);
+
+  context.JPAuth.markUpdatesSeen();
+  assert.equal(els['desk-updates-dot'].hidden, true);
+  assert.equal(localStored['jp-workspace.updates-seen.v1'], '5');
 });
