@@ -2513,6 +2513,27 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   assert.equal((html.match(/data-story-slide="/g) || []).length, 4, 'Ticket deck must contain all 4 story slide cards');
   assert.equal((html.match(/data-story-next="/g) || []).length, 4, 'Ticket deck must contain all 4 next-chapter pill CTAs');
   assert.match(style, /\.story-ticket-spine-title\s*\{[^}]*writing-mode:\s*vertical-rl;/s);
+  assert.doesNotMatch(style, /\.home-story-body\s+p\s*\{/, 'Unscoped .home-story-body p must not override story ticket details');
+  assert.match(style, /\.home-story-body\s*>\s*p\s*\{/);
+  assert.match(style, /\.home-story-body\s*>\s*p\.story-lead\s*\{/);
+  assert.match(style, /\.story-ticket\s+\.story-ticket-detail\s*\{[^}]*color:\s*var\(--ticket-muted\);/s);
+  assert.match(style, /\.story-ticket-2\s*\{[^}]*--ticket-muted:\s*var\(--accent-text\);[^}]*--ticket-pill-ink:\s*var\(--accent-text\);/s);
+
+  const ticketCoralLight = style.match(/:root\[data-palette="default"\]\s+\.story-ticket-2\s*\{[^}]*background:\s*(#[a-f0-9]{6})/i);
+  const ticketCoralDark = style.match(/:root\[data-theme="dark"\]\[data-palette="default"\]\s+\.story-ticket-2\s*\{[^}]*background:\s*(#[a-f0-9]{6})/i);
+  assert.ok(ticketCoralLight && ticketCoralLight[1], 'Default light Coral rule must set accessible Card 2 hex background');
+  assert.ok(ticketCoralDark && ticketCoralDark[1], 'Default dark Coral rule must set accessible Card 2 hex background');
+  const ticketLum = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return ch[0] * 0.2126 + ch[1] * 0.7152 + ch[2] * 0.0722;
+  };
+  const ticketContrast = (a, b) => {
+    const x = ticketLum(a), y = ticketLum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  assert.ok(ticketContrast(ticketCoralLight[1], '#ffffff') >= 4.5, 'Light Coral Card 2 must meet WCAG AA 4.5:1 against white text');
+  assert.ok(ticketContrast(ticketCoralDark[1], '#ffffff') >= 4.5, 'Dark Coral Card 2 must meet WCAG AA 4.5:1 against white text');
   assert.doesNotMatch(html, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
   assert.match(html, /<div id="boot-progress-fill" class="boot-progress-fill" data-stage="0">/);
   assert.doesNotMatch(html, /<div id="boot-progress-fill"[^>]*style=/);

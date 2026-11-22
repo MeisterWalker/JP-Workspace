@@ -3853,10 +3853,34 @@ select.is-field-guided {
   background: var(--accent);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--accent-text);
-  --ticket-muted: rgba(255, 255, 255, 0.9);
-  --ticket-pill-bg: rgba(255, 255, 255, 0.2);
-  --ticket-pill-ink: #ffffff;
-  --ticket-cta-hover: rgba(255, 255, 255, 0.2);
+  --ticket-muted: var(--accent-text);
+  --ticket-pill-bg: rgba(0, 0, 0, 0.2);
+  --ticket-pill-ink: var(--accent-text);
+  --ticket-cta-hover: rgba(255, 255, 255, 0.16);
+}
+
+:root:not([data-palette]) .story-ticket-2,
+:root[data-palette="default"] .story-ticket-2 {
+  background: #c93a1c;
+}
+
+:root[data-theme="dark"]:not([data-palette]) .story-ticket-2,
+:root[data-theme="dark"][data-palette="default"] .story-ticket-2 {
+  background: #bf3619;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+:root[data-theme="dark"][data-palette="pink"] .story-ticket-2,
+:root[data-theme="dark"][data-palette="ocean"] .story-ticket-2,
+:root[data-theme="dark"][data-palette="emerald"] .story-ticket-2,
+:root[data-theme="dark"][data-palette="violet"] .story-ticket-2 {
+  border-color: rgba(0, 0, 0, 0.16);
+  --ticket-pill-bg: rgba(255, 255, 255, 0.32);
+  --ticket-cta-hover: rgba(0, 0, 0, 0.1);
+}
+
+.story-ticket-2 .story-ticket-cta:focus-visible {
+  outline-color: var(--accent-text);
 }
 
 .story-ticket-3 {
@@ -3933,7 +3957,7 @@ select.is-field-guided {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
-  opacity: 0.82;
+  opacity: 0.92;
   color: inherit;
 }
 
@@ -3979,7 +4003,7 @@ select.is-field-guided {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  opacity: 0.82;
+  color: var(--ticket-muted);
 }
 
 .story-ticket-metric {
@@ -4002,9 +4026,9 @@ select.is-field-guided {
   text-wrap: balance;
 }
 
-.story-ticket-detail {
+.story-ticket .story-ticket-detail {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.58;
   max-width: 52ch;
   color: var(--ticket-muted);
@@ -4073,17 +4097,17 @@ select.is-field-guided {
   gap: 16px;
 }
 
-.story-lead {
-  font-size: 15px;
-  line-height: 1.85;
-  color: var(--text-primary);
-}
-
-.home-story-body p {
+.home-story-body > p {
   font-size: 13.5px;
   line-height: 1.85;
   color: var(--text-secondary);
   margin: 0;
+}
+
+.home-story-body > p.story-lead {
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--text-primary);
 }
 
 .story-signature {
