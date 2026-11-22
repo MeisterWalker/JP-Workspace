@@ -10921,6 +10921,35 @@ updatePayroll(true);
     return String(hash >>> 0) + ':' + text.length;
   }
 
+  const authSeen = new Map();
+  const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
+
+  async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
+    if (!available || !globalThis.JPAuth?.trackEvent) return;
+    if (!/^[a-z0-9-]{2,48}$/.test(String(toolKey || ''))) return;
+    const now = Date.now();
+    let dedupeKey = `${eventType}:${toolKey}:${noteId || ''}`;
+    if (text) {
+      try {
+        dedupeKey += ':' + await fingerprint(text);
+      } catch {
+        dedupeKey += ':raw';
+      }
+    }
+    if (authSeen.has(dedupeKey) && now - authSeen.get(dedupeKey) < 15000) return;
+    authSeen.set(dedupeKey, now);
+    if (authSeen.size > 200) authSeen.delete(authSeen.keys().next().value);
+
+    const desk = PHONE_TRACK_TOOLS.has(toolKey) ? 'phone' : 'chat';
+    globalThis.JPAuth.trackEvent({
+      eventType,
+      desk,
+      toolKey,
+      noteId,
+      eventId: fixedEventId || uuid(),
+    });
+  }
+
   globalThis.JPUsage = {
     setTool(tool) {
       const next = tools.includes(tool) ? tool : null;
@@ -10930,6 +10959,7 @@ updatePayroll(true);
       if (available) tick();
     },
     async trackCopy(tool, text) {
+      forwardAuthUsageEvent('tool_use', tool, text || '');
       if (!available || !tools.includes(tool) || !text) return;
       let signature;
       try { signature = await fingerprint(text); } catch { return; }
@@ -10943,7 +10973,9 @@ updatePayroll(true);
       tick();
     },
     async trackNoteCopy(noteId, text) {
-      if (!available || !VALID_NOTE_ID_RE.test(String(noteId || '')) || !text) return;
+      if (!VALID_NOTE_ID_RE.test(String(noteId || '')) || !text) return;
+      forwardAuthUsageEvent('note_use', 'epic-notes', text, noteId);
+      if (!available) return;
       let signature;
       try { signature = await fingerprint(text); } catch { return; }
       const key = 'note:' + noteId + ':' + signature, now = Date.now();
@@ -11925,6 +11957,8 @@ function showSection(section) {
   const isAbout = section === 'about';
   const isBank = section === 'bank';
   const isBankDir = section === 'bank-directory';
+  const isLogin = section === 'login';
+  const isAdmin = section === 'admin';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
   const isFormatter = section === 'formatter';
@@ -11939,6 +11973,8 @@ function showSection(section) {
   if ($('aboutview')) $('aboutview').hidden = !isAbout;
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
+  if ($('authview')) $('authview').hidden = !isLogin;
+  if ($('adminview')) $('adminview').hidden = !isAdmin;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
@@ -11949,7 +11985,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir) {
+  if (isHome || isAbout || isBank || isBankDir || isLogin || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -11988,6 +12024,8 @@ function showSection(section) {
     about: 'About JP',
     bank: 'Bank Lookup (mock)',
     'bank-directory': 'Bank Customer Service Directory',
+    login: 'Sign In & Invite Registration',
+    admin: 'Admin Control Center',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
     formatter: 'Five9 Chat Formatter',
@@ -12008,6 +12046,18 @@ function showSection(section) {
 }
 
 function routeTo(desk, section, pushHash = true) {
+  const auth = globalThis.JPAuth;
+  const authEnforced = Boolean(auth && typeof auth.isAuthEnforced === 'function' && auth.isAuthEnforced());
+  if (authEnforced && !auth.canAccessSection(section)) {
+    if (!auth.isAuthenticated()) {
+      auth.setPendingRoute(desk, section);
+      const deferHashPush = !pushHash && !auth.isSessionResolved?.();
+      return routeTo(currentDesk, 'login', deferHashPush ? false : pushHash);
+    }
+    auth.showAccessNotice?.('Admin Control Center is restricted to the workspace administrator.');
+    return routeTo(currentDesk, 'home', pushHash);
+  }
+
   if ($('desk-bank-btn')) {
     $('desk-bank-btn').classList.toggle('active', section === 'bank');
     $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
@@ -12020,10 +12070,16 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory') {
+  if ($('desk-admin-btn')) {
+    $('desk-admin-btn').classList.toggle('active', section === 'admin');
+    $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
+  }
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'login' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
+    const isLogin = section === 'login';
+    const isAdmin = section === 'admin';
     currentSection = section;
     showSection(section);
 
@@ -12046,13 +12102,37 @@ function routeTo(desk, section, pushHash = true) {
           ? 'About JP \u2022 John Paul Lacaron & Story'
           : isBankDir
             ? 'Bank Directory \u2022 Bank Customer Service Directory'
-            : 'Bank Lookup \u2022 Mock historical data';
+            : isLogin
+              ? 'Access Gate \u2022 Sign In or Redeem Invite'
+              : isAdmin
+                ? 'Admin \u2022 Invites, Users & Tool Analytics'
+                : 'Bank Lookup \u2022 Mock historical data';
     }
     if ($('status-current-desk')) {
-      $('status-current-desk').textContent = isHome ? 'Home' : isAbout ? 'About JP' : isBankDir ? 'Bank Directory' : 'Bank Lookup';
+      $('status-current-desk').textContent = isHome
+        ? 'Home'
+        : isAbout
+          ? 'About JP'
+          : isBankDir
+            ? 'Bank Directory'
+            : isLogin
+              ? 'Account Access'
+              : isAdmin
+                ? 'Admin'
+                : 'Bank Lookup';
     }
     if ($('status-current-tool')) {
-      $('status-current-tool').textContent = isHome ? 'Overview' : isAbout ? 'John Paul Lacaron' : isBankDir ? 'Bank Customer Service Directory' : 'Mock historical data';
+      $('status-current-tool').textContent = isHome
+        ? 'Overview'
+        : isAbout
+          ? 'John Paul Lacaron'
+          : isBankDir
+            ? 'Bank Customer Service Directory'
+            : isLogin
+              ? 'Sign In & Invite Registration'
+              : isAdmin
+                ? 'Admin Control Center'
+                : 'Mock historical data';
     }
 
     if (isAbout) {
@@ -12063,10 +12143,21 @@ function routeTo(desk, section, pushHash = true) {
       }
     }
 
-    const hash = isHome ? '#home' : isAbout ? '#about-jp' : isBankDir ? '#bank-directory' : '#bank-lookup';
+    const hash = isHome
+      ? '#home'
+      : isAbout
+        ? '#about-jp'
+        : isBankDir
+          ? '#bank-directory'
+          : isLogin
+            ? '#login'
+            : isAdmin
+              ? '#admin'
+              : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
+    globalThis.JPAuth?.onViewShown?.(section);
     if (globalThis.window?.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -12093,15 +12184,21 @@ function routeTo(desk, section, pushHash = true) {
   if (pushHash && globalThis.location && location.hash !== hash) {
     history.pushState(null, '', hash);
   }
+  globalThis.JPAuth?.onViewShown?.(section);
   if (globalThis.window?.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function restoreRoute() {
-  const hash = globalThis.location?.hash || '';
+  const rawHash = globalThis.location?.hash || '';
+  const hash = rawHash.split('?')[0];
   if (hash === '#bank-lookup') {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
+  } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
+    routeTo(currentDesk, 'login', false);
+  } else if (hash === '#admin') {
+    routeTo(currentDesk, 'admin', false);
   } else if (hash === '#about-jp' || hash === '#about-me' || hash === '#about' || hash === '#why-built' || hash === '#story-details' || hash === '#creator') {
     routeTo(currentDesk, 'about', false);
     if (hash === '#why-built' || hash === '#story-details') {
@@ -12450,6 +12547,8 @@ function executeCommand(action) {
   switch (action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
+    case 'open-login': routeTo(currentDesk, 'login'); break;
+    case 'open-admin': routeTo(currentDesk, 'admin'); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;
     case 'open-about': routeTo(currentDesk, 'about'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
@@ -13858,10 +13957,20 @@ function initHomeExperience() {
   initHomeReveals();
 }
 
+// Expose shared references & initialize Auth Controller
+globalThis.availableEpicNotes = availableEpicNotes;
+globalThis.JPWorkspaceRouter = {
+  routeTo,
+  restoreRoute,
+  getCurrentDesk: () => currentDesk,
+  getCurrentSection: () => currentSection,
+};
+
 // Restore Route on Init
 restoreRoute();
 restoreChatSlots();
 initHomeExperience();
+globalThis.JPAuth?.init?.();
 runWorkspaceBootSequence({ force: false });
 
 if (typeof module !== 'undefined' && module.exports) {

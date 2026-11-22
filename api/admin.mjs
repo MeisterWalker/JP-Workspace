@@ -1,0 +1,535 @@
+import { randomBytes } from 'node:crypto';
+import {
+  checkSameOrigin,
+  getSessionContext,
+  readJsonBody,
+  sanitizeProfile,
+  sendJson,
+  supabaseRequest,
+} from './_supabase.mjs';
+
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ALLOWED_ADMIN_ACTIONS = new Set(['create-invite', 'revoke-invite', 'update-user-status']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function generateInviteCode(randomBytesFn = randomBytes) {
+  const bytes = randomBytesFn(12);
+  let chars = '';
+  for (let i = 0; i < 12; i += 1) {
+    chars += INVITE_ALPHABET[bytes[i] & 31];
+  }
+  return `JPW-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+
+async function readRedisToolTotals(env = process.env, fetchImpl = globalThis.fetch) {
+  const url = env?.UPSTASH_REDIS_REST_URL || env?.KV_REST_API_URL;
+  const token = env?.UPSTASH_REDIS_REST_TOKEN || env?.KV_REST_API_TOKEN;
+  if (!url || !token) return null;
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.upstash.io')) {
+      return null;
+    }
+    const prefix = env?.VERCEL_ENV === 'preview' ? 'jp:{workspace-preview}:usage:v1' : 'jp:{workspace}:usage:v1';
+    const base = parsed.href.replace(/\/$/, '');
+    const res = await fetchImpl(base, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['HGETALL', `${prefix}:counts`]),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const arr = Array.isArray(json?.result) ? json.result : [];
+    const tools = {};
+    let totalUses = 0;
+    for (let i = 0; i < arr.length; i += 2) {
+      const k = String(arr[i] || '');
+      const v = Number(arr[i + 1] || 0);
+      if (k && Number.isFinite(v) && v >= 0) {
+        tools[k] = v;
+        totalUses += v;
+      }
+    }
+    return { totalUses, tools };
+  } catch {
+    return null;
+  }
+}
+
+export function buildAdminDashboardPayload({
+  profiles = [],
+  invites = [],
+  events = [],
+  redisTotals = null,
+  now = new Date(),
+} = {}) {
+  const nowMs = now.getTime();
+  const cutoff30dMs = nowMs - 30 * 86400000;
+
+  const inviteById = new Map();
+  for (const inv of invites) {
+    inviteById.set(inv.id, inv);
+  }
+
+  const profileById = new Map();
+  for (const p of profiles) {
+    profileById.set(p.id, p);
+  }
+
+  const recentFilteredEvents = events.filter(ev => {
+    const ts = new Date(ev.created_at).getTime();
+    return Number.isFinite(ts) && ts >= cutoff30dMs;
+  });
+
+  const userEventStats = new Map();
+  const toolGroups = new Map();
+  const noteGroups = new Map();
+  const deskBreakdown = { chat: 0, phone: 0, bank: 0, overview: 0 };
+
+  const dayMap = new Map();
+  for (let offset = 13; offset >= 0; offset -= 1) {
+    const dayDate = new Date(nowMs - offset * 86400000).toISOString().slice(0, 10);
+    dayMap.set(dayDate, 0);
+  }
+
+  let totalToolUses30d = 0;
+  let totalNoteUses30d = 0;
+
+  for (const ev of recentFilteredEvents) {
+    const isToolOrNote = ev.event_type === 'tool_use' || ev.event_type === 'note_use';
+
+    if (ev.user_id) {
+      if (!userEventStats.has(ev.user_id)) {
+        userEventStats.set(ev.user_id, { total: 0, toolUses: 0, noteUses: 0, lastEventAt: null });
+      }
+      const uStat = userEventStats.get(ev.user_id);
+      if (isToolOrNote) {
+        uStat.total += 1;
+        if (ev.event_type === 'tool_use') uStat.toolUses += 1;
+        if (ev.event_type === 'note_use') uStat.noteUses += 1;
+      }
+      if (!uStat.lastEventAt || ev.created_at > uStat.lastEventAt) {
+        uStat.lastEventAt = ev.created_at;
+      }
+    }
+
+    if (!isToolOrNote) continue;
+
+    totalToolUses30d += 1;
+    if (ev.event_type === 'note_use') {
+      totalNoteUses30d += 1;
+    }
+
+    if (Object.hasOwn(deskBreakdown, ev.desk)) {
+      deskBreakdown[ev.desk] += 1;
+    }
+
+    const dayKey = String(ev.created_at || '').slice(0, 10);
+    if (dayMap.has(dayKey)) {
+      dayMap.set(dayKey, dayMap.get(dayKey) + 1);
+    }
+
+    const toolKey = String(ev.tool_key || 'unknown');
+    if (!toolGroups.has(toolKey)) {
+      toolGroups.set(toolKey, {
+        toolKey,
+        desk: ev.desk || 'chat',
+        count: 0,
+        users: new Set(),
+      });
+    }
+    const tg = toolGroups.get(toolKey);
+    tg.count += 1;
+    if (ev.user_id) tg.users.add(ev.user_id);
+
+    if (ev.event_type === 'note_use' && ev.note_id) {
+      if (!noteGroups.has(ev.note_id)) {
+        noteGroups.set(ev.note_id, {
+          noteId: ev.note_id,
+          count: 0,
+          users: new Set(),
+        });
+      }
+      const ng = noteGroups.get(ev.note_id);
+      ng.count += 1;
+      if (ev.user_id) ng.users.add(ev.user_id);
+    }
+  }
+
+  const tools = Array.from(toolGroups.values())
+    .map(g => ({
+      toolKey: g.toolKey,
+      desk: g.desk,
+      count: g.count,
+      uniqueUsers: g.users.size,
+      sharePct: totalToolUses30d > 0 ? Math.round((g.count / totalToolUses30d) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.toolKey.localeCompare(b.toolKey));
+
+  const topNotes = Array.from(noteGroups.values())
+    .map(n => ({
+      noteId: n.noteId,
+      count: n.count,
+      uniqueUsers: n.users.size,
+    }))
+    .sort((a, b) => b.count - a.count || a.noteId.localeCompare(b.noteId))
+    .slice(0, 15);
+
+  const dailyTrend = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }));
+
+  const mappedInvites = [...invites]
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .map(inv => {
+      const expiresMs = inv.expires_at ? new Date(inv.expires_at).getTime() : NaN;
+      const isExpired = inv.status === 'active' && Number.isFinite(expiresMs) && expiresMs <= nowMs;
+      return {
+        id: inv.id,
+        code: inv.code,
+        label: inv.label || '',
+        status: inv.status,
+        effectiveStatus: isExpired ? 'expired' : inv.status,
+        createdBy: inv.created_by || null,
+        usedBy: inv.used_by || null,
+        usedByEmail: inv.used_by_email || null,
+        expiresAt: inv.expires_at || null,
+        usedAt: inv.used_at || null,
+        revokedAt: inv.revoked_at || null,
+        createdAt: inv.created_at || null,
+      };
+    });
+
+  const mappedUsers = [...profiles]
+    .sort((a, b) => {
+      if (a.role === 'admin' && b.role !== 'admin') return -1;
+      if (b.role === 'admin' && a.role !== 'admin') return 1;
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    })
+    .map(p => {
+      const inv = p.invite_code_id ? inviteById.get(p.invite_code_id) : null;
+      const uStat = userEventStats.get(p.id) || { total: 0, toolUses: 0, noteUses: 0, lastEventAt: null };
+      return {
+        id: p.id,
+        email: p.email,
+        displayName: p.display_name,
+        role: p.role,
+        status: p.status,
+        inviteCode: inv?.code || null,
+        inviteLabel: inv?.label || '',
+        events30d: uStat.total,
+        toolUses30d: uStat.toolUses,
+        noteUses30d: uStat.noteUses,
+        lastActiveAt: uStat.lastEventAt || p.last_sign_in_at || null,
+        lastSignInAt: p.last_sign_in_at || null,
+        createdAt: p.created_at || null,
+      };
+    });
+
+  const recentEvents = [...recentFilteredEvents]
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .slice(0, 20)
+    .map(ev => {
+      const prof = ev.user_id ? profileById.get(ev.user_id) : null;
+      return {
+        id: ev.id,
+        userId: ev.user_id || null,
+        displayName: prof?.display_name || prof?.email || 'Agent',
+        desk: ev.desk,
+        toolKey: ev.tool_key,
+        noteId: ev.note_id || null,
+        eventType: ev.event_type,
+        createdAt: ev.created_at,
+      };
+    });
+
+  const summary = {
+    totalUsers: mappedUsers.length,
+    activeUsers: mappedUsers.filter(u => u.status === 'active').length,
+    suspendedUsers: mappedUsers.filter(u => u.status === 'suspended').length,
+    activeInvites: mappedInvites.filter(i => i.effectiveStatus === 'active').length,
+    usedInvites: mappedInvites.filter(i => i.effectiveStatus === 'used').length,
+    revokedInvites: mappedInvites.filter(i => i.effectiveStatus === 'revoked').length,
+    expiredInvites: mappedInvites.filter(i => i.effectiveStatus === 'expired').length,
+    totalToolUses30d,
+    totalNoteUses30d,
+    topToolKey: tools[0]?.toolKey || null,
+    topToolCount: tools[0]?.count || 0,
+    topToolSharePct: tools[0]?.sharePct || 0,
+  };
+
+  return {
+    summary,
+    users: mappedUsers,
+    invites: mappedInvites,
+    analytics: {
+      tools,
+      topNotes,
+      deskBreakdown,
+      dailyTrend,
+      recentEvents,
+    },
+    redisTotals,
+    generatedAt: now.toISOString(),
+  };
+}
+
+export function createAdminHandler({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  randomBytesFn = randomBytes,
+} = {}) {
+  return async function handler(req, res) {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      return sendJson(res, 405, { error: 'Method not allowed.' });
+    }
+
+    if (req.method === 'POST' && !checkSameOrigin(req)) {
+      return sendJson(res, 403, { error: 'Origin not allowed.' });
+    }
+
+    let session;
+    try {
+      session = await getSessionContext(req, res, { env, fetchImpl });
+    } catch {
+      return sendJson(res, 503, { error: 'Admin service is temporarily unavailable.' });
+    }
+
+    if (!session.configured) {
+      return sendJson(res, 503, { configured: false, error: 'Supabase is not configured yet.' });
+    }
+    if (!session.authenticated || !session.user) {
+      return sendJson(res, 401, { error: 'Authentication required.' });
+    }
+    if (session.user.role !== 'admin') {
+      return sendJson(res, 403, { error: 'Administrator access required.' });
+    }
+
+    const { config } = session;
+
+    try {
+      if (req.method === 'GET') {
+        const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
+
+        const [profilesRes, invitesRes, eventsRes, redisTotals] = await Promise.all([
+          supabaseRequest(
+            config,
+            '/rest/v1/profiles?select=id,email,display_name,role,status,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ),
+          supabaseRequest(
+            config,
+            '/rest/v1/invite_codes?select=id,code,label,status,created_by,used_by,used_by_email,expires_at,used_at,revoked_at,created_at&order=created_at.desc&limit=200',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ),
+          supabaseRequest(
+            config,
+            `/rest/v1/tool_usage_events?select=id,user_id,event_type,desk,tool_key,note_id,created_at&created_at=gte.${encodeURIComponent(cutoffIso)}&order=created_at.desc&limit=5000`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ),
+          readRedisToolTotals(env, fetchImpl),
+        ]);
+
+        if (!profilesRes.ok || !invitesRes.ok || !eventsRes.ok) {
+          return sendJson(res, 503, { error: 'Could not load admin dashboard metrics.' });
+        }
+
+        const payload = buildAdminDashboardPayload({
+          profiles: Array.isArray(profilesRes.data) ? profilesRes.data : [],
+          invites: Array.isArray(invitesRes.data) ? invitesRes.data : [],
+          events: Array.isArray(eventsRes.data) ? eventsRes.data : [],
+          redisTotals,
+        });
+
+        return sendJson(res, 200, payload);
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, 4096);
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid request body.' });
+      }
+
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return sendJson(res, 400, { error: 'Invalid request payload.' });
+      }
+
+      const action = String(body.action || '');
+      if (!ALLOWED_ADMIN_ACTIONS.has(action)) {
+        return sendJson(res, 400, { error: 'Unknown admin action.' });
+      }
+
+      if (action === 'create-invite') {
+        const label = String(body.label || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+        const rawDays = body.expiresInDays;
+        let expiresInDays = null;
+        if (rawDays !== null && rawDays !== undefined && rawDays !== '') {
+          expiresInDays = Number(rawDays);
+          if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365) {
+            return sendJson(res, 400, { error: 'Expiration must be blank or between 1 and 365 days.' });
+          }
+        }
+
+        const expiresAt = expiresInDays
+          ? new Date(Date.now() + expiresInDays * 86400000).toISOString()
+          : null;
+
+        let createdInvite = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const code = generateInviteCode(randomBytesFn);
+          const insertRes = await supabaseRequest(config, '/rest/v1/invite_codes', {
+            method: 'POST',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: {
+              code,
+              label,
+              status: 'active',
+              created_by: session.user.id,
+              expires_at: expiresAt,
+            },
+          }, fetchImpl);
+
+          if (insertRes.ok && Array.isArray(insertRes.data) && insertRes.data[0]) {
+            createdInvite = insertRes.data[0];
+            break;
+          }
+          lastErr = insertRes;
+          if (insertRes.status !== 409) break;
+        }
+
+        if (!createdInvite) {
+          return sendJson(res, 503, { error: lastErr?.data?.message || 'Unable to generate invite code.' });
+        }
+
+        return sendJson(res, 201, {
+          invite: {
+            id: createdInvite.id,
+            code: createdInvite.code,
+            label: createdInvite.label || '',
+            status: createdInvite.status,
+            effectiveStatus: createdInvite.status,
+            expiresAt: createdInvite.expires_at || null,
+            createdAt: createdInvite.created_at || null,
+          },
+        });
+      }
+
+      if (action === 'revoke-invite') {
+        const inviteId = Number(body.inviteId);
+        if (!Number.isInteger(inviteId) || inviteId <= 0) {
+          return sendJson(res, 400, { error: 'Valid invite ID is required.' });
+        }
+
+        const revokeRes = await supabaseRequest(
+          config,
+          `/rest/v1/invite_codes?id=eq.${encodeURIComponent(inviteId)}&status=eq.active`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: {
+              status: 'revoked',
+              revoked_at: new Date().toISOString(),
+            },
+          },
+          fetchImpl
+        );
+
+        if (!revokeRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to revoke invite code.' });
+        }
+
+        const updated = Array.isArray(revokeRes.data) ? revokeRes.data[0] : null;
+        if (!updated) {
+          return sendJson(res, 404, { error: 'Active invite code not found.' });
+        }
+
+        return sendJson(res, 200, {
+          invite: {
+            id: updated.id,
+            code: updated.code,
+            status: updated.status,
+            effectiveStatus: updated.status,
+            revokedAt: updated.revoked_at || null,
+          },
+        });
+      }
+
+      if (action === 'update-user-status') {
+        const userId = String(body.userId || '').trim();
+        const status = String(body.status || '');
+
+        if (!UUID_RE.test(userId) || (status !== 'active' && status !== 'suspended')) {
+          return sendJson(res, 400, { error: 'Valid user ID and status are required.' });
+        }
+        if (userId === session.user.id) {
+          return sendJson(res, 400, { error: 'Cannot modify status of the administrator account.' });
+        }
+
+        const targetRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,invite_code_id,last_sign_in_at,created_at&limit=1`,
+          { method: 'GET', keyType: 'secret' },
+          fetchImpl
+        );
+        const target = Array.isArray(targetRes.data) ? targetRes.data[0] : null;
+        if (!target) {
+          return sendJson(res, 404, { error: 'User profile not found.' });
+        }
+        if (target.role === 'admin') {
+          return sendJson(res, 400, { error: 'Cannot suspend or modify an administrator account.' });
+        }
+
+        const updateProfileRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: { status },
+          },
+          fetchImpl
+        );
+
+        const updatedProfile = Array.isArray(updateProfileRes.data) ? updateProfileRes.data[0] : null;
+        if (!updateProfileRes.ok || !updatedProfile) {
+          return sendJson(res, 503, { error: 'Unable to update user status.' });
+        }
+
+        await supabaseRequest(
+          config,
+          `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+          {
+            method: 'PUT',
+            keyType: 'secret',
+            body: {
+              ban_duration: status === 'suspended' ? '876000h' : 'none',
+            },
+          },
+          fetchImpl
+        );
+
+        return sendJson(res, 200, {
+          user: sanitizeProfile(updatedProfile),
+        });
+      }
+    } catch {
+      return sendJson(res, 503, { error: 'Admin operation failed.' });
+    }
+
+    return sendJson(res, 400, { error: 'Unsupported admin action.' });
+  };
+}
+
+export default createAdminHandler();

@@ -55,6 +55,7 @@
   </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bank-lookup.css">
+  <link rel="stylesheet" href="auth-admin.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
@@ -146,10 +147,12 @@
         <button id="desk-phone-btn" class="desk-btn" type="button" aria-pressed="false" title="Switch to Phone Desk">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           <span>Phone Desk</span>
+          <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </button>
         <button id="desk-chat-btn" class="desk-btn active" type="button" aria-pressed="true" title="Switch to Chat Desk">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span>Chat Desk</span>
+          <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </button>
         <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Lookup (mock data)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
@@ -162,6 +165,10 @@
         <button id="desk-about-btn" class="desk-btn desk-btn-highlight" type="button" aria-pressed="false" aria-label="About JP" title="About John Paul Lacaron &amp; Story">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span>About JP</span>
+        </button>
+        <button id="desk-admin-btn" class="desk-btn desk-btn-admin" type="button" aria-pressed="false" aria-label="Admin Control Center" title="Admin Control Center (Invites, Users &amp; Tool Analytics)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Admin</span>
         </button>
       </nav>
     </div>
@@ -232,6 +239,33 @@
         <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         <span id="theme-label" class="theme-toggle-label">Day Mode</span>
       </button>
+
+      <div class="auth-topbar-area" id="auth-topbar-area">
+        <button id="topbar-login-btn" class="topbar-login-btn" type="button" title="Sign in or redeem invitation code">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          <span>Sign In</span>
+        </button>
+
+        <div id="topbar-account-wrap" class="topbar-account-wrap" hidden>
+          <button id="topbar-account-btn" class="topbar-account-btn" type="button" aria-expanded="false" aria-controls="topbar-account-popover" aria-label="Account menu">
+            <span id="topbar-avatar" class="topbar-avatar" aria-hidden="true">JP</span>
+            <span id="topbar-account-name" class="topbar-account-name">Account</span>
+            <span id="topbar-role-tag" class="topbar-role-tag">Agent</span>
+          </button>
+
+          <div id="topbar-account-popover" class="topbar-account-popover" role="group" aria-label="Signed in account" hidden>
+            <div class="account-popover-header">
+              <span id="account-popover-name" class="account-popover-name">Workspace User</span>
+              <span id="account-popover-email" class="account-popover-email">user@example.com</span>
+              <span id="account-popover-role" class="auth-field-hint">Operations Agent</span>
+            </div>
+            <div class="account-popover-actions">
+              <button id="topbar-account-admin-btn" class="btn btn-sm btn-ghost" type="button" hidden>Open Admin Dashboard</button>
+              <button id="topbar-logout-btn" class="btn btn-sm btn-ghost" type="button">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -4794,6 +4828,341 @@
         </div>
       </div>
     </section>
+
+    <!-- ====================================================================
+         VIEW 7: Split-Screen Login & Invite Registration (#authview)
+         ==================================================================== -->
+    <section id="authview" class="workspace-panel auth-panel" aria-labelledby="auth-hero-title" hidden>
+      <div class="auth-split-shell">
+        <div class="auth-showcase">
+          <div class="auth-showcase-top">
+            <div class="auth-brand-lockup">
+              <span class="auth-brand-mark" aria-hidden="true">
+                <svg class="auth-brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-auth)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                  <defs>
+                    <linearGradient id="jp-logo-grad-auth" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ff6647"/>
+                      <stop offset="100%" stop-color="#d43518"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <div class="auth-brand-text">
+                <span class="auth-brand-title">JP Workspace</span>
+                <span class="auth-brand-sub">Support Operations Environment</span>
+              </div>
+            </div>
+            <span id="auth-access-badge" class="auth-access-badge">Invite-Only Access</span>
+          </div>
+
+          <div class="auth-hero-copy">
+            <h1 id="auth-hero-title">One organized desk for live support.</h1>
+            <p>Chat Desk and Phone Desk workflows are reserved for verified team members with an invitation from the workspace administrator. Public reference utilities remain open without signing in.</p>
+          </div>
+
+          <div class="auth-desk-grid">
+            <article class="auth-desk-tile">
+              <div class="auth-desk-tile-head">
+                <strong>Chat Desk</strong>
+                <span class="auth-lock-chip">Private Desk</span>
+              </div>
+              <p>Five9 chat transcript formatter, 4-slot concurrent session tabs, canned scripts, and Payoff / PIF Quote generators.</p>
+            </article>
+            <article class="auth-desk-tile">
+              <div class="auth-desk-tile-head">
+                <strong>Phone Desk</strong>
+                <span class="auth-lock-chip">Private Desk</span>
+              </div>
+              <p>62 EPIC required note templates, Customer FAQs, DecisionLogic Payroll Deposit Finder, and Five9 guided worksheet.</p>
+            </article>
+          </div>
+
+          <div class="auth-public-strip">
+            <span class="auth-public-label">Public tools available without an account:</span>
+            <div class="auth-public-links">
+              <button id="auth-public-home" class="auth-public-link" type="button">Overview</button>
+              <button id="auth-public-bank" class="auth-public-link" type="button">Bank Lookup</button>
+              <button id="auth-public-bankdir" class="auth-public-link" type="button">Bank Directory</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-card">
+          <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+            <button id="auth-tab-login" class="auth-mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="auth-login-form">Sign In</button>
+            <button id="auth-tab-register" class="auth-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="auth-register-form">Register with Invite</button>
+          </div>
+
+          <div id="auth-redirect-notice" class="auth-notice-banner" role="status" aria-live="polite" hidden></div>
+          <div id="auth-alert" class="auth-alert-banner" role="alert" aria-live="assertive" hidden></div>
+
+          <form id="auth-login-form" class="auth-form" novalidate>
+            <div class="auth-form-head">
+              <h2>Sign in to your desk</h2>
+              <p>Enter your registered agent or administrator credentials to unlock Chat Desk and Phone Desk.</p>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-login-email">Email Address</label>
+              <input id="auth-login-email" type="email" autocomplete="email" placeholder="agent@example.com" required>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-login-password">Password</label>
+              <div class="auth-password-wrap">
+                <input id="auth-login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                <button id="auth-login-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide password">Show</button>
+              </div>
+            </div>
+
+            <button id="auth-login-submit" class="btn btn-primary auth-submit-btn" type="submit">Sign In to Workspace</button>
+          </form>
+
+          <form id="auth-register-form" class="auth-form" hidden novalidate>
+            <div class="auth-form-head">
+              <h2>Create an invited account</h2>
+              <p>Redeem a single-use invitation code from the workspace administrator for immediate desk access.</p>
+            </div>
+
+            <div id="auth-bootstrap-note" class="auth-bootstrap-note" hidden>
+              Initial setup detected: the configured administrator email can register directly without an invitation code to claim the single Admin account.
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-reg-invite">Invitation Code</label>
+              <input id="auth-reg-invite" class="auth-invite-input" type="text" autocomplete="off" spellcheck="false" placeholder="JPW-XXXX-XXXX-XXXX" aria-describedby="auth-reg-invite-hint">
+              <span id="auth-reg-invite-hint" class="auth-field-hint">Single-use code generated from the Admin Control Center.</span>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-reg-name">Full Name</label>
+              <input id="auth-reg-name" type="text" autocomplete="name" placeholder="e.g. Alex Morgan" required>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-reg-email">Email Address</label>
+              <input id="auth-reg-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-reg-password">Password</label>
+              <div class="auth-password-wrap">
+                <input id="auth-reg-password" type="password" autocomplete="new-password" placeholder="Minimum 8 characters" aria-describedby="auth-reg-pw-hint" required>
+                <button id="auth-reg-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide registration password">Show</button>
+              </div>
+              <span id="auth-reg-pw-hint" class="auth-field-hint">Use 8 to 128 characters.</span>
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-reg-confirm">Confirm Password</label>
+              <input id="auth-reg-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password" required>
+            </div>
+
+            <button id="auth-register-submit" class="btn btn-primary auth-submit-btn" type="submit">Redeem Invite &amp; Enter Workspace</button>
+          </form>
+
+          <p class="auth-card-footer">Every registered invite creates a standard Agent account. Admin Dashboard and user management remain strictly restricted to the workspace administrator.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 8: Admin Control Center (#adminview - Admin Role Only)
+         ==================================================================== -->
+    <section id="adminview" class="workspace-panel admin-panel" aria-labelledby="admin-title" hidden>
+      <header class="admin-header">
+        <div class="admin-title-block">
+          <h1 id="admin-title">Admin Control Center</h1>
+          <p>Generate single-use agent invitations, inspect tool usage statistics, and manage workspace accounts.</p>
+        </div>
+        <div class="admin-header-actions">
+          <span id="admin-last-updated" class="admin-last-updated">Not loaded yet</span>
+          <button id="admin-refresh-btn" class="btn btn-sm btn-primary" type="button">Refresh Data</button>
+        </div>
+      </header>
+
+      <div class="admin-kpi-grid">
+        <article class="admin-kpi-card">
+          <span class="admin-kpi-label">Active Team Accounts</span>
+          <strong id="admin-kpi-users-val" class="admin-kpi-value">-</strong>
+          <span id="admin-kpi-users-sub" class="admin-kpi-sub">Loading users...</span>
+        </article>
+        <article class="admin-kpi-card">
+          <span class="admin-kpi-label">Open Invitations</span>
+          <strong id="admin-kpi-invites-val" class="admin-kpi-value">-</strong>
+          <span id="admin-kpi-invites-sub" class="admin-kpi-sub">Loading invites...</span>
+        </article>
+        <article class="admin-kpi-card">
+          <span class="admin-kpi-label">Tool Uses (30 Days)</span>
+          <strong id="admin-kpi-events-val" class="admin-kpi-value">-</strong>
+          <span id="admin-kpi-events-sub" class="admin-kpi-sub">Tracked actions across desks</span>
+        </article>
+        <article class="admin-kpi-card">
+          <span class="admin-kpi-label">Most Used Tool</span>
+          <strong id="admin-kpi-top-tool-val" class="admin-kpi-value">-</strong>
+          <span id="admin-kpi-top-tool-sub" class="admin-kpi-sub">Waiting for analytics</span>
+        </article>
+      </div>
+
+      <div class="admin-subnav" role="tablist" aria-label="Admin sections">
+        <button id="admin-tab-analytics" class="admin-subtab active" type="button" role="tab" aria-selected="true" aria-controls="admin-panel-analytics">
+          <span>Tool Usage &amp; Statistics</span>
+        </button>
+        <button id="admin-tab-invites" class="admin-subtab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-invites">
+          <span>Invite Codes</span>
+          <span id="admin-tab-invites-count" class="admin-tab-count">0</span>
+        </button>
+        <button id="admin-tab-users" class="admin-subtab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-users">
+          <span>User Management</span>
+          <span id="admin-tab-users-count" class="admin-tab-count">0</span>
+        </button>
+      </div>
+
+      <!-- Admin Tab 1: Tool Analytics -->
+      <div id="admin-panel-analytics" role="tabpanel" aria-labelledby="admin-tab-analytics">
+        <div class="admin-grid-2">
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <h2>Most Used Tools (Last 30 Days)</h2>
+              <span class="admin-card-sub">Ranked by copy &amp; completion actions</span>
+            </div>
+            <div id="admin-tools-chart" class="admin-bars-list"></div>
+          </article>
+
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <h2>Top EPIC Note Templates</h2>
+              <span class="admin-card-sub">Most frequently copied templates</span>
+            </div>
+            <div id="admin-notes-chart" class="admin-bars-list"></div>
+          </article>
+        </div>
+
+        <div class="admin-grid-2 admin-section-gap">
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <h2>14-Day Activity Trend &amp; Desk Split</h2>
+              <span class="admin-card-sub">Daily tool volume across team</span>
+            </div>
+            <div id="admin-daily-chart" class="admin-trend-chart"></div>
+            <div id="admin-desk-breakdown" class="admin-desk-split"></div>
+          </article>
+
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <h2>Recent Tool Activity</h2>
+              <span class="admin-card-sub">Latest 20 recorded tool actions</span>
+            </div>
+            <div id="admin-recent-events" class="admin-feed-list"></div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Admin Tab 2: Invite Generator & Directory -->
+      <div id="admin-panel-invites" role="tabpanel" aria-labelledby="admin-tab-invites" hidden>
+        <div class="admin-stack">
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <h2>Generate Unique Invitation Code</h2>
+              <span class="admin-card-sub">Single-use code locked to the Agent role</span>
+            </div>
+
+            <form id="admin-create-invite-form" class="admin-invite-form">
+              <div class="admin-invite-field">
+                <label for="admin-invite-label">Label / Intended Agent (Optional)</label>
+                <input id="admin-invite-label" type="text" maxlength="80" placeholder="e.g. Onboarding - Jordan Reyes">
+              </div>
+              <div class="admin-invite-field">
+                <label for="admin-invite-expiry">Expiration</label>
+                <select id="admin-invite-expiry">
+                  <option value="7" selected>Expires in 7 days</option>
+                  <option value="1">Expires in 24 hours</option>
+                  <option value="30">Expires in 30 days</option>
+                  <option value="">No expiration</option>
+                </select>
+              </div>
+              <button id="admin-generate-invite-btn" class="btn btn-primary admin-btn-tall" type="submit">Generate Invite Code</button>
+            </form>
+
+            <div id="admin-new-invite-banner" class="admin-new-invite-banner" hidden>
+              <div>
+                <div class="admin-banner-caption">New single-use invite ready to share:</div>
+                <span id="admin-new-invite-code" class="admin-new-invite-code">JPW-XXXX-XXXX-XXXX</span>
+              </div>
+              <div class="admin-new-invite-actions">
+                <button id="admin-copy-invite-code" class="btn btn-sm btn-primary" type="button">Copy Code</button>
+                <button id="admin-copy-invite-link" class="btn btn-sm btn-secondary" type="button">Copy Invite Link</button>
+                <button id="admin-dismiss-invite-banner" class="btn btn-sm btn-ghost" type="button">Dismiss</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="admin-card">
+            <div class="admin-filter-row">
+              <h2 class="admin-section-heading">Invitation History</h2>
+              <div class="admin-filter-pills" role="group" aria-label="Filter invites by status">
+                <button class="admin-filter-pill active" type="button" data-invite-filter="all">All</button>
+                <button class="admin-filter-pill" type="button" data-invite-filter="active">Active</button>
+                <button class="admin-filter-pill" type="button" data-invite-filter="used">Used</button>
+                <button class="admin-filter-pill" type="button" data-invite-filter="revoked">Revoked</button>
+                <button class="admin-filter-pill" type="button" data-invite-filter="expired">Expired</button>
+              </div>
+            </div>
+
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Label</th>
+                    <th>Status</th>
+                    <th>Redeemed By</th>
+                    <th>Expires</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-invites-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Admin Tab 3: User Management -->
+      <div id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users" hidden>
+        <article class="admin-card">
+          <div class="admin-filter-row">
+            <div class="admin-card-head admin-card-head-tight">
+              <h2>Registered Workspace Users</h2>
+              <span class="admin-card-sub">Suspend or reactivate agent access immediately</span>
+            </div>
+            <input id="admin-user-search" class="admin-search-input" type="search" aria-label="Search team members by name, email, or invite code" placeholder="Search name, email, or code...">
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Invite Used</th>
+                  <th>30d Uses</th>
+                  <th>Last Active</th>
+                  <th>Access</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
 
   <!-- ====================================================================
@@ -4842,6 +5211,12 @@
         </button>
         <button class="command-item" data-action="open-bank-directory" type="button" role="option">
           <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Bank Directory · Bank Customer Service Directory</span></div>
+        </button>
+        <button class="command-item" data-action="open-login" type="button" role="option">
+          <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg><span>Sign In / Register with Invite</span></div>
+        </button>
+        <button id="cmd-item-admin" class="command-item" data-action="open-admin" type="button" role="option" hidden>
+          <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin Control Center · Invites, Users &amp; Tool Analytics</span></div>
         </button>
         <div class="command-group-title">Tools</div>
         <button class="command-item" data-action="open-notes" role="option">
@@ -5023,6 +5398,7 @@
   </div>
 
   <script src="bank-lookup-service.js"></script>
+  <script src="auth-admin.js"></script>
   <script src="app.js"></script>
   <script src="bank-lookup-ui.js"></script>
 </body>

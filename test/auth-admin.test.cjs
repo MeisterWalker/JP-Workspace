@@ -1,0 +1,586 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function makeMockRes() {
+  const headers = new Map();
+  return {
+    statusCode: 200,
+    bodyText: '',
+    headers,
+    setHeader(k, v) { headers.set(String(k).toLowerCase(), v); },
+    getHeader(k) { return headers.get(String(k).toLowerCase()); },
+    end(txt = '') { this.bodyText = String(txt); },
+    json() { return JSON.parse(this.bodyText || '{}'); },
+  };
+}
+
+function makeReq({ method = 'GET', headers = {}, body = undefined } = {}) {
+  return {
+    method,
+    headers: { host: 'jp-workspace.vercel.app', ...headers },
+    body,
+    socket: { encrypted: true },
+  };
+}
+
+function makeResponse(status, payload) {
+  const text = payload === undefined || payload === null ? '' : JSON.stringify(payload);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Map(),
+    async text() { return text; },
+    async json() { return payload; },
+  };
+}
+
+const BASE_ENV = {
+  SUPABASE_URL: 'https://ncpbswmbayfmqisgkkgp.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test_key_123456',
+  SUPABASE_SECRET_KEY: 'sb_secret_test_key_123456',
+  BOOTSTRAP_ADMIN_EMAIL: 'admin@jpworkspace.test',
+  VERCEL_ENV: 'production',
+};
+
+test('Supabase header helper respects opaque sb_ keys and Same-Origin / cookie rules', async () => {
+  const mod = await import('../api/_supabase.mjs');
+
+  const secretHeaders = mod.buildSupabaseHeaders('sb_secret_abc');
+  assert.equal(secretHeaders.apikey, 'sb_secret_abc');
+  assert.equal(secretHeaders.Authorization, undefined, 'Must not send Authorization Bearer sb_secret');
+
+  const pubUserHeaders = mod.buildSupabaseHeaders('sb_publishable_abc', { bearerJwt: 'user.jwt.token' });
+  assert.equal(pubUserHeaders.apikey, 'sb_publishable_abc');
+  assert.equal(pubUserHeaders.Authorization, 'Bearer user.jwt.token');
+
+  const legacyHeaders = mod.buildSupabaseHeaders('eyJhbGciOiJIUzI1NiJ9.legacy');
+  assert.equal(legacyHeaders.Authorization, 'Bearer eyJhbGciOiJIUzI1NiJ9.legacy');
+
+  assert.equal(mod.checkSameOrigin(makeReq({ headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' } })), true);
+  assert.equal(mod.checkSameOrigin(makeReq({ headers: { origin: 'https://evil.example', host: 'jp-workspace.vercel.app' } })), false);
+
+  const res = makeMockRes();
+  mod.setSessionCookies(makeReq(), res, { accessToken: 'at-123', refreshToken: 'rt-456', expiresIn: 3600 }, BASE_ENV);
+  const cookies = res.getHeader('set-cookie');
+  assert.equal(cookies.length, 2);
+  assert.match(cookies[0], /^jpw_at=at-123;.*HttpOnly; SameSite=Lax;.*Secure/);
+  assert.match(cookies[1], /^jpw_rt=rt-456;.*HttpOnly; SameSite=Lax;.*Secure/);
+});
+
+test('GET /api/auth checks configuration, admin bootstrap availability, active session, and suspended revocation', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+
+  // 1. Unconfigured returns configured: false safely
+  const unconfRes = makeMockRes();
+  await createAuthHandler({ env: {} })(makeReq(), unconfRes);
+  assert.equal(unconfRes.statusCode, 200);
+  assert.deepEqual(unconfRes.json(), {
+    configured: false,
+    authenticated: false,
+    needsAdminBootstrap: false,
+    user: null,
+    reason: 'unconfigured',
+  });
+
+  // 2. Unauthenticated with 0 admins returns needsAdminBootstrap: true
+  const resNoAdmin = makeMockRes();
+  const hNoAdmin = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      assert.match(String(url), /\/rest\/v1\/profiles\?role=eq\.admin/);
+      return makeResponse(200, []);
+    },
+  });
+  await hNoAdmin(makeReq(), resNoAdmin);
+  assert.equal(resNoAdmin.statusCode, 200);
+  assert.equal(resNoAdmin.json().authenticated, false);
+  assert.equal(resNoAdmin.json().needsAdminBootstrap, true);
+
+  // 3. Suspended user session clears cookies and returns authenticated: false
+  const resSuspended = makeMockRes();
+  const hSuspended = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) return makeResponse(200, { id: '11111111-1111-1111-1111-111111111111' });
+      if (u.includes('/rest/v1/profiles?id=eq.')) {
+        return makeResponse(200, [{
+          id: '11111111-1111-1111-1111-111111111111',
+          email: 'agent@test.com',
+          display_name: 'Agent Suspended',
+          role: 'agent',
+          status: 'suspended',
+        }]);
+      }
+      if (u.includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-id' }]);
+      return makeResponse(404, {});
+    },
+  });
+  await hSuspended(makeReq({ headers: { cookie: 'jpw_at=valid-token' } }), resSuspended);
+  assert.equal(resSuspended.json().authenticated, false);
+  assert.equal(resSuspended.json().reason, 'suspended');
+  assert.ok(Array.isArray(resSuspended.getHeader('set-cookie')));
+});
+
+test('POST /api/auth register enforces invite codes, rolls back failed user creation, supports instant sign-in, and guards single admin bootstrap', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+
+  // 1. Rejects missing invite code when admin already exists
+  const resMissing = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      if (String(url).includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-1' }]);
+      return makeResponse(200, []);
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'register', displayName: 'Alex Morgan', email: 'alex@example.com', password: 'password123', inviteCode: '' },
+  }), resMissing);
+  assert.equal(resMissing.statusCode, 400);
+  assert.match(resMissing.json().error, /invitation code is required/i);
+
+  // 2. Rejects invalid or already-used invite code
+  const resBadInvite = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-1' }]);
+      if (u.includes('/rest/v1/profiles?email=eq.')) return makeResponse(200, []);
+      if (u.includes('/rest/v1/invite_codes?code=eq.') && init.method === 'PATCH') return makeResponse(200, []);
+      return makeResponse(404, {});
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'register', displayName: 'Alex Morgan', email: 'alex@example.com', password: 'password123', inviteCode: 'JPW-BAD0-CODE-9999' },
+  }), resBadInvite);
+  assert.equal(resBadInvite.statusCode, 400);
+  assert.match(resBadInvite.json().error, /invalid, expired, or already used/i);
+
+  // 3. Rolls back claimed invite code when auth/v1/admin/users fails
+  const rollbackCalls = [];
+  const resRollback = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-1' }]);
+      if (u.includes('/rest/v1/profiles?email=eq.')) return makeResponse(200, []);
+      if (u.includes('/rest/v1/invite_codes?code=eq.') && init.method === 'PATCH') {
+        return makeResponse(200, [{ id: 77, code: 'JPW-GOOD-CODE-2345', status: 'used' }]);
+      }
+      if (u.endsWith('/auth/v1/admin/users') && init.method === 'POST') {
+        return makeResponse(422, { msg: 'User already registered' });
+      }
+      if (u.includes('/rest/v1/invite_codes?id=eq.77') && init.method === 'PATCH') {
+        rollbackCalls.push(JSON.parse(init.body));
+        return makeResponse(200, [{ id: 77, status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'register', displayName: 'Alex Morgan', email: 'alex@example.com', password: 'password123', inviteCode: 'jpw-good-code-2345' },
+  }), resRollback);
+  assert.equal(resRollback.statusCode, 409);
+  assert.equal(rollbackCalls.length, 1);
+  assert.equal(rollbackCalls[0].status, 'active');
+
+  // 4. Successful invite redemption creates agent profile and signs in immediately with HttpOnly cookies
+  let createdAppMeta = null;
+  let createdProfileBody = null;
+  const resAgent = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-1' }]);
+      if (u.includes('/rest/v1/profiles?email=eq.')) return makeResponse(200, []);
+      if (u.includes('/rest/v1/invite_codes?code=eq.') && init.method === 'PATCH') {
+        return makeResponse(200, [{ id: 88, code: 'JPW-TEAM-ABCD-2345', status: 'used' }]);
+      }
+      if (u.endsWith('/auth/v1/admin/users') && init.method === 'POST') {
+        const parsed = JSON.parse(init.body);
+        createdAppMeta = parsed.app_metadata;
+        return makeResponse(200, { id: '22222222-2222-2222-2222-222222222222', email: parsed.email });
+      }
+      if (u.endsWith('/rest/v1/profiles') && init.method === 'POST') {
+        createdProfileBody = JSON.parse(init.body);
+        return makeResponse(201, [{
+          ...createdProfileBody,
+          created_at: '2026-11-22T18:00:00.000Z',
+        }]);
+      }
+      if (u.includes('/rest/v1/invite_codes?id=eq.88') && init.method === 'PATCH') {
+        return makeResponse(200, [{ id: 88 }]);
+      }
+      if (u.includes('/auth/v1/token?grant_type=password')) {
+        return makeResponse(200, { access_token: 'agent-at', refresh_token: 'agent-rt', expires_in: 3600 });
+      }
+      return makeResponse(404, {});
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'register', displayName: 'Jordan Reyes', email: 'jordan@example.com', password: 'password123', inviteCode: 'JPW-TEAM-ABCD-2345' },
+  }), resAgent);
+  assert.equal(resAgent.statusCode, 201);
+  assert.equal(resAgent.json().authenticated, true);
+  assert.equal(resAgent.json().user.role, 'agent');
+  assert.equal(createdAppMeta.role, 'agent');
+  assert.equal(createdProfileBody.invite_code_id, 88);
+  assert.ok(resAgent.getHeader('set-cookie').some(c => c.startsWith('jpw_at=agent-at')));
+
+  // 5. Bootstrap admin succeeds ONLY when 0 admins exist & email matches BOOTSTRAP_ADMIN_EMAIL
+  const resAdmin = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.includes('role=eq.admin')) return makeResponse(200, []);
+      if (u.includes('/rest/v1/profiles?email=eq.')) return makeResponse(200, []);
+      if (u.endsWith('/auth/v1/admin/users')) return makeResponse(200, { id: 'admin-uuid', email: 'admin@jpworkspace.test' });
+      if (u.endsWith('/rest/v1/profiles') && init.method === 'POST') {
+        const p = JSON.parse(init.body);
+        assert.equal(p.role, 'admin');
+        return makeResponse(201, [p]);
+      }
+      if (u.includes('/auth/v1/token?grant_type=password')) {
+        return makeResponse(200, { access_token: 'admin-at', refresh_token: 'admin-rt', expires_in: 3600 });
+      }
+      return makeResponse(404, {});
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'register', displayName: 'John Paul', email: 'admin@jpworkspace.test', password: 'supersecurepassword', inviteCode: '' },
+  }), resAdmin);
+  assert.equal(resAdmin.statusCode, 201);
+  assert.equal(resAdmin.json().bootstrappedAdmin, true);
+  assert.equal(resAdmin.json().user.role, 'admin');
+});
+
+test('POST /api/auth track-event enforces auth and validates payload cleanly', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+
+  const resUnauth = makeMockRes();
+  await createAuthHandler({ env: BASE_ENV, fetchImpl: async () => makeResponse(401, {}) })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'track-event', eventType: 'tool_use', desk: 'chat', toolKey: 'pay-off' },
+  }), resUnauth);
+  assert.equal(resUnauth.statusCode, 401);
+
+  let insertedEvent = null;
+  const resValid = makeMockRes();
+  await createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1' });
+      if (u.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'a@b.com', display_name: 'Agent A', role: 'agent', status: 'active' }]);
+      }
+      if (u.endsWith('/rest/v1/tool_usage_events') && init.method === 'POST') {
+        insertedEvent = JSON.parse(init.body);
+        return makeResponse(201, null);
+      }
+      return makeResponse(404, {});
+    },
+  })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid' },
+    body: { action: 'track-event', eventType: 'note_use', desk: 'phone', toolKey: 'epic-notes', noteId: 'note-pay-in-full', eventId: 'evt_12345678' },
+  }), resValid);
+  assert.equal(resValid.statusCode, 200);
+  assert.equal(insertedEvent.user_id, 'agent-1');
+  assert.equal(insertedEvent.note_id, 'note-pay-in-full');
+});
+
+test('GET and POST /api/admin enforce admin role, aggregate analytics, generate/revoke invites, and suspend users', async () => {
+  const { createAdminHandler, generateInviteCode, buildAdminDashboardPayload } = await import('../api/admin.mjs');
+
+  // Unambiguous invite format check
+  const sampleCode = generateInviteCode();
+  assert.match(sampleCode, /^JPW-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+
+  // 1. Agent role rejected with 403
+  const resForbidden = makeMockRes();
+  await createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1' });
+      if (u.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'agent@test.com', display_name: 'Agent', role: 'agent', status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  })(makeReq({ headers: { cookie: 'jpw_at=valid' } }), resForbidden);
+  assert.equal(resForbidden.statusCode, 403);
+
+  // 2. Pure aggregator ranking & expiry calculation
+  const now = new Date('2026-11-22T18:00:00.000Z');
+  const dashboard = buildAdminDashboardPayload({
+    now,
+    profiles: [
+      { id: 'admin-1', email: 'jp@test.com', display_name: 'John Paul', role: 'admin', status: 'active', created_at: '2026-11-01T00:00:00Z' },
+      { id: 'agent-1', email: 'a@test.com', display_name: 'Agent One', role: 'agent', status: 'active', invite_code_id: 10, created_at: '2026-11-10T00:00:00Z' },
+    ],
+    invites: [
+      { id: 10, code: 'JPW-USED-1111-2222', label: 'Batch 1', status: 'used', used_by_email: 'a@test.com', created_at: '2026-11-09T00:00:00Z' },
+      { id: 11, code: 'JPW-EXPD-3333-4444', label: 'Old', status: 'active', expires_at: '2026-11-20T00:00:00Z', created_at: '2026-11-08T00:00:00Z' },
+      { id: 12, code: 'JPW-LIVE-5555-6666', label: 'New', status: 'active', expires_at: '2026-11-28T00:00:00Z', created_at: '2026-11-21T00:00:00Z' },
+    ],
+    events: [
+      { id: 1, user_id: 'agent-1', event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off', created_at: '2026-11-22T15:00:00Z' },
+      { id: 2, user_id: 'admin-1', event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off', created_at: '2026-11-22T16:00:00Z' },
+      { id: 3, user_id: 'agent-1', event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'note-pay-in-full', created_at: '2026-11-22T17:00:00Z' },
+    ],
+  });
+  assert.equal(dashboard.summary.totalUsers, 2);
+  assert.equal(dashboard.summary.activeInvites, 1);
+  assert.equal(dashboard.summary.expiredInvites, 1);
+  assert.equal(dashboard.summary.topToolKey, 'pay-off');
+  assert.equal(dashboard.summary.topToolCount, 2);
+  assert.equal(dashboard.analytics.topNotes[0].noteId, 'note-pay-in-full');
+  assert.equal(dashboard.analytics.dailyTrend.length, 14);
+
+  // 3. Create invite + ban protection on admin user
+  const resCreate = makeMockRes();
+  const hAdmin = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'admin-1' });
+      if (u.includes('/rest/v1/profiles?id=eq.admin-1')) {
+        return makeResponse(200, [{ id: 'admin-1', email: 'jp@test.com', display_name: 'John Paul', role: 'admin', status: 'active' }]);
+      }
+      if (u.endsWith('/rest/v1/invite_codes') && init.method === 'POST') {
+        const b = JSON.parse(init.body);
+        return makeResponse(201, [{ id: 99, ...b, created_at: '2026-11-22T18:00:00Z' }]);
+      }
+      if (u.includes('/rest/v1/profiles?id=eq.22222222-2222-2222-2222-222222222222') && init.method === 'GET') {
+        return makeResponse(200, [{ id: '22222222-2222-2222-2222-222222222222', email: 'jp@test.com', display_name: 'John Paul', role: 'admin', status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  await hAdmin(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid' },
+    body: { action: 'create-invite', label: 'New Agent', expiresInDays: 7 },
+  }), resCreate);
+  assert.equal(resCreate.statusCode, 201);
+  assert.match(resCreate.json().invite.code, /^JPW-/);
+
+  const resBanAdmin = makeMockRes();
+  await hAdmin(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid' },
+    body: { action: 'update-user-status', userId: '22222222-2222-2222-2222-222222222222', status: 'suspended' },
+  }), resBanAdmin);
+  assert.equal(resBanAdmin.statusCode, 400);
+  assert.match(resBanAdmin.json().error, /administrator/i);
+});
+
+test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Chat/Phone Desk to Login, prefills ?invite=, and unlocks Admin view for admin only', async () => {
+  const authJs = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  const els = {};
+  const listeners = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      title: '',
+      type: 'text',
+      dataset: {},
+      style: {},
+      children: [],
+      options: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => (force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(type, fn) { (listeners[id] ||= {})[type] = fn; },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      appendChild() {},
+      replaceChildren() {},
+      scrollTo() {},
+      focus() {},
+      add(o) { this.options.push(o); },
+    };
+  };
+
+  const trackedIds = [
+    'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'authview', 'adminview',
+    'notesview', 'faqview', 'formatview', 'payoffview', 'brandsview', 'payrollview',
+    'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
+    'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn',
+    'desk-about-btn', 'desk-admin-btn', 'desk-mode-label', 'status-current-desk', 'status-current-tool',
+    'tab-phone-notes', 'tab-phone-faqs', 'tab-phone-brands', 'tab-phone-payroll', 'tab-phone-worksheet',
+    'tab-chat-formatter', 'tab-chat-payoff', 'cmd-item-admin', 'topbar-login-btn', 'topbar-account-wrap',
+    'topbar-account-admin-btn', 'topbar-avatar', 'topbar-account-name', 'topbar-role-tag',
+    'account-popover-name', 'account-popover-email', 'account-popover-role', 'auth-bootstrap-note',
+    'auth-access-badge', 'auth-redirect-notice', 'auth-alert', 'auth-tab-login', 'auth-tab-register',
+    'auth-login-form', 'auth-register-form', 'auth-reg-invite', 'admin-kpi-users-val', 'admin-kpi-users-sub',
+    'admin-kpi-invites-val', 'admin-kpi-invites-sub', 'admin-kpi-events-val', 'admin-kpi-events-sub',
+    'admin-kpi-top-tool-val', 'admin-kpi-top-tool-sub', 'admin-tab-invites-count', 'admin-tab-users-count',
+    'admin-last-updated', 'admin-tools-chart', 'admin-notes-chart', 'admin-daily-chart',
+    'admin-desk-breakdown', 'admin-recent-events', 'admin-invites-tbody', 'admin-users-tbody',
+  ];
+  trackedIds.forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {};
+  const sessionStored = {};
+  const location = { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '#pay-off' };
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    navigator: {},
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    localStorage: { getItem: k => localStored[k] ?? null, setItem: (k, v) => { localStored[k] = String(v); }, removeItem: k => { delete localStored[k]; } },
+    sessionStorage: { getItem: k => sessionStored[k] ?? null, setItem: (k, v) => { sessionStored[k] = String(v); }, removeItem: k => { delete sessionStored[k]; } },
+    location,
+    history: { replaceState() {}, pushState(_s, _t, h) { location.hash = h; } },
+    window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: {
+      documentElement: makeEl('html'),
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: () => makeEl('dyn'),
+      addEventListener() {},
+      visibilityState: 'visible',
+    },
+    fetch: async url => {
+      if (String(url).includes('/api/auth')) {
+        return makeResponse(200, { configured: true, authenticated: false, needsAdminBootstrap: false, user: null });
+      }
+      return makeResponse(200, {});
+    },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    module: { exports: {} },
+  };
+  context.window.location = location;
+  context.globalThis = context;
+  vm.createContext(context);
+
+  vm.runInContext(authJs, context);
+  vm.runInContext(appJs, context);
+
+  // Allow initial async initSession microtask to settle
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Signed-out user attempting #pay-off gets gated to #authview & saved as pendingRoute
+  assert.equal(els.authview.hidden, false);
+  assert.equal(els.payoffview.hidden, true);
+  assert.equal(els['desk-chat-btn'].dataset.locked, 'true');
+  assert.equal(els['desk-phone-btn'].dataset.locked, 'true');
+  assert.equal(els['desk-admin-btn'].hidden, true);
+  assert.equal(context.JPAuth.getState().pendingRoute.section, 'payoff');
+
+  // Public sections open cleanly even when signed out
+  els['desk-bank-btn'].onclick();
+  assert.equal(els.bankview.hidden, false);
+  assert.equal(els.authview.hidden, true);
+  els['desk-home-btn'].onclick();
+  assert.equal(els.homeview.hidden, false);
+
+  // Invite link #login?invite=JPW-TEAM-9999-2345 switches to Register tab & prefills code
+  location.hash = '#login?invite=JPW-TEAM-9999-2345';
+  context.restoreRoute();
+  assert.equal(els.authview.hidden, false);
+  assert.equal(els['auth-register-form'].hidden, false);
+  assert.equal(els['auth-reg-invite'].value, 'JPW-TEAM-9999-2345');
+
+  // Signed-in Agent unlocks desks, cannot access #admin
+  context.JPAuth.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'agent-1', displayName: 'Alex Morgan', email: 'alex@example.com', role: 'agent', status: 'active' },
+  });
+  assert.equal(els['desk-chat-btn'].dataset.locked, 'false');
+  assert.equal(els['desk-admin-btn'].hidden, true);
+  assert.equal(els['cmd-item-admin'].hidden, true);
+
+  els['desk-phone-btn'].onclick();
+  assert.equal(els.notesview.hidden, false);
+
+  context.JPWorkspaceRouter.routeTo('chat', 'admin', true);
+  assert.equal(els.adminview.hidden, true, 'Agent must not open Admin Control Center');
+  assert.equal(els.homeview.hidden, false);
+
+  // Signed-in Admin unlocks Admin Control Center & renders note title resolution + analytics
+  context.JPAuth.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'admin-1', displayName: 'John Paul', email: 'jp@example.com', role: 'admin', status: 'active' },
+  });
+  assert.equal(els['desk-admin-btn'].hidden, false);
+  assert.equal(els['cmd-item-admin'].hidden, false);
+
+  context.JPWorkspaceRouter.routeTo('chat', 'admin', true);
+  assert.equal(els.adminview.hidden, false);
+
+  context.JPAuth.renderAdminDashboard({
+    summary: { activeUsers: 2, totalUsers: 2, suspendedUsers: 0, activeInvites: 1, usedInvites: 1, revokedInvites: 0, totalToolUses30d: 14, totalNoteUses30d: 5, topToolKey: 'pay-off', topToolCount: 8, topToolSharePct: 57.1 },
+    invites: [{ id: 1, code: 'JPW-LIVE-1111-2222', label: 'Queue Onboarding', status: 'active', effectiveStatus: 'active', createdAt: '2026-11-22T12:00:00Z' }],
+    users: [{ id: 'admin-1', displayName: 'John Paul', email: 'jp@example.com', role: 'admin', status: 'active', events30d: 14, lastActiveAt: '2026-11-22T12:00:00Z' }],
+    analytics: {
+      tools: [{ toolKey: 'pay-off', desk: 'chat', count: 8, uniqueUsers: 2, sharePct: 57.1 }],
+      topNotes: [{ noteId: 'note-pay-in-full', count: 5, uniqueUsers: 1 }],
+      deskBreakdown: { chat: 9, phone: 5, bank: 0, overview: 0 },
+      dailyTrend: [{ date: '2026-11-22', count: 14 }],
+      recentEvents: [{ id: 1, displayName: 'John Paul', desk: 'phone', toolKey: 'epic-notes', noteId: 'note-pay-in-full', eventType: 'note_use', createdAt: '2026-11-22T12:00:00Z' }],
+    },
+    generatedAt: '2026-11-22T12:00:00Z',
+  });
+  assert.equal(els['admin-kpi-users-val'].textContent, '2');
+  assert.match(els['admin-tools-chart'].innerHTML, /Pay Off Script &amp; Notation/);
+  assert.match(els['admin-notes-chart'].innerHTML, /PAY IN FULL/);
+  assert.match(els['admin-invites-tbody'].innerHTML, /JPW-LIVE-1111-2222/);
+  assert.match(els['admin-users-tbody'].innerHTML, /Protected/);
+});
+
+test('Auth, Admin, API, and migration files contain zero em-dash characters', () => {
+  const files = [
+    'auth-admin.js',
+    'auth-admin.css',
+    'api/_supabase.mjs',
+    'api/auth.mjs',
+    'api/admin.mjs',
+    'supabase/migrations/20261122000001_auth_invites_admin_analytics.sql',
+    'test/auth-admin.test.cjs',
+  ];
+  const emDashPattern = new RegExp(['\\u2014', '&' + 'mdash;', '&#' + '8212;', '&#x' + '2014;'].join('|'), 'i');
+  for (const relPath of files) {
+    const content = fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
+    assert.equal(emDashPattern.test(content), false, `${relPath} must not contain em-dash characters`);
+  }
+});
