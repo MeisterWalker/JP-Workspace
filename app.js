@@ -7889,10 +7889,19 @@ const NOTE_CUSTOM_DROPDOWNS = {
 const templateFormStores = {};
 
 function getTemplateValue(noteId, key) {
-  if (templateFormStores[noteId] && templateFormStores[noteId][key] !== undefined) {
-    return templateFormStores[noteId][key];
+  if (templateFormStores[noteId]) {
+    if (templateFormStores[noteId][key] !== undefined) {
+      return templateFormStores[noteId][key];
+    }
+    if (noteId === 'note-pif-quote-pending-existing' && key !== '(Y/N)' && dynamicFormState[key] !== undefined) {
+      return dynamicFormState[key];
+    }
+    return '';
   }
-  return dynamicFormState[key] || '';
+  if (noteId === 'note-pif-quote-pending-existing' && key !== '(Y/N)') {
+    return dynamicFormState[key] || '';
+  }
+  return '';
 }
 
 function setTemplateValue(noteId, key, val) {
@@ -8310,9 +8319,13 @@ function proceedToPayInFull() {
     if (!confirmOverwrite) return;
   }
 
-  // Transfer the quoted amount
+  // Transfer the quoted amount and pending payment selection
   if ($('note-pifamount')) {
     $('note-pifamount').value = formattedAmount;
+  }
+  const quotePendingVal = getTemplateValue('note-pif-quote-pending-existing', '(Y/N)') || 'NA';
+  if ($('note-pendingnotify') && ['Y', 'N', 'NA'].includes(quotePendingVal)) {
+    $('note-pendingnotify').value = quotePendingVal;
   }
 
   // Date comparison notice: if quote date differs from intended processing date
@@ -8466,11 +8479,15 @@ function renderDynamicForm(note) {
 
   const isPifQuote = note.id === 'note-pif-quote-pending-existing';
 
-  // Default Quote Payoff Date to US Business Today if not already set
+  // Default Quote Payoff Date to US Business Today and Pending Payment to NA if not already set
   if (isPifQuote) {
     const qDateKey = '(Insert the Pay Off Date for the PIF Quote MM/DD/YY)';
-    if (!dynamicFormState[qDateKey]) {
-      dynamicFormState[qDateKey] = getUsBusinessToday();
+    if (!getTemplateValue(note.id, qDateKey)) {
+      setTemplateValue(note.id, qDateKey, getUsBusinessToday());
+    }
+    const qPendingKey = '(Y/N)';
+    if (!getTemplateValue(note.id, qPendingKey)) {
+      setTemplateValue(note.id, qPendingKey, 'NA');
     }
   }
 
@@ -8555,7 +8572,10 @@ function renderDynamicForm(note) {
         group.appendChild(hint);
       }
     } else if (p.type === 'yn') {
-      // Accessible Y/N toggle group, unselected by default
+      const isPifQuotePending = isPifQuote && p.raw === '(Y/N)';
+      const fallbackVal = isPifQuotePending ? 'NA' : '';
+      const effectiveVal = val || fallbackVal;
+      // Accessible Y/N (or Y/N/NA for PIF Quote Pending Payment) toggle group
       const btnGroup = document.createElement('div');
       btnGroup.className = 'dynamic-yn-group';
       btnGroup.role = 'radiogroup';
@@ -8563,31 +8583,44 @@ function renderDynamicForm(note) {
 
       const btnY = document.createElement('button');
       btnY.type = 'button';
-      btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'Y' ? ' active' : '');
+      btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'Y' ? ' active' : '');
       btnY.textContent = 'Y (Yes)';
       btnY.onclick = () => {
-        const newVal = (getTemplateValue(note.id, p.raw) === 'Y' ? '' : 'Y');
+        const newVal = (getTemplateValue(note.id, p.raw) === 'Y' ? fallbackVal : 'Y');
         setTemplateValue(note.id, p.raw, newVal);
         renderDynamicForm(note);
       };
 
       const btnN = document.createElement('button');
       btnN.type = 'button';
-      btnN.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (val === 'N' ? ' active' : '');
+      btnN.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'N' ? ' active' : '');
       btnN.textContent = 'N (No)';
       btnN.onclick = () => {
-        const newVal = (getTemplateValue(note.id, p.raw) === 'N' ? '' : 'N');
+        const newVal = (getTemplateValue(note.id, p.raw) === 'N' ? fallbackVal : 'N');
         setTemplateValue(note.id, p.raw, newVal);
         renderDynamicForm(note);
       };
 
       btnGroup.appendChild(btnY);
       btnGroup.appendChild(btnN);
+
+      if (isPifQuotePending) {
+        const btnNA = document.createElement('button');
+        btnNA.type = 'button';
+        btnNA.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'NA' ? ' active' : '');
+        btnNA.textContent = 'NA (Not Applicable)';
+        btnNA.onclick = () => {
+          setTemplateValue(note.id, p.raw, 'NA');
+          renderDynamicForm(note);
+        };
+        btnGroup.appendChild(btnNA);
+      }
+
       group.appendChild(btnGroup);
 
       const hint = document.createElement('span');
       hint.className = 'field-hint-text';
-      hint.textContent = val ? `Selected: ${val}` : 'Unselected (Click Y or N to record disclosure)';
+      hint.textContent = effectiveVal ? `Selected: ${effectiveVal}` : 'Unselected (Click Y or N to record disclosure)';
       group.appendChild(hint);
     } else if (p.type === 'ynna') {
       const select = document.createElement('select');

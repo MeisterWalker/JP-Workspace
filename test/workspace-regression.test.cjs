@@ -3399,6 +3399,31 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
   assert.match(els['note-output'].value, /Customer requested to Pay in Full on: 11\/17\/26/);
   assert.match(els['note-output'].value, /PIF Processing Date: 11\/18\/26/);
   assert.doesNotMatch(els['note-output'].value, /11\/17\/2026|11\/18\/2026|2026-11-/);
+
+  // 4. PIF QUOTE (PENDING AND EXISTING LOANS) includes NA (Not Applicable) option and defaults Notified Customer of Pending Payment to NA
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-pif-quote-pending-existing');
+  const pifQuoteYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(pifQuoteYnGroups.length, 1);
+  const [pifBtnY, pifBtnN, pifBtnNA] = pifQuoteYnGroups[0].children;
+  assert.equal(pifQuoteYnGroups[0].children.length, 3);
+  assert.equal(pifBtnY.textContent, 'Y (Yes)');
+  assert.equal(pifBtnN.textContent, 'N (No)');
+  assert.equal(pifBtnNA.textContent, 'NA (Not Applicable)');
+  assert.ok(/\bactive\b/.test(pifBtnNA.className || '') || pifBtnNA.classList.contains('active'));
+
+  els['dyn-field-0'].value = '245.50';
+  listeners['dyn-field-0'].input({ target: els['dyn-field-0'] });
+  els['dyn-field-2'].value = 'Accepted';
+  listeners['dyn-field-2'].change({ target: els['dyn-field-2'] });
+  assert.match(els['note-output'].value, /Notified Customer of Pending Payment \(if applicable\): NA/);
+
+  pifBtnY.onclick();
+  assert.match(els['note-output'].value, /Notified Customer of Pending Payment \(if applicable\): Y/);
+  pifBtnN.onclick();
+  assert.match(els['note-output'].value, /Notified Customer of Pending Payment \(if applicable\): N/);
+  pifBtnNA.onclick();
+  assert.match(els['note-output'].value, /Notified Customer of Pending Payment \(if applicable\): NA/);
 });
 
 test('Skip Payment auto-calculates Final Payment Amount from Last Regular Payment plus Next Scheduled Payment on Chat Desk and Phone Desk with clear instructions', () => {
