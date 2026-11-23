@@ -199,10 +199,48 @@
 }
 
 .sidebar-foot {
-  padding: 10px 14px;
+  padding: 10px 10px 12px;
   border-top: 1px solid var(--border-subtle);
   font-size: 11px;
   color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-footer-collapse-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sidebar-footer-collapse-btn:hover {
+  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+  color: var(--text-primary);
+}
+
+.sidebar-footer-collapse-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.sidebar-version-tag {
+  padding: 0 4px;
+  display: block;
 }
 
 .sidebar-backdrop {
@@ -239,11 +277,23 @@
 :root[data-sidebar="collapsed"] .sidebar-group-label,
 :root[data-sidebar="collapsed"] .workspace-sidebar .desk-btn > span:not(.sidebar-unread-dot),
 :root[data-sidebar="collapsed"] .workspace-sidebar .desk-lock-icon,
-:root[data-sidebar="collapsed"] .sidebar-foot {
+:root[data-sidebar="collapsed"] .sidebar-version-tag,
+:root[data-sidebar="collapsed"] .sidebar-footer-collapse-btn > span {
   display: none;
 }
 
-:root[data-sidebar="collapsed"] .sidebar-collapse-btn svg {
+:root[data-sidebar="collapsed"] .sidebar-foot {
+  padding: 10px 8px;
+  align-items: center;
+}
+
+:root[data-sidebar="collapsed"] .sidebar-footer-collapse-btn {
+  justify-content: center;
+  padding: 8px 6px;
+}
+
+:root[data-sidebar="collapsed"] .sidebar-collapse-btn svg,
+:root[data-sidebar="collapsed"] .sidebar-footer-collapse-btn svg {
   transform: rotate(180deg);
 }
 
@@ -2184,6 +2234,402 @@
   }
 }
 
+/* ==========================================================================
+   Post-Login Desk Chooser Modal & Phone Desk Guided Spotlight Tutorial
+   ========================================================================== */
+.subnav-tour-btn {
+  margin-left: auto;
+  border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--border-subtle)) !important;
+  color: var(--accent) !important;
+}
+
+.subnav-tour-btn:hover {
+  background: var(--accent-subtle) !important;
+  border-style: solid !important;
+}
+
+.desk-chooser-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 230;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 15, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.desk-chooser-overlay[hidden] {
+  display: none;
+}
+
+.desk-chooser-dialog {
+  width: 100%;
+  max-width: 720px;
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.desk-chooser-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.desk-chooser-head h2 {
+  margin: 0 0 6px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.desk-chooser-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.desk-chooser-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.desk-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.desk-choice-card:hover,
+.desk-choice-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-subtle));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+  outline: none;
+}
+
+.desk-choice-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.desk-choice-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.desk-choice-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.desk-choice-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.desk-choice-badge-accent {
+  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  color: var(--accent);
+}
+
+.desk-choice-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.desk-choice-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.desk-choice-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.desk-choice-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.desk-choice-cta {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Phone Desk Guided Spotlight Tutorial */
+.phone-tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 235;
+  pointer-events: none;
+}
+
+.phone-tour-overlay[hidden] {
+  display: none;
+}
+
+.phone-tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 16, 0.58);
+  pointer-events: auto;
+}
+
+.has-tour-highlight {
+  position: relative !important;
+  z-index: 238 !important;
+}
+
+.is-tour-highlighted {
+  position: relative !important;
+  z-index: 242 !important;
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px color-mix(in srgb, var(--accent) 26%, transparent), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
+  transition: box-shadow 180ms ease;
+}
+
+.phone-tour-card {
+  position: fixed;
+  z-index: 246;
+  width: 390px;
+  max-width: calc(100vw - 32px);
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+  background: var(--bg-surface);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+  top: 124px;
+  left: 264px;
+  transition: top 180ms cubic-bezier(0.22, 1, 0.36, 1), left 180ms cubic-bezier(0.22, 1, 0.36, 1), right 180ms cubic-bezier(0.22, 1, 0.36, 1), bottom 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.phone-tour-card[data-tour-step="1"] {
+  top: 112px;
+  left: 264px;
+}
+
+.phone-tour-card[data-tour-step="2"] {
+  top: 176px;
+  left: 280px;
+}
+
+.phone-tour-card[data-tour-step="3"] {
+  top: 310px;
+  left: 280px;
+}
+
+.phone-tour-card[data-tour-step="4"] {
+  top: 176px;
+  right: 36px;
+  left: auto;
+}
+
+.phone-tour-card[data-tour-step="5"] {
+  top: auto;
+  bottom: 24px;
+  left: 252px;
+}
+
+:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="1"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="2"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="3"] {
+  left: 96px;
+}
+
+:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="5"] {
+  left: 84px;
+}
+
+.phone-tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.phone-tour-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phone-tour-step-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.phone-tour-target-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.phone-tour-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phone-tour-desc {
+  margin: 0;
+  font-size: 0.825rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.phone-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.phone-tour-dot {
+  width: 18px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--border-subtle);
+  transition: background-color 150ms ease, width 150ms ease;
+}
+
+.phone-tour-dot.is-active {
+  width: 28px;
+  background: var(--accent);
+}
+
+.phone-tour-dot.is-done {
+  background: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+}
+
+.phone-tour-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.phone-tour-never-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.phone-tour-never-label input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.phone-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .sidebar-footer-collapse-btn {
+    display: none;
+  }
+
+  .phone-tour-card,
+  .phone-tour-card[data-tour-step="1"],
+  .phone-tour-card[data-tour-step="2"],
+  .phone-tour-card[data-tour-step="3"],
+  .phone-tour-card[data-tour-step="4"],
+  .phone-tour-card[data-tour-step="5"] {
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    top: auto;
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .desk-chooser-dialog {
+    padding: 18px;
+  }
+
+  .desk-chooser-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-bar-fill,
   .auth-mode-tab,
@@ -2191,7 +2637,10 @@
   .topbar-account-btn,
   .avatar-choice-card,
   .workspace-sidebar,
-  .sidebar-collapse-btn svg {
+  .sidebar-collapse-btn svg,
+  .sidebar-footer-collapse-btn svg,
+  .desk-choice-card,
+  .phone-tour-card {
     transition: none;
   }
 }

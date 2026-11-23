@@ -14,6 +14,9 @@
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
   const AUTH_HINT_STORAGE_KEY = 'jp-workspace.auth-hint.v1';
   const AUTH_HINT_MAX_AGE_MS = 30 * 86400000;
+  const BROWSER_SESSION_STORAGE_KEY = 'jp-workspace.browser-session.v1';
+  const DESK_CHOICE_SESSION_KEY = 'jp-workspace.desk-chosen.v1';
+  const PHONE_TOUR_DISMISS_STORAGE_KEY = 'jp-workspace.phone-tour-dismissed.v1';
   const UPDATES_SEEN_STORAGE_KEY = 'jp-workspace.updates-seen.v1';
   const UPDATE_CATEGORY_LABELS = Object.freeze({
     feature: 'Feature',
@@ -21,6 +24,44 @@
     fix: 'Fix',
     announcement: 'Announcement',
   });
+
+  const PHONE_TOUR_STEPS = Object.freeze([
+    Object.freeze({
+      step: 1,
+      targetId: 'subnav-phone',
+      tag: 'Tool Bar',
+      title: 'Phone Desk Tool Switcher',
+      description: 'Switch between your 5 phone operations tools here: EPIC Notes (62 required templates), Customer FAQs, Brand Directory (8 brands), DecisionLogic Payroll Deposit Finder, and the Five9 Guided Worksheet.',
+    }),
+    Object.freeze({
+      step: 2,
+      targetId: 'notes-command-top-row',
+      tag: 'Search & Filter',
+      title: 'Template Picker & Instant Search',
+      description: 'Select any notation from the Active Template dropdown, or type keywords (like ACH revoke, settlement, or bankruptcy) to filter all 62 EPIC templates in real time.',
+    }),
+    Object.freeze({
+      step: 3,
+      targetId: 'notes-browse-hero',
+      tag: 'Quick Access',
+      title: 'Quick Launch & Pinned Favorites',
+      description: 'Open your highest-volume call notes (PAY IN FULL, PIF QUOTE, LOAN ORIGINATION) in one click, or star any template card below to pin it to your personal favorites bar.',
+    }),
+    Object.freeze({
+      step: 4,
+      targetId: 'notes-paste-epicloan',
+      tag: 'Auto-Fill',
+      title: 'Paste EpicLoan Summary',
+      description: 'Copy a loan summary from EpicLoan and click Paste EpicLoan to automatically populate customer payoff figures, dates, and payment fields into your active notation.',
+    }),
+    Object.freeze({
+      step: 5,
+      targetId: 'sidebar-footer-collapse-btn',
+      tag: 'Layout Control',
+      title: 'Collapsible Workspace Sidebar',
+      description: 'Need extra horizontal room next to Five9? Click Collapse Sidebar in the left rail anytime to shrink navigation into a compact icon bar.',
+    }),
+  ]);
 
   const TOOL_META = Object.freeze({
     'chat-formatter': { label: 'Five9 Chat Formatter', desk: 'chat' },
@@ -184,14 +225,25 @@
     return false;
   }
 
+  let browserClosedLogoutPending = false;
+
   function readAuthHint() {
     try {
-      const raw = globalThis.localStorage?.getItem(AUTH_HINT_STORAGE_KEY);
+      const sessionActive = globalThis.sessionStorage?.getItem(BROWSER_SESSION_STORAGE_KEY) === 'active';
+      const raw = globalThis.sessionStorage?.getItem(AUTH_HINT_STORAGE_KEY)
+        || globalThis.localStorage?.getItem(AUTH_HINT_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.browserSessionBound === true && !sessionActive) {
+        browserClosedLogoutPending = true;
+        globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        return null;
+      }
       if (Number(parsed.ts) > 0 && Date.now() - Number(parsed.ts) > AUTH_HINT_MAX_AGE_MS) {
         globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
         return null;
       }
       const role = parsed.role === 'admin' ? 'admin' : parsed.role === 'agent' ? 'agent' : null;
@@ -209,15 +261,19 @@
 
   function saveAuthHint(user) {
     if (!user || !user.role) return;
+    browserClosedLogoutPending = false;
     const hint = {
       displayName: String(user.displayName || ''),
       email: String(user.email || ''),
       role: user.role === 'admin' ? 'admin' : 'agent',
       avatarKey: normalizeAvatarKey(user.avatarKey),
+      browserSessionBound: true,
       ts: Date.now(),
     };
     state.sessionHint = hint;
     try {
+      globalThis.sessionStorage?.setItem(BROWSER_SESSION_STORAGE_KEY, 'active');
+      globalThis.sessionStorage?.setItem(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
       globalThis.localStorage?.setItem(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
     } catch {
       // Ignore storage errors
@@ -227,6 +283,8 @@
   function clearAuthHint() {
     state.sessionHint = null;
     try {
+      globalThis.sessionStorage?.removeItem(BROWSER_SESSION_STORAGE_KEY);
+      globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
       globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
     } catch {
       // Ignore storage errors
@@ -256,6 +314,10 @@
     stagedAvatarKey: null,
     avatarSaving: false,
     avatarTriggerEl: null,
+    deskChooserOpen: false,
+    phoneTourOpen: false,
+    phoneTourStepIndex: 0,
+    phoneTourShownThisSession: false,
     initialized: false,
     enforceOverride: null,
   };
@@ -458,6 +520,16 @@
     if (chatBtn) {
       chatBtn.dataset.locked = locked ? 'true' : 'false';
       chatBtn.title = locked ? 'Sign in required for Chat Desk' : 'Switch to Chat Desk';
+    }
+
+    const homeNavBtn = el('desk-home-btn');
+    if (homeNavBtn) {
+      homeNavBtn.hidden = uiAuthed;
+    }
+
+    const cmdHomeItem = el('cmd-item-home');
+    if (cmdHomeItem) {
+      cmdHomeItem.hidden = uiAuthed;
     }
 
     const sidebarAccountGroup = el('sidebar-account-group');
@@ -769,6 +841,209 @@
     if (section === 'admin') {
       loadAdminDashboard();
     }
+
+    if (
+      section === 'notes' &&
+      isAuthenticated() &&
+      !state.deskChooserOpen &&
+      !state.phoneTourOpen &&
+      !state.phoneTourShownThisSession &&
+      !isPhoneTourDismissed()
+    ) {
+      startPhoneDeskTour();
+    }
+  }
+
+  function getUserScopedPhoneTourKey() {
+    const uid = state.user?.id || state.user?.email || '';
+    return uid ? `${PHONE_TOUR_DISMISS_STORAGE_KEY}:${uid}` : PHONE_TOUR_DISMISS_STORAGE_KEY;
+  }
+
+  function isPhoneTourDismissed() {
+    try {
+      if (globalThis.localStorage?.getItem(PHONE_TOUR_DISMISS_STORAGE_KEY) === '1') return true;
+      const scoped = getUserScopedPhoneTourKey();
+      if (scoped && globalThis.localStorage?.getItem(scoped) === '1') return true;
+    } catch {
+      // Ignore storage errors
+    }
+    return false;
+  }
+
+  function setPhoneTourDismissed(dismissed = true) {
+    try {
+      const scoped = getUserScopedPhoneTourKey();
+      if (dismissed) {
+        globalThis.localStorage?.setItem(PHONE_TOUR_DISMISS_STORAGE_KEY, '1');
+        if (scoped) globalThis.localStorage?.setItem(scoped, '1');
+      } else {
+        globalThis.localStorage?.removeItem(PHONE_TOUR_DISMISS_STORAGE_KEY);
+        if (scoped) globalThis.localStorage?.removeItem(scoped);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function openDeskChooserModal() {
+    if (!isAuthenticated()) return;
+    closeAccountPopover();
+    closePhoneDeskTour({ dismissForever: false });
+    state.deskChooserOpen = true;
+    const modal = el('desk-chooser-modal');
+    if (modal) modal.hidden = false;
+    el('desk-choice-phone-btn')?.focus?.();
+  }
+
+  function closeDeskChooserModal() {
+    state.deskChooserOpen = false;
+    const modal = el('desk-chooser-modal');
+    if (modal) modal.hidden = true;
+  }
+
+  function chooseDesk(desk) {
+    const targetDesk = desk === 'phone' ? 'phone' : 'chat';
+    closeDeskChooserModal();
+    try {
+      globalThis.sessionStorage?.setItem(DESK_CHOICE_SESSION_KEY, targetDesk);
+    } catch {
+      // Ignore storage errors
+    }
+    const router = globalThis.JPWorkspaceRouter;
+    if (targetDesk === 'phone') {
+      router?.routeTo?.('phone', 'notes', true);
+      if (!isPhoneTourDismissed()) {
+        startPhoneDeskTour({ force: false });
+      }
+    } else {
+      router?.routeTo?.('chat', 'payoff', true);
+    }
+  }
+
+  function clearPhoneTourHighlights() {
+    const ids = [
+      'subnav-phone',
+      'subnav-container',
+      'notes-command-top-row',
+      'notes-browse-hero',
+      'notes-paste-epicloan',
+      'sidebar-footer-collapse-btn',
+      'workspace-sidebar',
+      'notesview',
+    ];
+    ids.forEach(id => {
+      const node = el(id);
+      node?.classList?.remove?.('is-tour-highlighted', 'has-tour-highlight');
+    });
+  }
+
+  function renderPhoneTourStep() {
+    const total = PHONE_TOUR_STEPS.length;
+    const idx = Math.max(0, Math.min(total - 1, Number(state.phoneTourStepIndex) || 0));
+    state.phoneTourStepIndex = idx;
+    const stepObj = PHONE_TOUR_STEPS[idx];
+
+    clearPhoneTourHighlights();
+
+    const target = el(stepObj.targetId);
+    if (target) {
+      target.classList?.add?.('is-tour-highlighted');
+      if (stepObj.targetId === 'sidebar-footer-collapse-btn') {
+        el('workspace-sidebar')?.classList?.add?.('has-tour-highlight');
+      } else if (stepObj.targetId === 'subnav-phone') {
+        el('subnav-container')?.classList?.add?.('has-tour-highlight');
+      } else {
+        el('notesview')?.classList?.add?.('has-tour-highlight');
+      }
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    const card = el('phone-tour-card');
+    if (card) {
+      if (card.dataset) card.dataset.tourStep = String(stepObj.step);
+      card.setAttribute?.('data-tour-step', String(stepObj.step));
+    }
+
+    if (el('phone-tour-step-badge')) {
+      el('phone-tour-step-badge').textContent = `Step ${idx + 1} of ${total}`;
+    }
+    if (el('phone-tour-target-tag')) {
+      el('phone-tour-target-tag').textContent = stepObj.tag;
+    }
+    if (el('phone-tour-title')) {
+      el('phone-tour-title').textContent = stepObj.title;
+    }
+    if (el('phone-tour-desc')) {
+      el('phone-tour-desc').textContent = stepObj.description;
+    }
+    if (el('phone-tour-dots')) {
+      el('phone-tour-dots').innerHTML = PHONE_TOUR_STEPS.map((_, i) => (
+        `<span class="phone-tour-dot${i === idx ? ' is-active' : i < idx ? ' is-done' : ''}"></span>`
+      )).join('');
+    }
+    const prevBtn = el('phone-tour-prev-btn');
+    if (prevBtn) {
+      prevBtn.disabled = idx === 0;
+    }
+    const nextBtn = el('phone-tour-next-btn');
+    if (nextBtn) {
+      nextBtn.textContent = idx === total - 1 ? 'Finish Guide' : 'Next';
+    }
+  }
+
+  function startPhoneDeskTour({ force = false } = {}) {
+    if (!force && isPhoneTourDismissed()) return false;
+    const overlay = el('phone-tour-overlay');
+    if (!overlay) return false;
+    closeAccountPopover();
+    closeDeskChooserModal();
+
+    const router = globalThis.JPWorkspaceRouter;
+    const currentSection = router?.getCurrentSection?.() || '';
+    if (currentSection !== 'notes') {
+      router?.routeTo?.('phone', 'notes', true);
+    }
+
+    state.phoneTourOpen = true;
+    state.phoneTourShownThisSession = true;
+    state.phoneTourStepIndex = 0;
+    const neverCheckbox = el('phone-tour-never-again');
+    if (neverCheckbox) {
+      neverCheckbox.checked = isPhoneTourDismissed();
+    }
+    overlay.hidden = false;
+    renderPhoneTourStep();
+    el('phone-tour-next-btn')?.focus?.();
+    return true;
+  }
+
+  function nextPhoneTourStep() {
+    if (!state.phoneTourOpen) return;
+    if (state.phoneTourStepIndex < PHONE_TOUR_STEPS.length - 1) {
+      state.phoneTourStepIndex += 1;
+      renderPhoneTourStep();
+    } else {
+      closePhoneDeskTour({ dismissForever: false });
+    }
+  }
+
+  function prevPhoneTourStep() {
+    if (!state.phoneTourOpen) return;
+    if (state.phoneTourStepIndex > 0) {
+      state.phoneTourStepIndex -= 1;
+      renderPhoneTourStep();
+    }
+  }
+
+  function closePhoneDeskTour({ dismissForever = false } = {}) {
+    const neverChecked = Boolean(el('phone-tour-never-again')?.checked);
+    if (dismissForever || neverChecked) {
+      setPhoneTourDismissed(true);
+    }
+    state.phoneTourOpen = false;
+    clearPhoneTourHighlights();
+    const overlay = el('phone-tour-overlay');
+    if (overlay) overlay.hidden = true;
   }
 
   async function initSession() {
@@ -776,6 +1051,35 @@
       state.sessionResolved = true;
       syncLockAndTopbarUI();
       syncAuthViewShell();
+      return state;
+    }
+
+    if (browserClosedLogoutPending) {
+      browserClosedLogoutPending = false;
+      try {
+        await globalThis.fetch('/api/auth', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'logout' }),
+        });
+      } catch {
+        // Ignore network errors during automatic browser-close sign-out
+      }
+      state.configured = true;
+      state.authenticated = false;
+      state.user = null;
+      state.sessionResolved = true;
+      clearAuthHint();
+      syncLockAndTopbarUI();
+      syncAuthViewShell();
+      const router = globalThis.JPWorkspaceRouter;
+      const currentSection = router?.getCurrentSection?.() || '';
+      if (isPrivateSection(currentSection) || isAdminSection(currentSection)) {
+        const currentDesk = router?.getCurrentDesk?.() || 'chat';
+        setPendingRoute(currentDesk, currentSection);
+        router?.routeTo?.(currentDesk, 'login', false);
+      }
       return state;
     }
 
@@ -813,9 +1117,9 @@
         if (canAccessSection(pending.section)) {
           router?.routeTo?.(pending.desk, pending.section, false);
         } else {
-          router?.routeTo?.('chat', 'home', false);
+          router?.routeTo?.('chat', 'payoff', false);
         }
-      } else if (currentSection === 'login') {
+      } else if (currentSection === 'login' || currentSection === 'home') {
         router?.routeTo?.('chat', 'payoff', false);
       } else if (currentSection === 'updates') {
         markUpdatesSeen();
@@ -882,6 +1186,7 @@
         ? pending
         : { desk: 'chat', section: 'payoff' };
       globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
+      openDeskChooserModal();
     } catch {
       setAuthAlert('Network error while signing in. Please try again.');
     } finally {
@@ -972,6 +1277,9 @@
           : { desk: 'chat', section: 'payoff' };
         const target = pending && canAccessSection(pending.section) ? pending : defaultTarget;
         globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
+        if (!data.bootstrappedAdmin) {
+          openDeskChooserModal();
+        }
       } else {
         setAuthTab('login', { preserveAlert: true });
         setAuthAlert('Account created. Sign in with your email and password.', 'success');
@@ -989,6 +1297,13 @@
   async function logout() {
     closeAccountPopover();
     closeAvatarPickerModal({ restoreFocus: false });
+    closeDeskChooserModal();
+    closePhoneDeskTour({ dismissForever: false });
+    try {
+      globalThis.sessionStorage?.removeItem(DESK_CHOICE_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     try {
       if (isAuthEnforced() && typeof globalThis.fetch === 'function') {
         await globalThis.fetch('/api/auth', {
@@ -1720,11 +2035,34 @@
     el('topbar-customize-avatar-btn')?.addEventListener('click', () => {
       openAvatarPickerModal(el('topbar-account-btn'));
     });
+    el('topbar-choose-desk-btn')?.addEventListener('click', () => {
+      openDeskChooserModal();
+    });
+    el('topbar-phone-tour-btn')?.addEventListener('click', () => {
+      startPhoneDeskTour({ force: true });
+    });
+    el('phone-tour-replay-btn')?.addEventListener('click', () => {
+      startPhoneDeskTour({ force: true });
+    });
     el('topbar-account-admin-btn')?.addEventListener('click', () => {
       closeAccountPopover();
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
     });
     el('topbar-logout-btn')?.addEventListener('click', logout);
+
+    el('desk-chooser-close')?.addEventListener('click', closeDeskChooserModal);
+    el('desk-chooser-modal')?.addEventListener('click', e => {
+      if (e.target === el('desk-chooser-modal')) {
+        closeDeskChooserModal();
+      }
+    });
+    el('desk-choice-chat-btn')?.addEventListener('click', () => chooseDesk('chat'));
+    el('desk-choice-phone-btn')?.addEventListener('click', () => chooseDesk('phone'));
+
+    el('phone-tour-close-btn')?.addEventListener('click', () => closePhoneDeskTour({ dismissForever: false }));
+    el('phone-tour-dismiss-forever-btn')?.addEventListener('click', () => closePhoneDeskTour({ dismissForever: true }));
+    el('phone-tour-prev-btn')?.addEventListener('click', prevPhoneTourStep);
+    el('phone-tour-next-btn')?.addEventListener('click', nextPhoneTourStep);
 
     el('avatar-modal-close')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
     el('avatar-modal-cancel')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
@@ -1773,7 +2111,11 @@
       });
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
-          if (state.avatarModalOpen) {
+          if (state.phoneTourOpen) {
+            closePhoneDeskTour({ dismissForever: false });
+          } else if (state.deskChooserOpen) {
+            closeDeskChooserModal();
+          } else if (state.avatarModalOpen) {
             closeAvatarPickerModal({ restoreFocus: true });
           } else {
             closeAccountPopover();
@@ -1865,6 +2207,7 @@
     ADMIN_SECTIONS,
     TOOL_META,
     AVATAR_CATALOG,
+    PHONE_TOUR_STEPS,
     isAuthEnforced,
     isAuthenticated,
     isAdmin,
@@ -1885,6 +2228,18 @@
     openAvatarPickerModal,
     closeAvatarPickerModal,
     saveAvatarSelection: saveSelectedAvatar,
+    openDeskChooserModal,
+    closeDeskChooserModal,
+    chooseDesk,
+    startPhoneDeskTour,
+    nextPhoneTourStep,
+    prevPhoneTourStep,
+    closePhoneDeskTour,
+    isPhoneTourDismissed,
+    setPhoneTourDismissed,
+    readAuthHint,
+    saveAuthHint,
+    clearAuthHint,
     onViewShown,
     initSession,
     loadAdminDashboard,

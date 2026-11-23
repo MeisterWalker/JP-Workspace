@@ -1286,7 +1286,7 @@ function initPayoffDates() {
   const nextBiz = getNextBusinessDay(usToday);
   if ($('quote-date') && !$('quote-date').value) setDateInputValue($('quote-date'), usToday);
   if ($('pay-authdate') && !$('pay-authdate').value) setDateInputValue($('pay-authdate'), usToday);
-  if ($('pay-date') && !manualPayDateSelected) setDateInputValue($('pay-date'), nextBiz);
+  if ($('pay-date') && !manualPayDateSelected && !$('pay-date').value) setDateInputValue($('pay-date'), nextBiz);
   updatePayDateWarning();
 }
 initPayoffDates();
@@ -12209,11 +12209,22 @@ function setSidebarCollapsed(collapsed, { persist = true } = {}) {
   if (typeof document !== 'undefined' && document.documentElement?.dataset) {
     document.documentElement.dataset.sidebar = isCollapsed ? 'collapsed' : 'expanded';
   }
+  const labelText = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const btn = $('sidebar-collapse-btn');
   if (btn) {
     btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-    btn.setAttribute('aria-label', isCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
-    btn.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    btn.setAttribute('aria-label', labelText);
+    btn.title = labelText;
+  }
+  const footBtn = $('sidebar-footer-collapse-btn');
+  if (footBtn) {
+    footBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    footBtn.setAttribute('aria-label', labelText);
+    footBtn.title = labelText;
+  }
+  const footLabel = $('sidebar-footer-collapse-label');
+  if (footLabel) {
+    footLabel.textContent = isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
   }
   if (persist) {
     try {
@@ -12249,6 +12260,12 @@ try {
 
 if ($('sidebar-collapse-btn')) {
   $('sidebar-collapse-btn').onclick = () => {
+    const isCurrentlyCollapsed = typeof document !== 'undefined' && document.documentElement?.dataset?.sidebar === 'collapsed';
+    setSidebarCollapsed(!isCurrentlyCollapsed);
+  };
+}
+if ($('sidebar-footer-collapse-btn')) {
+  $('sidebar-footer-collapse-btn').onclick = () => {
     const isCurrentlyCollapsed = typeof document !== 'undefined' && document.documentElement?.dataset?.sidebar === 'collapsed';
     setSidebarCollapsed(!isCurrentlyCollapsed);
   };
@@ -12495,7 +12512,16 @@ if ($('desk-updates-btn')) $('desk-updates-btn').onclick = () => routeTo(current
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
 if ($('desk-chat-btn')) $('desk-chat-btn').onclick = () => routeTo('chat', 'payoff');
-if ($('brand')) $('brand').onclick = e => { e.preventDefault(); routeTo(currentDesk, 'home'); };
+if ($('brand')) {
+  $('brand').onclick = e => {
+    e.preventDefault();
+    if (globalThis.JPAuth?.isAuthenticated?.()) {
+      routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
+    } else {
+      routeTo(currentDesk, 'home');
+    }
+  };
+}
 
 // Homepage Buttons & Direct Links
 if ($('home-open-phone')) $('home-open-phone').onclick = () => routeTo('phone', 'notes');

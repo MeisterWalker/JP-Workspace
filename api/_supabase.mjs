@@ -234,20 +234,18 @@ export function isHttpsRequest(req, env = process.env) {
   return false;
 }
 
-export function setSessionCookies(req, res, { accessToken, refreshToken, expiresIn = 3600 }, env = process.env) {
+export function setSessionCookies(req, res, { accessToken, refreshToken } = {}, env = process.env) {
   const secureAttr = isHttpsRequest(req, env) ? '; Secure' : '';
-  const accessMaxAge = Math.max(60, Math.min(86400, Number(expiresIn) || 3600));
-  const refreshMaxAge = 2592000;
   const cookies = [];
 
   if (accessToken) {
     cookies.push(
-      `${ACCESS_COOKIE}=${encodeURIComponent(accessToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${accessMaxAge}${secureAttr}`
+      `${ACCESS_COOKIE}=${encodeURIComponent(accessToken)}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
     );
   }
   if (refreshToken) {
     cookies.push(
-      `${REFRESH_COOKIE}=${encodeURIComponent(refreshToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${refreshMaxAge}${secureAttr}`
+      `${REFRESH_COOKIE}=${encodeURIComponent(refreshToken)}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
     );
   }
   if (cookies.length) {

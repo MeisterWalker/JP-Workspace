@@ -68,6 +68,8 @@ test('Supabase header helper respects opaque sb_ keys and Same-Origin / cookie r
   assert.equal(cookies.length, 2);
   assert.match(cookies[0], /^jpw_at=at-123;.*HttpOnly; SameSite=Lax;.*Secure/);
   assert.match(cookies[1], /^jpw_rt=rt-456;.*HttpOnly; SameSite=Lax;.*Secure/);
+  assert.equal(/Max-Age=/i.test(cookies[0]), false, 'Access cookie must be session-only (no Max-Age) so browser close logs out');
+  assert.equal(/Max-Age=/i.test(cookies[1]), false, 'Refresh cookie must be session-only (no Max-Age) so browser close logs out');
 });
 
 test('GET /api/auth checks configuration, admin bootstrap availability, active session, and suspended revocation', async () => {
@@ -1323,4 +1325,186 @@ test('Updates tab stays hidden while signed out and loads feed + clears unread d
   context.JPAuth.markUpdatesSeen();
   assert.equal(els['desk-updates-dot'].hidden, true);
   assert.equal(localStored['jp-workspace.updates-seen.v1'], '5');
+});
+
+test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotlight tour highlights 5 tools & persists Never Show Again, and browser close logs user out', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      scrollIntoView() {},
+      focus() {},
+      contains: () => false,
+    };
+  };
+
+  [
+    'desk-home-btn', 'cmd-item-home', 'desk-phone-btn', 'desk-chat-btn',
+    'sidebar-account-group', 'desk-updates-btn', 'desk-updates-dot', 'cmd-item-updates',
+    'desk-admin-btn', 'cmd-item-admin', 'topbar-login-btn', 'topbar-account-wrap',
+    'desk-chooser-modal', 'desk-choice-chat-btn', 'desk-choice-phone-btn',
+    'phone-tour-overlay', 'phone-tour-card', 'phone-tour-step-badge', 'phone-tour-target-tag',
+    'phone-tour-title', 'phone-tour-desc', 'phone-tour-dots', 'phone-tour-never-again',
+    'phone-tour-prev-btn', 'phone-tour-next-btn', 'phone-tour-dismiss-forever-btn',
+    'subnav-phone', 'subnav-container', 'notes-command-top-row', 'notes-browse-hero',
+    'notes-paste-epicloan', 'sidebar-footer-collapse-btn', 'workspace-sidebar', 'notesview',
+  ].forEach(id => { els[id] = makeEl(id); });
+  els['desk-chooser-modal'].hidden = true;
+  els['phone-tour-overlay'].hidden = true;
+
+  const localStored = {};
+  const sessionStored = {};
+  const routedCalls = [];
+  let currentSection = 'home';
+  let currentDesk = 'chat';
+  const fetchCalls = [];
+
+  const createHarnessContext = () => {
+    const ctx = {
+      console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+      navigator: {},
+      localStorage: {
+        getItem: k => localStored[k] ?? null,
+        setItem: (k, v) => { localStored[k] = String(v); },
+        removeItem: k => { delete localStored[k]; },
+      },
+      sessionStorage: {
+        getItem: k => sessionStored[k] ?? null,
+        setItem: (k, v) => { sessionStored[k] = String(v); },
+        removeItem: k => { delete sessionStored[k]; },
+      },
+      location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+      document: { getElementById: id => els[id] || null, querySelectorAll: () => [], addEventListener() {} },
+      JPWorkspaceRouter: {
+        getCurrentSection: () => currentSection,
+        getCurrentDesk: () => currentDesk,
+        routeTo: (desk, section) => {
+          currentDesk = desk;
+          currentSection = section;
+          routedCalls.push({ desk, section });
+          ctx.JPAuth?.onViewShown?.(section);
+        },
+      },
+      fetch: async (url, init = {}) => {
+        fetchCalls.push({ url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ configured: true, authenticated: false, user: null, updates: [] }),
+        };
+      },
+      setTimeout: () => 0, clearTimeout() {}, module: { exports: {} },
+    };
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(authJs, ctx);
+    return ctx;
+  };
+
+  const ctx = createHarnessContext();
+
+  // 1. Logged out: Overview is visible
+  assert.equal(els['desk-home-btn'].hidden, false);
+  assert.equal(els['cmd-item-home'].hidden, false);
+
+  // 2. Log in user: Overview disappears immediately
+  const activeUser = { id: 'agent-77', displayName: 'Jordan Reyes', email: 'jordan@example.com', role: 'agent', status: 'active' };
+  ctx.JPAuth.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: activeUser,
+  });
+  ctx.JPAuth.saveAuthHint(activeUser);
+  assert.equal(els['desk-home-btn'].hidden, true, 'Overview button in sidebar must hide when user is logged in');
+  assert.equal(els['cmd-item-home'].hidden, true, 'Overview item in Command Palette must hide when user is logged in');
+
+  // 3. Post-login Desk Chooser opens and allows choosing Chat Desk or Phone Desk
+  ctx.JPAuth.openDeskChooserModal();
+  assert.equal(els['desk-chooser-modal'].hidden, false);
+
+  ctx.JPAuth.chooseDesk('chat');
+  assert.equal(els['desk-chooser-modal'].hidden, true);
+  assert.equal(currentDesk, 'chat');
+  assert.equal(currentSection, 'payoff');
+  assert.equal(els['phone-tour-overlay'].hidden, true);
+
+  // 4. Choosing Phone Desk routes to Phone Desk notes and auto-launches the 5-step Guided Spotlight Tutorial
+  ctx.JPAuth.openDeskChooserModal();
+  ctx.JPAuth.chooseDesk('phone');
+  assert.equal(els['desk-chooser-modal'].hidden, true);
+  assert.equal(currentDesk, 'phone');
+  assert.equal(currentSection, 'notes');
+  assert.equal(els['phone-tour-overlay'].hidden, false);
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 1 of 5');
+  assert.equal(els['subnav-phone'].classList.contains('is-tour-highlighted'), true);
+
+  // Step through all 5 tools and verify highlighter moves cleanly
+  ctx.JPAuth.nextPhoneTourStep();
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 2 of 5');
+  assert.equal(els['subnav-phone'].classList.contains('is-tour-highlighted'), false);
+  assert.equal(els['notes-command-top-row'].classList.contains('is-tour-highlighted'), true);
+
+  ctx.JPAuth.nextPhoneTourStep();
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 3 of 5');
+  assert.equal(els['notes-browse-hero'].classList.contains('is-tour-highlighted'), true);
+
+  ctx.JPAuth.nextPhoneTourStep();
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 4 of 5');
+  assert.equal(els['notes-paste-epicloan'].classList.contains('is-tour-highlighted'), true);
+
+  ctx.JPAuth.nextPhoneTourStep();
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 5 of 5');
+  assert.equal(els['sidebar-footer-collapse-btn'].classList.contains('is-tour-highlighted'), true);
+  assert.equal(els['phone-tour-next-btn'].textContent, 'Finish Guide');
+
+  // 5. Check "Never show this guide again" and finish tour -> persists dismissal for user
+  els['phone-tour-never-again'].checked = true;
+  ctx.JPAuth.nextPhoneTourStep();
+  assert.equal(els['phone-tour-overlay'].hidden, true);
+  assert.equal(els['sidebar-footer-collapse-btn'].classList.contains('is-tour-highlighted'), false);
+  assert.equal(ctx.JPAuth.isPhoneTourDismissed(), true);
+  assert.equal(ctx.JPAuth.startPhoneDeskTour({ force: false }), false, 'Dismissed tour must not auto-start');
+  assert.equal(ctx.JPAuth.startPhoneDeskTour({ force: true }), true, 'Manual replay still works when forced');
+  ctx.JPAuth.closePhoneDeskTour();
+
+  // 6. Browser close simulation: sessionStorage is wiped while localStorage still has browserSessionBound hint
+  assert.equal(sessionStored['jp-workspace.browser-session.v1'], 'active');
+  assert.equal(Boolean(localStored['jp-workspace.auth-hint.v1']), true);
+  delete sessionStored['jp-workspace.browser-session.v1'];
+  delete sessionStored['jp-workspace.auth-hint.v1'];
+
+  currentSection = 'notes';
+  const reopenedCtx = createHarnessContext();
+  assert.equal(reopenedCtx.JPAuth.getState().sessionHint, null, 'Closing browser must invalidate saved auth hint immediately');
+  assert.equal(localStored['jp-workspace.auth-hint.v1'], undefined, 'Stale localStorage auth hint must be purged on browser reopen');
+
+  await reopenedCtx.JPAuth.initSession();
+  assert.equal(fetchCalls.some(c => c.url.includes('/api/auth') && c.method === 'POST' && c.body?.action === 'logout'), true, 'Browser reopen must call POST /api/auth logout to revoke any residual cookies');
+  assert.equal(reopenedCtx.JPAuth.isAuthenticated(), false);
+  assert.equal(els['desk-home-btn'].hidden, false, 'Overview reappears after automatic browser-close logout');
 });
