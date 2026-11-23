@@ -588,7 +588,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 8, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, and Skip Payment options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 9, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, and Take a Payment options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="pending-pif">Pending Payment \+ Pay in Full Payment Disclosure<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
@@ -597,7 +597,8 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(cannedSelect[0], /<option value="top-up">Top Up's - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="follow-up">Follow Up Times \/ Numbers - EpicLoan Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(8\)</);
+  assert.match(cannedSelect[0], /<option value="take-payment">Take a Payment - Authorization Script &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(9\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(2\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
@@ -1201,7 +1202,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(8\)</);
+  assert.match(html, />All \(9\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -1697,8 +1698,8 @@ test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Colle
     'Willow Lake Lending': ['(855) 857-5253', '(844) 828-5253', '(877) 886-5253'],
     'Deer Creek Lending': ['(877) 522-3337', '(877) 604-3337', '(877) 655-3337'],
     'Desert Ridge Lending': ['(877) 380-3778', '(866) 701-3778', '(844) 618-3778'],
-    'Rise Up Lending': ['(855) 609-7473', '', ''],
-    'River Valley': ['(833) 987-4837', '', '']
+    'Rise Up Lending': ['(855) 609-7473', '(800) 916-9345', '(855) 680-7473'],
+    'River Valley': ['(833) 987-4837', '(800) 485-8941', '(833) 907-4837']
   };
 
   for (const [brand, [cs, fraud, col]] of Object.entries(expected)) {
@@ -1731,8 +1732,8 @@ test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Colle
   assert.match(cards[4].innerHTML, /MAILING ADDRESS[\s\S]*Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070/);
   assert.match(cards[5].innerHTML, /MAILING ADDRESS[\s\S]*Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070/);
 
-  const riseUpCard = cards[6].innerHTML;
-  assert.doesNotMatch(riseUpCard, /Fraud Dept|Collections|MAILING ADDRESS/);
+  assert.match(cards[6].innerHTML, /Fraud Dept[\s\S]*\(800\) 916-9345[\s\S]*Collections[\s\S]*\(855\) 680-7473[\s\S]*MAILING ADDRESS[\s\S]*Inazin Lending dba Rise Up Lending\nPO Box 636\nFt\. Thompson, SD 57339/);
+  assert.match(cards[7].innerHTML, /Fraud Dept[\s\S]*\(800\) 485-8941[\s\S]*Collections[\s\S]*\(833\) 907-4837[\s\S]*MAILING ADDRESS[\s\S]*Wahido Lending DBA River Valley Loans\nP\.O\. Box 222\nFt\. Thompson, SD 57339/);
   assert.ok(api2);
 });
 
@@ -6349,4 +6350,59 @@ test('Phone Desk exposes Next Call Reset button and session-only Recent Copies d
   histApi.clear();
   assert.equal(histApi.getItems().length, 0);
   assert.equal(histBtn.textContent, 'Recent (0)');
+});
+
+test('Chat Desk Take a Payment generates exact authorization script and TAKE A PAYMENT notation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /value="take-payment"/);
+  assert.match(html, /id="take-payment-view"/);
+  assert.match(html, /id="tp-customer-name"/);
+  assert.match(html, /id="tp-notation-output"/);
+
+  const { api } = loadApp();
+  const scriptAch = api.makeTakePaymentScript({
+    customerName: 'Valerie Hanson',
+    brand: 'Minto Money',
+    amount: '$50.00',
+    paymentDate: '2026-11-04',
+    method: 'ACH',
+    lastFour: '5160',
+    authDate: '2026-11-03',
+    phone: '(844) 456-4686'
+  });
+  assert.equal(
+    scriptAch,
+    'You, Valerie Hanson, have agreed to make a payment to Minto Money in the amount of $50.00 on 11/04/2026 via your bank account ending in 5160. You are authorizing this transaction on 11/03/2026. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at (844) 456-4686.'
+  );
+
+  const scriptCard = api.makeTakePaymentScript({
+    customerName: 'Valerie Hanson',
+    brand: 'Minto Money',
+    amount: '50',
+    paymentDate: '11/04/2026',
+    method: 'Debit Card',
+    lastFour: '9876',
+    authDate: '11/03/2026',
+    phone: '(844) 456-4686'
+  });
+  assert.match(scriptCard, /via your debit card ending in 9876/);
+
+  const notation = api.makeTakePaymentNotation({
+    amount: '$1200',
+    method: 'ACH',
+    paymentDate: '2026-11-02',
+    managedFees: 'NA',
+    emailSent: 'Y',
+    disclosureRead: 'Y'
+  });
+  assert.equal(
+    notation,
+    [
+      'TAKE A PAYMENT',
+      'Customer Requested to Make a Payment in the Amount of: $1,200.00 via ACH for 11/02/2026.',
+      'Managed Fee(s) (if applicable): NA',
+      'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+      'PAYMENT DISCLOSURE READ: Y'
+    ].join('\n')
+  );
 });
