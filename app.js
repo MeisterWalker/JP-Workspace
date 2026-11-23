@@ -11112,15 +11112,31 @@ updatePayroll(true);
     paint(data);
     return data;
   }
+  let lastPresenceClientId = clientId;
   function getPresenceClientId() {
     const uid = globalThis.JPAuth?.getState?.()?.user?.id;
+    let nextId = clientId;
     if (uid) {
       const cleaned = 'usr_' + String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
-      if (cleaned.length >= 16 && cleaned.length <= 80) return cleaned;
-      const padded = (cleaned + '_' + clientId).slice(0, 64);
-      if (padded.length >= 16) return padded;
+      if (cleaned.length >= 16 && cleaned.length <= 80) nextId = cleaned;
+      else {
+        const padded = (cleaned + '_' + clientId).slice(0, 64);
+        if (padded.length >= 16) nextId = padded;
+      }
     }
-    return clientId;
+    if (nextId !== lastPresenceClientId && available && !stopped) {
+      const staleId = lastPresenceClientId;
+      lastPresenceClientId = nextId;
+      fetch('/api/usage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'leave', tool: 'workspace', clientId: staleId, tabId }),
+        keepalive: true,
+      }).catch(() => { });
+    } else {
+      lastPresenceClientId = nextId;
+    }
+    return nextId;
   }
 
   function payload(action, tool) {

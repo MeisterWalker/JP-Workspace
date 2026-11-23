@@ -33,7 +33,7 @@ if action=='heartbeat' or action=='leave' then
   end
  end
 end
-if action==' use' or action=='use' then
+if action=='use' then
  local fresh=redis.call('SET',KEYS[4],'1','NX','EX',604800)
  if fresh then redis.call('HINCRBY',KEYS[2],tool,1) end
 end
