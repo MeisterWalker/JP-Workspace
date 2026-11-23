@@ -1692,3 +1692,107 @@ test('POST /api/auth save-workspace-prefs persists customNotes, customFolders, c
   assert.equal(patchedPrefs.customPrefs.layout, 'split');
   assert.deepEqual(patchedPrefs.pinnedNoteIds, ['note-pay-in-full', 'note-ghost-call']);
 });
+
+test('GET and POST /api/testimonials return stats, enforce auth, and allow only one review per registered user', async () => {
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const rows = [
+    {
+      id: 1,
+      user_id: 'agent-1',
+      rating: 5,
+      best_feature: 'Phone Desk - EPIC Notes',
+      feedback: 'EPIC Notes saves me so much time on every call.',
+      created_at: '2026-11-23T12:00:00.000Z',
+    },
+  ];
+
+  const handler = createTestimonialsHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        const auth = init.headers?.Authorization || init.headers?.authorization || '';
+        if (auth.includes('valid-agent-2')) {
+          return makeResponse(200, { id: 'agent-2', email: 'agent2@example.com' });
+        }
+        return makeResponse(401, { message: 'Unauthorized' });
+      }
+      if (target.includes('/rest/v1/profiles') && target.includes('id=eq.agent-2')) {
+        return makeResponse(200, [{
+          id: 'agent-2',
+          email: 'agent2@example.com',
+          display_name: 'Jordan Two',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'owl',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?select=id,display_name,avatar_key')) {
+        return makeResponse(200, [
+          { id: 'agent-1', display_name: 'Riley Agent', avatar_key: 'cat' },
+          { id: 'agent-2', display_name: 'Jordan Two', avatar_key: 'owl' },
+        ]);
+      }
+      if (target.includes('/rest/v1/testimonials?user_id=eq.agent-2')) {
+        return makeResponse(200, rows.filter(r => r.user_id === 'agent-2'));
+      }
+      if (target.includes('/rest/v1/testimonials?select=')) {
+        return makeResponse(200, rows);
+      }
+      if (target.endsWith('/rest/v1/testimonials') && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        const created = { id: rows.length + 1, ...body, created_at: '2026-11-23T12:30:00.000Z' };
+        rows.unshift(created);
+        return makeResponse(201, [created]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Public GET works even while signed out
+  const getRes = makeMockRes();
+  await handler(makeReq({ method: 'GET' }), getRes);
+  assert.equal(getRes.statusCode, 200);
+  assert.equal(getRes.json().stats.total, 1);
+  assert.equal(getRes.json().stats.averageRating, 5);
+  assert.equal(getRes.json().stats.topFeature, 'Phone Desk - EPIC Notes');
+  assert.equal(getRes.json().hasSubmitted, false);
+
+  // Unauthenticated POST is rejected
+  const unauthPost = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { rating: 5, bestFeature: 'Five9 Chat Formatter', feedback: 'Super clean formatter for chat logs!' },
+  }), unauthPost);
+  assert.equal(unauthPost.statusCode, 401);
+
+  // Authenticated POST succeeds once
+  const postRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent-2' },
+    body: { rating: 4, bestFeature: 'Five9 Chat Formatter', feedback: 'Super clean formatter for chat logs!' },
+  }), postRes);
+  assert.equal(postRes.statusCode, 201);
+  assert.equal(postRes.json().hasSubmitted, true);
+  assert.equal(postRes.json().testimonial.authorName, 'Jordan Two');
+
+  // Second POST from the same user is blocked (409)
+  const dupRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent-2' },
+    body: { rating: 5, bestFeature: 'Custom Scripts & Notes', feedback: 'Trying to submit a second time should fail.' },
+  }), dupRes);
+  assert.equal(dupRes.statusCode, 409);
+
+  // Frontend exposes #testimonialsview and PUBLIC_SECTIONS includes testimonials
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="desk-testimonials-btn"/);
+  assert.match(html, /id="testimonialsview"/);
+  assert.match(html, /id="testimonial-star-picker"/);
+  assert.match(html, /id="testimonial-feature-select"/);
+  const authJs = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(authJs, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'testimonials'/);
+});

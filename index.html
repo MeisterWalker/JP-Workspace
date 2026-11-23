@@ -187,6 +187,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>About JP</span>
           </button>
+          <button id="desk-testimonials-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Team Testimonials" title="Read agent reviews &amp; submit your one-time rating">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Testimonials</span>
+          </button>
         </div>
 
         <div class="sidebar-group" id="sidebar-account-group" hidden>
@@ -5678,6 +5682,112 @@
 
       <div id="updates-feed-list" class="updates-feed-list" aria-live="polite"></div>
     </section>
+
+    <!-- ====================================================================
+         VIEW 10: Team Testimonials & Agent Ratings (#testimonialsview)
+         ==================================================================== -->
+    <section id="testimonialsview" class="workspace-panel testimonials-panel" aria-labelledby="testimonials-title" hidden>
+      <header class="testimonials-header">
+        <div class="testimonials-title-block">
+          <h1 id="testimonials-title">Team Testimonials</h1>
+          <p>Real feedback from registered JP Desk agents. Each account can submit one rating and highlight the feature that helps them most.</p>
+        </div>
+        <div class="testimonials-summary-strip" id="testimonials-summary-strip">
+          <div class="testimonials-stat-card">
+            <span class="testimonials-stat-label">Average Rating</span>
+            <strong id="testimonials-avg-rating" class="testimonials-stat-value">-</strong>
+          </div>
+          <div class="testimonials-stat-card">
+            <span class="testimonials-stat-label">Total Reviews</span>
+            <strong id="testimonials-total-count" class="testimonials-stat-value">0</strong>
+          </div>
+          <div class="testimonials-stat-card testimonials-stat-card-wide">
+            <span class="testimonials-stat-label">Most Helpful Feature</span>
+            <strong id="testimonials-top-feature" class="testimonials-stat-value">-</strong>
+          </div>
+        </div>
+      </header>
+
+      <div id="testimonials-submit-card" class="testimonials-submit-card">
+        <div id="testimonials-guest-cta" class="testimonials-state-banner" hidden>
+          <div>
+            <strong>Sign in to leave your one-time review</strong>
+            <p>Registered agents can rate JP Desk (1-5 stars) and share which feature helps them most.</p>
+          </div>
+          <button id="testimonials-signin-btn" class="btn btn-sm btn-primary" type="button">Sign In to Review</button>
+        </div>
+
+        <div id="testimonials-already-submitted" class="testimonials-state-banner testimonials-state-done" hidden>
+          <div>
+            <strong>Thank you! You have already submitted your one-time review.</strong>
+            <p id="testimonials-own-summary">Your rating and feedback are featured below.</p>
+          </div>
+          <span class="testimonials-submitted-pill">1 of 1 Submitted</span>
+        </div>
+
+        <form id="testimonials-form" class="testimonials-form" hidden novalidate>
+          <div class="testimonials-form-head">
+            <div>
+              <h2>Share Your Workspace Feedback</h2>
+              <p>One submission per registered account. Choose your star rating, top feature, and a brief note.</p>
+            </div>
+            <span class="testimonials-one-time-pill">One-Time Review</span>
+          </div>
+
+          <div class="testimonials-form-grid">
+            <div class="testimonials-field">
+              <span class="testimonials-label">Star Rating *</span>
+              <div id="testimonial-star-picker" class="testimonial-star-picker" role="radiogroup" aria-label="Rate JP Desk from 1 to 5 stars">
+                <button type="button" class="testimonial-star-btn" data-star="1" role="radio" aria-checked="false" aria-label="1 star" title="1 star">&#9733;</button>
+                <button type="button" class="testimonial-star-btn" data-star="2" role="radio" aria-checked="false" aria-label="2 stars" title="2 stars">&#9733;</button>
+                <button type="button" class="testimonial-star-btn" data-star="3" role="radio" aria-checked="false" aria-label="3 stars" title="3 stars">&#9733;</button>
+                <button type="button" class="testimonial-star-btn" data-star="4" role="radio" aria-checked="false" aria-label="4 stars" title="4 stars">&#9733;</button>
+                <button type="button" class="testimonial-star-btn" data-star="5" role="radio" aria-checked="false" aria-label="5 stars" title="5 stars">&#9733;</button>
+                <span id="testimonial-rating-label" class="testimonial-rating-label">Select rating</span>
+              </div>
+            </div>
+
+            <label class="testimonials-field" for="testimonial-feature-select">
+              <span class="testimonials-label">Best Feature That Helped You *</span>
+              <select id="testimonial-feature-select" class="config-select" required>
+                <option value="">Choose a feature...</option>
+                <option value="Phone Desk - EPIC Notes">Phone Desk - EPIC Notes</option>
+                <option value="Five9 Chat Formatter">Five9 Chat Formatter</option>
+                <option value="Chat Desk - Pay Off &amp; PIF">Chat Desk - Pay Off &amp; PIF</option>
+                <option value="Custom Scripts &amp; Notes">Custom Scripts &amp; Notes</option>
+                <option value="Phone Scripts &amp; States">Phone Scripts &amp; States</option>
+                <option value="Five9 Worksheet">Five9 Worksheet</option>
+                <option value="Bank Lookup &amp; Directory">Bank Lookup &amp; Directory</option>
+                <option value="Payroll Deposit Finder">Payroll Deposit Finder</option>
+                <option value="Brand Directory">Brand Directory</option>
+                <option value="Overall Workspace">Overall Workspace</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="testimonials-field" for="testimonial-feedback-input">
+            <span class="testimonials-label">Your Feedback * <small id="testimonial-char-count">(0 / 800)</small></span>
+            <textarea id="testimonial-feedback-input" rows="3" maxlength="800" placeholder="How has JP Desk helped your calls, chats, or workflow? (10-800 characters)" required></textarea>
+          </label>
+
+          <div class="testimonials-form-foot">
+            <p id="testimonial-form-error" class="testimonials-form-error" hidden role="alert"></p>
+            <button id="testimonial-submit-btn" class="btn btn-sm btn-primary" type="submit">Submit One-Time Review</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="testimonials-filter-pills" class="admin-filter-pills" role="group" aria-label="Filter testimonials by feature">
+        <button class="testimonials-filter-pill admin-filter-pill active" type="button" data-feature-filter="all">All Features</button>
+        <button class="testimonials-filter-pill admin-filter-pill" type="button" data-feature-filter="Phone Desk - EPIC Notes">EPIC Notes</button>
+        <button class="testimonials-filter-pill admin-filter-pill" type="button" data-feature-filter="Five9 Chat Formatter">Chat Formatter</button>
+        <button class="testimonials-filter-pill admin-filter-pill" type="button" data-feature-filter="Chat Desk - Pay Off &amp; PIF">Pay Off &amp; PIF</button>
+        <button class="testimonials-filter-pill admin-filter-pill" type="button" data-feature-filter="Custom Scripts &amp; Notes">Custom Scripts</button>
+        <button class="testimonials-filter-pill admin-filter-pill" type="button" data-feature-filter="Five9 Worksheet">Worksheet</button>
+      </div>
+
+      <div id="testimonials-list" class="testimonials-grid" aria-live="polite"></div>
+    </section>
   </main>
 
   <!-- ====================================================================
@@ -5704,6 +5814,12 @@
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>About JP &middot; John Paul Lacaron &amp; Story</span>
+          </div>
+        </button>
+        <button id="cmd-item-testimonials" class="command-item" data-action="open-testimonials" type="button" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Team Testimonials &amp; Agent Ratings</span>
           </div>
         </button>
         <button class="command-item" data-action="switch-phone" role="option">

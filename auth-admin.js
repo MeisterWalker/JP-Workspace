@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'brands', 'payroll', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'brands', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
     'worksheet', 'usage', 'updates',
@@ -331,6 +331,14 @@
     updatesLoaded: false,
     updatesLoading: false,
     updateFilter: 'all',
+    testimonials: [],
+    testimonialsStats: { total: 0, averageRating: 0, topFeature: '' },
+    testimonialsHasSubmitted: false,
+    myTestimonial: null,
+    testimonialsLoaded: false,
+    testimonialsLoading: false,
+    testimonialsFeatureFilter: 'all',
+    testimonialDraftRating: 0,
     avatarModalOpen: false,
     stagedAvatarKey: null,
     avatarSaving: false,
@@ -865,6 +873,11 @@
 
     if (section === 'updates') {
       loadUpdates().then(() => markUpdatesSeen());
+    }
+
+    if (section === 'testimonials') {
+      renderTestimonials();
+      loadTestimonials();
     }
 
     if (section === 'admin') {
@@ -1549,6 +1562,185 @@
     }
   }
 
+  function renderStarString(rating) {
+    const filled = Math.max(0, Math.min(5, Math.round(Number(rating || 0))));
+    return `${'&#9733;'.repeat(filled)}<span class="testimonial-stars-muted">${'&#9733;'.repeat(5 - filled)}</span>`;
+  }
+
+  function setTestimonialRating(stars) {
+    const val = Math.max(0, Math.min(5, Number(stars || 0)));
+    state.testimonialDraftRating = val;
+    const labels = ['', '1 / 5 - Needs work', '2 / 5 - Fair', '3 / 5 - Good', '4 / 5 - Great', '5 / 5 - Essential'];
+    if (el('testimonial-rating-label')) {
+      el('testimonial-rating-label').textContent = labels[val] || 'Select rating';
+    }
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('#testimonial-star-picker .testimonial-star-btn').forEach(btn => {
+        const bVal = Number(btn.dataset.star || 0);
+        const active = bVal <= val;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', bVal === val ? 'true' : 'false');
+      });
+    }
+  }
+
+  function renderTestimonials() {
+    const avgEl = el('testimonials-avg-rating');
+    const totalEl = el('testimonials-total-count');
+    const topEl = el('testimonials-top-feature');
+    const stats = state.testimonialsStats || { total: 0, averageRating: 0, topFeature: '' };
+
+    if (avgEl) avgEl.textContent = stats.total ? `${stats.averageRating.toFixed(1)} / 5` : '-';
+    if (totalEl) totalEl.textContent = String(stats.total || 0);
+    if (topEl) topEl.textContent = stats.topFeature || '-';
+
+    const authed = isAuthenticated();
+    const guestCta = el('testimonials-guest-cta');
+    const doneBanner = el('testimonials-already-submitted');
+    const form = el('testimonials-form');
+
+    if (guestCta) guestCta.hidden = authed;
+    if (doneBanner) doneBanner.hidden = !authed || !state.testimonialsHasSubmitted;
+    if (form) form.hidden = !authed || state.testimonialsHasSubmitted;
+
+    if (authed && state.testimonialsHasSubmitted && state.myTestimonial && el('testimonials-own-summary')) {
+      el('testimonials-own-summary').textContent =
+        `You rated ${state.myTestimonial.rating}/5 and highlighted "${state.myTestimonial.bestFeature}".`;
+    }
+
+    const listEl = el('testimonials-list');
+    if (!listEl) return;
+
+    const all = Array.isArray(state.testimonials) ? state.testimonials : [];
+    if (state.testimonialsLoading && !all.length) {
+      listEl.innerHTML = '<div class="admin-empty-state">Loading team testimonials...</div>';
+      return;
+    }
+
+    const filter = state.testimonialsFeatureFilter || 'all';
+    const filtered = filter === 'all' ? all : all.filter(t => t.bestFeature === filter);
+
+    if (!filtered.length) {
+      const msg = all.length === 0
+        ? 'No testimonials yet. Be the first registered agent to share your review!'
+        : 'No testimonials match this feature filter yet.';
+      listEl.innerHTML = `<div class="admin-empty-state">${escapeHtml(msg)}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(item => {
+      const authorName = String(item.authorName || 'Workspace Member').trim() || 'Workspace Member';
+      const authorAvatar = renderAvatarMarkup(item.authorAvatarKey, getInitials(authorName, ''), 'updates-author-avatar');
+      return `
+        <article class="testimonial-card ${item.isOwn ? 'testimonial-card-own' : ''}">
+          <div class="testimonial-card-top">
+            <span class="testimonial-stars-display" aria-label="${escapeHtml(String(item.rating))} out of 5 stars">${renderStarString(item.rating)}</span>
+            <span class="testimonial-feature-badge">${escapeHtml(item.bestFeature)}</span>
+          </div>
+          <p class="testimonial-quote">${escapeHtml(item.feedback)}</p>
+          <div class="testimonial-author-row">
+            <div class="testimonial-author-info">
+              ${authorAvatar}
+              <span class="testimonial-author-name">${escapeHtml(authorName)}${item.isOwn ? ' (You)' : ''}</span>
+            </div>
+            <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function loadTestimonials({ silent = false } = {}) {
+    if (typeof globalThis.fetch !== 'function') return state.testimonials;
+    state.testimonialsLoading = true;
+    if (!silent && !state.testimonialsLoaded) renderTestimonials();
+    try {
+      const res = await globalThis.fetch('/api/testimonials', {
+        method: 'GET',
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.testimonials)) {
+        return state.testimonials;
+      }
+      state.testimonials = data.testimonials;
+      state.testimonialsStats = data.stats || { total: 0, averageRating: 0, topFeature: '' };
+      state.testimonialsHasSubmitted = Boolean(data.hasSubmitted);
+      state.myTestimonial = data.myTestimonial || null;
+      state.testimonialsLoaded = true;
+      renderTestimonials();
+      return state.testimonials;
+    } catch {
+      return state.testimonials;
+    } finally {
+      state.testimonialsLoading = false;
+      renderTestimonials();
+    }
+  }
+
+  async function handleTestimonialSubmit(e) {
+    if (e?.preventDefault) e.preventDefault();
+    const errEl = el('testimonial-form-error');
+    const submitBtn = el('testimonial-submit-btn');
+    const showErr = msg => {
+      if (!errEl) return;
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+    };
+
+    const rating = Number(state.testimonialDraftRating || 0);
+    const bestFeature = String(el('testimonial-feature-select')?.value || '').trim();
+    const feedback = String(el('testimonial-feedback-input')?.value || '').trim();
+
+    if (rating < 1 || rating > 5) {
+      showErr('Please select a star rating from 1 to 5.');
+      return;
+    }
+    if (!bestFeature) {
+      showErr('Please select the feature that helped you most.');
+      el('testimonial-feature-select')?.focus?.();
+      return;
+    }
+    if (feedback.length < 10) {
+      showErr('Please write at least 10 characters of feedback.');
+      el('testimonial-feedback-input')?.focus?.();
+      return;
+    }
+
+    showErr('');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting...';
+    }
+    try {
+      const res = await globalThis.fetch('/api/testimonials', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, bestFeature, feedback }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'Could not submit your review. Please try again.');
+        if (res.status === 409) {
+          await loadTestimonials({ silent: true });
+        }
+        return;
+      }
+      if (el('testimonial-feedback-input')) el('testimonial-feedback-input').value = '';
+      if (el('testimonial-feature-select')) el('testimonial-feature-select').value = '';
+      setTestimonialRating(0);
+      await loadTestimonials({ silent: true });
+    } catch {
+      showErr('Network error while submitting your review.');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit One-Time Review';
+      }
+    }
+  }
+
   function renderAdminUpdatesList() {
     const listEl = el('admin-updates-list');
     if (!listEl) return;
@@ -2223,6 +2415,31 @@
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
     });
 
+    el('testimonials-signin-btn')?.addEventListener('click', () => {
+      state.pendingRoute = { desk: 'phone', section: 'testimonials' };
+      globalThis.JPWorkspaceRouter?.routeTo?.('phone', 'login');
+    });
+
+    el('testimonials-form')?.addEventListener('submit', handleTestimonialSubmit);
+
+    el('testimonial-feedback-input')?.addEventListener('input', e => {
+      const len = String(e.target?.value || '').length;
+      if (el('testimonial-char-count')) el('testimonial-char-count').textContent = `(${len} / 800)`;
+    });
+
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('#testimonial-star-picker .testimonial-star-btn').forEach(btn => {
+        btn.addEventListener('click', () => setTestimonialRating(Number(btn.dataset.star || 0)));
+      });
+      document.querySelectorAll('#testimonials-filter-pills .testimonials-filter-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          state.testimonialsFeatureFilter = pill.dataset.featureFilter || 'all';
+          document.querySelectorAll('#testimonials-filter-pills .testimonials-filter-pill').forEach(p => p.classList.toggle('active', p === pill));
+          renderTestimonials();
+        });
+      });
+    }
+
     el('admin-copy-invite-code')?.addEventListener('click', async () => {
       const code = el('admin-new-invite-banner')?.dataset?.code || el('admin-new-invite-code')?.textContent || '';
       const ok = await copyTextToClipboard(code);
@@ -2375,6 +2592,10 @@
     loadUpdates,
     renderUpdatesFeed,
     markUpdatesSeen,
+    loadTestimonials,
+    renderTestimonials,
+    setTestimonialRating,
+    handleTestimonialSubmit,
     saveWorkspacePrefs,
     flushWorkspacePrefs,
     trackEvent,
