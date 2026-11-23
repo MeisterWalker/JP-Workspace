@@ -12336,6 +12336,9 @@ function showSection(section) {
   }
 
   // Sync Subnav Tab highlights
+  if (isCustomNotes) {
+    globalThis.JPWorkspaceCustomNotes?.maybeStartTour?.();
+  }
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
@@ -13308,6 +13311,153 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   }
 
+  // --- Custom Scripts & Notes First-Visit Spotlight Tour ---
+  const CUSTOM_TOUR_DISMISS_KEY = 'jp-workspace.custom-tour-dismissed.v1';
+  const CUSTOM_TOUR_STEPS = [
+    {
+      step: 1,
+      targetId: 'custom-note-new-btn',
+      tag: 'Create',
+      title: 'Create Custom Scripts & Notes',
+      description: 'Click + New Custom Item to write your own call script, personal note, or quick snippet. Wrap placeholders like [Customer Name] or (XXXX) to highlight them while reading.',
+    },
+    {
+      step: 2,
+      targetId: 'custom-notes-filter-chips',
+      tag: 'Tabs & Filter',
+      title: 'Filter Tabs & Pinned Favorites',
+      description: 'Switch between All, Pinned, Scripts, Notes, and Snippets tabs, or type in the search box to find any saved item instantly.',
+    },
+    {
+      step: 3,
+      targetId: 'custom-pref-layout',
+      tag: 'Layout Variations',
+      title: 'Choose Your Preferred Layout',
+      description: 'Switch between Cards Grid (2-column), Compact List, Split Studio (list + large live-call reader), or Category Columns to match how you work.',
+    },
+    {
+      step: 4,
+      targetId: 'custom-pref-style',
+      tag: 'Card Style & Size',
+      title: 'Personalize Card Style & Text Size',
+      description: 'Pick Clean Surface, Accent Strip, or Soft Tinted cards and adjust Text Size (Small, Medium, Large) for effortless reading during live calls.',
+    },
+    {
+      step: 5,
+      targetId: 'custom-pref-sort',
+      tag: 'Arrangement',
+      title: 'Arrange & Reorder Items',
+      description: 'Use Custom Order with the Up/Down arrows on each card to place your top scripts first, or sort by Pinned First, Recently Updated, or A to Z.',
+    },
+    {
+      step: 6,
+      targetId: 'custom-note-export-btn',
+      tag: 'Backup',
+      title: 'Export & Import Anytime',
+      description: 'Back up all your custom scripts, notes, and layout preferences to a JSON file, or import them onto another browser in one click.',
+    },
+  ];
+  let customTourOpen = false;
+  let customTourStepIdx = 0;
+
+  function isCustomTourDismissed() {
+    try {
+      return globalThis.localStorage?.getItem(CUSTOM_TOUR_DISMISS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function setCustomTourDismissed(flag) {
+    try {
+      if (flag) globalThis.localStorage?.setItem(CUSTOM_TOUR_DISMISS_KEY, '1');
+      else globalThis.localStorage?.removeItem(CUSTOM_TOUR_DISMISS_KEY);
+    } catch { }
+  }
+
+  function clearCustomTourHighlights() {
+    CUSTOM_TOUR_STEPS.forEach(s => $(s.targetId)?.classList?.remove?.('is-tour-highlighted'));
+  }
+
+  function renderCustomTourStep() {
+    const total = CUSTOM_TOUR_STEPS.length;
+    customTourStepIdx = Math.max(0, Math.min(total - 1, customTourStepIdx));
+    const stepObj = CUSTOM_TOUR_STEPS[customTourStepIdx];
+    clearCustomTourHighlights();
+    const target = $(stepObj.targetId);
+    if (target) {
+      target.classList?.add?.('is-tour-highlighted');
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+    const card = $('custom-tour-card');
+    if (card?.dataset) card.dataset.customTourStep = String(stepObj.step);
+    if ($('custom-tour-step-badge')) $('custom-tour-step-badge').textContent = `Step ${stepObj.step} of ${total}`;
+    if ($('custom-tour-target-tag')) $('custom-tour-target-tag').textContent = stepObj.tag;
+    if ($('custom-tour-title')) $('custom-tour-title').textContent = stepObj.title;
+    if ($('custom-tour-desc')) $('custom-tour-desc').textContent = stepObj.description;
+    if ($('custom-tour-prev-btn')) $('custom-tour-prev-btn').disabled = customTourStepIdx === 0;
+    if ($('custom-tour-next-btn')) $('custom-tour-next-btn').textContent = customTourStepIdx === total - 1 ? 'Finish Guide' : 'Next';
+    if ($('custom-tour-never-again')) $('custom-tour-never-again').checked = isCustomTourDismissed();
+    const dotsEl = $('custom-tour-dots');
+    if (dotsEl) {
+      dotsEl.innerHTML = CUSTOM_TOUR_STEPS.map((s, idx) => {
+        const cls = idx === customTourStepIdx ? 'phone-tour-dot is-active' : idx < customTourStepIdx ? 'phone-tour-dot is-done' : 'phone-tour-dot';
+        return `<button class="${cls}" type="button" data-custom-tour-dot="${idx}" aria-label="Go to step ${s.step}"></button>`;
+      }).join('');
+    }
+  }
+
+  function startCustomTour({ force = false } = {}) {
+    if (!force && isCustomTourDismissed()) return false;
+    const overlay = $('custom-tour-overlay');
+    if (!overlay) return false;
+    customTourOpen = true;
+    customTourStepIdx = 0;
+    overlay.hidden = false;
+    renderCustomTourStep();
+    return true;
+  }
+
+  function closeCustomTour({ persistDismiss = false } = {}) {
+    if (persistDismiss || $('custom-tour-never-again')?.checked) {
+      setCustomTourDismissed(true);
+    }
+    customTourOpen = false;
+    clearCustomTourHighlights();
+    if ($('custom-tour-overlay')) $('custom-tour-overlay').hidden = true;
+  }
+
+  if ($('custom-tour-replay-btn')) $('custom-tour-replay-btn').onclick = () => startCustomTour({ force: true });
+  if ($('custom-tour-close-btn')) $('custom-tour-close-btn').onclick = () => closeCustomTour();
+  if ($('custom-tour-backdrop')) $('custom-tour-backdrop').onclick = () => closeCustomTour();
+  if ($('custom-tour-dismiss-forever-btn')) $('custom-tour-dismiss-forever-btn').onclick = () => closeCustomTour({ persistDismiss: true });
+  if ($('custom-tour-prev-btn')) {
+    $('custom-tour-prev-btn').onclick = () => {
+      if (customTourStepIdx > 0) {
+        customTourStepIdx -= 1;
+        renderCustomTourStep();
+      }
+    };
+  }
+  if ($('custom-tour-next-btn')) {
+    $('custom-tour-next-btn').onclick = () => {
+      if (customTourStepIdx >= CUSTOM_TOUR_STEPS.length - 1) {
+        closeCustomTour({ persistDismiss: true });
+      } else {
+        customTourStepIdx += 1;
+        renderCustomTourStep();
+      }
+    };
+  }
+  if ($('custom-tour-dots')) {
+    $('custom-tour-dots').addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-custom-tour-dot]');
+      if (!btn) return;
+      customTourStepIdx = Number(btn.dataset.customTourDot) || 0;
+      renderCustomTourStep();
+    });
+  }
+
   globalThis.JPWorkspaceCustomNotes = {
     getItems: () => items.map(x => ({ ...x })),
     getPrefs: () => ({ ...prefs }),
@@ -13342,6 +13492,12 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     },
     moveItem,
     renderCustomNotes,
+    maybeStartTour: () => startCustomTour({ force: false }),
+    startTour: () => startCustomTour({ force: true }),
+    closeTour: closeCustomTour,
+    nextTourStep: () => $('custom-tour-next-btn')?.onclick?.(),
+    isTourOpen: () => customTourOpen,
+    isTourDismissed: isCustomTourDismissed,
   };
 })();
 

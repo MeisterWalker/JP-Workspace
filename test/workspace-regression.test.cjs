@@ -6232,4 +6232,8 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.equal(els['custom-note-split-reader'].hidden, false);
   assert.ok(h.stored['jp-workspace.custom-notes.v1']);
   assert.ok(h.stored['jp-workspace.custom-notes-prefs.v1']);
+
+  assert.match(html, /id="custom-tour-overlay"/);
+  assert.match(html, /id="custom-tour-replay-btn"/);
+  assert.equal(customApi.isTourDismissed(), false);
 });

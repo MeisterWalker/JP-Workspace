@@ -2243,6 +2243,7 @@
               <button id="custom-note-new-btn" class="btn btn-sm btn-primary" type="button">+ New Custom Item</button>
               <button id="custom-note-export-btn" class="btn btn-sm btn-ghost" type="button" title="Export custom scripts and notes as JSON">Export</button>
               <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import custom scripts and notes from JSON">Import</button>
+              <button id="custom-tour-replay-btn" class="btn btn-sm btn-ghost" type="button" title="Replay Custom Scripts & Notes guided tour">Guided Tour</button>
               <input id="custom-note-import-file" type="file" accept=".json,application/json" hidden aria-label="Import custom scripts JSON">
             </div>
           </div>
@@ -5944,6 +5945,34 @@
           <button id="phone-tour-dismiss-forever-btn" class="btn btn-sm btn-ghost" type="button">Don't Show Again</button>
           <button id="phone-tour-prev-btn" class="btn btn-sm btn-ghost" type="button">Back</button>
           <button id="phone-tour-next-btn" class="btn btn-sm btn-primary" type="button">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Scripts & Notes Guided Spotlight Tutorial Overlay -->
+  <div id="custom-tour-overlay" class="phone-tour-overlay" hidden>
+    <div id="custom-tour-backdrop" class="phone-tour-backdrop" aria-hidden="true"></div>
+    <div id="custom-tour-card" class="phone-tour-card" role="dialog" aria-modal="true" aria-labelledby="custom-tour-title" aria-describedby="custom-tour-desc" data-custom-tour-step="1">
+      <div class="phone-tour-head">
+        <div class="phone-tour-meta">
+          <span id="custom-tour-step-badge" class="phone-tour-step-badge">Step 1 of 6</span>
+          <span id="custom-tour-target-tag" class="phone-tour-target-tag">Create</span>
+        </div>
+        <button id="custom-tour-close-btn" class="creator-modal-close" type="button" aria-label="Close custom scripts guide">&times;</button>
+      </div>
+      <h3 id="custom-tour-title" class="phone-tour-title">Create Custom Scripts &amp; Notes</h3>
+      <p id="custom-tour-desc" class="phone-tour-desc">Click + New Custom Item to write your own call script, personal note, or quick snippet.</p>
+      <div id="custom-tour-dots" class="phone-tour-dots" aria-hidden="true"></div>
+      <div class="phone-tour-footer">
+        <label class="phone-tour-never-label" for="custom-tour-never-again">
+          <input type="checkbox" id="custom-tour-never-again">
+          <span>Never show this guide again</span>
+        </label>
+        <div class="phone-tour-actions">
+          <button id="custom-tour-dismiss-forever-btn" class="btn btn-sm btn-ghost" type="button">Don't Show Again</button>
+          <button id="custom-tour-prev-btn" class="btn btn-sm btn-ghost" type="button">Back</button>
+          <button id="custom-tour-next-btn" class="btn btn-sm btn-primary" type="button">Next</button>
         </div>
       </div>
     </div>

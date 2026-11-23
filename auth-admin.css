@@ -2523,9 +2523,32 @@
   left: 252px;
 }
 
+.phone-tour-card[data-custom-tour-step="1"],
+.phone-tour-card[data-custom-tour-step="6"] {
+  top: 205px;
+  right: 36px;
+  left: auto;
+}
+
+.phone-tour-card[data-custom-tour-step="2"] {
+  top: 265px;
+  left: 280px;
+}
+
+.phone-tour-card[data-custom-tour-step="3"],
+.phone-tour-card[data-custom-tour-step="4"],
+.phone-tour-card[data-custom-tour-step="5"] {
+  top: 325px;
+  left: 280px;
+}
+
 :root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="1"],
 :root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="2"],
-:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="3"] {
+:root[data-sidebar="collapsed"] .phone-tour-card[data-tour-step="3"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-custom-tour-step="2"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-custom-tour-step="3"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-custom-tour-step="4"],
+:root[data-sidebar="collapsed"] .phone-tour-card[data-custom-tour-step="5"] {
   left: 96px;
 }
 
@@ -2652,7 +2675,13 @@
   .phone-tour-card[data-tour-step="5"],
   .phone-tour-card[data-tour-step="6"],
   .phone-tour-card[data-tour-step="7"],
-  .phone-tour-card[data-tour-step="8"] {
+  .phone-tour-card[data-tour-step="8"],
+  .phone-tour-card[data-custom-tour-step="1"],
+  .phone-tour-card[data-custom-tour-step="2"],
+  .phone-tour-card[data-custom-tour-step="3"],
+  .phone-tour-card[data-custom-tour-step="4"],
+  .phone-tour-card[data-custom-tour-step="5"],
+  .phone-tour-card[data-custom-tour-step="6"] {
     left: 14px;
     right: 14px;
     bottom: 16px;
