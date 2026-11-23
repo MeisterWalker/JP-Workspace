@@ -204,7 +204,7 @@
       </nav>
 
       <div class="sidebar-foot">
-        <span class="sidebar-version-tag">JP Workspace v2.3</span>
+        <span class="sidebar-version-tag">JP Desk v2.5</span>
       </div>
     </aside>
 
@@ -2323,6 +2323,12 @@
                 </select>
               </div>
               <div class="form-group">
+                <label for="custom-note-folder-select">Folder</label>
+                <select id="custom-note-folder-select">
+                  <option value="">Unfiled (Root)</option>
+                </select>
+              </div>
+              <div class="form-group">
                 <label for="custom-note-tag-input">Tag (Optional)</label>
                 <input id="custom-note-tag-input" type="text" maxlength="32" placeholder="e.g. Escalation, Follow-Up">
               </div>
@@ -2341,10 +2347,31 @@
           </div>
         </form>
 
-        <!-- Dynamic Display Stage -->
-        <div id="custom-notes-stage" class="custom-notes-stage" data-layout="cards" data-card-style="default" data-text-size="md">
-          <div id="custom-notes-list" class="custom-notes-list"></div>
-          <aside id="custom-note-split-reader" class="custom-note-split-reader" hidden aria-label="Selected custom script reader"></aside>
+        <!-- Folder Tree + Dynamic Display Stage -->
+        <div class="custom-notes-workspace">
+          <aside id="custom-folders-panel" class="custom-folders-panel" aria-label="Custom script and note folders">
+            <div class="custom-folders-head">
+              <span class="custom-folders-title">Folders</span>
+              <button id="custom-folder-new-btn" class="btn btn-sm btn-ghost" type="button" title="Create a new root folder">+ Folder</button>
+            </div>
+            <form id="custom-folder-inline-form" class="custom-folder-inline-form" hidden novalidate>
+              <span id="custom-folder-form-label" class="custom-folder-form-label">New Folder</span>
+              <div class="custom-folder-inline-row">
+                <input id="custom-folder-name-input" type="text" maxlength="40" placeholder="Folder name..." aria-label="Folder name">
+                <button id="custom-folder-save-btn" class="btn btn-sm btn-primary" type="submit">Add</button>
+                <button id="custom-folder-cancel-btn" class="btn btn-sm btn-ghost" type="button" aria-label="Cancel folder">&times;</button>
+              </div>
+            </form>
+            <div id="custom-folders-tree" class="custom-folders-tree" role="tree" aria-label="Folder hierarchy"></div>
+            <p class="custom-folders-hint">Tip: Drag &amp; drop any card onto a folder to categorize it.</p>
+          </aside>
+
+          <div class="custom-notes-main">
+            <div id="custom-notes-stage" class="custom-notes-stage" data-layout="cards" data-card-style="default" data-text-size="md">
+              <div id="custom-notes-list" class="custom-notes-list"></div>
+              <aside id="custom-note-split-reader" class="custom-note-split-reader" hidden aria-label="Selected custom script reader"></aside>
+            </div>
+          </div>
         </div>
         <div id="custom-notes-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -5527,7 +5554,7 @@
                 </div>
                 <div class="admin-invite-field">
                   <label for="admin-update-version">Version (Optional)</label>
-                  <input id="admin-update-version" type="text" maxlength="24" placeholder="e.g. v2.3">
+                  <input id="admin-update-version" type="text" maxlength="24" placeholder="e.g. v2.5">
                 </div>
                 <div class="admin-invite-field">
                   <label for="admin-update-category">Category</label>
@@ -5756,7 +5783,7 @@
         <kbd class="kbd">Ctrl Enter</kbd> Copy Output
       </span>
       <span class="statusbar-item" style="color: var(--text-muted);">
-        JP Workspace v2.3
+        JP Desk v2.5
       </span>
     </div>
   </footer>
@@ -5956,7 +5983,7 @@
     <div id="custom-tour-card" class="phone-tour-card" role="dialog" aria-modal="true" aria-labelledby="custom-tour-title" aria-describedby="custom-tour-desc" data-custom-tour-step="1">
       <div class="phone-tour-head">
         <div class="phone-tour-meta">
-          <span id="custom-tour-step-badge" class="phone-tour-step-badge">Step 1 of 6</span>
+          <span id="custom-tour-step-badge" class="phone-tour-step-badge">Step 1 of 7</span>
           <span id="custom-tour-target-tag" class="phone-tour-target-tag">Create</span>
         </div>
         <button id="custom-tour-close-btn" class="creator-modal-close" type="button" aria-label="Close custom scripts guide">&times;</button>

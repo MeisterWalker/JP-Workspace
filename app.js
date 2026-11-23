@@ -12873,6 +12873,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 // --- 10B. USER CUSTOM SCRIPTS & NOTES (PHONE DESK) ---
 (() => {
   const ITEMS_STORAGE_KEY = 'jp-workspace.custom-notes.v1';
+  const FOLDERS_STORAGE_KEY = 'jp-workspace.custom-folders.v1';
   const PREFS_STORAGE_KEY = 'jp-workspace.custom-notes-prefs.v1';
   const VALID_CATEGORIES = ['Script', 'Note', 'Quick Snippet'];
   const VALID_LAYOUTS = ['cards', 'compact', 'split', 'columns'];
@@ -12881,11 +12882,16 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   const VALID_SORTS = ['custom', 'pinned', 'recent', 'alpha'];
 
   const DEFAULT_PREFS = { layout: 'cards', cardStyle: 'default', textSize: 'md', sort: 'custom' };
+  const STARTER_FOLDERS = [
+    { id: 'folder-calls', name: 'Call Openings', parentId: null, expanded: true },
+    { id: 'folder-checklists', name: 'Personal Checklists', parentId: null, expanded: true },
+  ];
   const STARTER_ITEMS = [
     {
       id: 'custom-starter-greeting',
       title: 'Personal Warm Callback Opener',
       category: 'Script',
+      folderId: 'folder-calls',
       tag: 'Greeting',
       pinned: true,
       body: 'Hi [Customer Name], this is [Agent Name] calling back from [Brand Name] as promised. How are you doing today?',
@@ -12895,6 +12901,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       id: 'custom-starter-note',
       title: 'Quick Verification Reminder',
       category: 'Note',
+      folderId: 'folder-checklists',
       tag: 'Checklist',
       pinned: false,
       body: 'Verified caller identity (Name, Email, Cell, Last 4 SSN) -> Confirmed bank account ending in (XXXX) -> Reviewed next scheduled payment.',
@@ -12903,13 +12910,31 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   ];
 
   let items = [];
+  let folders = [];
   let prefs = { ...DEFAULT_PREFS };
   let activeFilter = 'all';
+  let activeFolderFilter = 'all'; // 'all' | 'unfiled' | <folderId>
   let searchQuery = '';
   let editingId = null;
   let selectedSplitId = null;
+  let folderFormParentId = null;
+  let folderFormRenameId = null;
+  let draggedItemId = null;
 
   function loadCustomData() {
+    try {
+      const rawFolders = globalThis.localStorage?.getItem(FOLDERS_STORAGE_KEY);
+      if (rawFolders !== null && rawFolders !== undefined) {
+        const parsedF = JSON.parse(rawFolders);
+        if (Array.isArray(parsedF)) {
+          folders = parsedF.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string');
+        }
+      } else {
+        folders = STARTER_FOLDERS.map(x => ({ ...x }));
+      }
+    } catch {
+      folders = STARTER_FOLDERS.map(x => ({ ...x }));
+    }
     try {
       const rawItems = globalThis.localStorage?.getItem(ITEMS_STORAGE_KEY);
       if (rawItems !== null && rawItems !== undefined) {
@@ -12941,8 +12966,110 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     try { globalThis.localStorage?.setItem(ITEMS_STORAGE_KEY, JSON.stringify(items)); } catch { }
   }
 
+  function saveFolders() {
+    try { globalThis.localStorage?.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders)); } catch { }
+  }
+
   function savePrefs() {
     try { globalThis.localStorage?.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs)); } catch { }
+  }
+
+  function getDescendantFolderIds(rootId) {
+    const result = new Set([rootId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const f of folders) {
+        if (f.parentId && result.has(f.parentId) && !result.has(f.id)) {
+          result.add(f.id);
+          added = true;
+        }
+      }
+    }
+    return result;
+  }
+
+  function getFolderPathLabel(folderId) {
+    if (!folderId) return '';
+    const parts = [];
+    let cur = folders.find(f => f.id === folderId);
+    let guard = 0;
+    while (cur && guard < 8) {
+      parts.unshift(cur.name);
+      cur = cur.parentId ? folders.find(f => f.id === cur.parentId) : null;
+      guard++;
+    }
+    return parts.join(' / ');
+  }
+
+  function syncFolderSelectOptions(selectedVal = '') {
+    const sel = $('custom-note-folder-select');
+    if (!sel) return;
+    const opts = ['<option value="">Unfiled (Root)</option>'];
+    function appendLevel(parentId, depth) {
+      const prefix = depth > 0 ? '\u00a0\u00a0'.repeat(depth) + '\u2514 ' : '';
+      folders.filter(f => (f.parentId || null) === parentId).forEach(f => {
+        opts.push(`<option value="${escHtml(f.id)}">${prefix}${escHtml(f.name)}</option>`);
+        appendLevel(f.id, depth + 1);
+      });
+    }
+    appendLevel(null, 0);
+    sel.innerHTML = opts.join('');
+    sel.value = selectedVal || '';
+  }
+
+  function renderFolderTree() {
+    const treeEl = $('custom-folders-tree');
+    if (!treeEl) return;
+    const allCount = items.length;
+    const unfiledCount = items.filter(it => !it.folderId || !folders.some(f => f.id === it.folderId)).length;
+
+    const rows = [
+      `<div class="custom-folder-row${activeFolderFilter === 'all' ? ' is-active' : ''}" data-folder-select="all" role="treeitem" aria-selected="${activeFolderFilter === 'all'}">
+        <span class="custom-folder-chevron-spacer" aria-hidden="true"></span>
+        <span class="custom-folder-icon" aria-hidden="true">&#128193;</span>
+        <span class="custom-folder-name">All Items</span>
+        <span class="custom-folder-count">${allCount}</span>
+      </div>`,
+      `<div class="custom-folder-row${activeFolderFilter === 'unfiled' ? ' is-active' : ''}" data-folder-select="unfiled" data-folder-drop="" role="treeitem" aria-selected="${activeFolderFilter === 'unfiled'}">
+        <span class="custom-folder-chevron-spacer" aria-hidden="true"></span>
+        <span class="custom-folder-icon" aria-hidden="true">&#128196;</span>
+        <span class="custom-folder-name">Unfiled</span>
+        <span class="custom-folder-count">${unfiledCount}</span>
+      </div>`,
+    ];
+
+    function renderBranch(parentId, depth) {
+      const children = folders.filter(f => (f.parentId || null) === parentId);
+      children.forEach(f => {
+        const hasKids = folders.some(k => k.parentId === f.id);
+        const branchIds = getDescendantFolderIds(f.id);
+        const count = items.filter(it => it.folderId && branchIds.has(it.folderId)).length;
+        const isActive = activeFolderFilter === f.id;
+        const isExpanded = f.expanded !== false;
+        const indentClass = depth > 0 ? ` is-depth-${Math.min(depth, 4)}` : '';
+        rows.push(`<div class="custom-folder-row${isActive ? ' is-active' : ''}${indentClass}" data-folder-select="${escHtml(f.id)}" data-folder-drop="${escHtml(f.id)}" role="treeitem" aria-expanded="${isExpanded}" aria-selected="${isActive}">
+          ${hasKids
+            ? `<button class="custom-folder-toggle" type="button" data-folder-toggle="${escHtml(f.id)}" aria-label="${isExpanded ? 'Collapse' : 'Expand'} ${escHtml(f.name)}">${isExpanded ? '&#9662;' : '&#9656;'}</button>`
+            : '<span class="custom-folder-chevron-spacer" aria-hidden="true"></span>'}
+          <span class="custom-folder-icon" aria-hidden="true">&#128194;</span>
+          <span class="custom-folder-name">${escHtml(f.name)}</span>
+          <span class="custom-folder-count">${count}</span>
+          <div class="custom-folder-row-actions">
+            <button class="custom-folder-mini-btn" type="button" data-folder-add-sub="${escHtml(f.id)}" title="New subfolder inside ${escHtml(f.name)}" aria-label="New subfolder inside ${escHtml(f.name)}">+</button>
+            <button class="custom-folder-mini-btn" type="button" data-folder-rename="${escHtml(f.id)}" title="Rename folder" aria-label="Rename ${escHtml(f.name)}">&#9998;</button>
+            <button class="custom-folder-mini-btn is-danger" type="button" data-folder-delete="${escHtml(f.id)}" title="Delete folder" aria-label="Delete ${escHtml(f.name)}">&times;</button>
+          </div>
+        </div>`);
+        if (hasKids && isExpanded) {
+          renderBranch(f.id, depth + 1);
+        }
+      });
+    }
+
+    renderBranch(null, 0);
+    treeEl.innerHTML = rows.join('');
+    syncFolderSelectOptions($('custom-note-folder-select')?.value || '');
   }
 
   function escHtml(str) {
@@ -12963,7 +13090,15 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
   function getFilteredAndSorted() {
     const q = searchQuery.trim().toLowerCase();
+    const folderIdsInBranch = (activeFolderFilter !== 'all' && activeFolderFilter !== 'unfiled')
+      ? getDescendantFolderIds(activeFolderFilter)
+      : null;
     const filtered = items.filter(it => {
+      if (activeFolderFilter === 'unfiled') {
+        if (it.folderId && folders.some(f => f.id === it.folderId)) return false;
+      } else if (folderIdsInBranch) {
+        if (!it.folderId || !folderIdsInBranch.has(it.folderId)) return false;
+      }
       if (activeFilter === 'pinned' && !it.pinned) return false;
       if (activeFilter !== 'all' && activeFilter !== 'pinned' && it.category !== activeFilter) return false;
       if (!q) return true;
@@ -12997,13 +13132,17 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   }
 
   function buildCardMarkup(it, idx, total) {
-    const canReorder = prefs.sort === 'custom' && activeFilter === 'all' && !searchQuery.trim();
+    const canReorder = prefs.sort === 'custom' && activeFilter === 'all' && activeFolderFilter === 'all' && !searchQuery.trim();
     const tagHtml = it.tag ? `<span class="custom-note-tag">${escHtml(it.tag)}</span>` : '';
+    const folderPath = getFolderPathLabel(it.folderId);
+    const folderBadge = folderPath ? `<span class="custom-note-folder-pill" title="Folder: ${escHtml(folderPath)}">&#128194; ${escHtml(folderPath)}</span>` : '';
     const isSelectedSplit = prefs.layout === 'split' && it.id === selectedSplitId;
-    return `<article class="card custom-note-card${it.pinned ? ' is-pinned' : ''}${isSelectedSplit ? ' is-selected' : ''}" data-custom-id="${escHtml(it.id)}">
+    return `<article class="card custom-note-card${it.pinned ? ' is-pinned' : ''}${isSelectedSplit ? ' is-selected' : ''}" data-custom-id="${escHtml(it.id)}" draggable="true">
       <div class="custom-note-card-head">
         <div class="custom-note-meta">
+          <span class="custom-drag-handle" aria-hidden="true" title="Drag onto a folder to categorize">&#8942;&#8942;</span>
           <span class="phone-script-badge">${escHtml(it.category)}</span>
+          ${folderBadge}
           ${tagHtml}
         </div>
         <div class="custom-note-card-actions">
@@ -13049,6 +13188,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
   function renderCustomNotes() {
     syncPrefControls();
+    renderFolderTree();
     const listEl = $('custom-notes-list');
     const countEl = $('custom-notes-count');
     if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
@@ -13096,6 +13236,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     }
     if ($('custom-note-title-input')) $('custom-note-title-input').value = existing?.title || '';
     if ($('custom-note-category-select')) $('custom-note-category-select').value = existing?.category || 'Script';
+    syncFolderSelectOptions(existing ? (existing.folderId || '') : (activeFolderFilter !== 'all' && activeFolderFilter !== 'unfiled' ? activeFolderFilter : ''));
     if ($('custom-note-tag-input')) $('custom-note-tag-input').value = existing?.tag || '';
     if ($('custom-note-body-input')) $('custom-note-body-input').value = existing?.body || '';
     if ($('custom-note-delete-btn')) $('custom-note-delete-btn').hidden = !existing;
@@ -13117,6 +13258,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     const title = String($('custom-note-title-input')?.value || '').trim();
     const categoryRaw = String($('custom-note-category-select')?.value || 'Script');
     const category = VALID_CATEGORIES.includes(categoryRaw) ? categoryRaw : 'Script';
+    const folderIdRaw = String($('custom-note-folder-select')?.value || '').trim();
+    const folderId = folderIdRaw && folders.some(f => f.id === folderIdRaw) ? folderIdRaw : null;
     const tag = String($('custom-note-tag-input')?.value || '').trim().slice(0, 32);
     const body = String($('custom-note-body-input')?.value || '').trim();
     const errEl = $('custom-editor-error');
@@ -13131,11 +13274,11 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     if (editingId) {
       const idx = items.findIndex(x => x.id === editingId);
       if (idx !== -1) {
-        items[idx] = { ...items[idx], title, category, tag, body, updatedAt: nowIso };
+        items[idx] = { ...items[idx], title, category, folderId, tag, body, updatedAt: nowIso };
       }
     } else {
       const newId = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-      items.unshift({ id: newId, title, category, tag, body, pinned: false, updatedAt: nowIso });
+      items.unshift({ id: newId, title, category, folderId, tag, body, pinned: false, updatedAt: nowIso });
       selectedSplitId = newId;
     }
     saveItems();
@@ -13311,6 +13454,194 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   }
 
+  function createFolder(name, parentId = null) {
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return null;
+    const validParent = parentId && folders.some(f => f.id === parentId) ? parentId : null;
+    if (validParent) {
+      const parent = folders.find(f => f.id === validParent);
+      if (parent) parent.expanded = true;
+    }
+    const created = {
+      id: 'folder-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      name: clean,
+      parentId: validParent,
+      expanded: true,
+    };
+    folders.push(created);
+    saveFolders();
+    renderCustomNotes();
+    return created;
+  }
+
+  function deleteFolder(folderId) {
+    const target = folders.find(f => f.id === folderId);
+    if (!target) return false;
+    const fallbackParent = target.parentId || null;
+    folders.forEach(f => {
+      if (f.parentId === folderId) f.parentId = fallbackParent;
+    });
+    items.forEach(it => {
+      if (it.folderId === folderId) it.folderId = fallbackParent;
+    });
+    folders = folders.filter(f => f.id !== folderId);
+    if (activeFolderFilter === folderId) activeFolderFilter = 'all';
+    saveFolders();
+    saveItems();
+    renderCustomNotes();
+    return true;
+  }
+
+  function assignItemFolder(itemId, folderId) {
+    const item = items.find(it => it.id === itemId);
+    if (!item) return false;
+    const nextFolderId = folderId && folders.some(f => f.id === folderId) ? folderId : null;
+    item.folderId = nextFolderId;
+    item.updatedAt = new Date().toISOString();
+    saveItems();
+    renderCustomNotes();
+    if ($('custom-notes-status')) {
+      const destLabel = nextFolderId ? getFolderPathLabel(nextFolderId) : 'Unfiled';
+      $('custom-notes-status').textContent = `Moved "${item.title}" to ${destLabel}.`;
+    }
+    return true;
+  }
+
+  function openInlineFolderForm({ parentId = null, renameId = null } = {}) {
+    const form = $('custom-folder-inline-form');
+    const inp = $('custom-folder-name-input');
+    const lbl = $('custom-folder-form-label');
+    const saveBtn = $('custom-folder-save-btn');
+    if (!form || !inp) return;
+    folderFormParentId = parentId;
+    folderFormRenameId = renameId;
+    if (renameId) {
+      const existing = folders.find(f => f.id === renameId);
+      if (lbl) lbl.textContent = 'Rename Folder';
+      if (saveBtn) saveBtn.textContent = 'Save';
+      inp.value = existing?.name || '';
+    } else if (parentId) {
+      const parent = folders.find(f => f.id === parentId);
+      if (lbl) lbl.textContent = `Subfolder in ${parent?.name || 'Folder'}`;
+      if (saveBtn) saveBtn.textContent = 'Add';
+      inp.value = '';
+    } else {
+      if (lbl) lbl.textContent = 'New Folder';
+      if (saveBtn) saveBtn.textContent = 'Add';
+      inp.value = '';
+    }
+    form.hidden = false;
+    inp.focus?.();
+  }
+
+  function closeInlineFolderForm() {
+    const form = $('custom-folder-inline-form');
+    if (form) form.hidden = true;
+    folderFormParentId = null;
+    folderFormRenameId = null;
+  }
+
+  if ($('custom-folder-new-btn')) {
+    $('custom-folder-new-btn').onclick = () => openInlineFolderForm({ parentId: null, renameId: null });
+  }
+  if ($('custom-folder-cancel-btn')) {
+    $('custom-folder-cancel-btn').onclick = closeInlineFolderForm;
+  }
+  if ($('custom-folder-inline-form')) {
+    $('custom-folder-inline-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const val = String($('custom-folder-name-input')?.value || '').trim();
+      if (!val) return;
+      if (folderFormRenameId) {
+        const target = folders.find(f => f.id === folderFormRenameId);
+        if (target) {
+          target.name = val.slice(0, 40);
+          saveFolders();
+          renderCustomNotes();
+        }
+      } else {
+        createFolder(val, folderFormParentId);
+      }
+      closeInlineFolderForm();
+    });
+  }
+  if ($('custom-folders-tree')) {
+    $('custom-folders-tree').addEventListener('click', e => {
+      const toggleBtn = e.target?.closest?.('[data-folder-toggle]');
+      if (toggleBtn) {
+        e.stopPropagation();
+        const f = folders.find(x => x.id === toggleBtn.dataset.folderToggle);
+        if (f) {
+          f.expanded = f.expanded === false;
+          saveFolders();
+          renderFolderTree();
+        }
+        return;
+      }
+      const addSubBtn = e.target?.closest?.('[data-folder-add-sub]');
+      if (addSubBtn) {
+        e.stopPropagation();
+        openInlineFolderForm({ parentId: addSubBtn.dataset.folderAddSub, renameId: null });
+        return;
+      }
+      const renameBtn = e.target?.closest?.('[data-folder-rename]');
+      if (renameBtn) {
+        e.stopPropagation();
+        openInlineFolderForm({ parentId: null, renameId: renameBtn.dataset.folderRename });
+        return;
+      }
+      const delBtn = e.target?.closest?.('[data-folder-delete]');
+      if (delBtn) {
+        e.stopPropagation();
+        deleteFolder(delBtn.dataset.folderDelete);
+        return;
+      }
+      const row = e.target?.closest?.('[data-folder-select]');
+      if (row) {
+        activeFolderFilter = row.dataset.folderSelect || 'all';
+        renderCustomNotes();
+      }
+    });
+    $('custom-folders-tree').addEventListener('dragover', e => {
+      const dropRow = e.target?.closest?.('[data-folder-drop]');
+      if (!dropRow) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      dropRow.classList.add('is-drop-target');
+    });
+    $('custom-folders-tree').addEventListener('dragleave', e => {
+      const dropRow = e.target?.closest?.('[data-folder-drop]');
+      if (dropRow) dropRow.classList.remove('is-drop-target');
+    });
+    $('custom-folders-tree').addEventListener('drop', e => {
+      const dropRow = e.target?.closest?.('[data-folder-drop]');
+      if (!dropRow) return;
+      e.preventDefault();
+      dropRow.classList.remove('is-drop-target');
+      const itemId = e.dataTransfer?.getData?.('text/plain') || draggedItemId;
+      if (itemId) assignItemFolder(itemId, dropRow.dataset.folderDrop || null);
+      draggedItemId = null;
+    });
+  }
+  if ($('custom-notes-stage')) {
+    $('custom-notes-stage').addEventListener('dragstart', e => {
+      const card = e.target?.closest?.('[data-custom-id]');
+      if (!card) return;
+      draggedItemId = card.dataset.customId;
+      card.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', draggedItemId);
+      }
+    });
+    $('custom-notes-stage').addEventListener('dragend', e => {
+      draggedItemId = null;
+      const card = e.target?.closest?.('[data-custom-id]');
+      if (card) card.classList.remove('is-dragging');
+      document.querySelectorAll?.('#custom-folders-tree .is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+    });
+  }
+
   // --- Custom Scripts & Notes First-Visit Spotlight Tour ---
   const CUSTOM_TOUR_DISMISS_KEY = 'jp-workspace.custom-tour-dismissed.v1';
   const CUSTOM_TOUR_STEPS = [
@@ -13323,38 +13654,45 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     },
     {
       step: 2,
+      targetId: 'custom-folders-panel',
+      tag: 'Folder Tree & Drag-Drop',
+      title: 'Organize with Nested Folders',
+      description: 'Create folders and subfolders (+ inside any folder) in the tree panel, or drag and drop any card directly onto a folder to categorize it cleanly.',
+    },
+    {
+      step: 3,
       targetId: 'custom-notes-filter-chips',
       tag: 'Tabs & Filter',
       title: 'Filter Tabs & Pinned Favorites',
       description: 'Switch between All, Pinned, Scripts, Notes, and Snippets tabs, or type in the search box to find any saved item instantly.',
     },
     {
-      step: 3,
+      step: 4,
       targetId: 'custom-pref-layout',
       tag: 'Layout Variations',
       title: 'Choose Your Preferred Layout',
       description: 'Switch between Cards Grid (2-column), Compact List, Split Studio (list + large live-call reader), or Category Columns to match how you work.',
     },
     {
-      step: 4,
+      step: 5,
       targetId: 'custom-pref-style',
       tag: 'Card Style & Size',
       title: 'Personalize Card Style & Text Size',
       description: 'Pick Clean Surface, Accent Strip, or Soft Tinted cards and adjust Text Size (Small, Medium, Large) for effortless reading during live calls.',
     },
     {
-      step: 5,
+      step: 6,
       targetId: 'custom-pref-sort',
       tag: 'Arrangement',
       title: 'Arrange & Reorder Items',
       description: 'Use Custom Order with the Up/Down arrows on each card to place your top scripts first, or sort by Pinned First, Recently Updated, or A to Z.',
     },
     {
-      step: 6,
+      step: 7,
       targetId: 'custom-note-export-btn',
       tag: 'Backup',
       title: 'Export & Import Anytime',
-      description: 'Back up all your custom scripts, notes, and layout preferences to a JSON file, or import them onto another browser in one click.',
+      description: 'Back up all your custom scripts, notes, folders, and layout preferences to a JSON file, or import them onto another browser in one click.',
     },
   ];
   let customTourOpen = false;
@@ -13460,6 +13798,10 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
   globalThis.JPWorkspaceCustomNotes = {
     getItems: () => items.map(x => ({ ...x })),
+    getFolders: () => folders.map(x => ({ ...x })),
+    createFolder,
+    deleteFolder,
+    assignItemFolder,
     getPrefs: () => ({ ...prefs }),
     setPrefs: next => {
       prefs = {

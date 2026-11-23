@@ -2452,9 +2452,12 @@
   position: relative !important;
   z-index: 40 !important;
   border-radius: 10px;
-  background-color: var(--bg-surface);
   box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 0 9999px rgba(5, 8, 16, 0.6), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
   transition: box-shadow 180ms ease;
+}
+
+.is-tour-highlighted:not(.btn-primary) {
+  background-color: var(--bg-surface);
 }
 
 .phone-tour-card {
@@ -2524,20 +2527,25 @@
 }
 
 .phone-tour-card[data-custom-tour-step="1"],
-.phone-tour-card[data-custom-tour-step="6"] {
+.phone-tour-card[data-custom-tour-step="7"] {
   top: 205px;
   right: 36px;
   left: auto;
 }
 
 .phone-tour-card[data-custom-tour-step="2"] {
+  top: 340px;
+  left: 510px;
+}
+
+.phone-tour-card[data-custom-tour-step="3"] {
   top: 265px;
   left: 280px;
 }
 
-.phone-tour-card[data-custom-tour-step="3"],
 .phone-tour-card[data-custom-tour-step="4"],
-.phone-tour-card[data-custom-tour-step="5"] {
+.phone-tour-card[data-custom-tour-step="5"],
+.phone-tour-card[data-custom-tour-step="6"] {
   top: 325px;
   left: 280px;
 }
@@ -2681,7 +2689,8 @@
   .phone-tour-card[data-custom-tour-step="3"],
   .phone-tour-card[data-custom-tour-step="4"],
   .phone-tour-card[data-custom-tour-step="5"],
-  .phone-tour-card[data-custom-tour-step="6"] {
+  .phone-tour-card[data-custom-tour-step="6"],
+  .phone-tour-card[data-custom-tour-step="7"] {
     left: 14px;
     right: 14px;
     bottom: 16px;

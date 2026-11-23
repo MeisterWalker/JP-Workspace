@@ -6235,5 +6235,16 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
 
   assert.match(html, /id="custom-tour-overlay"/);
   assert.match(html, /id="custom-tour-replay-btn"/);
+  assert.match(html, /id="custom-folders-panel"/);
+  assert.match(html, /JP Desk v2\.5/);
   assert.equal(customApi.isTourDismissed(), false);
+
+  const rootFolder = customApi.createFolder('Escalations', null);
+  assert.ok(rootFolder?.id);
+  const subFolder = customApi.createFolder('Supervisor Callbacks', rootFolder.id);
+  assert.equal(subFolder?.parentId, rootFolder.id);
+  assert.equal(customApi.assignItemFolder(added.id, subFolder.id), true);
+  assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, subFolder.id);
+  assert.equal(customApi.deleteFolder(subFolder.id), true);
+  assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, rootFolder.id);
 });
