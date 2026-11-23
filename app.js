@@ -12249,6 +12249,7 @@ function showSection(section) {
   const isAdmin = section === 'admin';
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
+  const isScripts = section === 'scripts';
   const isFormatter = section === 'formatter';
   const isPayoff = section === 'payoff' || section === 'quote';
   const isBrands = section === 'brands';
@@ -12266,6 +12267,7 @@ function showSection(section) {
   if ($('adminview')) $('adminview').hidden = !isAdmin;
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
+  if ($('scriptsview')) $('scriptsview').hidden = !isScripts;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
@@ -12297,6 +12299,7 @@ function showSection(section) {
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
+    'tab-phone-scripts': currentDesk === 'phone' && isScripts,
     'tab-phone-brands': isBrands,
     'tab-phone-payroll': isPayroll,
     'tab-phone-worksheet': currentDesk === 'phone' && isWorksheet,
@@ -12318,6 +12321,7 @@ function showSection(section) {
     admin: 'Admin Control Center',
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
+    scripts: 'Phone Scripts',
     formatter: 'Five9 Chat Formatter',
     payoff: 'Script/Canned Response & Epic Notes',
     quote: 'PIF Quote',
@@ -12339,6 +12343,7 @@ function showSection(section) {
     admin: 'Admin Control Center',
     notes: 'Phone Desk',
     faqs: 'Phone Desk',
+    scripts: 'Phone Desk',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
     worksheet: 'Phone Desk',
@@ -12590,7 +12595,8 @@ function routeTo(desk, section, pushHash = true) {
 
   const hash = section === 'notes' ? '#notes'
     : section === 'faqs' ? '#customer-faqs'
-      : section === 'formatter' ? '#chat-formatter'
+      : section === 'scripts' ? '#phone-scripts'
+        : section === 'formatter' ? '#chat-formatter'
         : section === 'quote' ? '#pif-quote'
           : section === 'payoff' ? '#pay-off'
             : section === 'brands' ? '#brand-directory'
@@ -12643,6 +12649,8 @@ function restoreRoute() {
     routeTo('phone', 'notes', false);
   } else if (hash === '#customer-faqs' || hash === '#faqs' || hash === '#faq') {
     routeTo('phone', 'faqs', false);
+  } else if (hash === '#phone-scripts' || hash === '#scripts') {
+    routeTo('phone', 'scripts', false);
   } else if (hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
   } else if (hash === '#phone-quote' || hash === '#pif-quote') {
@@ -12770,9 +12778,47 @@ if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => route
 // Subnav Tab Clicks
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
 if ($('tab-phone-faqs')) $('tab-phone-faqs').onclick = () => routeTo('phone', 'faqs');
+if ($('tab-phone-scripts')) $('tab-phone-scripts').onclick = () => routeTo('phone', 'scripts');
 if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone', 'brands');
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('phone', 'worksheet');
+
+// Phone Desk Quick-Read Scripts filter & copy wiring (read-only, zero inputs)
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const filter = btn.dataset?.scriptFilter || 'all';
+      document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]').forEach(b => {
+        const active = b.dataset?.scriptFilter === filter;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('#phone-scripts-grid [data-script-card]').forEach(card => {
+        card.hidden = filter !== 'all' && card.dataset?.scriptCard !== filter;
+      });
+    });
+  });
+
+  document.querySelectorAll('#scriptsview [data-copy-script]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset?.copyScript;
+      const bodyEl = $(`phone-script-text-${key}`);
+      if (!bodyEl) return;
+      const paragraphs = Array.from(bodyEl.querySelectorAll('p')).map(p => p.textContent.trim()).filter(Boolean);
+      let text = paragraphs.join('\n\n');
+      if (key === 'states') {
+        const states = Array.from(document.querySelectorAll('#scriptsview .phone-script-states-grid li')).map(li => li.textContent.trim());
+        if (states.length) text += '\n\n' + states.join('\n');
+      }
+      try {
+        if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      } catch { }
+    });
+  });
+}
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
@@ -13025,6 +13071,7 @@ function executeCommand(action) {
     case 'switch-chat': routeTo('chat', 'payoff'); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
     case 'open-faqs': routeTo('phone', 'faqs'); break;
+    case 'open-scripts': routeTo('phone', 'scripts'); break;
     case 'open-formatter': routeTo('chat', 'formatter'); break;
     case 'open-payoff': routeTo('chat', 'payoff'); break;
     case 'open-quote': routeTo('chat', 'quote'); break;

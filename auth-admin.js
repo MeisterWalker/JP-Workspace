@@ -7,7 +7,7 @@
 
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'brands', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
-    'notes', 'faqs', 'formatter', 'payoff', 'quote',
+    'notes', 'faqs', 'scripts', 'formatter', 'payoff', 'quote',
     'worksheet', 'usage', 'updates',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
@@ -31,7 +31,7 @@
       targetId: 'subnav-phone',
       tag: 'Tool Bar',
       title: 'Phone Desk Tool Switcher',
-      description: 'Switch between your 3 core phone call tools here: EPIC Notes (62 required templates), Customer FAQs, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.',
+      description: 'Switch between your 4 core phone call tools here: EPIC Notes (62 required templates), Customer FAQs, Quick-Read Scripts, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.',
     }),
     Object.freeze({
       step: 2,

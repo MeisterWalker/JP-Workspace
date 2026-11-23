@@ -485,7 +485,7 @@ test('Brand Directory and Payroll Deposit Finder live in the left sidebar Refere
   assert.match(html, /id="sidebar-collapse-btn"/, 'Top sidebar collapse button must remain');
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
-  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
+  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
   assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
   assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
@@ -6147,4 +6147,46 @@ test('All static notation date inputs use typeable text boxes and normalize flex
   api.updatePayoffNotation();
   assert.match(els['payoff-notation-output'].value, /Customer requested to Pay in Full on: 12\/01\/25/);
   assert.match(els['payoff-notation-output'].value, /PIF Processing Date: 01\/05\/26/);
+});
+
+test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint, and States We Do Not Lend scripts with zero input fields', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const phone = html.slice(html.indexOf('id="subnav-phone"'), html.indexOf('id="subnav-chat"'));
+  assert.match(phone, /id="tab-phone-scripts"[\s\S]*<span>Scripts<\/span>/);
+
+  const start = html.indexOf('<section id="scriptsview"');
+  assert.ok(start > 0, '#scriptsview must exist');
+  const scriptsSection = html.slice(start, html.indexOf('</section>', start));
+  assert.doesNotMatch(scriptsSection, /<(input|textarea|select)\b/i, 'Phone Desk Scripts must contain zero form input fields');
+
+  assert.match(scriptsSection, /Latency Script/);
+  assert.match(scriptsSection, /we&rsquo;ve received word that we are currently having a system update/);
+  assert.match(scriptsSection, /Would it be okay if we call you back once the system is up and running again\?/);
+
+  assert.match(scriptsSection, /Customer Complaint Script/);
+  assert.match(scriptsSection, /Customer Advocacy Team/);
+  assert.match(scriptsSection, /https:\/\/operations\.helpdocsonline\.com\/customer-complaint-script-3\$section%202/);
+
+  assert.match(scriptsSection, /States We Do Not Lend/);
+  assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
+  for (const state of [
+    'Alaska - AK', 'Arkansas - AR', 'Connecticut - CT', 'District of Columbia',
+    'Georgia - GA', 'Illinois', 'Maryland', 'Minnesota', 'New Jersey',
+    'New York', 'Pennsylvania', 'Vermont', 'Virginia', 'West Virginia',
+  ]) {
+    assert.ok(scriptsSection.includes(`<li>${state}</li>`), `missing restricted state ${state}`);
+  }
+
+  const { api, els, context, events } = loadWorksheetHarness();
+  els.scriptsview = { hidden: true };
+  els['tab-phone-scripts'] = els['tab-phone-faqs'];
+  api.routeTo('phone', 'scripts');
+  assert.equal(els.scriptsview.hidden, false);
+  assert.equal(context.location.hash, '#phone-scripts');
+
+  api.routeTo('phone', 'notes');
+  assert.equal(els.scriptsview.hidden, true);
+  context.location.hash = '#scripts';
+  events.hashchange();
+  assert.equal(els.scriptsview.hidden, false);
 });

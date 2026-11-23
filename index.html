@@ -351,7 +351,7 @@
 
   <!-- Sub-Navigation per Workspace -->
   <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
-    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Five9 Worksheet -->
+    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Scripts, Five9 Worksheet -->
     <div class="subnav-tabs" id="subnav-phone" hidden>
       <button class="subnav-tab active" id="tab-phone-notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
@@ -360,6 +360,10 @@
       <button class="subnav-tab" id="tab-phone-faqs" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Customer FAQs</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-scripts" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Scripts</span>
       </button>
       <button class="subnav-tab" id="tab-phone-worksheet" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
@@ -2099,6 +2103,104 @@
               <span>INTERNAL USE ONLY</span>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2C: Phone Desk Scripts (Plain Read-Only Verbatim Scripts)
+         ==================================================================== -->
+    <section id="scriptsview" class="workspace-panel" hidden aria-label="Phone Desk Scripts">
+      <div class="workbench-card phone-scripts-shell">
+        <header class="workbench-header phone-scripts-header">
+          <div class="phone-scripts-head-top">
+            <div>
+              <span class="phone-scripts-eyebrow">PHONE DESK VERBATIM SCRIPTS</span>
+              <h2 class="phone-scripts-title">Quick-Read Call Scripts</h2>
+              <p class="phone-scripts-sub">Plain verbatim scripts ready to read live on calls. No form inputs required.</p>
+            </div>
+            <div class="phone-scripts-filter-bar" id="phone-scripts-filter-bar" role="tablist" aria-label="Filter Phone Scripts">
+              <button class="faq-filter-chip active" data-script-filter="all" type="button" aria-pressed="true">All Scripts (3)</button>
+              <button class="faq-filter-chip" data-script-filter="latency" type="button" aria-pressed="false">Latency Script</button>
+              <button class="faq-filter-chip" data-script-filter="complaint" type="button" aria-pressed="false">Customer Complaint</button>
+              <button class="faq-filter-chip" data-script-filter="states" type="button" aria-pressed="false">States We Do Not Lend</button>
+            </div>
+          </div>
+        </header>
+
+        <div class="phone-scripts-grid" id="phone-scripts-grid">
+          <!-- Card 1: Latency Script -->
+          <article class="card phone-script-card" data-script-card="latency">
+            <div class="phone-script-card-head">
+              <div class="phone-script-title-wrap">
+                <span class="phone-script-badge">System Update</span>
+                <h3 class="phone-script-heading">Latency Script</h3>
+              </div>
+              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="latency">Copy Script</button>
+            </div>
+            <div class="phone-script-body" id="phone-script-text-latency">
+              <p><strong class="phone-script-var">Ms. (XXXX)</strong> , as much as I would love to continue the process with you, we&rsquo;ve received word that we are currently having a system update. We&rsquo;re really sorry to be holding you up today. Please know that our teams are working hard to get everything up and running.</p>
+              <p>Would it be okay if we call you back once the system is up and running again?</p>
+              <p>Wonderful. Again, <strong class="phone-script-var">Ms. (XXXXX)</strong> , we sincerely apologize for the inconvenience. Rest assured, everything should be good in no time. We appreciate your patience and understanding.</p>
+            </div>
+          </article>
+
+          <!-- Card 2: Customer Complaint Script -->
+          <article class="card phone-script-card" data-script-card="complaint">
+            <div class="phone-script-card-head">
+              <div class="phone-script-title-wrap">
+                <span class="phone-script-badge">Escalation</span>
+                <h3 class="phone-script-heading">Customer Complaint Script</h3>
+              </div>
+              <div class="phone-script-head-actions">
+                <a class="btn btn-sm btn-ghost" href="https://operations.helpdocsonline.com/customer-complaint-script-3$section%202" target="_blank" rel="noopener noreferrer">Open HelpDoc</a>
+                <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="complaint">Copy Script</button>
+              </div>
+            </div>
+            <div class="phone-script-body" id="phone-script-text-complaint">
+              <div class="phone-script-step">
+                <span class="phone-script-step-label">1. Transfer to Customer Advocacy Team</span>
+                <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, I understand that you are upset. Please give me just a moment to relay the circumstances to our Customer Advocacy Team, and then I will be happy to transfer you so that you get an immediate resolution.</p>
+              </div>
+              <div class="phone-script-step">
+                <span class="phone-script-step-label">2. If Customer Advocacy Team Is Busy</span>
+                <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, thank you for your patience. I am unable to reach the Customer Advocacy Team at this time as they are busy assisting other customers. Your concerns are very important to us. I have made notes in your account regarding the situation, and a request has been submitted for the Customer Advocacy Team to contact you as soon as possible.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: States We Do Not Lend -->
+          <article class="card phone-script-card phone-script-card-wide" data-script-card="states">
+            <div class="phone-script-card-head">
+              <div class="phone-script-title-wrap">
+                <span class="phone-script-badge">Eligibility</span>
+                <h3 class="phone-script-heading">States We Do Not Lend</h3>
+              </div>
+              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="states">Copy Script</button>
+            </div>
+            <div class="phone-script-body" id="phone-script-text-states">
+              <p>Per our Tribal regulators, we are unable to lend in certain States. These States are disclosed on our website. The States that we lend in do change from time to time so please keep an eye on our website for changes. Does this help answer your question?</p>
+            </div>
+            <div class="phone-script-states-wrap" aria-label="States where we do not lend">
+              <span class="phone-script-states-label">Restricted States &amp; Jurisdictions (14)</span>
+              <ul class="phone-script-states-grid">
+                <li>Alaska - AK</li>
+                <li>Arkansas - AR</li>
+                <li>Connecticut - CT</li>
+                <li>District of Columbia</li>
+                <li>Georgia - GA</li>
+                <li>Illinois</li>
+                <li>Maryland</li>
+                <li>Minnesota</li>
+                <li>New Jersey</li>
+                <li>New York</li>
+                <li>Pennsylvania</li>
+                <li>Vermont</li>
+                <li>Virginia</li>
+                <li>West Virginia</li>
+              </ul>
+            </div>
+          </article>
         </div>
       </div>
     </section>
@@ -5414,6 +5516,13 @@
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span>Customer FAQs (23 Canned Responses)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+        </button>
+        <button class="command-item" data-action="open-scripts" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Phone Desk Scripts (Latency, Complaint, Restricted States)</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
         </button>
