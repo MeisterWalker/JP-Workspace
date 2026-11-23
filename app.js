@@ -1015,8 +1015,8 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
   const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
-  const v2Disclosure = `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}.`;
-  const v2Stage2 = 'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
+  const v2Disclosure = `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment.`;
+  const v2Stage2 = 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
   const v2Followup = `If you have any additional questions, please contact our Customer Care Team at ${String(phone).trim()}.`;
   const v2Full = `${v2Disclosure}\n\n${v2Stage2}\n\n${v2Followup}`;
   return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
@@ -3508,11 +3508,11 @@ function makePendingPifV2Stage1({
   };
   const methodLabel = payTypeMap[String(payType || '').toLowerCase()] || 'Bank Account';
   if (!customer || !dba || !payMoney || !debitFormatted || !authFormatted) return '';
-  return `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodLabel}. You are authorizing this transaction on ${authFormatted}.`;
+  return `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodLabel}. You are authorizing this transaction on ${authFormatted}. Please say (Yes) if you agree to this payment.`;
 }
 
 function makePendingPifV2Stage2() {
-  return 'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
+  return 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
 }
 
 function makePendingPifV2Stage3({ dbaName, phone } = {}) {
@@ -11008,10 +11008,21 @@ updatePayroll(true);
     paint(data);
     return data;
   }
-  function payload(action, tool) { return { action, tool, clientId, tabId }; }
+  function getPresenceClientId() {
+    const uid = globalThis.JPAuth?.getState?.()?.user?.id;
+    if (uid) {
+      const cleaned = 'usr_' + String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
+      if (cleaned.length >= 16 && cleaned.length <= 80) return cleaned;
+      const padded = (cleaned + '_' + clientId).slice(0, 64);
+      if (padded.length >= 16) return padded;
+    }
+    return clientId;
+  }
+
+  function payload(action, tool) { return { action, tool: tool || 'workspace', clientId: getPresenceClientId(), tabId }; }
 
   async function tick() {
-    if (!available || stopped || document.visibilityState === 'hidden') return;
+    if (!available || stopped) return;
     if (busy) { again = true; return; }
     busy = true;
     try {
@@ -11022,8 +11033,7 @@ updatePayroll(true);
           if (queue.length) again = true;
         }
       }
-      if (currentTool) await request(payload('heartbeat', currentTool));
-      else await request();
+      await request(payload('heartbeat', currentTool || 'workspace'));
     } catch {
       status('Live counts unavailable. Tools functional.');
     } finally {
@@ -11033,8 +11043,8 @@ updatePayroll(true);
   }
 
   function leave() {
-    if (!available || !currentTool) return;
-    const body = JSON.stringify(payload('leave', currentTool));
+    if (!available) return;
+    const body = JSON.stringify(payload('leave', currentTool || 'workspace'));
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/usage', new Blob([body], { type: 'application/json' }));
       else fetch('/api/usage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });
@@ -11083,12 +11093,20 @@ updatePayroll(true);
     });
   }
 
+  const CHAT_PAYOFF_PRESENCE_TOOLS = new Set([
+    'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'top-up', 'follow-up', 'skip-payment',
+  ]);
+
   globalThis.JPUsage = {
     setTool(tool) {
-      const next = tools.includes(tool) ? tool : null;
-      if (next !== currentTool) { leave(); currentTool = next; }
+      const normalized = CHAT_PAYOFF_PRESENCE_TOOLS.has(tool) ? 'pay-off' : tool;
+      const next = tools.includes(normalized) ? normalized : null;
+      currentTool = next;
       if ($('tool-activity')) $('tool-activity').hidden = !currentTool;
       if (snapshot) paint(snapshot);
+      if (available) tick();
+    },
+    refresh() {
       if (available) tick();
     },
     async trackCopy(tool, text) {
@@ -11127,8 +11145,7 @@ updatePayroll(true);
     return;
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') leave();
-    else tick();
+    if (document.visibilityState === 'visible') tick();
   });
   window.addEventListener('pagehide', () => { leave(); stopped = true; });
   window.addEventListener('pageshow', () => { stopped = false; tick(); });

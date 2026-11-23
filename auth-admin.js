@@ -926,6 +926,7 @@
       'subnav-container',
       'notes-command-top-row',
       'notes-browse-hero',
+      'notes-browse-view',
       'notes-paste-epicloan',
       'sidebar-footer-collapse-btn',
       'workspace-sidebar',
@@ -945,15 +946,15 @@
 
     clearPhoneTourHighlights();
 
+    if (stepObj.targetId === 'notes-browse-hero' && el('notes-browse-view')?.hidden) {
+      el('btn-notes-back-browse')?.click?.();
+    }
+
     const target = el(stepObj.targetId);
     if (target) {
       target.classList?.add?.('is-tour-highlighted');
-      if (stepObj.targetId === 'sidebar-footer-collapse-btn') {
-        el('workspace-sidebar')?.classList?.add?.('has-tour-highlight');
-      } else if (stepObj.targetId === 'subnav-phone') {
-        el('subnav-container')?.classList?.add?.('has-tour-highlight');
-      } else {
-        el('notesview')?.classList?.add?.('has-tour-highlight');
+      if (stepObj.targetId === 'notes-browse-hero') {
+        el('notes-browse-view')?.classList?.add?.('has-tour-highlight');
       }
       target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     }
@@ -978,7 +979,7 @@
     }
     if (el('phone-tour-dots')) {
       el('phone-tour-dots').innerHTML = PHONE_TOUR_STEPS.map((_, i) => (
-        `<span class="phone-tour-dot${i === idx ? ' is-active' : i < idx ? ' is-done' : ''}"></span>`
+        `<button type="button" class="phone-tour-dot${i === idx ? ' is-active' : i < idx ? ' is-done' : ''}" data-tour-idx="${i}" aria-label="Go to step ${i + 1}"></button>`
       )).join('');
     }
     const prevBtn = el('phone-tour-prev-btn');
@@ -1106,6 +1107,7 @@
 
     syncLockAndTopbarUI();
     syncAuthViewShell();
+    globalThis.JPUsage?.refresh?.();
 
     const router = globalThis.JPWorkspaceRouter;
     const currentSection = router?.getCurrentSection?.() || '';
@@ -1179,6 +1181,7 @@
       if (el('auth-login-password')) el('auth-login-password').value = '';
       syncLockAndTopbarUI();
       syncAuthViewShell();
+      globalThis.JPUsage?.refresh?.();
       loadUpdates({ silent: true });
 
       const pending = consumePendingRoute();
@@ -1327,6 +1330,8 @@
     syncUpdatesUnreadDot();
     syncLockAndTopbarUI();
     syncAuthViewShell();
+    globalThis.JPUsage?.refresh?.();
+    globalThis.JPUsage?.refresh?.();
 
     const router = globalThis.JPWorkspaceRouter;
     const currentSection = router?.getCurrentSection?.() || '';
@@ -1363,15 +1368,24 @@
     }
   }
 
+  function getUnreadUpdatesCount() {
+    if (!isAuthenticated() || !Array.isArray(state.updates) || state.updates.length === 0) return 0;
+    const seenId = getSeenUpdateId();
+    return state.updates.filter(u => Number(u?.id || 0) > seenId).length;
+  }
+
   function syncUpdatesUnreadDot() {
     const dot = el('desk-updates-dot');
     if (!dot) return;
-    if (!isAuthenticated() || !Array.isArray(state.updates) || state.updates.length === 0) {
+    const unreadCount = getUnreadUpdatesCount();
+    if (unreadCount <= 0) {
       dot.hidden = true;
+      dot.textContent = '';
       return;
     }
-    const maxId = state.updates.reduce((max, u) => Math.max(max, Number(u?.id || 0)), 0);
-    dot.hidden = !(maxId > getSeenUpdateId());
+    dot.hidden = false;
+    dot.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+    dot.setAttribute?.('aria-label', `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`);
   }
 
   function markUpdatesSeen() {
@@ -2063,6 +2077,15 @@
     el('phone-tour-dismiss-forever-btn')?.addEventListener('click', () => closePhoneDeskTour({ dismissForever: true }));
     el('phone-tour-prev-btn')?.addEventListener('click', prevPhoneTourStep);
     el('phone-tour-next-btn')?.addEventListener('click', nextPhoneTourStep);
+    el('phone-tour-dots')?.addEventListener('click', e => {
+      const dotBtn = e.target?.closest?.('[data-tour-idx]');
+      if (!dotBtn || !state.phoneTourOpen) return;
+      const idx = Number(dotBtn.dataset?.tourIdx ?? dotBtn.getAttribute?.('data-tour-idx'));
+      if (Number.isInteger(idx) && idx >= 0 && idx < PHONE_TOUR_STEPS.length) {
+        state.phoneTourStepIndex = idx;
+        renderPhoneTourStep();
+      }
+    });
 
     el('avatar-modal-close')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
     el('avatar-modal-cancel')?.addEventListener('click', () => closeAvatarPickerModal({ restoreFocus: true }));
@@ -2120,6 +2143,12 @@
           } else {
             closeAccountPopover();
           }
+        } else if (state.phoneTourOpen && e.key === 'ArrowRight') {
+          e.preventDefault?.();
+          nextPhoneTourStep();
+        } else if (state.phoneTourOpen && e.key === 'ArrowLeft') {
+          e.preventDefault?.();
+          prevPhoneTourStep();
         }
       });
     }

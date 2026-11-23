@@ -4655,11 +4655,11 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
   assert.equal(els['copy-pay-v2-full'].disabled, false);
   assert.equal(
     els['pay-v2-disclosure-text'].textContent,
-    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26.'
+    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26. Please say (Yes) if you agree to this payment.'
   );
   assert.equal(
     els['pay-v2-stage2-text'].textContent,
-    'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
+    'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
   );
   assert.equal(
     els['pay-v2-followup-text'].textContent,
@@ -4775,18 +4775,18 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
 
   assert.equal(
     els['pp-v2-stage1-text'].textContent,
-    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26.'
+    'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26. Please say (Yes) if you agree to this payment.'
   );
   assert.equal(
     els['pp-v2-stage2-text'].textContent,
-    'Please say (Yes) if you agree to this payment (Pause - Wait for Customer Verbal Response). Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
+    'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
   );
   assert.equal(
     els['pp-v2-stage3-text'].textContent,
     'If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
   );
   assert.equal(els['copy-pp-v2-full'].disabled, false);
-  assert.match(els['pp-full-output'].value, /^Today I am scheduling your request to pay this loan in full\.[\s\S]*\n\nPlease say \(Yes\) if you agree to this payment[\s\S]*\n\nIf you have any additional questions, please contact our Customer Care Team at \(844\) 456-4686\.$/);
+  assert.match(els['pp-full-output'].value, /^Today I am scheduling your request to pay this loan in full\.[\s\S]*Please say \(Yes\) if you agree to this payment\.\n\nPlease note that processing may take up to 3 business days\.[\s\S]*\n\nIf you have any additional questions, please contact our Customer Care Team at \(844\) 456-4686\.$/);
 
   // 4-slot isolation: Chat 2 defaults to v1 while Chat 1 stays v2
   api.switchChatSlot(1);

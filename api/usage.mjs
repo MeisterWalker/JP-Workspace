@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
+const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
 const ID=/^[a-zA-Z0-9_-]{16,80}$/;
 const NOTE_ID=/^note-[a-z0-9-]{2,64}$/;
 const SCRIPT=`
@@ -12,15 +13,17 @@ local now=tonumber(ARGV[5])
 local noteId=ARGV[6] or ''
 local cutoff=now-90000
 local ids={'chat-formatter','pif-quote','pay-off','payroll-deposits'}
+local allIds={'chat-formatter','pif-quote','pay-off','payroll-deposits','workspace'}
 local rate=redis.call('INCR',KEYS[5])
 if rate==1 then redis.call('EXPIRE',KEYS[5],60) end
 if rate>900 then return cjson.encode({limited=true}) end
 redis.call('HSETNX',KEYS[3],'startedAt',now)
 redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',cutoff)
 if action=='heartbeat' or action=='leave' then
- for _,id in ipairs(ids) do redis.call('ZREM',KEYS[1],browser..'|'..tab..'|'..id) end
+ for _,id in ipairs(allIds) do redis.call('ZREM',KEYS[1],browser..'|'..tab..'|'..id) end
  if action=='heartbeat' then
-  redis.call('ZADD',KEYS[1],now,browser..'|'..tab..'|'..tool)
+  local hbTool=(tool~='' and tool) or 'workspace'
+  redis.call('ZADD',KEYS[1],now,browser..'|'..tab..'|'..hbTool)
   redis.call('EXPIRE',KEYS[1],180)
  end
 end
@@ -51,7 +54,10 @@ end
 local live=redis.call('ZRANGEBYSCORE',KEYS[1],'('..cutoff,'+inf')
 for _,member in ipairs(live) do
  local b,t,id=string.match(member,'^([^|]+)|([^|]+)|([^|]+)$')
- if tools[id] then online[b]=true;perBrowser[id][b]=true end
+ if b then
+  online[b]=true
+  if tools[id] then perBrowser[id][b]=true end
+ end
 end
 local count=0
 for _ in pairs(online) do count=count+1 end
@@ -80,6 +86,10 @@ export default async function handler(req,res){
   if(action==='note-use'){
    if(typeof noteId!=='string'||!NOTE_ID.test(noteId)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Invalid note event'});
    tool='';
+  }else if(action==='heartbeat'){
+   if(!tool)tool='workspace';
+   if(!HEARTBEAT_TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
+   noteId='';
   }else{
    if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
    if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
@@ -87,7 +97,7 @@ export default async function handler(req,res){
    noteId='';
   }
  }
- const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
+ const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL||process.env.REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN||process.env.REDIS_REST_TOKEN;
  if(!url||!token)return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
  try{
   const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.upstash.io'))throw Error('config');

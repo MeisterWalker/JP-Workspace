@@ -1319,11 +1319,13 @@ test('Updates tab stays hidden while signed out and loads feed + clears unread d
 
   await context.JPAuth.loadUpdates();
   assert.equal(els['desk-updates-dot'].hidden, false);
+  assert.equal(els['desk-updates-dot'].textContent, '1', 'Unread updates badge must display the numeric count of unread updates');
   assert.match(els['updates-feed-list'].innerHTML, /Typeable Dates Everywhere/);
   assert.match(els['updates-feed-list'].innerHTML, /assets\/avatars\/fox\.png/);
 
   context.JPAuth.markUpdatesSeen();
   assert.equal(els['desk-updates-dot'].hidden, true);
+  assert.equal(els['desk-updates-dot'].textContent, '');
   assert.equal(localStored['jp-workspace.updates-seen.v1'], '5');
 });
 
@@ -1507,4 +1509,90 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
   assert.equal(fetchCalls.some(c => c.url.includes('/api/auth') && c.method === 'POST' && c.body?.action === 'logout'), true, 'Browser reopen must call POST /api/auth logout to revoke any residual cookies');
   assert.equal(reopenedCtx.JPAuth.isAuthenticated(), false);
   assert.equal(els['desk-home-btn'].hidden, false, 'Overview reappears after automatic browser-close logout');
+});
+
+test('POST /api/usage accepts workspace heartbeats across all views and counts multiple logged-in users online', async () => {
+  const usageMod = await import('../api/usage.mjs');
+  const handler = usageMod.default;
+  const origUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origFetch = globalThis.fetch;
+
+  const liveSet = new Set();
+  process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-upstash-token';
+
+  globalThis.fetch = async (_url, init = {}) => {
+    const cmd = JSON.parse(init.body);
+    assert.equal(cmd[0], 'EVAL');
+    const action = cmd[9];
+    const browser = cmd[10];
+    const tab = cmd[11];
+    const tool = cmd[12];
+    if (action === 'heartbeat') {
+      for (const m of [...liveSet]) {
+        if (m.startsWith(`${browser}|${tab}|`)) liveSet.delete(m);
+      }
+      liveSet.add(`${browser}|${tab}|${tool || 'workspace'}`);
+    }
+    const onlineUsers = new Set([...liveSet].map(m => m.split('|')[0]));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        result: JSON.stringify({
+          configured: true,
+          onlineNow: onlineUsers.size,
+          totalUses: 15,
+          tools: {
+            'chat-formatter': { online: 0, uses: 3 },
+            'pif-quote': { online: 0, uses: 4 },
+            'pay-off': { online: 1, uses: 5 },
+            'payroll-deposits': { online: 0, uses: 3 },
+          },
+          noteCounts: {},
+          windowSeconds: 90,
+          updatedAt: Date.now(),
+        }),
+      }),
+    };
+  };
+
+  try {
+    // User 1 on Phone Desk EPIC Notes (tool = 'workspace')
+    const res1 = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app' },
+      body: {
+        action: 'heartbeat',
+        clientId: 'usr_11111111_2222_3333_4444',
+        tabId: 'tab_aaaaaaaa_1111_2222',
+        tool: 'workspace',
+      },
+    }), res1);
+    assert.equal(res1.statusCode, 200);
+    assert.equal(res1.json().onlineNow, 1);
+
+    // User 2 on Admin / Updates or Chat Desk (tool = 'pay-off')
+    const res2 = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app' },
+      body: {
+        action: 'heartbeat',
+        clientId: 'usr_55555555_6666_7777_8888',
+        tabId: 'tab_bbbbbbbb_3333_4444',
+        tool: 'pay-off',
+      },
+    }), res2);
+    assert.equal(res2.statusCode, 200);
+    assert.equal(res2.json().onlineNow, 2, 'Both logged-in users across different workspace sections must be counted online');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = origUrl;
+    if (origToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = origToken;
+  }
 });

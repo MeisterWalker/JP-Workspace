@@ -189,13 +189,25 @@
 }
 
 .sidebar-unread-dot {
-  width: 7px;
-  height: 7px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
   border-radius: var(--radius-full);
   background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg-surface);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 2px 6px color-mix(in srgb, var(--accent) 42%, transparent);
   margin-left: auto;
   flex-shrink: 0;
+}
+
+.sidebar-unread-dot[hidden] {
+  display: none;
 }
 
 .sidebar-foot {
@@ -304,8 +316,12 @@
 
 :root[data-sidebar="collapsed"] .sidebar-unread-dot {
   position: absolute;
-  top: 7px;
-  right: 12px;
+  top: 3px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9.5px;
   margin-left: 0;
 }
 
@@ -2413,7 +2429,7 @@
 .phone-tour-overlay {
   position: fixed;
   inset: 0;
-  z-index: 235;
+  z-index: 9500;
   pointer-events: none;
 }
 
@@ -2424,29 +2440,30 @@
 .phone-tour-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 16, 0.58);
+  background: transparent;
   pointer-events: auto;
 }
 
-.has-tour-highlight {
-  position: relative !important;
-  z-index: 238 !important;
+.notes-browse-view.has-tour-highlight {
+  overflow: visible !important;
 }
 
 .is-tour-highlighted {
   position: relative !important;
-  z-index: 242 !important;
+  z-index: 40 !important;
   border-radius: 10px;
   background-color: var(--bg-surface);
-  box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px color-mix(in srgb, var(--accent) 26%, transparent), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 0 9999px rgba(5, 8, 16, 0.6), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
   transition: box-shadow 180ms ease;
 }
 
 .phone-tour-card {
   position: fixed;
-  z-index: 246;
+  z-index: 9510;
   width: 390px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
   background: var(--bg-surface);
@@ -2552,7 +2569,10 @@
 
 .phone-tour-dot {
   width: 18px;
-  height: 4px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   border-radius: var(--radius-full);
   background: var(--border-subtle);
   transition: background-color 150ms ease, width 150ms ease;
