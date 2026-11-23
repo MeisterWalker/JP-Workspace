@@ -6266,6 +6266,29 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.equal(customApi.getItems()[0].title, 'First Script');
   assert.equal(customApi.getItems()[1].title, 'Second Script');
   assert.equal(customApi.getPrefs().sort, 'custom');
+
+  // Guard against Windows/OneDrive .url InternetShortcut files
+  const urlGuard = customApi.importStructuredText('[InternetShortcut]\nURL=https://example.sharepoint.com/onenote', 'Minto money.url');
+  assert.equal(urlGuard.importedCount, 0);
+  assert.equal(urlGuard.error, 'internet_shortcut');
+
+  // Extract OneNote .mht (Single File Web Page) quoted-printable HTML
+  const mhtSample = [
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/related; boundary="----=_NextPart_01"',
+    '',
+    '------=_NextPart_01',
+    'Content-Type: text/html; charset="utf-8"',
+    'Content-Transfer-Encoding: quoted-printable',
+    '',
+    '<html><body><h1>Minto Folder</h1><h2>Mht Script</h2><p>Hello=20World</p></body></html>',
+    '------=_NextPart_01--'
+  ].join('\r\n');
+  const mhtImp = customApi.importStructuredText(mhtSample, 'Minto.mht');
+  assert.equal(mhtImp.importedCount, 1);
+  assert.equal(mhtImp.folderCount, 1);
+  assert.equal(customApi.getItems()[0].title, 'Mht Script');
+  assert.match(customApi.getItems()[0].body, /Hello World/);
 });
 
 test('Phone Desk LOAN TRANSFER uses Y/NA toggles, separate Terms & Conditions and E-Signed fields, and Follow-Up dropdown', () => {

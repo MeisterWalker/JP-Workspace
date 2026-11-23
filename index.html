@@ -2286,9 +2286,9 @@
               <button id="custom-note-new-btn" class="btn btn-sm btn-primary" type="button">+ New Custom Item</button>
               <button id="custom-note-paste-import-btn" class="btn btn-sm btn-ghost" type="button" title="Paste directly from OneNote or Notepad to auto-arrange">Paste OneNote / Notepad</button>
               <button id="custom-note-export-btn" class="btn btn-sm btn-ghost" type="button" title="Export custom scripts and notes as JSON">Export</button>
-              <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import .json, .txt, .md, or OneNote .html file">Import File</button>
+              <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import .json, .txt, .md, or OneNote .html / .mht file">Import File</button>
               <button id="custom-tour-replay-btn" class="btn btn-sm btn-ghost" type="button" title="Replay Custom Scripts & Notes guided tour">Guided Tour</button>
-              <input id="custom-note-import-file" type="file" accept=".json,.txt,.md,.html,.htm,application/json,text/plain,text/html" hidden aria-label="Import custom scripts JSON, Notepad text, or OneNote HTML">
+              <input id="custom-note-import-file" type="file" accept=".json,.txt,.md,.html,.htm,.mht,.mhtml,application/json,text/plain,text/html" hidden aria-label="Import custom scripts JSON, Notepad text, or OneNote HTML/MHT">
             </div>
           </div>
 
@@ -2352,7 +2352,8 @@
             <h3>Import from OneNote or Notepad</h3>
             <button id="custom-paste-import-close" class="btn btn-sm btn-ghost" type="button">Cancel</button>
           </div>
-          <p class="phone-scripts-sub">Paste your OneNote page or Notepad notes below. Headings (# Folder / ## Title) or blank-line sections are automatically arranged in exact order.</p>
+          <p class="phone-scripts-sub">Copy your OneNote page (Ctrl+A, Ctrl+C) or Notepad notes and paste below. Rich OneNote headings and # Folder / ## Title sections are extracted automatically in exact order.</p>
+          <p id="custom-import-feedback" class="phone-scripts-sub" hidden role="status" aria-live="polite" style="color: var(--danger, #f87171); font-weight: 500;"></p>
           <textarea id="custom-paste-import-input" rows="6" placeholder="Example:&#10;# Call Scripts&#10;## Warm Greeting&#10;Hi [Customer Name], thanks for calling...&#10;&#10;---&#10;Quick Callback Note&#10;Called customer at 2:00 PM CST."></textarea>
           <div class="custom-editor-actions">
             <div class="custom-editor-actions-right">

@@ -13629,11 +13629,49 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     return decodeHtmlEntities(cleaned);
   }
 
+  function decodeQuotedPrintable(str) {
+    const unfolded = String(str || '').replace(/=\r?\n/g, '');
+    const pctEncoded = unfolded.replace(/%/g, '%25').replace(/=([0-9A-Fa-f]{2})/g, '%$1');
+    try {
+      return decodeURIComponent(pctEncoded);
+    } catch {
+      return unfolded.replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    }
+  }
+
+  function extractMhtHtml(rawText) {
+    const text = String(rawText || '');
+    const boundaryMatch = text.match(/boundary="?([^"\r\n;]+)"?/i);
+    const parts = boundaryMatch ? text.split('--' + boundaryMatch[1]) : [text];
+    for (const part of parts) {
+      if (!/Content-Type:\s*text\/html/i.test(part)) continue;
+      const splitIdx = part.search(/\r?\n\r?\n/);
+      if (splitIdx === -1) continue;
+      const headers = part.slice(0, splitIdx);
+      let body = part.slice(splitIdx).replace(/^\r?\n\r?\n/, '');
+      if (/Content-Transfer-Encoding:\s*quoted-printable/i.test(headers)) {
+        body = decodeQuotedPrintable(body);
+      } else if (/Content-Transfer-Encoding:\s*base64/i.test(headers)) {
+        try {
+          const bin = atob(body.replace(/\s+/g, ''));
+          const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+          body = new TextDecoder('utf-8').decode(bytes);
+        } catch { }
+      }
+      if (body.trim()) return body;
+    }
+    return decodeQuotedPrintable(text);
+  }
+
   function importStructuredText(rawText, filename = '') {
     const textInput = String(rawText || '').trim();
     if (!textInput) return { importedCount: 0, folderCount: 0 };
 
     const lowerName = String(filename || '').toLowerCase();
+    if (lowerName.endsWith('.url') || /^\[InternetShortcut\]/im.test(textInput)) {
+      return { importedCount: 0, folderCount: 0, error: 'internet_shortcut' };
+    }
+
     if (lowerName.endsWith('.json') || textInput.startsWith('{') || textInput.startsWith('[')) {
       try {
         const parsed = JSON.parse(textInput);
@@ -13672,8 +13710,10 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       } catch { }
     }
 
-    const normalizedText = (lowerName.endsWith('.html') || lowerName.endsWith('.htm') || /<(?:html|body|h1|h2|p|div)\b/i.test(textInput))
-      ? htmlToStructuredLines(textInput)
+    const isMht = lowerName.endsWith('.mht') || lowerName.endsWith('.mhtml') || (/^MIME-Version:/im.test(textInput) && /Content-Type:\s*text\/html/i.test(textInput));
+    const htmlSource = isMht ? extractMhtHtml(textInput) : textInput;
+    const normalizedText = (isMht || lowerName.endsWith('.html') || lowerName.endsWith('.htm') || /<(?:html|body|h1|h2|p|div)\b/i.test(htmlSource))
+      ? htmlToStructuredLines(htmlSource)
       : textInput;
 
     const lines = normalizedText.replace(/\r\n?/g, '\n').split('\n');
@@ -13781,25 +13821,55 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     return { importedCount: newItems.length, folderCount: foldersCreated };
   }
 
+  const showImportFeedback = msg => {
+    const el = $('custom-import-feedback');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  };
+
   if ($('custom-note-paste-import-btn') && $('custom-note-paste-importer')) {
     $('custom-note-paste-import-btn').onclick = () => {
       const box = $('custom-note-paste-importer');
       box.hidden = !box.hidden;
+      showImportFeedback('');
       if (!box.hidden) $('custom-paste-import-input')?.focus?.();
     };
   }
   if ($('custom-paste-import-close') && $('custom-note-paste-importer')) {
     $('custom-paste-import-close').onclick = () => {
+      showImportFeedback('');
       $('custom-note-paste-importer').hidden = true;
     };
+  }
+  if ($('custom-paste-import-input')) {
+    $('custom-paste-import-input').addEventListener('paste', e => {
+      const html = e.clipboardData?.getData?.('text/html') || '';
+      if (!html || !/<h[1-6]\b/i.test(html)) return;
+      const converted = htmlToStructuredLines(html).replace(/\n{3,}/g, '\n\n').trim();
+      if (!converted) return;
+      e.preventDefault();
+      const inputEl = $('custom-paste-import-input');
+      const start = inputEl.selectionStart ?? inputEl.value.length;
+      const end = inputEl.selectionEnd ?? inputEl.value.length;
+      inputEl.value = inputEl.value.slice(0, start) + converted + inputEl.value.slice(end);
+      showImportFeedback('');
+    });
   }
   if ($('custom-paste-import-apply')) {
     $('custom-paste-import-apply').onclick = () => {
       const raw = $('custom-paste-import-input')?.value || '';
       const res = importStructuredText(raw, '');
+      if (res.error === 'internet_shortcut') {
+        showImportFeedback('That is a OneDrive/SharePoint shortcut (.url), not note content. Open the page in OneNote, press Ctrl+A then Ctrl+C, and paste it here (or File > Export > Web Page .html/.mht).');
+        return;
+      }
       if (res.importedCount > 0 && $('custom-note-paste-importer')) {
+        showImportFeedback('');
         $('custom-paste-import-input').value = '';
         $('custom-note-paste-importer').hidden = true;
+      } else if (!raw.trim()) {
+        showImportFeedback('Paste your OneNote or Notepad text above first.');
       }
     };
   }
@@ -13810,7 +13880,14 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const file = e.target?.files?.[0];
       if (!file) return;
       try {
-        importStructuredText(await file.text(), file.name || '');
+        const res = importStructuredText(await file.text(), file.name || '');
+        if (res.error === 'internet_shortcut' && $('custom-note-paste-importer')) {
+          $('custom-note-paste-importer').hidden = false;
+          showImportFeedback('That file is a OneDrive/SharePoint shortcut (.url), not your actual notes. Open it in OneNote, press Ctrl+A then Ctrl+C, and paste it below (or export from OneNote as .html or .mht).');
+          $('custom-paste-import-input')?.focus?.();
+        } else if (res.importedCount > 0) {
+          showImportFeedback('');
+        }
       } catch { }
       e.target.value = '';
     });
