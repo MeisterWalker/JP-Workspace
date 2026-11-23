@@ -471,20 +471,25 @@ test('payroll finder filters, sorts four most recent deposits, and averages cent
   assert.equal(parsed.withdrawals, 1);
   assert.match(context.formatPayrollSummary(found.rows), /Average per paycheck: \$100.00/);
 });
-test('payroll finder entry lives exclusively under the Phone Desk subnav', () => {
+test('Brand Directory and Payroll Deposit Finder live in the left sidebar Reference group and out of Phone Desk subnav', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const sidebar = html.slice(html.indexOf('id="workspace-sidebar"'), html.indexOf('id="sidebar-backdrop"'));
   const phone = html.slice(html.indexOf('id="subnav-phone"'), html.indexOf('id="subnav-chat"'));
   const chat = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
-  assert.equal((phone.match(/Payroll Deposit Finder/g) || []).length, 1, 'Phone Desk must expose exactly one payroll entry');
+  assert.equal((sidebar.match(/id="desk-brands-btn"/g) || []).length, 1, 'Sidebar must expose Brand Directory');
+  assert.equal((sidebar.match(/id="desk-payroll-btn"/g) || []).length, 1, 'Sidebar must expose Payroll Deposit Finder');
+  assert.equal((phone.match(/Payroll Deposit Finder/g) || []).length, 0, 'Phone Desk subnav must not duplicate Payroll Deposit Finder');
+  assert.equal((phone.match(/Brand Directory/g) || []).length, 0, 'Phone Desk subnav must not duplicate Brand Directory');
   assert.equal((chat.match(/Payroll Deposit Finder/g) || []).length, 0, 'Chat Desk must not expose a payroll entry');
-  assert.match(phone, /id="tab-phone-payroll"/);
+  assert.doesNotMatch(html, /id="sidebar-footer-collapse-btn"/, 'Redundant bottom sidebar collapse button must be removed');
+  assert.match(html, /id="sidebar-collapse-btn"/, 'Top sidebar collapse button must remain');
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
-  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 5);
+  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
   assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
   assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
-  assert.match(command, /Phone Desk/);
+  assert.match(command, /Reference/);
   assert.doesNotMatch(command, /Chat Desk/);
 });
 test('brand inventory, quote generation, and counter abstraction remain available', () => {
@@ -2817,6 +2822,11 @@ test('Color palette switcher defaults to Coral & Slate, switches across Pink and
   assert.match(html, /<option value="ocean">Ocean Sapphire<\/option>/);
   assert.match(html, /<option value="emerald">Emerald Sage<\/option>/);
   assert.match(html, /<option value="violet">Royal Amethyst<\/option>/);
+  assert.match(html, /<option value="amber">Sunset Amber \(Gold\)<\/option>/);
+  assert.match(html, /<option value="crimson">Crimson Ruby \(Red\)<\/option>/);
+  assert.match(html, /<option value="teal">Nordic Teal \(Cyan\)<\/option>/);
+  assert.match(html, /<option value="indigo">Midnight Indigo<\/option>/);
+  assert.match(html, /<option value="mono">Graphite Mono \(Slate\)<\/option>/);
 
   const luminance = hex => {
     const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
@@ -2829,7 +2839,7 @@ test('Color palette switcher defaults to Coral & Slate, switches across Pink and
   };
   const extractToken = (block, name) => block.match(new RegExp(`--${name}:\\s*(#[a-f0-9]{6})`, 'i'))[1];
 
-  for (const palette of ['pink', 'ocean', 'emerald', 'violet']) {
+  for (const palette of ['pink', 'ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono']) {
     const lightRe = new RegExp(`:root\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
     const darkRe = new RegExp(`:root\\[data-theme="dark"\\]\\[data-palette="${palette}"\\]\\s*\\{([\\s\\S]*?)\\}`);
     const lightMatch = css.match(lightRe);
@@ -2865,7 +2875,7 @@ test('Color palette switcher defaults to Coral & Slate, switches across Pink and
   };
 
   const h = loadApp({ 'palette-select': paletteSelect });
-  assert.deepEqual([...h.api.WORKSPACE_PALETTES], ['default', 'pink', 'ocean', 'emerald', 'violet']);
+  assert.deepEqual([...h.api.WORKSPACE_PALETTES], ['default', 'pink', 'ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono']);
   assert.equal(h.root.dataset.palette, 'default');
   assert.equal(h.api.getWorkspacePalette(), 'default');
   assert.equal(paletteSelect.value, 'default');
@@ -2878,7 +2888,7 @@ test('Color palette switcher defaults to Coral & Slate, switches across Pink and
   assert.equal(h.stored['jp-workspace.palette.v1'], 'pink');
   assert.match(attrs['aria-label'], /Rose Quartz \(Pink\)/);
 
-  for (const next of ['ocean', 'emerald', 'violet', 'default']) {
+  for (const next of ['ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono', 'default']) {
     assert.equal(h.api.setWorkspacePalette(next), next);
     assert.equal(h.root.dataset.palette, next);
     assert.equal(paletteSelect.value, next);

@@ -5,10 +5,10 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'brands', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'formatter', 'payoff', 'quote',
-    'brands', 'payroll', 'worksheet', 'usage', 'updates',
+    'worksheet', 'usage', 'updates',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
@@ -31,7 +31,7 @@
       targetId: 'subnav-phone',
       tag: 'Tool Bar',
       title: 'Phone Desk Tool Switcher',
-      description: 'Switch between your 5 phone operations tools here: EPIC Notes (62 required templates), Customer FAQs, Brand Directory (8 brands), DecisionLogic Payroll Deposit Finder, and the Five9 Guided Worksheet.',
+      description: 'Switch between your 3 core phone call tools here: EPIC Notes (62 required templates), Customer FAQs, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.',
     }),
     Object.freeze({
       step: 2,
@@ -56,10 +56,10 @@
     }),
     Object.freeze({
       step: 5,
-      targetId: 'sidebar-footer-collapse-btn',
+      targetId: 'sidebar-collapse-btn',
       tag: 'Layout Control',
       title: 'Collapsible Workspace Sidebar',
-      description: 'Need extra horizontal room next to Five9? Click Collapse Sidebar in the left rail anytime to shrink navigation into a compact icon bar.',
+      description: 'Need extra horizontal room next to Five9? Click the collapse button at the top of the left sidebar anytime to shrink navigation into a compact icon bar.',
     }),
   ]);
 
@@ -928,7 +928,7 @@
       'notes-browse-hero',
       'notes-browse-view',
       'notes-paste-epicloan',
-      'sidebar-footer-collapse-btn',
+      'sidebar-collapse-btn',
       'workspace-sidebar',
       'notesview',
     ];

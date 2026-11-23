@@ -4,6 +4,7 @@ const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
 const ID=/^[a-zA-Z0-9_-]{16,80}$/;
 const NOTE_ID=/^note-[a-z0-9-]{2,64}$/;
+const SHORT_KEY=/^[a-z0-9_-]{2,32}$/;
 const SCRIPT=`
 local action=ARGV[1]
 local browser=ARGV[2]
@@ -11,6 +12,7 @@ local tab=ARGV[3]
 local tool=ARGV[4]
 local now=tonumber(ARGV[5])
 local noteId=ARGV[6] or ''
+local userMeta=ARGV[7] or ''
 local cutoff=now-90000
 local ids={'chat-formatter','pif-quote','pay-off','payroll-deposits'}
 local allIds={'chat-formatter','pif-quote','pay-off','payroll-deposits','workspace'}
@@ -25,9 +27,13 @@ if action=='heartbeat' or action=='leave' then
   local hbTool=(tool~='' and tool) or 'workspace'
   redis.call('ZADD',KEYS[1],now,browser..'|'..tab..'|'..hbTool)
   redis.call('EXPIRE',KEYS[1],180)
+  if userMeta~='' then
+   redis.call('HSET',KEYS[7],browser,userMeta)
+   redis.call('EXPIRE',KEYS[7],180)
+  end
  end
 end
-if action=='use' then
+if action==' use' or action=='use' then
  local fresh=redis.call('SET',KEYS[4],'1','NX','EX',604800)
  if fresh then redis.call('HINCRBY',KEYS[2],tool,1) end
 end
@@ -55,14 +61,29 @@ local live=redis.call('ZRANGEBYSCORE',KEYS[1],'('..cutoff,'+inf')
 for _,member in ipairs(live) do
  local b,t,id=string.match(member,'^([^|]+)|([^|]+)|([^|]+)$')
  if b then
-  online[b]=true
+  if not online[b] or online[b]=='workspace' then online[b]=id end
   if tools[id] then perBrowser[id][b]=true end
  end
 end
 local count=0
-for _ in pairs(online) do count=count+1 end
+local onlineUsers={}
+for b,activeTool in pairs(online) do
+ count=count+1
+ local rawU=redis.call('HGET',KEYS[7],b)
+ local u={clientId=b,name='Workspace User',role='agent',avatarKey='',section=activeTool,tool=activeTool}
+ if rawU then
+  local ok,parsed=pcall(cjson.decode,rawU)
+  if ok and type(parsed)=='table' then
+   u.name=parsed.name or u.name
+   u.role=parsed.role or u.role
+   u.avatarKey=parsed.avatarKey or ''
+   u.section=(parsed.section and parsed.section~='' and parsed.section) or activeTool
+  end
+ end
+ table.insert(onlineUsers,u)
+end
 for _,id in ipairs(ids) do for _ in pairs(perBrowser[id]) do tools[id].online=tools[id].online+1 end end
-return cjson.encode({configured=true,onlineNow=count,totalUses=total,tools=tools,noteCounts=noteCounts,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})
+return cjson.encode({configured=true,onlineNow=count,onlineUsers=onlineUsers,totalUses=total,tools=tools,noteCounts=noteCounts,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})
 `;
 
 function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.end(JSON.stringify(data));}
@@ -74,14 +95,15 @@ async function bodyOf(req){
 }
 export default async function handler(req,res){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(res,405,{error:'Method not allowed'});}
- let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='';
+ let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='',userMeta='';
  if(req.method==='POST'){
   const origin=req.headers.origin,host=req.headers.host;
   if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
   let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
-  const allowed=['action','clientId','tabId','tool','eventId','noteId'];
+  const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section'];
   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
-  ({action,clientId,tabId,tool='',eventId='none',noteId=''}=body);
+  let userName='',userRole='',userAvatar='',section='';
+  ({action,clientId,tabId,tool='',eventId='none',noteId='',userName='',userRole='',userAvatar='',section=''}=body);
   if(!['heartbeat','leave','use','note-use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
   if(action==='note-use'){
    if(typeof noteId!=='string'||!NOTE_ID.test(noteId)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Invalid note event'});
@@ -90,6 +112,13 @@ export default async function handler(req,res){
    if(!tool)tool='workspace';
    if(!HEARTBEAT_TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
    noteId='';
+   const cleanName=typeof userName==='string'?userName.trim().slice(0,48):'';
+   const cleanRole=userRole==='admin'?'admin':userRole==='agent'?'agent':'guest';
+   const cleanAvatar=typeof userAvatar==='string'&&SHORT_KEY.test(userAvatar)?userAvatar:'';
+   const cleanSection=typeof section==='string'&&SHORT_KEY.test(section)?section:tool;
+   if(cleanName){
+    userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});
+   }
   }else{
    if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
    if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
@@ -104,11 +133,12 @@ export default async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
   const rateId=createHash('sha256').update(token+'|'+ip).digest('hex').slice(0,24);
   const prefix=process.env.VERCEL_ENV==='preview'?'jp:{workspace-preview}:usage:v1':'jp:{workspace}:usage:v1';
-  const command=['EVAL',SCRIPT,6,prefix+':live',prefix+':counts',prefix+':meta',prefix+':event:'+eventId,prefix+':rate:'+rateId,prefix+':note-counts',action,clientId,tabId,tool,Date.now(),noteId];
+  const command=['EVAL',SCRIPT,7,prefix+':live',prefix+':counts',prefix+':meta',prefix+':event:'+eventId,prefix+':rate:'+rateId,prefix+':note-counts',prefix+':users',action,clientId,tabId,tool,Date.now(),noteId,userMeta];
   const response=await fetch(parsed.href.replace(/\/$/,''),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('upstream');const result=await response.json();if(result.error||typeof result.result!=='string')throw Error('upstream');const stats=JSON.parse(result.result);
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
   if(Array.isArray(stats.noteCounts))stats.noteCounts={};
+  if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
   return send(res,200,stats);
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
 }

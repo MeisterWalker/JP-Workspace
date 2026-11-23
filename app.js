@@ -183,13 +183,18 @@ function getWorkspaceFont() {
 
 // --- 1C. COLOR PALETTE CONTROLLER & PERSISTENCE ---
 const PALETTE_STORAGE_KEY = 'jp-workspace.palette.v1';
-const WORKSPACE_PALETTES = ['default', 'pink', 'ocean', 'emerald', 'violet'];
+const WORKSPACE_PALETTES = ['default', 'pink', 'ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono'];
 const WORKSPACE_PALETTE_LABELS = {
   default: 'Coral & Slate',
   pink: 'Rose Quartz (Pink)',
   ocean: 'Ocean Sapphire',
   emerald: 'Emerald Sage',
-  violet: 'Royal Amethyst'
+  violet: 'Royal Amethyst',
+  amber: 'Sunset Amber (Gold)',
+  crimson: 'Crimson Ruby (Red)',
+  teal: 'Nordic Teal (Cyan)',
+  indigo: 'Midnight Indigo',
+  mono: 'Graphite Mono (Slate)'
 };
 
 function normalizeWorkspacePalette(paletteId) {
@@ -10973,10 +10978,107 @@ updatePayroll(true);
   function number(value) { return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : '-'; }
   function status(text) { if ($('usage-status')) $('usage-status').textContent = text; }
 
+  const PRESENCE_AVATAR_MAP = {
+    fox: 'assets/avatars/fox.png',
+    cat: 'assets/avatars/cat.png',
+    owl: 'assets/avatars/owl.png',
+    coffee: 'assets/avatars/coffee.png',
+    headphones: 'assets/avatars/headphones.png',
+    plant: 'assets/avatars/plant.png',
+    compass: 'assets/avatars/compass.png',
+    wave: 'assets/avatars/wave.png',
+    astronaut: 'assets/avatars/astronaut.png',
+    robot: 'assets/avatars/robot.png',
+  };
+  const PRESENCE_SECTION_LABELS = {
+    'chat-formatter': 'Chat Formatter',
+    'pif-quote': 'PIF Quote',
+    'pay-off': 'Chat Desk Scripts',
+    'payroll-deposits': 'Payroll Finder',
+    notes: 'Phone Desk Notes',
+    faqs: 'Customer FAQs',
+    worksheet: 'Five9 Worksheet',
+    brands: 'Brand Directory',
+    payroll: 'Payroll Finder',
+    bank: 'Bank Lookup',
+    'bank-directory': 'Bank Directory',
+    updates: 'Workspace Updates',
+    admin: 'Admin Center',
+    about: 'About JP',
+    home: 'Overview',
+    workspace: 'Active Workspace',
+  };
+
+  function getInitialsForPresence(name) {
+    const clean = String(name || 'JP').trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return clean.slice(0, 2).toUpperCase() || 'JP';
+  }
+
+  function renderOnlineUsersInto(container, usersList) {
+    if (!container) return;
+    const myId = getPresenceClientId();
+    const authUser = globalThis.JPAuth?.getState?.()?.user;
+    let items = Array.isArray(usersList) ? [...usersList] : [];
+    if (items.length === 0 && authUser) {
+      items = [{
+        clientId: myId,
+        name: authUser.displayName || authUser.email || 'You',
+        role: authUser.role || 'agent',
+        avatarKey: authUser.avatarKey || '',
+        section: typeof currentSection === 'string' ? currentSection : (currentTool || 'workspace'),
+        tool: currentTool || 'workspace',
+      }];
+    }
+    items.sort((a, b) => {
+      const aMe = a.clientId === myId ? -1 : 0;
+      const bMe = b.clientId === myId ? -1 : 0;
+      if (aMe !== bMe) return aMe - bMe;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+    if (items.length === 0) {
+      container.innerHTML = '<div class="online-users-empty">No signed-in users detected right now.</div>';
+      return;
+    }
+
+    container.innerHTML = items.map(u => {
+      const isMe = u.clientId === myId;
+      const displayName = escapeHtml(u.name || 'Workspace User');
+      const roleLabel = u.role === 'admin' ? 'Admin' : u.role === 'guest' ? 'Guest' : 'Agent';
+      const roleClass = u.role === 'admin' ? 'is-admin' : '';
+      const rawAvatar = String(u.avatarKey || (isMe && authUser?.avatarKey) || '').toLowerCase();
+      const avatarSrc = PRESENCE_AVATAR_MAP[rawAvatar] || '';
+      const initials = escapeHtml(getInitialsForPresence(u.name));
+      const avatarHtml = avatarSrc
+        ? `<span class="online-user-avatar has-avatar-img" aria-hidden="true"><img class="avatar-img" src="${escapeHtml(avatarSrc)}" alt="" loading="lazy" decoding="async"></span>`
+        : `<span class="online-user-avatar" aria-hidden="true">${initials}</span>`;
+      const secKey = String(u.section || u.tool || 'workspace');
+      const activityLabel = escapeHtml(PRESENCE_SECTION_LABELS[secKey] || PRESENCE_SECTION_LABELS[u.tool] || 'Active Workspace');
+      const meBadge = isMe ? '<span class="online-user-you-tag">You</span>' : '';
+      return `<div class="online-user-row" role="listitem">
+        ${avatarHtml}
+        <div class="online-user-info">
+          <div class="online-user-name-line">
+            <span class="online-user-name">${displayName}</span>
+            ${meBadge}
+            <span class="online-user-role ${roleClass}">${roleLabel}</span>
+          </div>
+          <span class="online-user-location"><span class="online-user-live-dot" aria-hidden="true"></span>${activityLabel}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function paint(data) {
     snapshot = data;
     if ($('usage-online')) $('usage-online').textContent = number(data.onlineNow);
     if ($('top-online-count')) $('top-online-count').textContent = number(data.onlineNow) + ' Online';
+    if ($('online-popover-badge')) {
+      const countNum = Number.isSafeInteger(data.onlineNow) && data.onlineNow >= 0 ? data.onlineNow : (Array.isArray(data.onlineUsers) ? data.onlineUsers.length : 0);
+      $('online-popover-badge').textContent = `${countNum} active`;
+    }
     if ($('usage-total')) $('usage-total').textContent = number(data.totalUses);
     for (const tool of tools) {
       if ($('online-' + tool)) $('online-' + tool).textContent = number(data.tools?.[tool]?.online);
@@ -10984,6 +11086,8 @@ updatePayroll(true);
     }
     if ($('tool-online')) $('tool-online').textContent = currentTool ? number(data.tools?.[currentTool]?.online) : '-';
     if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
+    renderOnlineUsersInto($('online-users-list'), data.onlineUsers);
+    renderOnlineUsersInto($('usage-online-users-list'), data.onlineUsers);
     if (data && data.noteCounts && typeof applyTeamNoteCounts === 'function') {
       applyTeamNoteCounts(data.noteCounts);
     }
@@ -11019,7 +11123,24 @@ updatePayroll(true);
     return clientId;
   }
 
-  function payload(action, tool) { return { action, tool: tool || 'workspace', clientId: getPresenceClientId(), tabId }; }
+  function payload(action, tool) {
+    const base = { action, tool: tool || 'workspace', clientId: getPresenceClientId(), tabId };
+    if (action === 'heartbeat') {
+      const authUser = globalThis.JPAuth?.getState?.()?.user || globalThis.JPAuth?.getState?.()?.sessionHint;
+      if (authUser && (authUser.displayName || authUser.email)) {
+        base.userName = String(authUser.displayName || authUser.email).trim().slice(0, 48);
+        base.userRole = authUser.role === 'admin' ? 'admin' : 'agent';
+        if (authUser.avatarKey && /^[a-z0-9_-]{2,24}$/i.test(authUser.avatarKey)) {
+          base.userAvatar = String(authUser.avatarKey).toLowerCase();
+        }
+      }
+      const activeSec = typeof currentSection === 'string' && /^[a-z0-9_-]{2,32}$/.test(currentSection)
+        ? currentSection
+        : (tool || 'workspace');
+      base.section = activeSec;
+    }
+    return base;
+  }
 
   async function tick() {
     if (!available || stopped) return;
@@ -12137,7 +12258,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isLogin || isUpdates || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isLogin || isUpdates || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -12160,8 +12281,8 @@ function showSection(section) {
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
-    'tab-phone-brands': currentDesk === 'phone' && isBrands,
-    'tab-phone-payroll': currentDesk === 'phone' && isPayroll,
+    'tab-phone-brands': isBrands,
+    'tab-phone-payroll': isPayroll,
     'tab-phone-worksheet': currentDesk === 'phone' && isWorksheet,
     'tab-chat-formatter': currentDesk === 'chat' && isFormatter,
     'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote')
@@ -12202,8 +12323,8 @@ function showSection(section) {
     admin: 'Admin Control Center',
     notes: 'Phone Desk',
     faqs: 'Phone Desk',
-    brands: 'Phone Desk',
-    payroll: 'Phone Desk',
+    brands: 'Brand Directory',
+    payroll: 'Payroll Deposit Finder',
     worksheet: 'Phone Desk',
     formatter: 'Chat Desk',
     payoff: 'Chat Desk',
@@ -12232,16 +12353,6 @@ function setSidebarCollapsed(collapsed, { persist = true } = {}) {
     btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
     btn.setAttribute('aria-label', labelText);
     btn.title = labelText;
-  }
-  const footBtn = $('sidebar-footer-collapse-btn');
-  if (footBtn) {
-    footBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-    footBtn.setAttribute('aria-label', labelText);
-    footBtn.title = labelText;
-  }
-  const footLabel = $('sidebar-footer-collapse-label');
-  if (footLabel) {
-    footLabel.textContent = isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
   }
   if (persist) {
     try {
@@ -12281,12 +12392,6 @@ if ($('sidebar-collapse-btn')) {
     setSidebarCollapsed(!isCurrentlyCollapsed);
   };
 }
-if ($('sidebar-footer-collapse-btn')) {
-  $('sidebar-footer-collapse-btn').onclick = () => {
-    const isCurrentlyCollapsed = typeof document !== 'undefined' && document.documentElement?.dataset?.sidebar === 'collapsed';
-    setSidebarCollapsed(!isCurrentlyCollapsed);
-  };
-}
 if ($('sidebar-mobile-open-btn')) {
   $('sidebar-mobile-open-btn').onclick = () => openMobileSidebar();
 }
@@ -12311,6 +12416,14 @@ function routeTo(desk, section, pushHash = true) {
     return routeTo(currentDesk, 'home', pushHash);
   }
 
+  if ($('desk-brands-btn')) {
+    $('desk-brands-btn').classList.toggle('active', section === 'brands');
+    $('desk-brands-btn').setAttribute('aria-pressed', section === 'brands' ? 'true' : 'false');
+  }
+  if ($('desk-payroll-btn')) {
+    $('desk-payroll-btn').classList.toggle('active', section === 'payroll');
+    $('desk-payroll-btn').setAttribute('aria-pressed', section === 'payroll' ? 'true' : 'false');
+  }
   if ($('desk-bank-btn')) {
     $('desk-bank-btn').classList.toggle('active', section === 'bank');
     $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
@@ -12331,10 +12444,12 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'login' || section === 'updates' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'login' || section === 'updates' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
+    const isBrands = section === 'brands';
+    const isPayroll = section === 'payroll';
     const isLogin = section === 'login';
     const isUpdates = section === 'updates';
     const isAdmin = section === 'admin';
@@ -12361,15 +12476,19 @@ function routeTo(desk, section, pushHash = true) {
           ? 'About JP \u2022 John Paul Lacaron & Story'
           : isBankDir
             ? 'Bank Directory \u2022 Bank Customer Service Directory'
-            : pendingRestore
-              ? 'Workspace \u2022 Restoring session...'
-            : isLogin
-              ? 'Access Gate \u2022 Sign In or Redeem Invite'
-              : isUpdates
-                ? 'Updates \u2022 Feature Releases & Improvements'
-              : isAdmin
-                ? 'Admin \u2022 Invites, Users & Tool Analytics'
-                : 'Bank Lookup \u2022 Mock historical data';
+            : isBrands
+              ? 'Brand Directory \u2022 8 Brand Routing Profiles'
+              : isPayroll
+                ? 'Payroll Deposit Finder \u2022 DecisionLogic Statement Parser'
+                : pendingRestore
+                  ? 'Workspace \u2022 Restoring session...'
+                : isLogin
+                  ? 'Access Gate \u2022 Sign In or Redeem Invite'
+                  : isUpdates
+                    ? 'Updates \u2022 Feature Releases & Improvements'
+                  : isAdmin
+                    ? 'Admin \u2022 Invites, Users & Tool Analytics'
+                    : 'Bank Lookup \u2022 Mock historical data';
     }
     if ($('status-current-desk')) {
       $('status-current-desk').textContent = isHome
@@ -12378,13 +12497,17 @@ function routeTo(desk, section, pushHash = true) {
           ? 'About JP'
           : isBankDir
             ? 'Bank Directory'
-            : isLogin
-              ? 'Account Access'
-              : isUpdates
-                ? 'Updates'
-              : isAdmin
-                ? 'Admin'
-                : 'Bank Lookup';
+            : isBrands
+              ? 'Reference'
+              : isPayroll
+                ? 'Reference'
+                : isLogin
+                  ? 'Account Access'
+                  : isUpdates
+                    ? 'Updates'
+                  : isAdmin
+                    ? 'Admin'
+                    : 'Bank Lookup';
     }
     if ($('status-current-tool')) {
       const pendingRestoreTool = isLogin && globalThis.JPAuth?.isSessionPending?.() && globalThis.JPAuth?.getState?.()?.pendingRoute;
@@ -12394,15 +12517,19 @@ function routeTo(desk, section, pushHash = true) {
           ? 'John Paul Lacaron'
           : isBankDir
             ? 'Bank Customer Service Directory'
-            : pendingRestoreTool
-              ? 'Restoring session...'
-            : isLogin
-              ? 'Sign In & Invite Registration'
-              : isUpdates
-                ? 'Workspace Changelog'
-              : isAdmin
-                ? 'Admin Control Center'
-                : 'Mock historical data';
+            : isBrands
+              ? 'Brand Directory'
+              : isPayroll
+                ? 'Payroll Deposit Finder'
+                : pendingRestoreTool
+                  ? 'Restoring session...'
+                : isLogin
+                  ? 'Sign In & Invite Registration'
+                  : isUpdates
+                    ? 'Workspace Changelog'
+                  : isAdmin
+                    ? 'Admin Control Center'
+                    : 'Mock historical data';
     }
 
     if (isAbout) {
@@ -12419,13 +12546,17 @@ function routeTo(desk, section, pushHash = true) {
         ? '#about-jp'
         : isBankDir
           ? '#bank-directory'
-          : isLogin
-            ? '#login'
-            : isUpdates
-              ? '#updates'
-            : isAdmin
-              ? '#admin'
-              : '#bank-lookup';
+          : isBrands
+            ? '#brand-directory'
+            : isPayroll
+              ? '#payroll-deposits'
+              : isLogin
+                ? '#login'
+                : isUpdates
+                  ? '#updates'
+                : isAdmin
+                  ? '#admin'
+                  : '#bank-lookup';
     if (pushHash && globalThis.location && location.hash !== hash) {
       history.pushState(null, '', hash);
     }
@@ -12522,6 +12653,8 @@ window.addEventListener('popstate', restoreRoute);
 window.addEventListener('hashchange', restoreRoute);
 
 // Desk Switcher Clicks
+if ($('desk-brands-btn')) $('desk-brands-btn').onclick = () => routeTo(currentDesk, 'brands');
+if ($('desk-payroll-btn')) $('desk-payroll-btn').onclick = () => routeTo(currentDesk, 'payroll');
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
@@ -12628,11 +12761,47 @@ if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
 
-if ($('activity-pill-btn')) $('activity-pill-btn').onclick = () => {
-  const isUsageVisible = !$('usage-panel')?.hidden;
-  if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
-  else routeTo(currentDesk, 'usage');
-};
+function setOnlinePopoverOpen(open) {
+  const pill = $('activity-pill-btn');
+  const popover = $('online-users-popover');
+  if (!pill || !popover) return false;
+  popover.hidden = !open;
+  pill.setAttribute?.('aria-expanded', String(Boolean(open)));
+  return true;
+}
+
+if ($('activity-pill-btn')) {
+  $('activity-pill-btn').onclick = event => {
+    event?.stopPropagation?.();
+    const popover = $('online-users-popover');
+    if (popover) {
+      const nextOpen = Boolean(popover.hidden);
+      setOnlinePopoverOpen(nextOpen);
+      if (nextOpen) globalThis.JPUsage?.refresh?.();
+      return;
+    }
+    const isUsageVisible = !$('usage-panel')?.hidden;
+    if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
+    else routeTo(currentDesk, 'usage');
+  };
+}
+if ($('online-open-usage-btn')) {
+  $('online-open-usage-btn').onclick = () => {
+    setOnlinePopoverOpen(false);
+    const isUsageVisible = !$('usage-panel')?.hidden;
+    if (isUsageVisible) routeTo(currentDesk, currentDesk === 'phone' ? 'notes' : 'payoff');
+    else routeTo(currentDesk, 'usage');
+  };
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', event => {
+    const popover = $('online-users-popover');
+    const menu = $('online-presence-menu');
+    if (popover && !popover.hidden && menu && (!event?.target || !menu.contains?.(event.target))) {
+      setOnlinePopoverOpen(false);
+    }
+  });
+}
 // --- 11. RAYCAST COMMAND PALETTE (Ctrl+K) ---
 const commandModal = $('command-modal');
 const commandInput = $('command-input');

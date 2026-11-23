@@ -1373,7 +1373,7 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
     'phone-tour-title', 'phone-tour-desc', 'phone-tour-dots', 'phone-tour-never-again',
     'phone-tour-prev-btn', 'phone-tour-next-btn', 'phone-tour-dismiss-forever-btn',
     'subnav-phone', 'subnav-container', 'notes-command-top-row', 'notes-browse-hero',
-    'notes-paste-epicloan', 'sidebar-footer-collapse-btn', 'workspace-sidebar', 'notesview',
+    'notes-paste-epicloan', 'sidebar-collapse-btn', 'workspace-sidebar', 'notesview',
   ].forEach(id => { els[id] = makeEl(id); });
   els['desk-chooser-modal'].hidden = true;
   els['phone-tour-overlay'].hidden = true;
@@ -1481,14 +1481,14 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
 
   ctx.JPAuth.nextPhoneTourStep();
   assert.equal(els['phone-tour-step-badge'].textContent, 'Step 5 of 5');
-  assert.equal(els['sidebar-footer-collapse-btn'].classList.contains('is-tour-highlighted'), true);
+  assert.equal(els['sidebar-collapse-btn'].classList.contains('is-tour-highlighted'), true);
   assert.equal(els['phone-tour-next-btn'].textContent, 'Finish Guide');
 
   // 5. Check "Never show this guide again" and finish tour -> persists dismissal for user
   els['phone-tour-never-again'].checked = true;
   ctx.JPAuth.nextPhoneTourStep();
   assert.equal(els['phone-tour-overlay'].hidden, true);
-  assert.equal(els['sidebar-footer-collapse-btn'].classList.contains('is-tour-highlighted'), false);
+  assert.equal(els['sidebar-collapse-btn'].classList.contains('is-tour-highlighted'), false);
   assert.equal(ctx.JPAuth.isPhoneTourDismissed(), true);
   assert.equal(ctx.JPAuth.startPhoneDeskTour({ force: false }), false, 'Dismissed tour must not auto-start');
   assert.equal(ctx.JPAuth.startPhoneDeskTour({ force: true }), true, 'Manual replay still works when forced');
@@ -1525,24 +1525,35 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
   globalThis.fetch = async (_url, init = {}) => {
     const cmd = JSON.parse(init.body);
     assert.equal(cmd[0], 'EVAL');
-    const action = cmd[9];
-    const browser = cmd[10];
-    const tab = cmd[11];
-    const tool = cmd[12];
+    const action = cmd[10];
+    const browser = cmd[11];
+    const tab = cmd[12];
+    const tool = cmd[13];
+    const userMetaRaw = cmd[16];
     if (action === 'heartbeat') {
       for (const m of [...liveSet]) {
         if (m.startsWith(`${browser}|${tab}|`)) liveSet.delete(m);
       }
       liveSet.add(`${browser}|${tab}|${tool || 'workspace'}`);
     }
-    const onlineUsers = new Set([...liveSet].map(m => m.split('|')[0]));
+    const onlineUsersSet = new Set([...liveSet].map(m => m.split('|')[0]));
+    const parsedMeta = userMetaRaw ? JSON.parse(userMetaRaw) : null;
+    const onlineUsers = [...onlineUsersSet].map(id => ({
+      clientId: id,
+      name: id === browser && parsedMeta ? parsedMeta.name : 'Workspace User',
+      role: id === browser && parsedMeta ? parsedMeta.role : 'agent',
+      avatarKey: id === browser && parsedMeta ? parsedMeta.avatarKey : '',
+      section: id === browser && parsedMeta ? parsedMeta.section : (tool || 'workspace'),
+      tool: tool || 'workspace',
+    }));
     return {
       ok: true,
       status: 200,
       json: async () => ({
         result: JSON.stringify({
           configured: true,
-          onlineNow: onlineUsers.size,
+          onlineNow: onlineUsersSet.size,
+          onlineUsers,
           totalUses: 15,
           tools: {
             'chat-formatter': { online: 0, uses: 3 },
@@ -1569,10 +1580,17 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
         clientId: 'usr_11111111_2222_3333_4444',
         tabId: 'tab_aaaaaaaa_1111_2222',
         tool: 'workspace',
+        userName: 'Riley Agent',
+        userRole: 'agent',
+        userAvatar: 'fox',
+        section: 'notes',
       },
     }), res1);
     assert.equal(res1.statusCode, 200);
     assert.equal(res1.json().onlineNow, 1);
+    assert.equal(res1.json().onlineUsers[0].name, 'Riley Agent');
+    assert.equal(res1.json().onlineUsers[0].avatarKey, 'fox');
+    assert.equal(res1.json().onlineUsers[0].section, 'notes');
 
     // User 2 on Admin / Updates or Chat Desk (tool = 'pay-off')
     const res2 = makeMockRes();

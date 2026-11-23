@@ -40,7 +40,7 @@
 
         var urlPalette = params.get('palette');
         var palette = (urlPalette || localStorage.getItem('jp-workspace.palette.v1') || 'default').trim().toLowerCase();
-        if (['default', 'pink', 'ocean', 'emerald', 'violet'].indexOf(palette) === -1) palette = 'default';
+        if (['default', 'pink', 'ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono'].indexOf(palette) === -1) palette = 'default';
         root.dataset.palette = palette;
 
         var font = (localStorage.getItem('jp-workspace.font.v1') || 'default').trim().toLowerCase();
@@ -167,6 +167,14 @@
 
         <div class="sidebar-group">
           <span class="sidebar-group-label" aria-hidden="true">Reference</span>
+          <button id="desk-brands-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Brand Directory" title="Brand Routing Directory (8 Brands)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            <span>Brand Directory</span>
+          </button>
+          <button id="desk-payroll-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Payroll Deposit Finder" title="DecisionLogic Payroll Deposit Finder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Payroll Deposit Finder</span>
+          </button>
           <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Lookup (mock data)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
             <span>Bank Lookup</span>
@@ -196,10 +204,6 @@
       </nav>
 
       <div class="sidebar-foot">
-        <button id="sidebar-footer-collapse-btn" class="sidebar-footer-collapse-btn" type="button" aria-expanded="true" aria-controls="workspace-sidebar" aria-label="Collapse sidebar" title="Collapse sidebar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9-3 3 3 3"/></svg>
-          <span id="sidebar-footer-collapse-label">Collapse Sidebar</span>
-        </button>
         <span class="sidebar-version-tag">JP Workspace v2.3</span>
       </div>
     </aside>
@@ -229,10 +233,28 @@
 
     <!-- Topbar Right Controls -->
     <div class="topbar-right">
-      <button class="activity-pill" id="activity-pill-btn" type="button" title="View workspace live presence">
-        <span class="activity-dot"></span>
-        <span id="top-online-count">- Online</span>
-      </button>
+      <div class="online-presence-menu" id="online-presence-menu">
+        <button class="activity-pill" id="activity-pill-btn" type="button" aria-expanded="false" aria-controls="online-users-popover" title="View who is online and live workspace activity">
+          <span class="activity-dot"></span>
+          <span id="top-online-count">- Online</span>
+        </button>
+
+        <div class="online-users-popover" id="online-users-popover" role="group" aria-label="Users currently online" hidden>
+          <div class="online-popover-head">
+            <div class="online-popover-title-wrap">
+              <span class="activity-dot"></span>
+              <span class="online-popover-title">Online Now</span>
+            </div>
+            <span id="online-popover-badge" class="online-popover-badge">0 active</span>
+          </div>
+          <div id="online-users-list" class="online-users-list" role="list">
+            <div class="online-users-empty">Checking live presence...</div>
+          </div>
+          <div class="online-popover-foot">
+            <button id="online-open-usage-btn" class="btn btn-sm btn-ghost online-open-usage-btn" type="button">View Tool Activity Stats</button>
+          </div>
+        </div>
+      </div>
 
       <div class="customize-menu" id="customize-menu">
         <button id="customize-toggle" class="customize-toggle-btn" type="button" aria-expanded="false" aria-controls="customize-popover" aria-label="Customize color theme, font, and density" title="Customize color theme, font, and density">
@@ -247,12 +269,17 @@
             <label class="customize-label" for="palette-select">Color Theme</label>
             <div class="palette-picker" role="group" aria-label="Workspace color theme">
               <span class="palette-picker-dot" aria-hidden="true"></span>
-              <select id="palette-select" class="config-select palette-picker-select" aria-label="Select workspace color theme" title="Choose workspace color theme (5 presets)">
+              <select id="palette-select" class="config-select palette-picker-select" aria-label="Select workspace color theme" title="Choose workspace color theme (10 presets)">
                 <option value="default" selected>Coral &amp; Slate</option>
                 <option value="pink">Rose Quartz (Pink)</option>
                 <option value="ocean">Ocean Sapphire</option>
                 <option value="emerald">Emerald Sage</option>
                 <option value="violet">Royal Amethyst</option>
+                <option value="amber">Sunset Amber (Gold)</option>
+                <option value="crimson">Crimson Ruby (Red)</option>
+                <option value="teal">Nordic Teal (Cyan)</option>
+                <option value="indigo">Midnight Indigo</option>
+                <option value="mono">Graphite Mono (Slate)</option>
               </select>
             </div>
           </div>
@@ -324,7 +351,7 @@
 
   <!-- Sub-Navigation per Workspace -->
   <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
-    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Brand Directory, Payroll Deposit Finder, Five9 Worksheet -->
+    <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Five9 Worksheet -->
     <div class="subnav-tabs" id="subnav-phone" hidden>
       <button class="subnav-tab active" id="tab-phone-notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
@@ -333,14 +360,6 @@
       <button class="subnav-tab" id="tab-phone-faqs" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Customer FAQs</span>
-      </button>
-      <button class="subnav-tab" id="tab-phone-brands" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-        <span>Brand Directory (8)</span>
-      </button>
-      <button class="subnav-tab" id="tab-phone-payroll" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Payroll Deposit Finder</span>
       </button>
       <button class="subnav-tab" id="tab-phone-worksheet" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
@@ -4754,6 +4773,14 @@
           <span><strong id="usage-total">-</strong>Total Uses</span>
         </div>
       </div>
+      <div class="usage-online-roster">
+        <div class="usage-online-roster-head">
+          <span class="usage-online-roster-title">Who's Online Right Now</span>
+        </div>
+        <div id="usage-online-users-list" class="online-users-list online-users-list-panel" role="list">
+          <div class="online-users-empty">Checking live presence...</div>
+        </div>
+      </div>
       <div class="payroll-table-wrap">
         <table class="usage-table">
           <thead>
@@ -5416,14 +5443,14 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
             <span>Brand Directory (8 Routing Lines)</span>
           </div>
-          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+          <span style="font-size: 10px; color: var(--text-muted);">Reference</span>
         </button>
         <button class="command-item" data-action="open-payroll" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <span>DecisionLogic Payroll Deposit Finder</span>
           </div>
-          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+          <span style="font-size: 10px; color: var(--text-muted);">Reference</span>
         </button>
 
         <div class="command-group-title">Preferences</div>
@@ -5646,7 +5673,7 @@
         <button id="phone-tour-close-btn" class="creator-modal-close" type="button" aria-label="Skip guided tour">&times;</button>
       </div>
       <h3 id="phone-tour-title" class="phone-tour-title">Phone Desk Tool Switcher</h3>
-      <p id="phone-tour-desc" class="phone-tour-desc">Switch between your 5 phone operations tools here: EPIC Notes (62 required templates), Customer FAQs, Brand Directory (8 brands), DecisionLogic Payroll Deposit Finder, and the Five9 Guided Worksheet.</p>
+      <p id="phone-tour-desc" class="phone-tour-desc">Switch between your 3 core phone call tools here: EPIC Notes (62 required templates), Customer FAQs, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.</p>
       <div id="phone-tour-dots" class="phone-tour-dots" aria-hidden="true"></div>
       <div class="phone-tour-footer">
         <label class="phone-tour-never-label" for="phone-tour-never-again">
