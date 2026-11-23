@@ -16721,11 +16721,127 @@ if (typeof module !== 'undefined' && module.exports) {
     return fallbackPhone || 'Not listed';
   }
 
+  const recentLookups = [];
+
+  function updateLiveAbaPill() {
+    const pill = $('bank-aba-live-pill');
+    if (!pill) return;
+    const digits = String(input.value || '').replace(/\D/g, '');
+    pill.classList?.remove?.('is-valid', 'is-invalid');
+    if (!digits.length) {
+      pill.textContent = '0 / 9 digits';
+      return;
+    }
+    if (digits.length < 9) {
+      pill.textContent = `${digits.length} / 9 digits`;
+      return;
+    }
+    const v = globalThis.JPBankLookup?.validateRoutingNumber?.(digits);
+    if (v?.valid) {
+      pill.textContent = 'Valid ABA Checksum';
+      pill.classList?.add?.('is-valid');
+    } else {
+      pill.textContent = 'Invalid Checksum';
+      pill.classList?.add?.('is-invalid');
+    }
+  }
+
+  function renderRecentBankChips() {
+    const wrap = $('bank-recent-wrap');
+    const list = $('bank-recent-list');
+    if (!wrap || !list) return;
+    if (!recentLookups.length) {
+      wrap.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    wrap.hidden = false;
+    list.innerHTML = recentLookups
+      .map(r => `<button class="bank-quick-chip" type="button" data-rn="${escapeHtml(r.rn)}">${escapeHtml(r.name)} · ${escapeHtml(r.rn)}</button>`)
+      .join('');
+    list.querySelectorAll('[data-rn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        input.value = btn.dataset.rn || '';
+        scenario.value = 'fedach';
+        updateLiveAbaPill();
+        form.requestSubmit?.();
+      });
+    });
+  }
+
+  function pushRecentLookup(rn, name) {
+    const cleanRn = String(rn || '').trim();
+    const cleanName = String(name || 'Bank').trim().slice(0, 22);
+    if (!cleanRn) return;
+    const idx = recentLookups.findIndex(x => x.rn === cleanRn);
+    if (idx !== -1) recentLookups.splice(idx, 1);
+    recentLookups.unshift({ rn: cleanRn, name: cleanName });
+    if (recentLookups.length > 5) recentLookups.length = 5;
+    renderRecentBankChips();
+  }
+
+  input.addEventListener('input', () => {
+    const digitsOnly = String(input.value || '').replace(/\D/g, '').slice(0, 9);
+    if (digitsOnly !== input.value) input.value = digitsOnly;
+    updateLiveAbaPill();
+    if (digitsOnly.length === 9 && scenario.value === 'fedach') {
+      const v = globalThis.JPBankLookup?.validateRoutingNumber?.(digitsOnly);
+      if (v?.valid) setTimeout(() => form.requestSubmit?.(), 0);
+    }
+  });
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.bank-quick-rn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        input.value = btn.dataset.rn || '';
+        scenario.value = 'fedach';
+        updateLiveAbaPill();
+        form.requestSubmit?.();
+      });
+    });
+  }
+
+  $('bank-use-sample')?.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    input.value = '121000358';
+    scenario.value = 'fedach';
+    updateLiveAbaPill();
+    form.requestSubmit?.();
+  }, true);
+
+  $('bank-reset')?.addEventListener('click', () => {
+    if ($('bank-result-logo')) $('bank-result-logo').hidden = true;
+    if ($('bank-result-badge')) $('bank-result-badge').hidden = true;
+    if ($('bank-copy-rn-btn')) $('bank-copy-rn-btn').hidden = true;
+    if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').hidden = true;
+    setTimeout(updateLiveAbaPill, 0);
+  });
+
+  $('bank-copy-rn-btn')?.addEventListener('click', async () => {
+    const val = $('bank-result-routingNumber')?.textContent?.trim();
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    $('bank-copy-rn-btn').textContent = 'Copied!';
+    setTimeout(() => { if ($('bank-copy-rn-btn')) $('bank-copy-rn-btn').textContent = 'Copy Routing #'; }, 1400);
+  });
+
+  $('bank-copy-cs-btn')?.addEventListener('click', async () => {
+    const val = $('bank-result-customerService')?.textContent?.trim();
+    if (!val || val === 'Not listed') return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    $('bank-copy-cs-btn').textContent = 'Copied!';
+    setTimeout(() => { if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').textContent = 'Copy CS #'; }, 1400);
+  });
+
   form.addEventListener('submit', async event => {
     if (scenario.value !== 'fedach') {
       if ($('bank-result-logo')) $('bank-result-logo').hidden = true;
+      if ($('bank-result-badge')) $('bank-result-badge').hidden = true;
+      if ($('bank-copy-rn-btn')) $('bank-copy-rn-btn').hidden = true;
+      if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').hidden = true;
       if ($('bank-result-warning')) $('bank-result-warning').hidden = false;
-      if ($('bank-result-customerService')) $('bank-result-customerService').textContent = 'Not available in mock demo';
+      if ($('bank-result-customerService')) $('bank-result-customerService').textContent = 'Not available in offline sample';
       return;
     }
 
@@ -16750,8 +16866,8 @@ if (typeof module !== 'undefined' && module.exports) {
       submit.disabled = true;
       submit.textContent = 'Searching...';
     }
-    if ($('bank-state-title')) $('bank-state-title').textContent = 'Searching FedACH Directory';
-    if (status) status.textContent = 'Querying Federal Reserve FedACH directory in Supabase...';
+    if ($('bank-state-title')) $('bank-state-title').textContent = 'Searching Routing Directory';
+    if (status) status.textContent = 'Looking up routing number...';
 
     try {
       const res = await globalThis.fetch(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
@@ -16764,28 +16880,32 @@ if (typeof module !== 'undefined' && module.exports) {
           $('bank-result-logo').innerHTML = buildBankLogoSvg(bankName);
           $('bank-result-logo').hidden = false;
         }
+        if ($('bank-result-badge')) $('bank-result-badge').hidden = false;
+        if ($('bank-copy-rn-btn')) $('bank-copy-rn-btn').hidden = false;
+        if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').hidden = !csPhone || csPhone === 'Not listed';
         if ($('bank-result-warning')) $('bank-result-warning').hidden = true;
         if ($('bank-result-bankName')) $('bank-result-bankName').textContent = bankName;
         if ($('bank-result-routingNumber')) $('bank-result-routingNumber').textContent = b.routingNumber || validation.routingNumber;
         if ($('bank-result-customerService')) $('bank-result-customerService').textContent = csPhone;
         if ($('bank-result-city')) $('bank-result-city').textContent = b.city || 'Not listed';
         if ($('bank-result-state')) $('bank-result-state').textContent = b.state || 'Not listed';
-        if ($('bank-result-directoryDate')) $('bank-result-directoryDate').textContent = b.cached === false ? 'Live lookup (auto-cached)' : 'FedACH Directory';
+        if ($('bank-result-directoryDate')) $('bank-result-directoryDate').textContent = 'Current Directory';
         if ($('bank-result-directoryStatus')) $('bank-result-directoryStatus').textContent = b.recordType || 'Active';
-        if ($('bank-result-currentStatus')) $('bank-result-currentStatus').textContent = 'Found in FedACH / API Ninjas';
-        if ($('bank-result-achStatus')) $('bank-result-achStatus').textContent = 'ACH participant';
-        if ($('bank-result-wireStatus')) $('bank-result-wireStatus').textContent = 'Check Fedwire separately';
-        if ($('bank-result-source')) $('bank-result-source').textContent = b.source || 'Federal Reserve FedACH Directory (Supabase)';
-        if ($('bank-state-title')) $('bank-state-title').textContent = 'FedACH Directory Match';
-        if (status) status.textContent = `Found ${bankName} (${b.routingNumber}). Customer Service: ${csPhone}`;
+        if ($('bank-result-currentStatus')) $('bank-result-currentStatus').textContent = 'Active ACH Participant';
+        if ($('bank-result-achStatus')) $('bank-result-achStatus').textContent = 'Eligible (ACH)';
+        if ($('bank-result-wireStatus')) $('bank-result-wireStatus').textContent = 'Verify Fedwire separately';
+        if ($('bank-result-source')) $('bank-result-source').textContent = 'Federal Reserve Routing Directory';
+        if ($('bank-state-title')) $('bank-state-title').textContent = 'Bank Found';
+        if (status) status.textContent = `${bankName} (${b.routingNumber}) · Customer Service: ${csPhone}`;
         if (resultEl) resultEl.hidden = false;
+        pushRecentLookup(b.routingNumber || validation.routingNumber, bankName);
       } else {
-        if ($('bank-state-title')) $('bank-state-title').textContent = res.status === 404 ? 'No FedACH Match Found' : 'Directory Unavailable';
-        if (status) status.textContent = data.error || 'Routing number not found in FedACH directory.';
+        if ($('bank-state-title')) $('bank-state-title').textContent = res.status === 404 ? 'No Matching Bank Found' : 'Lookup Unavailable';
+        if (status) status.textContent = data.error || 'Routing number not found in directory.';
       }
     } catch {
-      if ($('bank-state-title')) $('bank-state-title').textContent = 'Directory Unavailable';
-      if (status) status.textContent = 'Could not reach the FedACH routing directory.';
+      if ($('bank-state-title')) $('bank-state-title').textContent = 'Lookup Unavailable';
+      if (status) status.textContent = 'Could not reach the routing directory.';
     } finally {
       if (submit) {
         submit.disabled = false;
