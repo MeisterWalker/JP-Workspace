@@ -12834,7 +12834,7 @@ function showSection(section) {
   const toolTitles = {
     home: 'Overview',
     about: 'About JP',
-    bank: 'Bank Lookup (mock)',
+    bank: 'Bank Lookup',
     'bank-directory': 'Bank Customer Service Directory',
     login: 'Sign In & Invite Registration',
     updates: 'Workspace Updates',
@@ -13040,7 +13040,7 @@ function routeTo(desk, section, pushHash = true) {
                     ? 'Team Testimonials \u2022 Agent Ratings & Top Features'
                   : isAdmin
                     ? 'Admin \u2022 Invites, Users & Tool Analytics'
-                    : 'Bank Lookup \u2022 Mock historical data';
+                    : 'Bank Lookup \u2022 FedACH Directory';
     }
     if ($('status-current-desk')) {
       $('status-current-desk').textContent = isHome
@@ -13085,7 +13085,7 @@ function routeTo(desk, section, pushHash = true) {
                     ? 'Team Testimonials'
                   : isAdmin
                     ? 'Admin Control Center'
-                    : 'Mock historical data';
+                    : 'FedACH Routing Directory';
     }
 
     if (isAbout) {
@@ -15304,7 +15304,7 @@ const HOME_DEMO_MODES = {
     }
   },
   bank: {
-    tag: 'BANK LOOKUP (MOCK)',
+    tag: 'BANK LOOKUP',
     desk: 'chat',
     section: 'bank',
     launchLabel: 'Open Bank Lookup',

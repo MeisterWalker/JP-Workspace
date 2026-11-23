@@ -2680,7 +2680,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   api.setHomeDemoMode('notes', true);
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Customer FAQs');
   api.setHomeDemoMode('bank', false);
-  assert.equal(els['home-demo-tag'].textContent, 'BANK LOOKUP (MOCK)');
+  assert.equal(els['home-demo-tag'].textContent, 'BANK LOOKUP');
   assert.equal(els['home-demo-launch-btn'].textContent, 'Open Bank Lookup');
 
   // Interactive Founder Story horizontal carousel & workflow comparison

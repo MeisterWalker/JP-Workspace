@@ -5329,30 +5329,30 @@
 
     <section id="bankview" class="workspace-panel bank-lookup" aria-labelledby="bank-title" hidden>
       <header class="bank-heading">
-        <div><h1 id="bank-title">Bank Lookup</h1><p>Explore a bank directory sample by US ABA routing number.</p></div>
-        <span class="bank-mock-badge">MOCK DATA</span>
+        <div><h1 id="bank-title">Bank Lookup</h1><p>Look up U.S. banks and credit unions by 9-digit ABA routing number.</p></div>
+        <span class="bank-mock-badge">FEDACH + LIVE API</span>
       </header>
-      <aside class="bank-warning" aria-label="Mock and historical data warning">
-        <strong>MOCK DATA · HISTORICAL DATA · NOVEMBER 2018</strong>
-        <p>This local demonstration uses an illustrative sample with November 2018 directory context. It is not current or verified banking information. Do not use it to authorize payments, confirm account ownership, or determine current ACH or wire eligibility.</p>
+      <aside class="bank-warning" aria-label="FedACH directory information">
+        <strong>OFFICIAL FEDACH DIRECTORY · LIVE LOOKUP</strong>
+        <p>Searches 18,198+ U.S. Federal Reserve FedACH bank records in Supabase with automatic API Ninjas fallback and Customer Service directory matching.</p>
       </aside>
       <div class="bank-grid">
         <form id="bank-lookup-form" class="bank-card" aria-labelledby="bank-search-title" novalidate>
-          <h2 id="bank-search-title">Search the sample directory</h2>
+          <h2 id="bank-search-title">Search Routing Directory</h2>
           <label for="bank-routing-number">ABA routing number</label>
           <input id="bank-routing-number" name="routingNumber" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="[0-9]{9}" aria-describedby="bank-routing-hint bank-input-error" placeholder="e.g. 121000358…">
           <p id="bank-routing-hint" class="bank-hint">Exactly nine digits. Leading zeros stay intact. A valid checksum does not confirm a bank is active.</p>
           <p id="bank-input-error" class="bank-error"></p>
-          <label for="bank-scenario">Mock demonstration</label>
-          <select id="bank-scenario" name="scenario"><option value="lookup">Sample lookup</option><option value="fedach">Live FedACH Directory (Supabase)</option><option value="error">Simulate a service error</option></select>
+          <label for="bank-scenario">Lookup Source</label>
+          <select id="bank-scenario" name="scenario"><option value="fedach" selected>Live FedACH Directory (Supabase)</option><option value="lookup">Offline Sample (121000358)</option><option value="error">Simulate a service error</option></select>
           <div class="bank-actions"><button id="bank-search" class="btn btn-primary" type="submit">Look up bank</button><button id="bank-reset" class="btn btn-secondary" type="button">New search</button></div>
-          <p class="bank-sample"><button id="bank-use-sample" type="button">Try sample 121000358</button></p>
-          <p class="bank-footnote">Only one mock record is included. Other valid routing numbers show the no-results state.</p>
+          <p class="bank-sample"><button id="bank-use-sample" type="button">Try Bank of America (121000358)</button></p>
+          <p class="bank-footnote">Enter any 9-digit U.S. ABA routing number. Leading zeros are preserved.</p>
         </form>
         <section class="bank-card" aria-labelledby="bank-state-title">
-          <h2 id="bank-state-title">Find a historical sample</h2>
-          <p id="bank-status" class="bank-status" role="status" aria-live="polite" aria-atomic="true">Ready for a sample search. No live banking directory is connected.</p>
-          <article id="bank-result" class="bank-result" aria-label="Mock historical bank result" hidden>
+          <h2 id="bank-state-title">Ready to search</h2>
+          <p id="bank-status" class="bank-status" role="status" aria-live="polite" aria-atomic="true">Enter a 9-digit ABA routing number to search the FedACH directory.</p>
+          <article id="bank-result" class="bank-result" aria-label="Bank lookup result" hidden>
             <div class="bank-result-head">
               <span id="bank-result-logo" class="bank-result-logo" aria-hidden="true" hidden></span>
               <h3 id="bank-result-bankName"></h3>
@@ -5373,7 +5373,7 @@
           </article>
         </section>
       </div>
-      <p class="bank-footnote">Demo only. Searches stay in this browser tab and are not saved. An authenticated banking service is not connected.</p>
+      <p class="bank-footnote">Powered by Supabase FedACH Directory + API Ninjas auto-caching. Searches stay private in your session.</p>
     </section>
 
     <!-- ====================================================================

@@ -257,7 +257,7 @@ test('mock implementation has no network, storage, HTML injection, or live-mode 
   const service = read('bank-lookup-service.js'), ui = read('bank-lookup-ui.js');
   assert.doesNotMatch(service + ui, /\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage)\b/);
   assert.doesNotMatch(service + ui, /https?:\/\/|x-api-key|process\.env|innerHTML/);
-  assert.match(read('index.html'), /MOCK DATA.*HISTORICAL DATA.*NOVEMBER 2018/);
+  assert.match(read('index.html'), /OFFICIAL FEDACH DIRECTORY/);
   assert.match(read('index.html'), /type="text" inputmode="numeric"/);
   assert.match(read('index.html'), /id="bank-status"[^>]*aria-live="polite"/);
 });
