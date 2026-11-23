@@ -5,24 +5,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>JP Workspace | Centralized Support Operations</title>
-  <meta name="description" content="JP Workspace by John Paul Lacaron. A centralized browser workspace for everyday chat and phone support operations: Five9 chat formatting, payoff utilities, payroll deposit finder, and ABA reference validation.">
+  <meta name="description" content="JP Workspace by John Paul Lacaron. Built to eliminate tab overload and guesswork: one fast, zero-friction command center unifying Five9 chat formatting, exact payoff &amp; fee calculators, EPIC call notes, brand directories, and custom agent scripts.">
   <link rel="canonical" href="https://jp-workspace.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="JP Workspace">
   <meta property="og:url" content="https://jp-workspace.vercel.app/">
-  <meta property="og:title" content="JP Workspace | Agent Workstation">
-  <meta property="og:description" content="JP Workspace by John Paul Lacaron. Raycast-inspired productivity station for Phone and Chat agents: Five9 chat formatting, payoff authorization scripts, brand routing directory, and DecisionLogic payroll finder.">
+  <meta property="og:title" content="JP Workspace | Unified Operations Desk for Phone &amp; Chat Agents">
+  <meta property="og:description" content="JP Workspace by John Paul Lacaron. Built to eliminate tab overload and guesswork: one fast, zero-friction command center unifying Five9 chat formatting, exact payoff &amp; fee calculators, EPIC call notes, brand directories, and custom agent scripts.">
   <meta property="og:image" content="https://jp-workspace.vercel.app/og-image.png">
   <meta property="og:image:secure_url" content="https://jp-workspace.vercel.app/og-image.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="JP Workspace - Raycast-inspired agent workstation for Phone Desk and Chat Desk representatives">
+  <meta property="og:image:alt" content="JP Workspace - Unified operations workstation for Phone Desk and Chat Desk support agents">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="JP Workspace | Agent Workstation">
-  <meta name="twitter:description" content="JP Workspace by John Paul Lacaron. Raycast-inspired productivity station for Phone and Chat agents: Five9 chat formatting, payoff authorization scripts, brand routing directory, and DecisionLogic payroll finder.">
+  <meta name="twitter:title" content="JP Workspace | Unified Operations Desk for Phone &amp; Chat Agents">
+  <meta name="twitter:description" content="JP Workspace by John Paul Lacaron. Built to eliminate tab overload and guesswork: one fast, zero-friction command center unifying Five9 chat formatting, exact payoff &amp; fee calculators, EPIC call notes, brand directories, and custom agent scripts.">
   <meta name="twitter:image" content="https://jp-workspace.vercel.app/og-image.png">
-  <meta name="twitter:image:alt" content="JP Workspace - Raycast-inspired agent workstation for Phone Desk and Chat Desk representatives">
+  <meta name="twitter:image:alt" content="JP Workspace - Unified operations workstation for Phone Desk and Chat Desk support agents">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <script>
@@ -364,6 +364,10 @@
       <button class="subnav-tab" id="tab-phone-scripts" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span>Scripts</span>
+      </button>
+      <button class="subnav-tab" id="tab-phone-custom" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>Custom Scripts &amp; Notes</span>
       </button>
       <button class="subnav-tab" id="tab-phone-worksheet" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
@@ -2217,6 +2221,131 @@
             </div>
           </article>
         </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2D: Custom Scripts & Notes (User-Customizable Workspace)
+         ==================================================================== -->
+    <section id="customnotesview" class="workspace-panel" hidden aria-label="Custom Scripts and Notes">
+      <div class="workbench-card custom-notes-shell">
+        <header class="workbench-header custom-notes-header">
+          <div class="custom-notes-head-top">
+            <div>
+              <span class="phone-scripts-eyebrow">PERSONAL CALL TOOLKIT</span>
+              <div class="custom-notes-title-row">
+                <h2 class="phone-scripts-title">My Custom Scripts &amp; Notes</h2>
+                <span id="custom-notes-count" class="faq-count-badge">0 items</span>
+              </div>
+              <p class="phone-scripts-sub">Create, arrange, and style your own call scripts, personal notes, and quick snippets. Saved locally in your browser.</p>
+            </div>
+            <div class="custom-notes-head-actions">
+              <button id="custom-note-new-btn" class="btn btn-sm btn-primary" type="button">+ New Custom Item</button>
+              <button id="custom-note-export-btn" class="btn btn-sm btn-ghost" type="button" title="Export custom scripts and notes as JSON">Export</button>
+              <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import custom scripts and notes from JSON">Import</button>
+              <input id="custom-note-import-file" type="file" accept=".json,application/json" hidden aria-label="Import custom scripts JSON">
+            </div>
+          </div>
+
+          <div class="custom-notes-toolbar">
+            <div class="custom-notes-search-wrap">
+              <div class="faq-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="custom-notes-search" class="faq-search-input" placeholder="Search your custom scripts, notes, or tags..." autocomplete="off" spellcheck="false">
+              </div>
+              <div class="custom-notes-filter-chips" id="custom-notes-filter-chips" role="tablist" aria-label="Filter custom items">
+                <button class="faq-filter-chip active" data-custom-filter="all" type="button" aria-pressed="true">All</button>
+                <button class="faq-filter-chip" data-custom-filter="pinned" type="button" aria-pressed="false">Pinned</button>
+                <button class="faq-filter-chip" data-custom-filter="Script" type="button" aria-pressed="false">Scripts</button>
+                <button class="faq-filter-chip" data-custom-filter="Note" type="button" aria-pressed="false">Notes</button>
+                <button class="faq-filter-chip" data-custom-filter="Quick Snippet" type="button" aria-pressed="false">Snippets</button>
+              </div>
+            </div>
+
+            <div class="custom-notes-prefs-bar" id="custom-notes-prefs-bar" aria-label="Customize layout and style">
+              <label class="custom-pref-field">
+                <span>Layout</span>
+                <select id="custom-pref-layout" class="config-select" aria-label="Custom notes layout variation">
+                  <option value="cards">Cards Grid</option>
+                  <option value="compact">Compact List</option>
+                  <option value="split">Split Studio</option>
+                  <option value="columns">Category Columns</option>
+                </select>
+              </label>
+              <label class="custom-pref-field">
+                <span>Card Style</span>
+                <select id="custom-pref-style" class="config-select" aria-label="Custom notes card style">
+                  <option value="default">Clean Surface</option>
+                  <option value="accent-left">Accent Strip</option>
+                  <option value="tinted">Soft Tinted</option>
+                </select>
+              </label>
+              <label class="custom-pref-field">
+                <span>Text Size</span>
+                <select id="custom-pref-size" class="config-select" aria-label="Custom notes reading text size">
+                  <option value="sm">Small</option>
+                  <option value="md" selected>Medium</option>
+                  <option value="lg">Large</option>
+                </select>
+              </label>
+              <label class="custom-pref-field">
+                <span>Arrange</span>
+                <select id="custom-pref-sort" class="config-select" aria-label="Custom notes sort order">
+                  <option value="custom">Custom Order</option>
+                  <option value="pinned">Pinned First</option>
+                  <option value="recent">Recently Updated</option>
+                  <option value="alpha">A to Z</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </header>
+
+        <!-- Inline Composer / Editor Drawer -->
+        <form id="custom-note-editor" class="custom-note-editor" hidden novalidate>
+          <div class="custom-editor-head">
+            <h3 id="custom-editor-heading">New Custom Script / Note</h3>
+            <button id="custom-note-cancel-btn" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+          </div>
+          <div class="custom-editor-fields">
+            <div class="custom-editor-row">
+              <div class="form-group">
+                <label for="custom-note-title-input">Title</label>
+                <input id="custom-note-title-input" type="text" maxlength="100" placeholder="e.g. Warm Greeting or Callback Note" required>
+              </div>
+              <div class="form-group">
+                <label for="custom-note-category-select">Type</label>
+                <select id="custom-note-category-select">
+                  <option value="Script">Script</option>
+                  <option value="Note">Note</option>
+                  <option value="Quick Snippet">Quick Snippet</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="custom-note-tag-input">Tag (Optional)</label>
+                <input id="custom-note-tag-input" type="text" maxlength="32" placeholder="e.g. Escalation, Follow-Up">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="custom-note-body-input">Script or Note Content</label>
+              <textarea id="custom-note-body-input" rows="5" placeholder="Write your custom script or note here. Tip: Wrap placeholders like [Customer Name] or (XXXX) to highlight them while reading." required></textarea>
+            </div>
+          </div>
+          <div id="custom-editor-error" class="auth-alert" role="alert" hidden></div>
+          <div class="custom-editor-actions">
+            <button id="custom-note-delete-btn" class="btn btn-sm btn-ghost custom-delete-btn" type="button" hidden>Delete Item</button>
+            <div class="custom-editor-actions-right">
+              <button id="custom-note-save-btn" class="btn btn-sm btn-primary" type="submit">Save Custom Item</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Dynamic Display Stage -->
+        <div id="custom-notes-stage" class="custom-notes-stage" data-layout="cards" data-card-style="default" data-text-size="md">
+          <div id="custom-notes-list" class="custom-notes-list"></div>
+          <aside id="custom-note-split-reader" class="custom-note-split-reader" hidden aria-label="Selected custom script reader"></aside>
+        </div>
+        <div id="custom-notes-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
     </section>
 
@@ -5538,6 +5667,13 @@
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             <span>Phone Desk Scripts (Latency, Complaint, Restricted States)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
+        </button>
+        <button class="command-item" data-action="open-custom-notes" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>My Custom Scripts &amp; Notes</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Phone Desk</span>
         </button>

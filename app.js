@@ -6667,7 +6667,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
     "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
     "instructions": "",
-    "body": "Customer Requested to Cancel Loan\nReason for Rescind (if able to obtain): (Insert Reason Customer is Requesting to Rescind)\nConfirmed Funding was Received: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "body": "Customer Requested to Cancel Loan\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nConfirmed Funding was Received: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
     "aliases": [
       "cancel loan",
       "rescind",
@@ -6682,7 +6682,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
     "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
     "instructions": "",
-    "body": "Customer Requested to Cancel Loan via: (Insert Communications Method Email or SMS)\nReason for Rescind: (if able to obtain): (Insert Reason Customer is Requesting to Rescind)\nWas Funding Received: (if able to obtain): (Y/N)\nVerified Banking ABA / Account Numbers: (if able to obtain): (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nScheduled Follow Up Reminder for Pending Rescind: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "body": "Customer Requested to Cancel Loan via: (Insert Communications Method Email or SMS)\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nWas Funding Received: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nScheduled Follow Up Reminder for Pending Rescind: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
     "aliases": [
       "rescind pending",
       "cancel email",
@@ -12288,6 +12288,7 @@ function showSection(section) {
   const isNotes = section === 'notes';
   const isFaqs = section === 'faqs';
   const isScripts = section === 'scripts';
+  const isCustomNotes = section === 'custom-notes';
   const isFormatter = section === 'formatter';
   const isPayoff = section === 'payoff' || section === 'quote';
   const isBrands = section === 'brands';
@@ -12306,6 +12307,7 @@ function showSection(section) {
   if ($('notesview')) $('notesview').hidden = !isNotes;
   if ($('faqview')) $('faqview').hidden = !isFaqs;
   if ($('scriptsview')) $('scriptsview').hidden = !isScripts;
+  if ($('customnotesview')) $('customnotesview').hidden = !isCustomNotes;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
@@ -12338,6 +12340,7 @@ function showSection(section) {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
     'tab-phone-scripts': currentDesk === 'phone' && isScripts,
+    'tab-phone-custom': currentDesk === 'phone' && isCustomNotes,
     'tab-phone-brands': isBrands,
     'tab-phone-payroll': isPayroll,
     'tab-phone-worksheet': currentDesk === 'phone' && isWorksheet,
@@ -12360,6 +12363,7 @@ function showSection(section) {
     notes: 'EPIC Notes',
     faqs: 'Customer FAQs',
     scripts: 'Phone Scripts',
+    'custom-notes': 'Custom Scripts & Notes',
     formatter: 'Five9 Chat Formatter',
     payoff: 'Script/Canned Response & Epic Notes',
     quote: 'PIF Quote',
@@ -12382,6 +12386,7 @@ function showSection(section) {
     notes: 'Phone Desk',
     faqs: 'Phone Desk',
     scripts: 'Phone Desk',
+    'custom-notes': 'Phone Desk',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
     worksheet: 'Phone Desk',
@@ -12634,7 +12639,8 @@ function routeTo(desk, section, pushHash = true) {
   const hash = section === 'notes' ? '#notes'
     : section === 'faqs' ? '#customer-faqs'
       : section === 'scripts' ? '#phone-scripts'
-        : section === 'formatter' ? '#chat-formatter'
+        : section === 'custom-notes' ? '#custom-notes'
+          : section === 'formatter' ? '#chat-formatter'
         : section === 'quote' ? '#pif-quote'
           : section === 'payoff' ? '#pay-off'
             : section === 'brands' ? '#brand-directory'
@@ -12689,6 +12695,8 @@ function restoreRoute() {
     routeTo('phone', 'faqs', false);
   } else if (hash === '#phone-scripts' || hash === '#scripts') {
     routeTo('phone', 'scripts', false);
+  } else if (hash === '#custom-notes' || hash === '#my-scripts') {
+    routeTo('phone', 'custom-notes', false);
   } else if (hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
   } else if (hash === '#phone-quote' || hash === '#pif-quote') {
@@ -12817,6 +12825,7 @@ if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => route
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
 if ($('tab-phone-faqs')) $('tab-phone-faqs').onclick = () => routeTo('phone', 'faqs');
 if ($('tab-phone-scripts')) $('tab-phone-scripts').onclick = () => routeTo('phone', 'scripts');
+if ($('tab-phone-custom')) $('tab-phone-custom').onclick = () => routeTo('phone', 'custom-notes');
 if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone', 'brands');
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('phone', 'worksheet');
@@ -12857,6 +12866,484 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   });
 }
+
+// --- 10B. USER CUSTOM SCRIPTS & NOTES (PHONE DESK) ---
+(() => {
+  const ITEMS_STORAGE_KEY = 'jp-workspace.custom-notes.v1';
+  const PREFS_STORAGE_KEY = 'jp-workspace.custom-notes-prefs.v1';
+  const VALID_CATEGORIES = ['Script', 'Note', 'Quick Snippet'];
+  const VALID_LAYOUTS = ['cards', 'compact', 'split', 'columns'];
+  const VALID_STYLES = ['default', 'accent-left', 'tinted'];
+  const VALID_SIZES = ['sm', 'md', 'lg'];
+  const VALID_SORTS = ['custom', 'pinned', 'recent', 'alpha'];
+
+  const DEFAULT_PREFS = { layout: 'cards', cardStyle: 'default', textSize: 'md', sort: 'custom' };
+  const STARTER_ITEMS = [
+    {
+      id: 'custom-starter-greeting',
+      title: 'Personal Warm Callback Opener',
+      category: 'Script',
+      tag: 'Greeting',
+      pinned: true,
+      body: 'Hi [Customer Name], this is [Agent Name] calling back from [Brand Name] as promised. How are you doing today?',
+      updatedAt: '2026-11-23T10:00:00.000Z',
+    },
+    {
+      id: 'custom-starter-note',
+      title: 'Quick Verification Reminder',
+      category: 'Note',
+      tag: 'Checklist',
+      pinned: false,
+      body: 'Verified caller identity (Name, Email, Cell, Last 4 SSN) -> Confirmed bank account ending in (XXXX) -> Reviewed next scheduled payment.',
+      updatedAt: '2026-11-23T09:55:00.000Z',
+    },
+  ];
+
+  let items = [];
+  let prefs = { ...DEFAULT_PREFS };
+  let activeFilter = 'all';
+  let searchQuery = '';
+  let editingId = null;
+  let selectedSplitId = null;
+
+  function loadCustomData() {
+    try {
+      const rawItems = globalThis.localStorage?.getItem(ITEMS_STORAGE_KEY);
+      if (rawItems !== null && rawItems !== undefined) {
+        const parsed = JSON.parse(rawItems);
+        if (Array.isArray(parsed)) {
+          items = parsed.filter(it => it && typeof it.title === 'string' && typeof it.body === 'string');
+        }
+      } else {
+        items = STARTER_ITEMS.map(x => ({ ...x }));
+      }
+    } catch {
+      items = STARTER_ITEMS.map(x => ({ ...x }));
+    }
+    try {
+      const rawPrefs = globalThis.localStorage?.getItem(PREFS_STORAGE_KEY);
+      if (rawPrefs) {
+        const p = JSON.parse(rawPrefs);
+        prefs = {
+          layout: VALID_LAYOUTS.includes(p.layout) ? p.layout : DEFAULT_PREFS.layout,
+          cardStyle: VALID_STYLES.includes(p.cardStyle) ? p.cardStyle : DEFAULT_PREFS.cardStyle,
+          textSize: VALID_SIZES.includes(p.textSize) ? p.textSize : DEFAULT_PREFS.textSize,
+          sort: VALID_SORTS.includes(p.sort) ? p.sort : DEFAULT_PREFS.sort,
+        };
+      }
+    } catch { }
+  }
+
+  function saveItems() {
+    try { globalThis.localStorage?.setItem(ITEMS_STORAGE_KEY, JSON.stringify(items)); } catch { }
+  }
+
+  function savePrefs() {
+    try { globalThis.localStorage?.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs)); } catch { }
+  }
+
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function highlightPlaceholders(rawText) {
+    const escaped = escHtml(rawText || '');
+    return escaped
+      .replace(/(\[[^\]\n]{1,60}\]|\([^)\n]{1,60}\))/g, '<strong class="phone-script-var">$1</strong>')
+      .replace(/\n/g, '<br>');
+  }
+
+  function getFilteredAndSorted() {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = items.filter(it => {
+      if (activeFilter === 'pinned' && !it.pinned) return false;
+      if (activeFilter !== 'all' && activeFilter !== 'pinned' && it.category !== activeFilter) return false;
+      if (!q) return true;
+      return it.title.toLowerCase().includes(q)
+        || it.body.toLowerCase().includes(q)
+        || (it.tag && it.tag.toLowerCase().includes(q))
+        || it.category.toLowerCase().includes(q);
+    });
+    const list = [...filtered];
+    if (prefs.sort === 'pinned') {
+      list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    } else if (prefs.sort === 'recent') {
+      list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    } else if (prefs.sort === 'alpha') {
+      list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+    }
+    return list;
+  }
+
+  function syncPrefControls() {
+    const stage = $('custom-notes-stage');
+    if (stage?.dataset) {
+      stage.dataset.layout = prefs.layout;
+      stage.dataset.cardStyle = prefs.cardStyle;
+      stage.dataset.textSize = prefs.textSize;
+    }
+    if ($('custom-pref-layout')) $('custom-pref-layout').value = prefs.layout;
+    if ($('custom-pref-style')) $('custom-pref-style').value = prefs.cardStyle;
+    if ($('custom-pref-size')) $('custom-pref-size').value = prefs.textSize;
+    if ($('custom-pref-sort')) $('custom-pref-sort').value = prefs.sort;
+  }
+
+  function buildCardMarkup(it, idx, total) {
+    const canReorder = prefs.sort === 'custom' && activeFilter === 'all' && !searchQuery.trim();
+    const tagHtml = it.tag ? `<span class="custom-note-tag">${escHtml(it.tag)}</span>` : '';
+    const isSelectedSplit = prefs.layout === 'split' && it.id === selectedSplitId;
+    return `<article class="card custom-note-card${it.pinned ? ' is-pinned' : ''}${isSelectedSplit ? ' is-selected' : ''}" data-custom-id="${escHtml(it.id)}">
+      <div class="custom-note-card-head">
+        <div class="custom-note-meta">
+          <span class="phone-script-badge">${escHtml(it.category)}</span>
+          ${tagHtml}
+        </div>
+        <div class="custom-note-card-actions">
+          <button class="btn btn-sm btn-ghost custom-icon-btn${it.pinned ? ' is-active' : ''}" type="button" data-custom-action="pin" data-id="${escHtml(it.id)}" aria-label="${it.pinned ? 'Unpin' : 'Pin'} ${escHtml(it.title)}" title="${it.pinned ? 'Unpin' : 'Pin to top'}">${it.pinned ? '&#9733;' : '&#9734;'}</button>
+          ${canReorder ? `<button class="btn btn-sm btn-ghost custom-icon-btn" type="button" data-custom-action="up" data-id="${escHtml(it.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">&uarr;</button>
+          <button class="btn btn-sm btn-ghost custom-icon-btn" type="button" data-custom-action="down" data-id="${escHtml(it.id)}" ${idx === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">&darr;</button>` : ''}
+          <button class="btn btn-sm btn-ghost" type="button" data-custom-action="edit" data-id="${escHtml(it.id)}">Edit</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-custom-action="clone" data-id="${escHtml(it.id)}">Clone</button>
+          <button class="btn btn-sm btn-primary" type="button" data-custom-action="copy" data-id="${escHtml(it.id)}">Copy</button>
+        </div>
+      </div>
+      <h3 class="custom-note-title" data-custom-action="select" data-id="${escHtml(it.id)}">${escHtml(it.title)}</h3>
+      <div class="custom-note-body">${highlightPlaceholders(it.body)}</div>
+    </article>`;
+  }
+
+  function renderSplitReader(visibleItems) {
+    const reader = $('custom-note-split-reader');
+    if (!reader) return;
+    if (prefs.layout !== 'split') {
+      reader.hidden = true;
+      return;
+    }
+    reader.hidden = false;
+    const active = visibleItems.find(x => x.id === selectedSplitId) || visibleItems[0] || null;
+    if (!active) {
+      reader.innerHTML = '<div class="custom-notes-empty">Select or create a custom script or note to preview it here.</div>';
+      return;
+    }
+    selectedSplitId = active.id;
+    reader.innerHTML = `<div class="custom-split-reader-head">
+      <div>
+        <span class="phone-script-badge">${escHtml(active.category)}</span>
+        <h3 class="custom-split-reader-title">${escHtml(active.title)}</h3>
+      </div>
+      <div class="custom-note-card-actions">
+        <button class="btn btn-sm btn-ghost" type="button" data-custom-action="edit" data-id="${escHtml(active.id)}">Edit</button>
+        <button class="btn btn-sm btn-primary" type="button" data-custom-action="copy" data-id="${escHtml(active.id)}">Copy Script</button>
+      </div>
+    </div>
+    <div class="custom-split-reader-body">${highlightPlaceholders(active.body)}</div>`;
+  }
+
+  function renderCustomNotes() {
+    syncPrefControls();
+    const listEl = $('custom-notes-list');
+    const countEl = $('custom-notes-count');
+    if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+    if (!listEl) return;
+
+    const visible = getFilteredAndSorted();
+    if (visible.length === 0) {
+      listEl.innerHTML = `<div class="custom-notes-empty">
+        <p>${items.length === 0 ? 'No custom scripts or notes yet. Click "+ New Custom Item" to create your first one.' : 'No custom items match your current filter.'}</p>
+      </div>`;
+      renderSplitReader([]);
+      return;
+    }
+
+    if (prefs.layout === 'columns') {
+      const colsHtml = VALID_CATEGORIES.map(cat => {
+        const colItems = visible.filter(x => x.category === cat);
+        const inner = colItems.length
+          ? colItems.map((it, i) => buildCardMarkup(it, i, colItems.length)).join('')
+          : '<div class="custom-col-empty">No items in this column</div>';
+        return `<div class="custom-notes-column">
+          <div class="custom-notes-col-head"><span>${escHtml(cat)}</span><span>${colItems.length}</span></div>
+          <div class="custom-notes-col-cards">${inner}</div>
+        </div>`;
+      }).join('');
+      listEl.innerHTML = colsHtml;
+      renderSplitReader([]);
+      return;
+    }
+
+    if (prefs.layout === 'split' && !visible.some(x => x.id === selectedSplitId)) {
+      selectedSplitId = visible[0].id;
+    }
+    listEl.innerHTML = visible.map((it, idx) => buildCardMarkup(it, idx, visible.length)).join('');
+    renderSplitReader(visible);
+  }
+
+  function openEditor(itemId = null) {
+    const editor = $('custom-note-editor');
+    if (!editor) return;
+    editingId = itemId;
+    const existing = itemId ? items.find(x => x.id === itemId) : null;
+    if ($('custom-editor-heading')) {
+      $('custom-editor-heading').textContent = existing ? 'Edit Custom Script / Note' : 'New Custom Script / Note';
+    }
+    if ($('custom-note-title-input')) $('custom-note-title-input').value = existing?.title || '';
+    if ($('custom-note-category-select')) $('custom-note-category-select').value = existing?.category || 'Script';
+    if ($('custom-note-tag-input')) $('custom-note-tag-input').value = existing?.tag || '';
+    if ($('custom-note-body-input')) $('custom-note-body-input').value = existing?.body || '';
+    if ($('custom-note-delete-btn')) $('custom-note-delete-btn').hidden = !existing;
+    if ($('custom-editor-error')) {
+      $('custom-editor-error').hidden = true;
+      $('custom-editor-error').textContent = '';
+    }
+    editor.hidden = false;
+    $('custom-note-title-input')?.focus?.();
+  }
+
+  function closeEditor() {
+    const editor = $('custom-note-editor');
+    if (editor) editor.hidden = true;
+    editingId = null;
+  }
+
+  function saveFromEditor() {
+    const title = String($('custom-note-title-input')?.value || '').trim();
+    const categoryRaw = String($('custom-note-category-select')?.value || 'Script');
+    const category = VALID_CATEGORIES.includes(categoryRaw) ? categoryRaw : 'Script';
+    const tag = String($('custom-note-tag-input')?.value || '').trim().slice(0, 32);
+    const body = String($('custom-note-body-input')?.value || '').trim();
+    const errEl = $('custom-editor-error');
+    if (!title || !body) {
+      if (errEl) {
+        errEl.textContent = 'Please enter both a title and script/note content.';
+        errEl.hidden = false;
+      }
+      return false;
+    }
+    const nowIso = new Date().toISOString();
+    if (editingId) {
+      const idx = items.findIndex(x => x.id === editingId);
+      if (idx !== -1) {
+        items[idx] = { ...items[idx], title, category, tag, body, updatedAt: nowIso };
+      }
+    } else {
+      const newId = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+      items.unshift({ id: newId, title, category, tag, body, pinned: false, updatedAt: nowIso });
+      selectedSplitId = newId;
+    }
+    saveItems();
+    closeEditor();
+    renderCustomNotes();
+    return true;
+  }
+
+  function moveItem(id, delta) {
+    const idx = items.findIndex(x => x.id === id);
+    if (idx === -1) return;
+    const target = idx + delta;
+    if (target < 0 || target >= items.length) return;
+    const [moved] = items.splice(idx, 1);
+    items.splice(target, 0, moved);
+    saveItems();
+    renderCustomNotes();
+  }
+
+  async function handleStageClick(event) {
+    const btn = event.target?.closest?.('[data-custom-action]');
+    if (!btn) return;
+    const action = btn.dataset?.customAction;
+    const id = btn.dataset?.id;
+    const item = items.find(x => x.id === id);
+    if (!item) return;
+
+    if (action === 'select') {
+      selectedSplitId = id;
+      renderCustomNotes();
+    } else if (action === 'pin') {
+      item.pinned = !item.pinned;
+      saveItems();
+      renderCustomNotes();
+    } else if (action === 'up') {
+      moveItem(id, -1);
+    } else if (action === 'down') {
+      moveItem(id, 1);
+    } else if (action === 'edit') {
+      openEditor(id);
+    } else if (action === 'clone') {
+      const cloned = {
+        ...item,
+        id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+        title: `${item.title} (Copy)`.slice(0, 100),
+        pinned: false,
+        updatedAt: new Date().toISOString(),
+      };
+      items.unshift(cloned);
+      saveItems();
+      renderCustomNotes();
+    } else if (action === 'copy') {
+      try {
+        if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(item.body);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      } catch { }
+    }
+  }
+
+  loadCustomData();
+  renderCustomNotes();
+
+  if ($('custom-note-new-btn')) $('custom-note-new-btn').onclick = () => openEditor(null);
+  if ($('custom-note-cancel-btn')) $('custom-note-cancel-btn').onclick = closeEditor;
+  if ($('custom-note-delete-btn')) {
+    $('custom-note-delete-btn').onclick = () => {
+      if (!editingId) return;
+      items = items.filter(x => x.id !== editingId);
+      saveItems();
+      closeEditor();
+      renderCustomNotes();
+    };
+  }
+  if ($('custom-note-editor')) {
+    $('custom-note-editor').addEventListener('submit', e => {
+      e.preventDefault();
+      saveFromEditor();
+    });
+  }
+  if ($('custom-notes-search')) {
+    $('custom-notes-search').addEventListener('input', e => {
+      searchQuery = e.target.value || '';
+      renderCustomNotes();
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('#custom-notes-filter-chips [data-custom-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset?.customFilter || 'all';
+        document.querySelectorAll('#custom-notes-filter-chips [data-custom-filter]').forEach(b => {
+          const on = (b.dataset?.customFilter || 'all') === activeFilter;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        renderCustomNotes();
+      });
+    });
+  }
+  if ($('custom-pref-layout')) {
+    $('custom-pref-layout').addEventListener('change', e => {
+      prefs.layout = VALID_LAYOUTS.includes(e.target.value) ? e.target.value : 'cards';
+      savePrefs();
+      renderCustomNotes();
+    });
+  }
+  if ($('custom-pref-style')) {
+    $('custom-pref-style').addEventListener('change', e => {
+      prefs.cardStyle = VALID_STYLES.includes(e.target.value) ? e.target.value : 'default';
+      savePrefs();
+      renderCustomNotes();
+    });
+  }
+  if ($('custom-pref-size')) {
+    $('custom-pref-size').addEventListener('change', e => {
+      prefs.textSize = VALID_SIZES.includes(e.target.value) ? e.target.value : 'md';
+      savePrefs();
+      renderCustomNotes();
+    });
+  }
+  if ($('custom-pref-sort')) {
+    $('custom-pref-sort').addEventListener('change', e => {
+      prefs.sort = VALID_SORTS.includes(e.target.value) ? e.target.value : 'custom';
+      savePrefs();
+      renderCustomNotes();
+    });
+  }
+  if ($('custom-notes-stage')) {
+    $('custom-notes-stage').addEventListener('click', handleStageClick);
+  }
+  if ($('custom-note-export-btn')) {
+    $('custom-note-export-btn').onclick = () => {
+      try {
+        const blob = new Blob([JSON.stringify({ items, prefs }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'jp-workspace-custom-scripts.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch { }
+    };
+  }
+  if ($('custom-note-import-btn') && $('custom-note-import-file')) {
+    $('custom-note-import-btn').onclick = () => $('custom-note-import-file').click();
+    $('custom-note-import-file').addEventListener('change', async e => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const imported = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : [];
+        if (imported.length) {
+          const valid = imported
+            .filter(it => it && typeof it.title === 'string' && typeof it.body === 'string')
+            .map(it => ({
+              id: String(it.id || ('custom-' + Math.random().toString(36).slice(2, 8))),
+              title: it.title.trim().slice(0, 100),
+              category: VALID_CATEGORIES.includes(it.category) ? it.category : 'Script',
+              tag: String(it.tag || '').trim().slice(0, 32),
+              body: it.body.trim(),
+              pinned: Boolean(it.pinned),
+              updatedAt: it.updatedAt || new Date().toISOString(),
+            }));
+          if (valid.length) {
+            items = valid;
+            saveItems();
+            renderCustomNotes();
+          }
+        }
+      } catch { }
+      e.target.value = '';
+    });
+  }
+
+  globalThis.JPWorkspaceCustomNotes = {
+    getItems: () => items.map(x => ({ ...x })),
+    getPrefs: () => ({ ...prefs }),
+    setPrefs: next => {
+      prefs = {
+        layout: VALID_LAYOUTS.includes(next?.layout) ? next.layout : prefs.layout,
+        cardStyle: VALID_STYLES.includes(next?.cardStyle) ? next.cardStyle : prefs.cardStyle,
+        textSize: VALID_SIZES.includes(next?.textSize) ? next.textSize : prefs.textSize,
+        sort: VALID_SORTS.includes(next?.sort) ? next.sort : prefs.sort,
+      };
+      savePrefs();
+      renderCustomNotes();
+      return { ...prefs };
+    },
+    addItem: entry => {
+      const title = String(entry?.title || '').trim();
+      const body = String(entry?.body || '').trim();
+      if (!title || !body) return null;
+      const created = {
+        id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+        title,
+        category: VALID_CATEGORIES.includes(entry?.category) ? entry.category : 'Script',
+        tag: String(entry?.tag || '').trim().slice(0, 32),
+        body,
+        pinned: Boolean(entry?.pinned),
+        updatedAt: new Date().toISOString(),
+      };
+      items.unshift(created);
+      saveItems();
+      renderCustomNotes();
+      return created;
+    },
+    moveItem,
+    renderCustomNotes,
+  };
+})();
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
@@ -13110,6 +13597,7 @@ function executeCommand(action) {
     case 'open-notes': routeTo('phone', 'notes'); break;
     case 'open-faqs': routeTo('phone', 'faqs'); break;
     case 'open-scripts': routeTo('phone', 'scripts'); break;
+    case 'open-custom-notes': routeTo('phone', 'custom-notes'); break;
     case 'open-formatter': routeTo('chat', 'formatter'); break;
     case 'open-payoff': routeTo('chat', 'payoff'); break;
     case 'open-quote': routeTo('chat', 'quote'); break;

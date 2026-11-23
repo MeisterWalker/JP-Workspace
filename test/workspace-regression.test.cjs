@@ -485,7 +485,7 @@ test('Brand Directory and Payroll Deposit Finder live in the left sidebar Refere
   assert.match(html, /id="sidebar-collapse-btn"/, 'Top sidebar collapse button must remain');
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
-  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 4);
+  assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 5);
   assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
   assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
@@ -2715,8 +2715,9 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
 test('Open Graph and Twitter Card social preview meta tags and 1200x630 og-image.png are valid', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   assert.match(html, /<link rel="canonical" href="https:\/\/jp-workspace\.vercel\.app\/">/);
-  assert.match(html, /<meta property="og:title" content="JP Workspace \| Agent Workstation">/);
+  assert.match(html, /<meta property="og:title" content="JP Workspace \| Unified Operations Desk for Phone &amp; Chat Agents">/);
   assert.match(html, /<meta property="og:description" content="JP Workspace by John Paul Lacaron\./);
+  assert.doesNotMatch(html, /Raycast-inspired/i);
   assert.match(html, /<meta property="og:image" content="https:\/\/jp-workspace\.vercel\.app\/og-image\.png">/);
   assert.match(html, /<meta property="og:image:width" content="1200">/);
   assert.match(html, /<meta property="og:image:height" content="630">/);
@@ -4240,15 +4241,14 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
 
   els['dyn-field-0'].value = 'SMS';
   fire(els['dyn-field-0'], 'change');
-  els['dyn-field-1'].value = 'NA';
+  els['dyn-field-1'].value = 'No longer needed';
   fire(els['dyn-field-1'], 'input');
-  els['dyn-field-2'].value = 'No longer needed';
-  fire(els['dyn-field-2'], 'input');
   const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
   ynGroups.forEach(group => group.children[0].onclick());
 
   assert.equal(els['copy-note'].disabled, false);
-  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: SMS\n/);
+  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: SMS\nReason for Rescind: No longer needed\n/);
+  assert.doesNotMatch(els['note-output'].value, /if able to obtain/i);
 });
 
 test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage 1, Stage 2, combined output, syncs brand, and isolates across 4 chat slots', () => {
@@ -6193,4 +6193,43 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   context.location.hash = '#scripts';
   events.hashchange();
   assert.equal(els.scriptsview.hidden, false);
+});
+
+test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styling, layout switching, and persisting locally', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const phone = html.slice(html.indexOf('id="subnav-phone"'), html.indexOf('id="subnav-chat"'));
+  assert.match(phone, /id="tab-phone-custom"[\s\S]*Custom Scripts &amp; Notes/);
+
+  const stage = { dataset: {}, addEventListener() {} };
+  const els = {
+    'custom-notes-stage': stage,
+    'custom-notes-list': { innerHTML: '' },
+    'custom-notes-count': { textContent: '' },
+    'custom-note-split-reader': { hidden: true, innerHTML: '' },
+    'custom-pref-layout': { value: 'cards', addEventListener() {} },
+    'custom-pref-style': { value: 'default', addEventListener() {} },
+    'custom-pref-size': { value: 'md', addEventListener() {} },
+    'custom-pref-sort': { value: 'custom', addEventListener() {} },
+  };
+  const h = loadApp(els);
+  const customApi = h.context.JPWorkspaceCustomNotes;
+  assert.ok(customApi, 'JPWorkspaceCustomNotes API exposed');
+
+  const added = customApi.addItem({
+    title: 'My Custom Retention Script',
+    category: 'Script',
+    tag: 'Retention',
+    body: 'Hi [Customer Name], let me check the best option for you.',
+  });
+  assert.ok(added?.id);
+  assert.equal(customApi.getItems()[0].title, 'My Custom Retention Script');
+
+  const prefs = customApi.setPrefs({ layout: 'split', cardStyle: 'accent-left', textSize: 'lg', sort: 'pinned' });
+  assert.equal(prefs.layout, 'split');
+  assert.equal(stage.dataset.layout, 'split');
+  assert.equal(stage.dataset.cardStyle, 'accent-left');
+  assert.equal(stage.dataset.textSize, 'lg');
+  assert.equal(els['custom-note-split-reader'].hidden, false);
+  assert.ok(h.stored['jp-workspace.custom-notes.v1']);
+  assert.ok(h.stored['jp-workspace.custom-notes-prefs.v1']);
 });

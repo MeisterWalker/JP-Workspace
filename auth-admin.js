@@ -7,7 +7,7 @@
 
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'bank', 'bank-directory', 'brands', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
-    'notes', 'faqs', 'scripts', 'formatter', 'payoff', 'quote',
+    'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
     'worksheet', 'usage', 'updates',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
@@ -60,6 +60,27 @@
       tag: 'Layout Control',
       title: 'Collapsible Workspace Sidebar',
       description: 'Need extra horizontal room next to Five9? Click the collapse button at the top of the left sidebar anytime to shrink navigation into a compact icon bar.',
+    }),
+    Object.freeze({
+      step: 6,
+      targetId: 'customize-toggle',
+      tag: 'Appearance',
+      title: 'Color Themes, Fonts & Density',
+      description: 'Click Style in the topbar to pick from 10 WCAG-verified color themes, switch font styles, or toggle Comfortable vs. Compact layout density.',
+    }),
+    Object.freeze({
+      step: 7,
+      targetId: 'topbar-account-btn',
+      tag: 'Profile & Avatar',
+      title: 'Customize Your Profile Avatar',
+      description: 'Click your account pill to open Customize Avatar and choose from 10 illustrated badges or your initials, switch desks, or replay this tour anytime.',
+    }),
+    Object.freeze({
+      step: 8,
+      targetId: 'desk-updates-btn',
+      tag: 'Changelog',
+      title: 'Workspace Updates & Release Notes',
+      description: 'Check Updates in the left sidebar whenever a notification badge appears to see new features, custom tools, and workflow improvements.',
     }),
   ]);
 
@@ -929,6 +950,9 @@
       'notes-browse-view',
       'notes-paste-epicloan',
       'sidebar-collapse-btn',
+      'customize-toggle',
+      'topbar-account-btn',
+      'desk-updates-btn',
       'workspace-sidebar',
       'notesview',
     ];
