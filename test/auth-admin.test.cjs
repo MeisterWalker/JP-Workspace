@@ -1631,3 +1631,64 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
     else process.env.UPSTASH_REDIS_REST_TOKEN = origToken;
   }
 });
+
+test('POST /api/auth save-workspace-prefs persists customNotes, customFolders, customPrefs, and pinnedNoteIds for signed-in users', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  let patchedPrefs = null;
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-99', email: 'agent99@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-99') && init.method === 'GET') {
+        return makeResponse(200, [{
+          id: 'agent-99',
+          email: 'agent99@example.com',
+          display_name: 'Agent 99',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'fox',
+          workspace_prefs: { pinnedNoteIds: ['note-pay-in-full'] },
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-99') && init.method === 'PATCH') {
+        const body = JSON.parse(init.body);
+        patchedPrefs = body.workspace_prefs;
+        return makeResponse(200, [{
+          id: 'agent-99',
+          email: 'agent99@example.com',
+          display_name: 'Agent 99',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'fox',
+          workspace_prefs: patchedPrefs,
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      action: 'save-workspace-prefs',
+      workspacePrefs: {
+        customFolders: [{ id: 'f-1', name: 'Callbacks', parentId: null, expanded: true }],
+        customNotes: [{ id: 'c-1', title: 'Quick Opener', category: 'Script', folderId: 'f-1', body: 'Hello!' }],
+        customPrefs: { layout: 'split', cardStyle: 'accent-left', textSize: 'lg', sort: 'pinned' },
+        pinnedNoteIds: ['note-pay-in-full', 'note-ghost-call'],
+      },
+    },
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().ok, true);
+  assert.equal(patchedPrefs.customFolders[0].name, 'Callbacks');
+  assert.equal(patchedPrefs.customNotes[0].title, 'Quick Opener');
+  assert.equal(patchedPrefs.customPrefs.layout, 'split');
+  assert.deepEqual(patchedPrefs.pinnedNoteIds, ['note-pay-in-full', 'note-ghost-call']);
+});

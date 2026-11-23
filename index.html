@@ -385,6 +385,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Five9 Chat Formatter</span>
       </button>
+      <button class="subnav-tab" id="tab-chat-custom" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>Custom Scripts &amp; Notes</span>
+      </button>
     </div>
 
     <div class="subnav-meta">
@@ -1864,6 +1868,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
                     <span id="btn-proceed-pif-label">Proceed to PAY IN FULL</span>
                   </button>
+                  <button class="btn btn-sm btn-ghost" id="note-reset-form-btn" type="button" title="Clear all fields in this note for your next call">Next Call Reset</button>
                   <button class="btn btn-sm btn-primary" id="copy-note" type="button" title="Copy complete notation to clipboard">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                     <span id="copy-note-label">Copy Complete Note</span>
@@ -1885,6 +1890,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                     <span id="copy-note-body-label">Copy Notes</span>
                   </button>
+                  <button class="btn btn-sm btn-ghost" id="note-history-btn" type="button" aria-expanded="false" aria-controls="note-history-drawer" title="View last 10 copied notations from this browser session">Recent (0)</button>
                   <span id="note-line-count" class="note-meta-lines">9 lines</span>
                   <span class="status-badge ready" id="note-ready-status" role="status">Ready to Paste</span>
                 </div>
@@ -1892,6 +1898,16 @@
             </div>
 
             <div id="note-blocker-banner" class="output-blocker-banner note-blocker-compact" role="status" hidden></div>
+
+            <div id="note-history-drawer" class="note-history-drawer" hidden aria-label="Recently copied notations">
+              <div class="note-history-head">
+                <span class="note-history-title">Recently Copied (Session Only)</span>
+                <button id="note-history-clear-btn" class="btn btn-sm btn-ghost" type="button">Clear</button>
+              </div>
+              <div id="note-history-list" class="note-history-list">
+                <div class="note-history-empty">No notations copied yet in this session.</div>
+              </div>
+            </div>
 
             <div class="note-output-body">
               <div id="note-structured-preview" class="note-structured-preview" aria-live="polite"></div>
@@ -2128,10 +2144,11 @@
               <p class="phone-scripts-sub">Plain verbatim scripts ready to read live on calls. No form inputs required.</p>
             </div>
             <div class="phone-scripts-filter-bar" id="phone-scripts-filter-bar" role="tablist" aria-label="Filter Phone Scripts">
-              <button class="faq-filter-chip active" data-script-filter="all" type="button" aria-pressed="true">All Scripts (4)</button>
+              <button class="faq-filter-chip active" data-script-filter="all" type="button" aria-pressed="true">All Scripts (5)</button>
               <button class="faq-filter-chip" data-script-filter="latency" type="button" aria-pressed="false">Latency Script</button>
               <button class="faq-filter-chip" data-script-filter="complaint" type="button" aria-pressed="false">Customer Complaint</button>
               <button class="faq-filter-chip" data-script-filter="ach-revoke" type="button" aria-pressed="false">ACH Revoke</button>
+              <button class="faq-filter-chip" data-script-filter="top-up" type="button" aria-pressed="false">Top Up Script</button>
               <button class="faq-filter-chip" data-script-filter="states" type="button" aria-pressed="false">States We Do Not Lend</button>
             </div>
           </div>
@@ -2192,6 +2209,28 @@
             </div>
           </article>
 
+          <!-- Card 4: Top Up Script -->
+          <article class="card phone-script-card phone-script-card-wide" data-script-card="top-up">
+            <div class="phone-script-card-head">
+              <div class="phone-script-title-wrap">
+                <span class="phone-script-badge">Terms &amp; Conditions</span>
+                <h3 class="phone-script-heading">Top Up Script</h3>
+              </div>
+              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="top-up">Copy Script</button>
+            </div>
+            <div class="phone-script-body" id="phone-script-text-top-up">
+              <p><strong class="phone-script-var">(Mr/Mrs)</strong> I am required to verbally review the terms of your loan and it is important that I have your full attention.</p>
+              <p>Today we transferred the remaining principal balance of your previous loan in the amount of <strong class="phone-script-var">$(Amount)</strong>, and you were approved for additional funds in the amount of $285.00.</p>
+              <p>The total amount financed is <strong class="phone-script-var">$(Amount)</strong>. Your regular payment is ONLY <strong class="phone-script-var">$(Amount)</strong>, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of 12/15/2026 is $1,508.60.</p>
+              <p><strong class="phone-script-var">(Read the individual numers of the APR)</strong> Your APR is <strong class="phone-script-var">(APR)</strong>, and the term of the loan is <strong class="phone-script-var">(Terms)</strong> months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principle and/or pay off the loan as soon as possible to save money.</p>
+              <p>To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled.</p>
+              <p>It is very important that you sign your new Loan Agreement today by 7pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement.</p>
+              <p>Do you agree to these terms, and promise to make all of your payments on time? <strong class="phone-script-var">(Wait for response)</strong></p>
+              <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>
+              <p>Do you have any questions on how this loan works?</p>
+            </div>
+          </article>
+
           <!-- Card 4: States We Do Not Lend -->
           <article class="card phone-script-card phone-script-card-wide" data-script-card="states">
             <div class="phone-script-card-head">
@@ -2245,10 +2284,11 @@
             </div>
             <div class="custom-notes-head-actions">
               <button id="custom-note-new-btn" class="btn btn-sm btn-primary" type="button">+ New Custom Item</button>
+              <button id="custom-note-paste-import-btn" class="btn btn-sm btn-ghost" type="button" title="Paste directly from OneNote or Notepad to auto-arrange">Paste OneNote / Notepad</button>
               <button id="custom-note-export-btn" class="btn btn-sm btn-ghost" type="button" title="Export custom scripts and notes as JSON">Export</button>
-              <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import custom scripts and notes from JSON">Import</button>
+              <button id="custom-note-import-btn" class="btn btn-sm btn-ghost" type="button" title="Import .json, .txt, .md, or OneNote .html file">Import File</button>
               <button id="custom-tour-replay-btn" class="btn btn-sm btn-ghost" type="button" title="Replay Custom Scripts & Notes guided tour">Guided Tour</button>
-              <input id="custom-note-import-file" type="file" accept=".json,application/json" hidden aria-label="Import custom scripts JSON">
+              <input id="custom-note-import-file" type="file" accept=".json,.txt,.md,.html,.htm,application/json,text/plain,text/html" hidden aria-label="Import custom scripts JSON, Notepad text, or OneNote HTML">
             </div>
           </div>
 
@@ -2305,6 +2345,21 @@
             </div>
           </div>
         </header>
+
+        <!-- Inline OneNote / Notepad Paste Importer -->
+        <div id="custom-note-paste-importer" class="custom-note-editor" hidden>
+          <div class="custom-editor-head">
+            <h3>Import from OneNote or Notepad</h3>
+            <button id="custom-paste-import-close" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+          </div>
+          <p class="phone-scripts-sub">Paste your OneNote page or Notepad notes below. Headings (# Folder / ## Title) or blank-line sections are automatically arranged in exact order.</p>
+          <textarea id="custom-paste-import-input" rows="6" placeholder="Example:&#10;# Call Scripts&#10;## Warm Greeting&#10;Hi [Customer Name], thanks for calling...&#10;&#10;---&#10;Quick Callback Note&#10;Called customer at 2:00 PM CST."></textarea>
+          <div class="custom-editor-actions">
+            <div class="custom-editor-actions-right">
+              <button id="custom-paste-import-apply" class="btn btn-sm btn-primary" type="button">Parse &amp; Auto-Arrange</button>
+            </div>
+          </div>
+        </div>
 
         <!-- Inline Composer / Editor Drawer -->
         <form id="custom-note-editor" class="custom-note-editor" hidden novalidate>
@@ -6015,6 +6070,17 @@
     <button id="custom-ctx-rename" class="custom-ctx-item" type="button" role="menuitem">Rename</button>
     <div class="custom-ctx-sep" role="separator"></div>
     <button id="custom-ctx-delete" class="custom-ctx-item is-danger" type="button" role="menuitem">Delete Folder</button>
+  </div>
+
+  <!-- Windows-Style Custom Note Right-Click Context Menu -->
+  <div id="custom-note-context-menu" class="custom-folder-context-menu" role="menu" aria-label="Custom script actions" hidden>
+    <button id="custom-note-ctx-rename" class="custom-ctx-item" type="button" role="menuitem">Rename / Edit</button>
+    <button id="custom-note-ctx-clone" class="custom-ctx-item" type="button" role="menuitem">Duplicate</button>
+    <div class="custom-ctx-sep" role="separator"></div>
+    <span class="custom-ctx-section-label">Move to Folder</span>
+    <div id="custom-note-ctx-folders" class="custom-ctx-folders"></div>
+    <div class="custom-ctx-sep" role="separator"></div>
+    <button id="custom-note-ctx-delete" class="custom-ctx-item is-danger" type="button" role="menuitem">Delete</button>
   </div>
 
   <script src="bank-lookup-service.js"></script>

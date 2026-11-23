@@ -808,7 +808,11 @@
 
       state.user = data.user;
       saveAuthHint(state.user);
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAdminCachedAvatars(state.user);
       closeAvatarPickerModal({ restoreFocus: true });
       return state.user;
@@ -834,6 +838,10 @@
   }
 
   function onViewShown(section) {
+    if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
     syncLockAndTopbarUI();
 
     if (section === 'login') {
@@ -1074,7 +1082,11 @@
   async function initSession() {
     if (!isAuthEnforced() || typeof globalThis.fetch !== 'function') {
       state.sessionResolved = true;
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAuthViewShell();
       return state;
     }
@@ -1096,7 +1108,11 @@
       state.user = null;
       state.sessionResolved = true;
       clearAuthHint();
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAuthViewShell();
       const router = globalThis.JPWorkspaceRouter;
       const currentSection = router?.getCurrentSection?.() || '';
@@ -1127,6 +1143,10 @@
       }
     } catch {
       state.sessionResolved = true;
+    }
+
+    if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
     }
 
     syncLockAndTopbarUI();
@@ -1203,7 +1223,11 @@
       state.sessionResolved = true;
       saveAuthHint(state.user);
       if (el('auth-login-password')) el('auth-login-password').value = '';
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAuthViewShell();
       globalThis.JPUsage?.refresh?.();
       loadUpdates({ silent: true });
@@ -1293,7 +1317,11 @@
       if (state.authenticated && state.user) saveAuthHint(state.user);
       if (el('auth-reg-password')) el('auth-reg-password').value = '';
       if (el('auth-reg-confirm')) el('auth-reg-confirm').value = '';
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAuthViewShell();
 
       if (state.authenticated) {
@@ -1352,6 +1380,10 @@
     clearAuthHint();
     clearPendingRoute();
     syncUpdatesUnreadDot();
+    if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
     syncLockAndTopbarUI();
     syncAuthViewShell();
     globalThis.JPUsage?.refresh?.();
@@ -2243,6 +2275,10 @@
 
   function init() {
     bindEvents();
+    if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
     syncLockAndTopbarUI();
 
     const invite = parseInviteFromUrl();
@@ -2252,6 +2288,45 @@
     }
 
     initSession();
+  }
+
+  let workspaceSyncTimer = null;
+  let pendingWorkspacePrefs = {};
+
+  async function flushWorkspacePrefs() {
+    if (!isAuthenticated() || !isAuthEnforced()) return false;
+    const payload = { ...pendingWorkspacePrefs };
+    pendingWorkspacePrefs = {};
+    if (Object.keys(payload).length === 0) return false;
+    try {
+      const res = await globalThis.fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'save-workspace-prefs', workspacePrefs: payload }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.workspacePrefs && state.user) {
+        state.user.workspacePrefs = data.workspacePrefs;
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function saveWorkspacePrefs(partialPrefs, { immediate = false } = {}) {
+    if (!partialPrefs || typeof partialPrefs !== 'object') return;
+    if (!isAuthenticated() || !isAuthEnforced()) return;
+    Object.assign(pendingWorkspacePrefs, partialPrefs);
+    if (workspaceSyncTimer) clearTimeout(workspaceSyncTimer);
+    if (immediate) {
+      flushWorkspacePrefs();
+      return;
+    }
+    workspaceSyncTimer = setTimeout(() => {
+      workspaceSyncTimer = null;
+      flushWorkspacePrefs();
+    }, 500);
   }
 
   const api = {
@@ -2300,13 +2375,19 @@
     loadUpdates,
     renderUpdatesFeed,
     markUpdatesSeen,
+    saveWorkspacePrefs,
+    flushWorkspacePrefs,
     trackEvent,
     logout,
     init,
     getState: () => state,
     setTestState: patch => {
       Object.assign(state, patch);
-      syncLockAndTopbarUI();
+      if (state.authenticated && state.user?.workspacePrefs) {
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+    }
+
+    syncLockAndTopbarUI();
       syncAuthViewShell();
     },
   };

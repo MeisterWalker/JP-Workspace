@@ -486,7 +486,7 @@ test('Brand Directory and Payroll Deposit Finder live in the left sidebar Refere
   assert.doesNotMatch(html, /tab-chat-payroll/);
   assert.doesNotMatch(html, /Shared Tool/);
   assert.equal((phone.match(/class="subnav-tab(?=\s|")/g) || []).length, 5);
-  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
   assert.doesNotMatch(chat, /id="tab-chat-quote"/, 'Duplicate PIF Quote tab removed from Chat Desk top sub-nav');
   const command = html.slice(html.indexOf('data-action="open-payroll"'), html.indexOf('data-action="toggle-theme"'));
   assert.match(command, /Reference/);
@@ -1996,7 +1996,7 @@ test('Five9 Worksheet markup lives only on Phone Desk with Inbound default, Outb
   const chat = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
   assert.match(phone, /id="tab-phone-worksheet"[\s\S]*Five9 Worksheet/);
   assert.doesNotMatch(chat, /worksheet/i, 'Chat Desk subnav must not expose the worksheet');
-  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 2);
+  assert.equal((chat.match(/class="subnav-tab(?=\s|")/g) || []).length, 3);
 
   const start = html.indexOf('<section id="worksheetview"');
   assert.ok(start > 0, '#worksheetview exists');
@@ -6171,6 +6171,10 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /As requested, your account has been updated, and the ACH authorization has been revoked\./);
   assert.match(scriptsSection, /We accept Cashier's Check, Debit Card, or Money Order\./);
 
+  assert.match(scriptsSection, /Top Up Script/);
+  assert.match(scriptsSection, /I am required to verbally review the terms of your loan and it is important that I have your full attention\./);
+  assert.match(scriptsSection, /sign your new Loan Agreement today by 7pm CST/);
+
   assert.match(scriptsSection, /States We Do Not Lend/);
   assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
   for (const state of [
@@ -6237,6 +6241,7 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.match(html, /id="custom-tour-replay-btn"/);
   assert.match(html, /id="custom-folders-panel"/);
   assert.match(html, /id="custom-folder-context-menu"/);
+  assert.match(html, /id="custom-note-context-menu"/);
   assert.doesNotMatch(html, /data-folder-select="unfiled"/);
   assert.match(html, /JP Desk v2\.5/);
   assert.equal(customApi.isTourDismissed(), false);
@@ -6249,6 +6254,18 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, subFolder.id);
   assert.equal(customApi.deleteFolder(subFolder.id), true);
   assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, rootFolder.id);
+  assert.equal(customApi.deleteCustomItem(added.id), true);
+  assert.equal(customApi.getItems().some(x => x.id === added.id), false);
+
+  // Chat Desk tab + OneNote/Notepad structured import preserving order
+  const chat = html.slice(html.indexOf('id="subnav-chat"'), html.indexOf('class="subnav-meta"'));
+  assert.match(chat, /id="tab-chat-custom"[\s\S]*Custom Scripts &amp; Notes/);
+  const imp = customApi.importStructuredText('# OneNote Section\n## First Script\nLine one\n## Second Script\nLine two', 'OneNote.md');
+  assert.equal(imp.importedCount, 2);
+  assert.equal(imp.folderCount, 1);
+  assert.equal(customApi.getItems()[0].title, 'First Script');
+  assert.equal(customApi.getItems()[1].title, 'Second Script');
+  assert.equal(customApi.getPrefs().sort, 'custom');
 });
 
 test('Phone Desk LOAN TRANSFER uses Y/NA toggles, separate Terms & Conditions and E-Signed fields, and Follow-Up dropdown', () => {
@@ -6282,4 +6299,31 @@ test('Phone Desk notations expose separate Copy Title and Copy Notes (body-only)
     api.extractNoteBodyWithoutTitle(full, 'OPERATIONS SUPPORT REQUEST'),
     'The customer requested Wanted a copy of his LA\nRequest Follow Up was submitted to Operations Y'
   );
+});
+
+test('Phone Desk exposes Next Call Reset button and session-only Recent Copies drawer', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="note-reset-form-btn"[\s\S]*Next Call Reset/);
+  assert.match(html, /id="note-history-btn"/);
+  assert.match(html, /id="note-history-drawer"/);
+
+  const histBtn = { textContent: '', setAttribute() {} };
+  const histList = { innerHTML: '', addEventListener() {} };
+  const histDrawer = { hidden: true };
+  const h = loadApp({
+    'note-history-btn': histBtn,
+    'note-history-list': histList,
+    'note-history-drawer': histDrawer,
+  });
+
+  const histApi = h.context.JPWorkspaceCopyHistory;
+  assert.ok(histApi, 'JPWorkspaceCopyHistory exposed');
+  histApi.record('PAY IN FULL', 'PAY IN FULL\nAmount: $500.00');
+  assert.equal(histApi.getItems().length, 1);
+  assert.equal(histBtn.textContent, 'Recent (1)');
+  assert.match(histList.innerHTML, /PAY IN FULL/);
+
+  histApi.clear();
+  assert.equal(histApi.getItems().length, 0);
+  assert.equal(histBtn.textContent, 'Recent (0)');
 });

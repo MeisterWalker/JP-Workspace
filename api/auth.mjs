@@ -15,7 +15,52 @@ import {
   supabaseRequest,
 } from './_supabase.mjs';
 
-const ALLOWED_POST_ACTIONS = new Set(['login', 'register', 'logout', 'track-event', 'update-profile']);
+const ALLOWED_POST_ACTIONS = new Set(['login', 'register', 'logout', 'track-event', 'update-profile', 'save-workspace-prefs']);
+
+function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
+  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  if (Array.isArray(raw.customNotes)) {
+    base.customNotes = raw.customNotes
+      .filter(it => it && typeof it.title === 'string' && typeof it.body === 'string')
+      .slice(0, 150)
+      .map(it => ({
+        id: String(it.id || '').slice(0, 64),
+        title: String(it.title).trim().slice(0, 100),
+        category: ['Script', 'Note', 'Quick Snippet'].includes(it.category) ? it.category : 'Script',
+        folderId: it.folderId ? String(it.folderId).slice(0, 64) : null,
+        tag: String(it.tag || '').trim().slice(0, 32),
+        pinned: Boolean(it.pinned),
+        body: String(it.body).slice(0, 4000),
+        updatedAt: String(it.updatedAt || '').slice(0, 40),
+      }));
+  }
+  if (Array.isArray(raw.customFolders)) {
+    base.customFolders = raw.customFolders
+      .filter(f => f && typeof f.id === 'string' && typeof f.name === 'string')
+      .slice(0, 80)
+      .map(f => ({
+        id: String(f.id).slice(0, 64),
+        name: String(f.name).trim().slice(0, 40),
+        parentId: f.parentId ? String(f.parentId).slice(0, 64) : null,
+        expanded: f.expanded !== false,
+      }));
+  }
+  if (raw.customPrefs && typeof raw.customPrefs === 'object' && !Array.isArray(raw.customPrefs)) {
+    base.customPrefs = {
+      layout: ['cards', 'compact', 'split', 'columns'].includes(raw.customPrefs.layout) ? raw.customPrefs.layout : 'cards',
+      cardStyle: ['default', 'accent-left', 'tinted'].includes(raw.customPrefs.cardStyle) ? raw.customPrefs.cardStyle : 'default',
+      textSize: ['sm', 'md', 'lg'].includes(raw.customPrefs.textSize) ? raw.customPrefs.textSize : 'md',
+      sort: ['custom', 'pinned', 'recent', 'alpha'].includes(raw.customPrefs.sort) ? raw.customPrefs.sort : 'custom',
+    };
+  }
+  if (Array.isArray(raw.pinnedNoteIds)) {
+    base.pinnedNoteIds = raw.pinnedNoteIds
+      .filter(id => typeof id === 'string' && /^note-[a-z0-9-]{2,64}$/.test(id))
+      .slice(0, 64);
+  }
+  return base;
+}
 const ALLOWED_EVENT_TYPES = new Set(['tool_use', 'note_use', 'desk_visit']);
 const ALLOWED_DESKS = new Set(['chat', 'phone', 'bank', 'overview']);
 const VALID_INVITE_RE = /^[A-Z0-9-]{4,32}$/;
@@ -180,7 +225,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         const userId = tokenRes.data.user.id;
         const profileRes = await supabaseRequest(
           config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&limit=1`,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&limit=1`,
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         );
@@ -434,7 +479,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
         const patchRes = await supabaseRequest(
           config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at`,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
           {
             method: 'PATCH',
             keyType: 'secret',
@@ -452,6 +497,36 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         return sendJson(res, 200, {
           ok: true,
           user: sanitizeProfile(updatedProfile),
+        });
+      }
+
+      if (action === 'save-workspace-prefs') {
+        const session = await getSessionContext(req, res, { env, fetchImpl });
+        if (!session.authenticated || !session.user?.id) {
+          return sendJson(res, 401, { error: 'Authentication required.' });
+        }
+        const merged = sanitizeWorkspacePrefsPayload(body.workspacePrefs, session.user.workspacePrefs);
+        if (Buffer.byteLength(JSON.stringify(merged), 'utf8') > 65536) {
+          return sendJson(res, 400, { error: 'Workspace preferences exceed maximum size.' });
+        }
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: { workspace_prefs: merged },
+          },
+          fetchImpl
+        );
+        const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+        if (!patchRes.ok || !updatedProfile) {
+          return sendJson(res, 503, { error: 'Unable to sync workspace preferences right now.' });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          workspacePrefs: sanitizeProfile(updatedProfile).workspacePrefs,
         });
       }
     } catch {

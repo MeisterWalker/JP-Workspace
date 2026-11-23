@@ -7270,6 +7270,7 @@ function togglePinEpicNote(noteId) {
   syncBrowseCardPinStars();
   renderNotesSmartStrips();
   renderWsMiniPersonalChips();
+  globalThis.JPAuth?.saveWorkspacePrefs?.({ pinnedNoteIds: [...pinnedNoteIds] });
   return nowPinned;
 }
 
@@ -9630,6 +9631,7 @@ async function copyNoteBodyOnly() {
   if (currentEpicNoteId) {
     recordEpicNoteUsage(currentEpicNoteId, { copied: true });
     globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, bodyOnly);
+    recordPhoneCopyHistory(currentNote?.title || 'Note Body', bodyOnly);
   }
   const lbl = $('copy-note-body-label');
   if (lbl) {
@@ -10032,11 +10034,100 @@ if ($('note-example')) {
   };
 }
 
-if ($('note-reset')) {
-  $('note-reset').onclick = () => {
+  const COPY_HISTORY_KEY = 'jp-workspace.copy-history.v1';
+  const COPY_HISTORY_MAX = 10;
+  let copyHistoryItems = [];
+  try {
+    const rawHist = globalThis.sessionStorage?.getItem(COPY_HISTORY_KEY);
+    if (rawHist) {
+      const parsedHist = JSON.parse(rawHist);
+      if (Array.isArray(parsedHist)) copyHistoryItems = parsedHist.slice(0, COPY_HISTORY_MAX);
+    }
+  } catch { }
+
+  function saveCopyHistory() {
+    try { globalThis.sessionStorage?.setItem(COPY_HISTORY_KEY, JSON.stringify(copyHistoryItems)); } catch { }
+  }
+
+  function renderCopyHistory() {
+    const btn = $('note-history-btn');
+    if (btn) btn.textContent = `Recent (${copyHistoryItems.length})`;
+    const listEl = $('note-history-list');
+    if (!listEl) return;
+    if (copyHistoryItems.length === 0) {
+      listEl.innerHTML = '<div class="note-history-empty">No notations copied yet in this session.</div>';
+      return;
+    }
+    listEl.innerHTML = copyHistoryItems.map((entry, idx) => `<div class="note-history-item">
+      <div class="note-history-item-meta">
+        <strong>${escapeHtml(entry.title || 'Notation')}</strong>
+        <span>${escapeHtml(entry.timeLabel || '')}</span>
+      </div>
+      <pre class="note-history-preview">${escapeHtml(entry.text || '')}</pre>
+      <button class="btn btn-sm btn-ghost" type="button" data-history-copy-idx="${idx}">Copy Again</button>
+    </div>`).join('');
+  }
+
+  function recordPhoneCopyHistory(title, text) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    if (copyHistoryItems[0]?.text === cleanText) return;
+    const nowLabel = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    copyHistoryItems.unshift({
+      id: Date.now().toString(36),
+      title: String(title || 'Notation').trim(),
+      text: cleanText,
+      timeLabel: nowLabel,
+    });
+    if (copyHistoryItems.length > COPY_HISTORY_MAX) copyHistoryItems.length = COPY_HISTORY_MAX;
+    saveCopyHistory();
+    renderCopyHistory();
+  }
+
+  renderCopyHistory();
+
+  if ($('note-history-btn')) {
+    $('note-history-btn').onclick = () => {
+      const drawer = $('note-history-drawer');
+      if (!drawer) return;
+      drawer.hidden = !drawer.hidden;
+      $('note-history-btn').setAttribute?.('aria-expanded', String(!drawer.hidden));
+    };
+  }
+  if ($('note-history-clear-btn')) {
+    $('note-history-clear-btn').onclick = () => {
+      copyHistoryItems = [];
+      saveCopyHistory();
+      renderCopyHistory();
+    };
+  }
+  if ($('note-history-list')) {
+    $('note-history-list').addEventListener('click', async e => {
+      const btn = e.target?.closest?.('[data-history-copy-idx]');
+      if (!btn) return;
+      const item = copyHistoryItems[Number(btn.dataset.historyCopyIdx)];
+      if (!item?.text) return;
+      try {
+        if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(item.text);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch { }
+    });
+  }
+
+  globalThis.JPWorkspaceCopyHistory = {
+    record: recordPhoneCopyHistory,
+    getItems: () => copyHistoryItems.map(x => ({ ...x })),
+    clear: () => {
+      copyHistoryItems = [];
+      saveCopyHistory();
+      renderCopyHistory();
+    },
+  };
+
+  function resetCurrentPhoneNoteForm() {
     if (currentEpicNoteId === 'note-pay-in-full') {
-      manualProcDateSelected = false;
-      initPifDates(true);
       if ($('note-pifamount')) $('note-pifamount').value = '$';
       if ($('note-epicamount')) $('note-epicamount').value = '$';
       if ($('note-originterest')) $('note-originterest').value = '$';
@@ -10053,42 +10144,51 @@ if ($('note-reset')) {
       }
       if ($('note-pendingnotify')) $('note-pendingnotify').value = 'NA';
       if ($('note-authemail')) $('note-authemail').value = 'Y';
+      manualProcDateSelected = false;
+      initPifDates(true);
       updateNotes();
       $('note-pifamount')?.focus();
-    } else {
+    } else if (currentEpicNoteId) {
       clearTemplateValues(currentEpicNoteId);
       for (const k in dynamicFormState) delete dynamicFormState[k];
       const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
       if (note) renderDynamicForm(note);
     }
-  };
-}
+    if ($('note-ready-status')) $('note-ready-status').textContent = 'Cleared for Next Call';
+  }
 
-let noteTimer;
-if ($('note-pin-active-btn')) {
-  $('note-pin-active-btn').onclick = () => {
-    if (currentEpicNoteId) togglePinEpicNote(currentEpicNoteId);
-  };
-}
-if ($('copy-note')) {
-  $('copy-note').onclick = async () => {
-    const text = $('note-output')?.value;
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      $('note-output').focus();
-      $('note-output').select();
-      if (!document.execCommand('copy')) {
-        alert('Selected. Press Ctrl+C to copy notation.');
-        return;
+  if ($('note-reset')) $('note-reset').onclick = resetCurrentPhoneNoteForm;
+  if ($('note-reset-form-btn')) $('note-reset-form-btn').onclick = resetCurrentPhoneNoteForm;
+  if ($('clear-note')) $('clear-note').onclick = resetCurrentPhoneNoteForm;
+
+  let noteTimer;
+  if ($('note-pin-active-btn')) {
+    $('note-pin-active-btn').onclick = () => {
+      if (currentEpicNoteId) togglePinEpicNote(currentEpicNoteId);
+    };
+  }
+
+  if ($('copy-note')) {
+    $('copy-note').onclick = async () => {
+      const text = $('note-output')?.value;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        $('note-output').focus();
+        $('note-output').select();
+        if (!document.execCommand('copy')) {
+          alert('Selected. Press Ctrl+C to copy notation.');
+          return;
+        }
       }
-    }
-    if (currentEpicNoteId) {
-      recordEpicNoteUsage(currentEpicNoteId, { copied: true });
-      globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, text);
-    }
-    const label = $('copy-note-label');
+      if (currentEpicNoteId) {
+        const noteObj = availableEpicNotes.find(n => n.id === currentEpicNoteId);
+        recordEpicNoteUsage(currentEpicNoteId, { copied: true });
+        globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, text);
+        recordPhoneCopyHistory(noteObj?.title || 'Complete Note', text);
+      }
+      const label = $('copy-note-label');
     if (label) {
       label.textContent = 'Copied!';
       clearTimeout(noteTimer);
@@ -12420,7 +12520,8 @@ function showSection(section) {
     'tab-phone-payroll': isPayroll,
     'tab-phone-worksheet': currentDesk === 'phone' && isWorksheet,
     'tab-chat-formatter': currentDesk === 'chat' && isFormatter,
-    'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote')
+    'tab-chat-payoff': currentDesk === 'chat' && (section === 'payoff' || section === 'quote'),
+    'tab-chat-custom': currentDesk === 'chat' && isCustomNotes
   };
   for (const [id, active] of Object.entries(tabMap)) {
     if ($(id)) $(id).classList.toggle('active', active);
@@ -12461,7 +12562,7 @@ function showSection(section) {
     notes: 'Phone Desk',
     faqs: 'Phone Desk',
     scripts: 'Phone Desk',
-    'custom-notes': 'Phone Desk',
+    'custom-notes': currentDesk === 'chat' ? 'Chat Desk' : 'Phone Desk',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
     worksheet: 'Phone Desk',
@@ -12770,8 +12871,10 @@ function restoreRoute() {
     routeTo('phone', 'faqs', false);
   } else if (hash === '#phone-scripts' || hash === '#scripts') {
     routeTo('phone', 'scripts', false);
+  } else if (hash === '#chat-custom-notes') {
+    routeTo('chat', 'custom-notes', false);
   } else if (hash === '#custom-notes' || hash === '#my-scripts') {
-    routeTo('phone', 'custom-notes', false);
+    routeTo(currentDesk, 'custom-notes', false);
   } else if (hash === '#chat-formatter') {
     routeTo('chat', 'formatter', false);
   } else if (hash === '#phone-quote' || hash === '#pif-quote') {
@@ -13034,16 +13137,19 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     } catch { }
   }
 
-  function saveItems() {
+  function saveItems({ syncCloud = true } = {}) {
     try { globalThis.localStorage?.setItem(ITEMS_STORAGE_KEY, JSON.stringify(items)); } catch { }
+    if (syncCloud) globalThis.JPAuth?.saveWorkspacePrefs?.({ customNotes: items });
   }
 
-  function saveFolders() {
+  function saveFolders({ syncCloud = true } = {}) {
     try { globalThis.localStorage?.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders)); } catch { }
+    if (syncCloud) globalThis.JPAuth?.saveWorkspacePrefs?.({ customFolders: folders });
   }
 
-  function savePrefs() {
+  function savePrefs({ syncCloud = true } = {}) {
     try { globalThis.localStorage?.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs)); } catch { }
+    if (syncCloud) globalThis.JPAuth?.saveWorkspacePrefs?.({ customPrefs: prefs });
   }
 
   function getDescendantFolderIds(rootId) {
@@ -13216,6 +13322,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
           <button class="btn btn-sm btn-ghost custom-icon-btn" type="button" data-custom-action="down" data-id="${escHtml(it.id)}" ${idx === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">&darr;</button>` : ''}
           <button class="btn btn-sm btn-ghost" type="button" data-custom-action="edit" data-id="${escHtml(it.id)}">Edit</button>
           <button class="btn btn-sm btn-ghost" type="button" data-custom-action="clone" data-id="${escHtml(it.id)}">Clone</button>
+          <button class="btn btn-sm btn-ghost custom-delete-btn" type="button" data-custom-action="delete" data-id="${escHtml(it.id)}" aria-label="Delete ${escHtml(it.title)}">Delete</button>
           <button class="btn btn-sm btn-primary" type="button" data-custom-action="copy" data-id="${escHtml(it.id)}">Copy</button>
         </div>
       </div>
@@ -13363,6 +13470,17 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     renderCustomNotes();
   }
 
+  function deleteCustomItem(itemId) {
+    const idx = items.findIndex(x => x.id === itemId);
+    if (idx === -1) return false;
+    items.splice(idx, 1);
+    if (editingId === itemId) closeEditor();
+    if (selectedSplitId === itemId) selectedSplitId = items[0]?.id || null;
+    saveItems();
+    renderCustomNotes();
+    return true;
+  }
+
   async function handleStageClick(event) {
     const btn = event.target?.closest?.('[data-custom-action]');
     if (!btn) return;
@@ -13384,6 +13502,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       moveItem(id, 1);
     } else if (action === 'edit') {
       openEditor(id);
+    } else if (action === 'delete') {
+      deleteCustomItem(id);
     } else if (action === 'clone') {
       const cloned = {
         ...item,
@@ -13488,13 +13608,44 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       } catch { }
     };
   }
-  if ($('custom-note-import-btn') && $('custom-note-import-file')) {
-    $('custom-note-import-btn').onclick = () => $('custom-note-import-file').click();
-    $('custom-note-import-file').addEventListener('change', async e => {
-      const file = e.target?.files?.[0];
-      if (!file) return;
+  function decodeHtmlEntities(str) {
+    return String(str || '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'");
+  }
+
+  function htmlToStructuredLines(htmlStr) {
+    const cleaned = String(htmlStr || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, (_, t) => `\n# ${decodeHtmlEntities(t.replace(/<[^>]+>/g, '')).trim()}\n`)
+      .replace(/<h[2-6][^>]*>([\s\S]*?)<\/h[2-6]>/gi, (_, t) => `\n## ${decodeHtmlEntities(t.replace(/<[^>]+>/g, '')).trim()}\n`)
+      .replace(/<(?:p|div|li|tr|br)\b[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, '');
+    return decodeHtmlEntities(cleaned);
+  }
+
+  function importStructuredText(rawText, filename = '') {
+    const textInput = String(rawText || '').trim();
+    if (!textInput) return { importedCount: 0, folderCount: 0 };
+
+    const lowerName = String(filename || '').toLowerCase();
+    if (lowerName.endsWith('.json') || textInput.startsWith('{') || textInput.startsWith('[')) {
       try {
-        const parsed = JSON.parse(await file.text());
+        const parsed = JSON.parse(textInput);
+        const importedFolders = Array.isArray(parsed?.folders) ? parsed.folders : [];
+        if (importedFolders.length) {
+          importedFolders.forEach(f => {
+            if (f?.id && f?.name && !folders.some(ex => ex.id === f.id)) {
+              folders.push({ id: String(f.id), name: String(f.name).slice(0, 40), parentId: f.parentId || null, expanded: f.expanded !== false });
+            }
+          });
+          saveFolders();
+        }
         const imported = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : [];
         if (imported.length) {
           const valid = imported
@@ -13503,6 +13654,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
               id: String(it.id || ('custom-' + Math.random().toString(36).slice(2, 8))),
               title: it.title.trim().slice(0, 100),
               category: VALID_CATEGORIES.includes(it.category) ? it.category : 'Script',
+              folderId: it.folderId || null,
               tag: String(it.tag || '').trim().slice(0, 32),
               body: it.body.trim(),
               pinned: Boolean(it.pinned),
@@ -13510,10 +13662,155 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
             }));
           if (valid.length) {
             items = valid;
+            prefs.sort = 'custom';
             saveItems();
+            savePrefs();
             renderCustomNotes();
+            return { importedCount: valid.length, folderCount: importedFolders.length };
           }
         }
+      } catch { }
+    }
+
+    const normalizedText = (lowerName.endsWith('.html') || lowerName.endsWith('.htm') || /<(?:html|body|h1|h2|p|div)\b/i.test(textInput))
+      ? htmlToStructuredLines(textInput)
+      : textInput;
+
+    const lines = normalizedText.replace(/\r\n?/g, '\n').split('\n');
+    const hasMarkdownHeadings = lines.some(l => /^#{1,3}\s+\S/.test(l.trim()));
+    const newItems = [];
+    let currentFolderId = null;
+    let foldersCreated = 0;
+
+    const ensureFolderByName = name => {
+      const clean = String(name || '').trim().slice(0, 40);
+      if (!clean) return null;
+      const existing = folders.find(f => f.name.toLowerCase() === clean.toLowerCase() && !f.parentId);
+      if (existing) return existing.id;
+      const created = {
+        id: 'folder-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+        name: clean,
+        parentId: null,
+        expanded: true,
+      };
+      folders.push(created);
+      foldersCreated++;
+      return created.id;
+    };
+
+    if (hasMarkdownHeadings) {
+      let curTitle = '';
+      let curBody = [];
+      const flushHeadingItem = () => {
+        const bodyText = curBody.join('\n').trim();
+        if (curTitle && bodyText) {
+          newItems.push({
+            id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+            title: curTitle.slice(0, 100),
+            category: 'Script',
+            folderId: currentFolderId,
+            tag: 'Imported',
+            body: bodyText,
+            pinned: false,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        curTitle = '';
+        curBody = [];
+      };
+      for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (/^#\s+/.test(trimmed)) {
+          flushHeadingItem();
+          currentFolderId = ensureFolderByName(trimmed.replace(/^#\s+/, ''));
+        } else if (/^#{2,3}\s+/.test(trimmed)) {
+          flushHeadingItem();
+          curTitle = trimmed.replace(/^#{2,3}\s+/, '').trim();
+        } else if (/^(?:---+|===+|\*\*\*+)$/.test(trimmed)) {
+          flushHeadingItem();
+        } else {
+          if (!curTitle && trimmed) curTitle = trimmed.slice(0, 100);
+          else if (curTitle) curBody.push(rawLine);
+        }
+      }
+      flushHeadingItem();
+    } else {
+      const baseFolderName = filename ? filename.replace(/\.[^.]+$/, '').trim() : '';
+      if (baseFolderName) currentFolderId = ensureFolderByName(baseFolderName);
+      const chunks = normalizedText
+        .replace(/\r\n?/g, '\n')
+        .split(/\n\s*(?:---+|\*\*\*+|===+)\s*\n|\n{2,}/)
+        .map(c => c.trim())
+        .filter(Boolean);
+      chunks.forEach((chunk, idx) => {
+        const chunkLines = chunk.split('\n').map(l => l.trimEnd());
+        const firstLine = chunkLines[0].trim();
+        let title = '';
+        let body = '';
+        if (chunkLines.length > 1 && firstLine.length <= 80) {
+          title = firstLine.replace(/:$/, '').trim();
+          body = chunkLines.slice(1).join('\n').trim();
+        } else {
+          title = `${baseFolderName || 'Imported Note'} ${idx + 1}`.slice(0, 100);
+          body = chunk;
+        }
+        if (title && body) {
+          newItems.push({
+            id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+            title: title.slice(0, 100),
+            category: 'Note',
+            folderId: currentFolderId,
+            tag: 'Imported',
+            body,
+            pinned: false,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      });
+    }
+
+    if (newItems.length > 0) {
+      // Preserve exact OneNote/Notepad top-to-bottom order
+      items = [...newItems, ...items];
+      prefs.sort = 'custom';
+      saveFolders();
+      saveItems();
+      savePrefs();
+      renderCustomNotes();
+    }
+    return { importedCount: newItems.length, folderCount: foldersCreated };
+  }
+
+  if ($('custom-note-paste-import-btn') && $('custom-note-paste-importer')) {
+    $('custom-note-paste-import-btn').onclick = () => {
+      const box = $('custom-note-paste-importer');
+      box.hidden = !box.hidden;
+      if (!box.hidden) $('custom-paste-import-input')?.focus?.();
+    };
+  }
+  if ($('custom-paste-import-close') && $('custom-note-paste-importer')) {
+    $('custom-paste-import-close').onclick = () => {
+      $('custom-note-paste-importer').hidden = true;
+    };
+  }
+  if ($('custom-paste-import-apply')) {
+    $('custom-paste-import-apply').onclick = () => {
+      const raw = $('custom-paste-import-input')?.value || '';
+      const res = importStructuredText(raw, '');
+      if (res.importedCount > 0 && $('custom-note-paste-importer')) {
+        $('custom-paste-import-input').value = '';
+        $('custom-note-paste-importer').hidden = true;
+      }
+    };
+  }
+
+  if ($('custom-note-import-btn') && $('custom-note-import-file')) {
+    $('custom-note-import-btn').onclick = () => $('custom-note-import-file').click();
+    $('custom-note-import-file').addEventListener('change', async e => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      try {
+        importStructuredText(await file.text(), file.name || '');
       } catch { }
       e.target.value = '';
     });
@@ -13745,9 +14042,16 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       if (menu && !menu.hidden && (!e.target || !menu.contains?.(e.target))) {
         closeFolderContextMenu();
       }
+      const noteMenu = $('custom-note-context-menu');
+      if (noteMenu && !noteMenu.hidden && (!e.target || !noteMenu.contains?.(e.target))) {
+        closeNoteContextMenu();
+      }
     });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeFolderContextMenu();
+      if (e.key === 'Escape') {
+        closeFolderContextMenu();
+        closeNoteContextMenu();
+      }
     });
   }
   if ($('custom-notes-stage')) {
@@ -13766,6 +14070,96 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const card = e.target?.closest?.('[data-custom-id]');
       if (card) card.classList.remove('is-dragging');
       document.querySelectorAll?.('#custom-folders-tree .is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+    });
+    $('custom-notes-stage').addEventListener('contextmenu', e => {
+      const card = e.target?.closest?.('[data-custom-id]');
+      const itemId = card?.dataset?.customId;
+      if (!itemId) return;
+      e.preventDefault();
+      openNoteContextMenu(itemId, e.clientX, e.clientY);
+    });
+  }
+
+  let contextMenuNoteId = null;
+  function closeNoteContextMenu() {
+    const menu = $('custom-note-context-menu');
+    if (menu) menu.hidden = true;
+    contextMenuNoteId = null;
+  }
+
+  function openNoteContextMenu(itemId, x, y) {
+    closeFolderContextMenu();
+    const menu = $('custom-note-context-menu');
+    if (!menu) return;
+    contextMenuNoteId = itemId;
+    const folderListEl = $('custom-note-ctx-folders');
+    if (folderListEl) {
+      const item = items.find(it => it.id === itemId);
+      const currentFolderId = item?.folderId || '';
+      const opts = [
+        `<button class="custom-ctx-item${currentFolderId === '' ? ' is-current' : ''}" type="button" role="menuitem" data-note-move-folder="">None (All Items)</button>`,
+      ];
+      function appendCtxFolders(parentId, depth) {
+        const pad = depth > 0 ? '\u00a0\u00a0'.repeat(depth) + '\u2514 ' : '';
+        folders.filter(f => (f.parentId || null) === parentId).forEach(f => {
+          opts.push(`<button class="custom-ctx-item${currentFolderId === f.id ? ' is-current' : ''}" type="button" role="menuitem" data-note-move-folder="${escHtml(f.id)}">${pad}${escHtml(f.name)}</button>`);
+          appendCtxFolders(f.id, depth + 1);
+        });
+      }
+      appendCtxFolders(null, 0);
+      folderListEl.innerHTML = opts.join('');
+    }
+    menu.hidden = false;
+    const vw = globalThis.window?.innerWidth || 1280;
+    const vh = globalThis.window?.innerHeight || 800;
+    const left = Math.max(8, Math.min(Number(x) || 0, vw - 220));
+    const top = Math.max(8, Math.min(Number(y) || 0, vh - 260));
+    if (menu.style) {
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
+  }
+
+  if ($('custom-note-ctx-rename')) {
+    $('custom-note-ctx-rename').onclick = () => {
+      const id = contextMenuNoteId;
+      closeNoteContextMenu();
+      if (id) openEditor(id);
+    };
+  }
+  if ($('custom-note-ctx-clone')) {
+    $('custom-note-ctx-clone').onclick = () => {
+      const id = contextMenuNoteId;
+      closeNoteContextMenu();
+      const item = items.find(x => x.id === id);
+      if (item) {
+        items.unshift({
+          ...item,
+          id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+          title: `${item.title} (Copy)`.slice(0, 100),
+          pinned: false,
+          updatedAt: new Date().toISOString(),
+        });
+        saveItems();
+        renderCustomNotes();
+      }
+    };
+  }
+  if ($('custom-note-ctx-delete')) {
+    $('custom-note-ctx-delete').onclick = () => {
+      const id = contextMenuNoteId;
+      closeNoteContextMenu();
+      if (id) deleteCustomItem(id);
+    };
+  }
+  if ($('custom-note-ctx-folders')) {
+    $('custom-note-ctx-folders').addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-note-move-folder]');
+      if (!btn) return;
+      const id = contextMenuNoteId;
+      const folderId = btn.dataset.noteMoveFolder || null;
+      closeNoteContextMenu();
+      if (id) assignItemFolder(id, folderId);
     });
   }
 
@@ -13928,7 +14322,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     getFolders: () => folders.map(x => ({ ...x })),
     createFolder,
     deleteFolder,
+    deleteCustomItem,
     assignItemFolder,
+    importStructuredText,
     getPrefs: () => ({ ...prefs }),
     setPrefs: next => {
       prefs = {
@@ -13967,11 +14363,52 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     nextTourStep: () => $('custom-tour-next-btn')?.onclick?.(),
     isTourOpen: () => customTourOpen,
     isTourDismissed: isCustomTourDismissed,
+    hydrateFromCloud: cloud => {
+      if (!cloud || typeof cloud !== 'object') return;
+      let changed = false;
+      if (Array.isArray(cloud.customFolders)) {
+        folders = cloud.customFolders.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string');
+        saveFolders({ syncCloud: false });
+        changed = true;
+      }
+      if (Array.isArray(cloud.customNotes)) {
+        items = cloud.customNotes.filter(it => it && typeof it.title === 'string' && typeof it.body === 'string');
+        saveItems({ syncCloud: false });
+        changed = true;
+      }
+      if (cloud.customPrefs && typeof cloud.customPrefs === 'object') {
+        prefs = {
+          layout: VALID_LAYOUTS.includes(cloud.customPrefs.layout) ? cloud.customPrefs.layout : prefs.layout,
+          cardStyle: VALID_STYLES.includes(cloud.customPrefs.cardStyle) ? cloud.customPrefs.cardStyle : prefs.cardStyle,
+          textSize: VALID_SIZES.includes(cloud.customPrefs.textSize) ? cloud.customPrefs.textSize : prefs.textSize,
+          sort: VALID_SORTS.includes(cloud.customPrefs.sort) ? cloud.customPrefs.sort : prefs.sort,
+        };
+        savePrefs({ syncCloud: false });
+        changed = true;
+      }
+      if (changed) renderCustomNotes();
+    },
+  };
+
+  globalThis.JPWorkspaceCloudSync = {
+    hydrate: cloudPrefs => {
+      if (!cloudPrefs || typeof cloudPrefs !== 'object') return;
+      if (Array.isArray(cloudPrefs.pinnedNoteIds)) {
+        pinnedNoteIds = cloudPrefs.pinnedNoteIds.filter(id => VALID_NOTE_ID_RE.test(id) && availableNoteById.has(id)).slice(0, 12);
+        saveNotesPrefs();
+        syncActiveNotePinButtons();
+        syncBrowseCardPinStars();
+        renderNotesSmartStrips();
+        renderWsMiniPersonalChips();
+      }
+      globalThis.JPWorkspaceCustomNotes?.hydrateFromCloud?.(cloudPrefs);
+    },
   };
 })();
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('tab-chat-payoff')) $('tab-chat-payoff').onclick = () => routeTo('chat', 'payoff');
+if ($('tab-chat-custom')) $('tab-chat-custom').onclick = () => routeTo('chat', 'custom-notes');
 
 function setOnlinePopoverOpen(open) {
   const pill = $('activity-pill-btn');

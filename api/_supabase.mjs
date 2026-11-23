@@ -271,6 +271,7 @@ export function sanitizeProfile(row) {
     role: row.role,
     status: row.status,
     avatarKey: normalizeAvatarKey(row.avatar_key),
+    workspacePrefs: row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs) ? row.workspace_prefs : {},
     inviteCodeId: row.invite_code_id ?? null,
     lastSignInAt: row.last_sign_in_at ?? null,
     createdAt: row.created_at ?? null,
@@ -343,7 +344,7 @@ export async function getSessionContext(req, res, { env = process.env, fetchImpl
 
   const profileRes = await supabaseRequest(
     config,
-    `/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&limit=1`,
+    `/rest/v1/profiles?id=eq.${encodeURIComponent(authUser.id)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&limit=1`,
     { method: 'GET', keyType: 'secret' },
     fetchImpl
   );
