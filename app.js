@@ -10962,6 +10962,7 @@ updatePayroll(true);
 (() => {
   const tools = ['chat-formatter', 'pif-quote', 'pay-off', 'payroll-deposits'];
   let currentTool = null, busy = false, snapshot = null, queue = [], stopped = false, again = false;
+  let initialDeployVersion = null, reloadScheduled = false;
   const seen = new Map();
   const uuid = () => globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
   let clientId; const tabId = uuid();
@@ -11071,8 +11072,32 @@ updatePayroll(true);
     }).join('');
   }
 
+  function handleDeployVersion(data) {
+    const ver = typeof data?.deployVersion === 'string' ? data.deployVersion.trim() : '';
+    if (!ver) return;
+    if (!initialDeployVersion) {
+      initialDeployVersion = ver;
+      return;
+    }
+    if (ver !== initialDeployVersion && !reloadScheduled) {
+      reloadScheduled = true;
+      stopped = true;
+      const toast = $('pif-transfer-toast') || $('epicloan-extract-toast');
+      if (toast) {
+        toast.textContent = 'New workspace update is live. Auto-refreshing...';
+        toast.classList?.add?.('is-visible');
+      }
+      setTimeout(() => {
+        try {
+          globalThis.location?.reload?.();
+        } catch { }
+      }, 2500);
+    }
+  }
+
   function paint(data) {
     snapshot = data;
+    handleDeployVersion(data);
     if ($('usage-online')) $('usage-online').textContent = number(data.onlineNow);
     if ($('top-online-count')) $('top-online-count').textContent = number(data.onlineNow) + ' Online';
     if ($('online-popover-badge')) {
@@ -11282,7 +11307,12 @@ updatePayroll(true);
     return;
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') tick();
+    if (document.visibilityState === 'visible') {
+      tick();
+      if (globalThis.JPAuth?.isAuthenticated?.()) {
+        globalThis.JPAuth?.loadUpdates?.();
+      }
+    }
   });
   window.addEventListener('pagehide', () => { leave(); stopped = true; });
   window.addEventListener('pageshow', () => { stopped = false; tick(); });

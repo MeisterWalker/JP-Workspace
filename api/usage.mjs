@@ -139,6 +139,8 @@ export default async function handler(req,res){
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
   if(Array.isArray(stats.noteCounts))stats.noteCounts={};
   if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
+  const deployVersion=String(process.env.VERCEL_DEPLOYMENT_ID||process.env.VERCEL_GIT_COMMIT_SHA||'').trim();
+  if(deployVersion)stats.deployVersion=deployVersion;
   return send(res,200,stats);
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
 }

@@ -6167,12 +6167,16 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /Customer Advocacy Team/);
   assert.match(scriptsSection, /https:\/\/operations\.helpdocsonline\.com\/customer-complaint-script-3\$section%202/);
 
+  assert.match(scriptsSection, /ACH Revoke/);
+  assert.match(scriptsSection, /As requested, your account has been updated, and the ACH authorization has been revoked\./);
+  assert.match(scriptsSection, /We accept Cashier's Check, Debit Card, or Money Order\./);
+
   assert.match(scriptsSection, /States We Do Not Lend/);
   assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
   for (const state of [
-    'Alaska - AK', 'Arkansas - AR', 'Connecticut - CT', 'District of Columbia',
-    'Georgia - GA', 'Illinois', 'Maryland', 'Minnesota', 'New Jersey',
-    'New York', 'Pennsylvania', 'Vermont', 'Virginia', 'West Virginia',
+    'Alaska - AK', 'Arkansas - AR', 'Connecticut - CT', 'District of Columbia - DC',
+    'Georgia - GA', 'Illinois - IL', 'Maryland - MD', 'Minnesota - MN', 'New Jersey - NJ',
+    'New York - NY', 'Pennsylvania - PA', 'Vermont - VT', 'Virginia - VA', 'West Virginia - WV',
   ]) {
     assert.ok(scriptsSection.includes(`<li>${state}</li>`), `missing restricted state ${state}`);
   }

@@ -1569,6 +1569,8 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
     };
   };
 
+  const origDeployId = process.env.VERCEL_DEPLOYMENT_ID;
+  process.env.VERCEL_DEPLOYMENT_ID = 'dpl_test_v1';
   try {
     // User 1 on Phone Desk EPIC Notes (tool = 'workspace')
     const res1 = makeMockRes();
@@ -1591,6 +1593,7 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
     assert.equal(res1.json().onlineUsers[0].name, 'Riley Agent');
     assert.equal(res1.json().onlineUsers[0].avatarKey, 'fox');
     assert.equal(res1.json().onlineUsers[0].section, 'notes');
+    assert.equal(res1.json().deployVersion, 'dpl_test_v1');
 
     // User 2 on Admin / Updates or Chat Desk (tool = 'pay-off')
     const res2 = makeMockRes();
@@ -1608,6 +1611,8 @@ test('POST /api/usage accepts workspace heartbeats across all views and counts m
     assert.equal(res2.json().onlineNow, 2, 'Both logged-in users across different workspace sections must be counted online');
   } finally {
     globalThis.fetch = origFetch;
+    if (origDeployId === undefined) delete process.env.VERCEL_DEPLOYMENT_ID;
+    else process.env.VERCEL_DEPLOYMENT_ID = origDeployId;
     if (origUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
     else process.env.UPSTASH_REDIS_REST_URL = origUrl;
     if (origToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
