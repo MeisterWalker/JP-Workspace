@@ -113,11 +113,30 @@ function setWorkspaceTheme(theme, { persist = true } = {}) {
 
 // --- 1B. FONT CONTROLLER & PERSISTENCE ---
 const FONT_STORAGE_KEY = 'jp-workspace.font.v1';
-const WORKSPACE_FONTS = ['default', 'arial', 'times'];
+const WORKSPACE_FONTS = ['default', 'arial', 'calibri', 'segoe', 'verdana', 'tahoma', 'trebuchet', 'times', 'georgia', 'mono'];
 const WORKSPACE_FONT_LABELS = {
   default: 'Default Sans',
   arial: 'Arial',
-  times: 'Times New Roman'
+  calibri: 'Calibri',
+  segoe: 'Segoe UI',
+  verdana: 'Verdana',
+  tahoma: 'Tahoma',
+  trebuchet: 'Trebuchet MS',
+  times: 'Times New Roman',
+  georgia: 'Georgia',
+  mono: 'Consolas Mono'
+};
+const WORKSPACE_FONT_STACKS = {
+  default: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, -apple-system, sans-serif',
+  arial: 'Arial, "Helvetica Neue", Helvetica, sans-serif',
+  calibri: 'Calibri, "Carlito", "Gill Sans", "Trebuchet MS", sans-serif',
+  segoe: '"Segoe UI", "Helvetica Neue", Arial, sans-serif',
+  verdana: 'Verdana, Geneva, Tahoma, sans-serif',
+  tahoma: 'Tahoma, Geneva, Verdana, sans-serif',
+  trebuchet: '"Trebuchet MS", "Lucida Grande", "Lucida Sans Unicode", sans-serif',
+  times: '"Times New Roman", Times, Georgia, serif',
+  georgia: 'Georgia, "Times New Roman", Cambria, serif',
+  mono: 'Consolas, "Cascadia Mono", ui-monospace, "SF Mono", "Courier New", monospace'
 };
 
 function normalizeWorkspaceFont(fontId) {
@@ -128,19 +147,27 @@ function normalizeWorkspaceFont(fontId) {
 
 function applyWorkspaceFont(fontId) {
   const normalized = normalizeWorkspaceFont(fontId);
+  const label = WORKSPACE_FONT_LABELS[normalized] || WORKSPACE_FONT_LABELS.default;
+  const stack = WORKSPACE_FONT_STACKS[normalized] || WORKSPACE_FONT_STACKS.default;
   const root = document.documentElement;
   if (root && root.dataset) {
     root.dataset.font = normalized;
   }
+  if (root && root.style && typeof root.style.setProperty === 'function') {
+    root.style.setProperty('--font-sans', stack);
+  }
   const select = document.getElementById('font-select');
   if (select) {
     select.value = normalized;
-    const label = WORKSPACE_FONT_LABELS[normalized] || WORKSPACE_FONT_LABELS.default;
     select.title = `Workspace font: ${label}`;
     if (typeof select.setAttribute === 'function') {
       select.setAttribute('aria-label', `Select workspace font (current: ${label})`);
     }
   }
+  const previewBadge = document.getElementById('font-preview-badge');
+  if (previewBadge) previewBadge.textContent = label;
+  const previewSample = document.getElementById('font-preview-sample');
+  if (previewSample && previewSample.style) previewSample.style.fontFamily = stack;
   return normalized;
 }
 
@@ -167,10 +194,12 @@ function getWorkspaceFont() {
 
   const select = document.getElementById('font-select');
   if (select && typeof select.addEventListener === 'function') {
-    select.addEventListener('change', event => {
+    const handleFontChange = event => {
       const targetValue = event && event.target ? event.target.value : select.value;
       setWorkspaceFont(targetValue);
-    });
+    };
+    select.addEventListener('change', handleFontChange);
+    select.addEventListener('input', handleFontChange);
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('storage', event => {
@@ -545,6 +574,36 @@ function dispatchInputChange(el) {
   } catch { }
 }
 
+function formatSlashDateWhileTyping(rawValue, prevValue = '') {
+  const raw = String(rawValue ?? '');
+  const prev = String(prevValue ?? '');
+  if (!raw || raw.includes('-')) return raw;
+
+  const isDeleting = raw.length < prev.length;
+  const cleaned = raw.replace(/[^\d/]/g, '');
+
+  // Preserve single-digit month/day when user explicitly typed '/' (e.g. 1/5/2026)
+  if (cleaned.includes('/')) {
+    const parts = cleaned.split('/');
+    const m = parts[0].slice(0, 2);
+    const d = (parts[1] || '').slice(0, 2);
+    const y = parts.slice(2).join('').replace(/\//g, '').slice(0, 4);
+    if (parts.length === 2) {
+      if (d.length === 2 && !isDeleting) return `${m}/${d}/`;
+      return `${m}/${d}`;
+    }
+    return y ? `${m}/${d}/${y}` : `${m}/${d}${parts.length > 2 && !isDeleting ? '/' : ''}`;
+  }
+
+  const digits = cleaned.slice(0, 8);
+  if (!digits) return '';
+  if (digits.length < 2) return digits;
+  if (digits.length === 2) return isDeleting ? digits : `${digits}/`;
+  if (digits.length < 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  if (digits.length === 4) return isDeleting ? `${digits.slice(0, 2)}/${digits.slice(2)}` : `${digits.slice(0, 2)}/${digits.slice(2)}/`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+}
+
 function enhanceDateInput(input) {
   if (!input || input.dataset?.dateEnhanced === 'true') return input;
   if (!input.parentNode || typeof input.parentNode.insertBefore !== 'function' || typeof document?.createElement !== 'function') {
@@ -607,8 +666,27 @@ function enhanceDateInput(input) {
     input.focus?.();
   });
 
+  let prevInputValue = String(input.value || '');
+  let isAutoFormattingDate = false;
+
   input.addEventListener('input', () => {
-    const raw = String(input.value || '').trim();
+    if (isAutoFormattingDate) return;
+    const rawCurrent = String(input.value || '');
+    const formatted = formatSlashDateWhileTyping(rawCurrent, prevInputValue);
+    if (formatted !== rawCurrent) {
+      const selAtEnd = typeof input.selectionStart === 'number' && input.selectionStart >= rawCurrent.length;
+      isAutoFormattingDate = true;
+      input.value = formatted;
+      prevInputValue = formatted;
+      if (selAtEnd && typeof input.setSelectionRange === 'function') {
+        try { input.setSelectionRange(formatted.length, formatted.length); } catch { }
+      }
+      dispatchInputChange(input);
+      isAutoFormattingDate = false;
+      return;
+    }
+    prevInputValue = rawCurrent;
+    const raw = rawCurrent.trim();
     const iso = normalizeFlexibleDateToIso(raw);
     if (!raw || iso) {
       input.classList?.remove?.('is-date-invalid');
@@ -16425,6 +16503,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getDayOfWeek,
     formatDateStr,
     normalizeFlexibleDateToIso,
+    formatSlashDateWhileTyping,
     setDateInputValue,
     enhanceDateInput,
     getObservedFederalHolidays,
@@ -16575,3 +16654,143 @@ if (typeof module !== 'undefined' && module.exports) {
     manualPayDateSelected: () => manualPayDateSelected,
   };
 }
+
+
+// --- 14. LIVE FEDACH DIRECTORY HOOK FOR BANK LOOKUP ---
+(() => {
+  const form = $('bank-lookup-form');
+  const scenario = $('bank-scenario');
+  const input = $('bank-routing-number');
+  const submit = $('bank-search');
+  const status = $('bank-status');
+  const errorEl = $('bank-input-error');
+  const resultEl = $('bank-result');
+  if (!form || !scenario || !input || typeof globalThis.fetch !== 'function') return;
+
+  const BRAND_PALETTES = [
+    [/bank\s*of\s*america/i, '#E31837', 'BA'],
+    [/jpmorgan|chase/i, '#117ACA', 'CH'],
+    [/wells\s*fargo/i, '#D71E28', 'WF'],
+    [/citi/i, '#003B70', 'CB'],
+    [/capital\s*one/i, '#004977', 'C1'],
+    [/u\.?s\.?\s*bank/i, '#0C2074', 'US'],
+    [/pnc/i, '#F58025', 'PN'],
+    [/truist/i, '#2E1A47', 'TR'],
+    [/navy\s*federal/i, '#003366', 'NF'],
+    [/usaa/i, '#123F6D', 'UA'],
+    [/discover/i, '#FF6000', 'DC'],
+    [/ally/i, '#650360', 'AL'],
+    [/chime/i, '#1EC677', 'CM'],
+    [/td\s*bank/i, '#008A00', 'TD'],
+  ];
+
+  function buildBankLogoSvg(bankName) {
+    const clean = String(bankName || 'Bank').trim();
+    let bg = '';
+    let abbr = '';
+    for (const [re, color, code] of BRAND_PALETTES) {
+      if (re.test(clean)) {
+        bg = color;
+        abbr = code;
+        break;
+      }
+    }
+    if (!bg) {
+      const palette = ['#2563eb', '#0f766e', '#7c3aed', '#b45309', '#be123c', '#1d4ed8', '#047857'];
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+      bg = palette[hash % palette.length];
+      const words = clean.replace(/[^A-Za-z0-9\s]/g, '').split(/\s+/).filter(Boolean);
+      abbr = words.length >= 2
+        ? (words[0][0] + words[1][0]).toUpperCase()
+        : clean.slice(0, 2).toUpperCase();
+    }
+    const safeAbbr = abbr.replace(/[^A-Z0-9]/g, '').slice(0, 2) || 'BK';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-hidden="true"><rect width="40" height="40" rx="10" fill="${bg}"/><text x="20" y="25" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="0.5">${safeAbbr}</text></svg>`;
+  }
+
+  function findCustomerServicePhone(bankName, fallbackPhone = '') {
+    const clean = String(bankName || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean && typeof US_BANK_CS_DIRECTORY !== 'undefined' && Array.isArray(US_BANK_CS_DIRECTORY)) {
+      const match = US_BANK_CS_DIRECTORY.find(row => {
+        const dirName = String(row[0] || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        return dirName && (clean.includes(dirName) || dirName.includes(clean));
+      });
+      if (match && match[1]) return match[1];
+    }
+    return fallbackPhone || 'Not listed';
+  }
+
+  form.addEventListener('submit', async event => {
+    if (scenario.value !== 'fedach') {
+      if ($('bank-result-logo')) $('bank-result-logo').hidden = true;
+      if ($('bank-result-warning')) $('bank-result-warning').hidden = false;
+      if ($('bank-result-customerService')) $('bank-result-customerService').textContent = 'Not available in mock demo';
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (resultEl) resultEl.hidden = true;
+    if (errorEl) errorEl.textContent = '';
+    input.removeAttribute('aria-invalid');
+
+    const validation = globalThis.JPBankLookup?.validateRoutingNumber?.(input.value);
+    if (!validation || !validation.valid) {
+      const msg = validation?.message || 'Enter an exact 9-digit ABA routing number.';
+      input.setAttribute('aria-invalid', 'true');
+      if (errorEl) errorEl.textContent = msg;
+      if ($('bank-state-title')) $('bank-state-title').textContent = 'Check the routing number';
+      if (status) status.textContent = msg;
+      input.focus?.();
+      return;
+    }
+
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = 'Searching...';
+    }
+    if ($('bank-state-title')) $('bank-state-title').textContent = 'Searching FedACH Directory';
+    if (status) status.textContent = 'Querying Federal Reserve FedACH directory in Supabase...';
+
+    try {
+      const res = await globalThis.fetch(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.found && data.bank) {
+        const b = data.bank;
+        const bankName = b.name || 'Unknown Bank';
+        const csPhone = findCustomerServicePhone(bankName, b.phone);
+        if ($('bank-result-logo')) {
+          $('bank-result-logo').innerHTML = buildBankLogoSvg(bankName);
+          $('bank-result-logo').hidden = false;
+        }
+        if ($('bank-result-warning')) $('bank-result-warning').hidden = true;
+        if ($('bank-result-bankName')) $('bank-result-bankName').textContent = bankName;
+        if ($('bank-result-routingNumber')) $('bank-result-routingNumber').textContent = b.routingNumber || validation.routingNumber;
+        if ($('bank-result-customerService')) $('bank-result-customerService').textContent = csPhone;
+        if ($('bank-result-city')) $('bank-result-city').textContent = b.city || 'Not listed';
+        if ($('bank-result-state')) $('bank-result-state').textContent = b.state || 'Not listed';
+        if ($('bank-result-directoryDate')) $('bank-result-directoryDate').textContent = b.cached === false ? 'Live lookup (auto-cached)' : 'FedACH Directory';
+        if ($('bank-result-directoryStatus')) $('bank-result-directoryStatus').textContent = b.recordType || 'Active';
+        if ($('bank-result-currentStatus')) $('bank-result-currentStatus').textContent = 'Found in FedACH / API Ninjas';
+        if ($('bank-result-achStatus')) $('bank-result-achStatus').textContent = 'ACH participant';
+        if ($('bank-result-wireStatus')) $('bank-result-wireStatus').textContent = 'Check Fedwire separately';
+        if ($('bank-result-source')) $('bank-result-source').textContent = b.source || 'Federal Reserve FedACH Directory (Supabase)';
+        if ($('bank-state-title')) $('bank-state-title').textContent = 'FedACH Directory Match';
+        if (status) status.textContent = `Found ${bankName} (${b.routingNumber}). Customer Service: ${csPhone}`;
+        if (resultEl) resultEl.hidden = false;
+      } else {
+        if ($('bank-state-title')) $('bank-state-title').textContent = res.status === 404 ? 'No FedACH Match Found' : 'Directory Unavailable';
+        if (status) status.textContent = data.error || 'Routing number not found in FedACH directory.';
+      }
+    } catch {
+      if ($('bank-state-title')) $('bank-state-title').textContent = 'Directory Unavailable';
+      if (status) status.textContent = 'Could not reach the FedACH routing directory.';
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = 'Look up bank';
+      }
+    }
+  }, true);
+})();

@@ -292,11 +292,22 @@
             <label class="customize-label" for="font-select">Font Style</label>
             <div class="font-picker" role="group" aria-label="Workspace font">
               <span class="font-picker-icon" aria-hidden="true">Aa</span>
-              <select id="font-select" class="config-select font-picker-select" aria-label="Select workspace font" title="Choose workspace font (3 presets)">
+              <select id="font-select" class="config-select font-picker-select" aria-label="Select workspace font" title="Choose workspace font (10 presets)">
                 <option value="default" selected>Default Sans</option>
                 <option value="arial">Arial</option>
+                <option value="calibri">Calibri</option>
+                <option value="segoe">Segoe UI</option>
+                <option value="verdana">Verdana</option>
+                <option value="tahoma">Tahoma</option>
+                <option value="trebuchet">Trebuchet MS</option>
                 <option value="times">Times New Roman</option>
+                <option value="georgia">Georgia</option>
+                <option value="mono">Consolas Mono</option>
               </select>
+            </div>
+            <div class="font-preview-sample" id="font-preview-sample" aria-live="polite">
+              <span>Aa Bb Cc 123 &middot; Quick sample</span>
+              <span class="font-preview-badge" id="font-preview-badge">Default Sans</span>
             </div>
           </div>
 
@@ -5333,7 +5344,7 @@
           <p id="bank-routing-hint" class="bank-hint">Exactly nine digits. Leading zeros stay intact. A valid checksum does not confirm a bank is active.</p>
           <p id="bank-input-error" class="bank-error"></p>
           <label for="bank-scenario">Mock demonstration</label>
-          <select id="bank-scenario" name="scenario"><option value="lookup">Sample lookup</option><option value="error">Simulate a service error</option></select>
+          <select id="bank-scenario" name="scenario"><option value="lookup">Sample lookup</option><option value="fedach">Live FedACH Directory (Supabase)</option><option value="error">Simulate a service error</option></select>
           <div class="bank-actions"><button id="bank-search" class="btn btn-primary" type="submit">Look up bank</button><button id="bank-reset" class="btn btn-secondary" type="button">New search</button></div>
           <p class="bank-sample"><button id="bank-use-sample" type="button">Try sample 121000358</button></p>
           <p class="bank-footnote">Only one mock record is included. Other valid routing numbers show the no-results state.</p>
@@ -5342,10 +5353,14 @@
           <h2 id="bank-state-title">Find a historical sample</h2>
           <p id="bank-status" class="bank-status" role="status" aria-live="polite" aria-atomic="true">Ready for a sample search. No live banking directory is connected.</p>
           <article id="bank-result" class="bank-result" aria-label="Mock historical bank result" hidden>
-            <h3 id="bank-result-bankName"></h3>
-            <p class="bank-result-warning">MOCK DATA · HISTORICAL DATA<br>November 2018 context. Not current or verified.</p>
+            <div class="bank-result-head">
+              <span id="bank-result-logo" class="bank-result-logo" aria-hidden="true" hidden></span>
+              <h3 id="bank-result-bankName"></h3>
+            </div>
+            <p id="bank-result-warning" class="bank-result-warning">MOCK DATA · HISTORICAL DATA<br>November 2018 context. Not current or verified.</p>
             <dl>
               <dt>Routing number</dt><dd id="bank-result-routingNumber"></dd>
+              <dt>Customer service</dt><dd id="bank-result-customerService"></dd>
               <dt>City</dt><dd id="bank-result-city"></dd>
               <dt>State</dt><dd id="bank-result-state"></dd>
               <dt>Directory context</dt><dd id="bank-result-directoryDate"></dd>

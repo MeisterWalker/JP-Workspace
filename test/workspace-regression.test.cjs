@@ -2744,12 +2744,22 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
   assert.match(html, /id="font-select"[^>]*class="config-select font-picker-select"/);
   assert.match(html, /<option value="default" selected>Default Sans<\/option>/);
   assert.match(html, /<option value="arial">Arial<\/option>/);
+  assert.match(html, /<option value="calibri">Calibri<\/option>/);
+  assert.match(html, /<option value="segoe">Segoe UI<\/option>/);
+  assert.match(html, /<option value="verdana">Verdana<\/option>/);
+  assert.match(html, /<option value="tahoma">Tahoma<\/option>/);
+  assert.match(html, /<option value="trebuchet">Trebuchet MS<\/option>/);
   assert.match(html, /<option value="times">Times New Roman<\/option>/);
+  assert.match(html, /<option value="georgia">Georgia<\/option>/);
+  assert.match(html, /<option value="mono">Consolas Mono<\/option>/);
+  assert.match(html, /id="font-preview-sample"/);
   assert.doesNotMatch(html, /Developer Mono/);
 
   assert.match(css, /:root\[data-font="default"\]\s*\{[\s\S]*?--font-sans:/);
   assert.match(css, /:root\[data-font="arial"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Arial/);
-  assert.match(css, /:root\[data-font="times"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Times New Roman/);
+  assert.match(css, /:root\[data-font="georgia"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Georgia/);
+  assert.match(css, /:root\[data-font="mono"\]\s*\{[\s\S]*?--font-sans:[\s\S]*?Consolas/);
+  assert.match(css, /:root\[data-font\] button,\s*:root\[data-font\] input,\s*:root\[data-font\] select,\s*:root\[data-font\] textarea/);
 
   const fontHandlers = [];
   const toggleHandlers = [];
@@ -2766,16 +2776,21 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
     addEventListener(name, fn) { if (name === 'click') toggleHandlers.push(fn); }
   };
   const customizePopover = { hidden: true };
+  const previewBadge = { textContent: '' };
+  const previewSample = { style: { fontFamily: '' } };
 
   const h = loadApp({
     'font-select': fontSelect,
     'customize-toggle': customizeToggle,
-    'customize-popover': customizePopover
+    'customize-popover': customizePopover,
+    'font-preview-badge': previewBadge,
+    'font-preview-sample': previewSample
   });
-  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'arial', 'times']);
+  assert.deepEqual([...h.api.WORKSPACE_FONTS], ['default', 'arial', 'calibri', 'segoe', 'verdana', 'tahoma', 'trebuchet', 'times', 'georgia', 'mono']);
   assert.equal(h.root.dataset.font, 'default');
   assert.equal(h.api.getWorkspaceFont(), 'default');
   assert.equal(fontSelect.value, 'default');
+  assert.equal(previewBadge.textContent, 'Default Sans');
   assert.equal(fontHandlers.length, 1);
   assert.equal(toggleHandlers.length, 1);
 
@@ -2786,12 +2801,14 @@ test('Font switcher defaults to Default Sans, switches between all 3 ready fonts
   assert.equal(customizePopover.hidden, true);
   assert.equal(toggleAttrs['aria-expanded'], 'false');
 
-  fontSelect.value = 'arial';
+  fontSelect.value = 'georgia';
   fontHandlers[0]({ target: fontSelect });
-  assert.equal(h.root.dataset.font, 'arial');
-  assert.equal(h.api.getWorkspaceFont(), 'arial');
-  assert.equal(h.stored['jp-workspace.font.v1'], 'arial');
-  assert.match(attrs['aria-label'], /Arial/);
+  assert.equal(h.root.dataset.font, 'georgia');
+  assert.equal(h.api.getWorkspaceFont(), 'georgia');
+  assert.equal(h.stored['jp-workspace.font.v1'], 'georgia');
+  assert.match(attrs['aria-label'], /Georgia/);
+  assert.equal(previewBadge.textContent, 'Georgia');
+  assert.match(previewSample.style.fontFamily, /Georgia/);
 
   assert.equal(h.api.setWorkspaceFont('times'), 'times');
   assert.equal(h.root.dataset.font, 'times');
@@ -6405,4 +6422,18 @@ test('Chat Desk Take a Payment generates exact authorization script and TAKE A P
       'PAYMENT DISCLOSURE READ: Y'
     ].join('\n')
   );
+});
+
+test('Chat Desk and Phone Desk date inputs auto-insert slashes while typing and allow backspace', () => {
+  const { api } = loadApp();
+  assert.equal(api.formatSlashDateWhileTyping('0', ''), '0');
+  assert.equal(api.formatSlashDateWhileTyping('06', '0'), '06/');
+  assert.equal(api.formatSlashDateWhileTyping('062', '06/'), '06/2');
+  assert.equal(api.formatSlashDateWhileTyping('06/21', '06/2'), '06/21/');
+  assert.equal(api.formatSlashDateWhileTyping('06/21/2026', '06/21/202'), '06/21/2026');
+  assert.equal(api.formatSlashDateWhileTyping('06212026', ''), '06/21/2026');
+  assert.equal(api.formatSlashDateWhileTyping('06', '06/'), '06');
+  assert.equal(api.formatSlashDateWhileTyping('06/21', '06/21/'), '06/21');
+  assert.equal(api.formatSlashDateWhileTyping('2026-06-21', ''), '2026-06-21');
+  assert.equal(api.formatSlashDateWhileTyping('1/5/2026', '1/5/202'), '1/5/2026');
 });

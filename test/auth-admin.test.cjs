@@ -17,9 +17,10 @@ function makeMockRes() {
   };
 }
 
-function makeReq({ method = 'GET', headers = {}, body = undefined } = {}) {
+function makeReq({ method = 'GET', url = '/', headers = {}, body = undefined } = {}) {
   return {
     method,
+    url,
     headers: { host: 'jp-workspace.vercel.app', ...headers },
     body,
     socket: { encrypted: true },
@@ -1795,4 +1796,135 @@ test('GET and POST /api/testimonials return stats, enforce auth, and allow only 
   assert.match(html, /id="testimonial-feature-select"/);
   const authJs = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
   assert.match(authJs, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'testimonials'/);
+});
+
+test('FedACH importer parses fixed-width lines and /api/routing-lookup queries Supabase fedach_banks', async () => {
+  const { parseFedAchLine, parseFedAchText, toFedAchCsv } = await import('../scripts/import-fedach.mjs');
+  const { createRoutingLookupHandler, isValidAbaChecksum } = await import('../api/routing-lookup.mjs');
+
+  assert.equal(isValidAbaChecksum('121000358'), true);
+  assert.equal(isValidAbaChecksum('121000359'), false);
+
+  const sampleLine =
+    '121000358' + // 0..9 routing
+    'O' +         // 9..10 office
+    '121000374' + // 10..19 servicing FRB
+    '0' +         // 19..20 record type
+    '112326' +    // 20..26 change date
+    '000000000' + // 26..35 new routing
+    'BANK OF AMERICA, N.A.'.padEnd(36, ' ') + // 35..71 customer name
+    'PO BOX 27025'.padEnd(36, ' ') +          // 71..107 address
+    'RICHMOND'.padEnd(20, ' ') +              // 107..127 city
+    'VA' +                                    // 127..129 state
+    '23261' + '7025' +                        // 129..138 zip
+    '8004321000' +                            // 138..148 phone
+    '1' + '1';                                // 148..150 status/view
+
+  const parsed = parseFedAchLine(sampleLine);
+  assert.equal(parsed.routing_number, '121000358');
+  assert.equal(parsed.customer_name, 'BANK OF AMERICA, N.A.');
+  assert.equal(parsed.city, 'RICHMOND');
+  assert.equal(parsed.state_code, 'VA');
+  assert.equal(parsed.zip_code, '23261-7025');
+  assert.equal(parsed.phone, '(800) 432-1000');
+
+  const rows = parseFedAchText(sampleLine + '\n' + sampleLine);
+  assert.equal(rows.length, 1);
+  assert.match(toFedAchCsv(rows), /121000358,O,121000374/);
+
+  const handler = createRoutingLookupHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.includes('routing_number=eq.121000358')) {
+        return makeResponse(200, [parsed]);
+      }
+      if (target.includes('routing_number=eq.021000021')) {
+        return makeResponse(200, []);
+      }
+      if (target.includes('customer_name=ilike.')) {
+        return makeResponse(200, [parsed]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const badRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000359' }), badRes);
+  assert.equal(badRes.statusCode, 400);
+
+  const okRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000358' }), okRes);
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.json().found, true);
+  assert.equal(okRes.json().bank.name, 'BANK OF AMERICA, N.A.');
+  assert.equal(okRes.json().bank.phone, '(800) 432-1000');
+
+  const missRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), missRes);
+  assert.equal(missRes.statusCode, 404);
+  assert.equal(missRes.json().found, false);
+
+  const searchRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?q=Bank' }), searchRes);
+  assert.equal(searchRes.statusCode, 200);
+  assert.equal(searchRes.json().results.length, 1);
+
+  // Combo fallback: Supabase miss -> API Ninjas -> auto-cache to Supabase
+  let ninjaCalls = 0;
+  let cachedRow = null;
+  const comboHandler = createRoutingLookupHandler({
+    env: { ...BASE_ENV, API_NINJAS_KEY: 'ninja-secret-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.includes('routing_number=eq.121000358')) {
+        return makeResponse(200, [parsed]);
+      }
+      if (target.includes('routing_number=eq.021000021')) {
+        return makeResponse(200, cachedRow ? [cachedRow] : []);
+      }
+      if (target.startsWith('https://api.api-ninjas.com/v1/routingnumber')) {
+        ninjaCalls++;
+        assert.equal(init.headers['X-Api-Key'], 'ninja-secret-key');
+        return makeResponse(200, [{
+          routing_number: '021000021',
+          bank_name: 'JPMORGAN CHASE BANK, NA',
+          address: 'PO BOX 659754',
+          city: 'SAN ANTONIO',
+          state: 'TX',
+          zip: '78265',
+          phone: '(800) 935-9935',
+        }]);
+      }
+      if (target.includes('/rest/v1/fedach_banks?on_conflict=routing_number') && init.method === 'POST') {
+        cachedRow = JSON.parse(init.body);
+        return makeResponse(201, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Cache hit uses 0 API Ninjas calls
+  const hitRes = makeMockRes();
+  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000358' }), hitRes);
+  assert.equal(hitRes.statusCode, 200);
+  assert.equal(hitRes.json().cached, true);
+  assert.equal(ninjaCalls, 0);
+
+  // 2) Cache miss calls API Ninjas once and auto-caches into fedach_banks
+  const missToNinjaRes = makeMockRes();
+  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), missToNinjaRes);
+  assert.equal(missToNinjaRes.statusCode, 200);
+  assert.equal(missToNinjaRes.json().found, true);
+  assert.equal(missToNinjaRes.json().cached, false);
+  assert.equal(missToNinjaRes.json().bank.name, 'JPMORGAN CHASE BANK, NA');
+  assert.equal(ninjaCalls, 1);
+  assert.equal(cachedRow?.routing_number, '021000021');
+
+  // 3) Second lookup for 021000021 hits Supabase cache -> still 1 API Ninjas call total
+  const secondHitRes = makeMockRes();
+  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), secondHitRes);
+  assert.equal(secondHitRes.statusCode, 200);
+  assert.equal(secondHitRes.json().cached, true);
+  assert.equal(ninjaCalls, 1);
 });
