@@ -31,6 +31,8 @@ if action=='heartbeat' or action=='leave' then
    redis.call('HSET',KEYS[7],browser,userMeta)
    redis.call('EXPIRE',KEYS[7],180)
   end
+ elseif action=='leave' then
+  redis.call('HDEL',KEYS[7],browser)
  end
 end
 if action=='use' then
@@ -68,19 +70,23 @@ end
 local count=0
 local onlineUsers={}
 for b,activeTool in pairs(online) do
- count=count+1
  local rawU=redis.call('HGET',KEYS[7],b)
- local u={clientId=b,name='Workspace User',role='agent',avatarKey='',section=activeTool,tool=activeTool}
+ local isUser=(string.sub(b,1,4)=='usr_')
+ local u={clientId=b,name='',role='agent',avatarKey='',section=activeTool,tool=activeTool}
  if rawU then
   local ok,parsed=pcall(cjson.decode,rawU)
   if ok and type(parsed)=='table' then
-   u.name=parsed.name or u.name
+   u.name=parsed.name or ''
    u.role=parsed.role or u.role
    u.avatarKey=parsed.avatarKey or ''
    u.section=(parsed.section and parsed.section~='' and parsed.section) or activeTool
   end
  end
- table.insert(onlineUsers,u)
+ if isUser or u.name~='' then
+  if u.name=='' then u.name='Signed-in Agent' end
+  count=count+1
+  table.insert(onlineUsers,u)
+ end
 end
 for _,id in ipairs(ids) do for _ in pairs(perBrowser[id]) do tools[id].online=tools[id].online+1 end end
 return cjson.encode({configured=true,onlineNow=count,onlineUsers=onlineUsers,totalUses=total,tools=tools,noteCounts=noteCounts,windowSeconds=90,updatedAt=now,startedAt=tonumber(redis.call('HGET',KEYS[3],'startedAt'))})

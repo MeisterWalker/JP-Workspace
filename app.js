@@ -11021,7 +11021,9 @@ updatePayroll(true);
     if (!container) return;
     const myId = getPresenceClientId();
     const authUser = globalThis.JPAuth?.getState?.()?.user;
-    let items = Array.isArray(usersList) ? [...usersList] : [];
+    let items = Array.isArray(usersList)
+      ? usersList.filter(u => u && u.name && u.name !== 'Workspace User')
+      : [];
     if (items.length === 0 && authUser) {
       items = [{
         clientId: myId,
@@ -11195,7 +11197,13 @@ updatePayroll(true);
           if (queue.length) again = true;
         }
       }
-      await request(payload('heartbeat', currentTool || 'workspace'));
+      const auth = globalThis.JPAuth;
+      const authEnforced = Boolean(auth && typeof auth.isAuthEnforced === 'function' && auth.isAuthEnforced());
+      if (!authEnforced || auth?.isAuthenticated?.()) {
+        await request(payload('heartbeat', currentTool || 'workspace'));
+      } else {
+        await request(null);
+      }
     } catch {
       status('Live counts unavailable. Tools functional.');
     } finally {
