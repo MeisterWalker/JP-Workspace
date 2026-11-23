@@ -6236,6 +6236,8 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.match(html, /id="custom-tour-overlay"/);
   assert.match(html, /id="custom-tour-replay-btn"/);
   assert.match(html, /id="custom-folders-panel"/);
+  assert.match(html, /id="custom-folder-context-menu"/);
+  assert.doesNotMatch(html, /data-folder-select="unfiled"/);
   assert.match(html, /JP Desk v2\.5/);
   assert.equal(customApi.isTourDismissed(), false);
 
@@ -6247,4 +6249,37 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, subFolder.id);
   assert.equal(customApi.deleteFolder(subFolder.id), true);
   assert.equal(customApi.getItems().find(x => x.id === added.id)?.folderId, rootFolder.id);
+});
+
+test('Phone Desk LOAN TRANSFER uses Y/NA toggles, separate Terms & Conditions and E-Signed fields, and Follow-Up dropdown', () => {
+  const { api } = loadApp();
+  const ltNote = api.availableEpicNotes.find(n => n.id === 'note-loan-transfer');
+  assert.ok(ltNote, 'note-loan-transfer exists');
+
+  const placeholders = api.parseTemplatePlaceholders(ltNote.body);
+  const yna = placeholders.find(p => p.raw === '(Y/NA)');
+  const terms = placeholders.find(p => p.raw === '(Terms & Conditions Y/NA)');
+  const esigned = placeholders.find(p => p.raw === '(E-Signed Y/NA)');
+  const followup = placeholders.find(p => p.raw === '(Insert Follow-Up Time)');
+
+  assert.equal(yna?.type, 'yna');
+  assert.equal(terms?.type, 'yna');
+  assert.equal(esigned?.type, 'yna');
+  assert.ok(followup, 'Follow-Up Time placeholder exists');
+
+  const dd = api.NOTE_CUSTOM_DROPDOWNS['note-loan-transfer']?.['(Insert Follow-Up Time)'];
+  assert.deepEqual([...(dd?.options || [])], ['8:00 PM', '10:00 PM', '11:00 PM']);
+});
+
+test('Phone Desk notations expose separate Copy Title and Copy Notes (body-only) controls', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="copy-note-title"[\s\S]*Copy Title/);
+  assert.match(html, /id="copy-note-body"[\s\S]*Copy Notes/);
+
+  const { api } = loadApp();
+  const full = 'OPERATIONS SUPPORT REQUEST\nThe customer requested Wanted a copy of his LA\nRequest Follow Up was submitted to Operations Y';
+  assert.equal(
+    api.extractNoteBodyWithoutTitle(full, 'OPERATIONS SUPPORT REQUEST'),
+    'The customer requested Wanted a copy of his LA\nRequest Follow Up was submitted to Operations Y'
+  );
 });

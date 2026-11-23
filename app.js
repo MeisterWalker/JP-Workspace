@@ -6483,7 +6483,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
     "kbText": "https://operations.helpdocsonline.com/loan-transfer-process-agent-portal",
     "instructions": "VERIFICATIONS ARE NOT REQUIRED FOR LOAN TRANSFERS FOR BANKING OR PAY DATE UPDATES. VERIFICATIONS ARE REQUIRED WHEN CONDUCTING LOAN TRANSFERS TO ST19 - DEFERRAL AND ST27- NEW TERMS.",
-    "body": "VBT (if applicable): (Y/N)\nVerified not Military (if applicable): (Y/N/NA)\nVerified not in Bankruptcy (if applicable): (Y/N/NA)\nVerified not in Debt Consolidation (if applicable): (Y/N/NA)\nOriginal Store #: (Insert Original Store #)\nTransfer Store #: (Insert Transfer Store #)\nReason for Loan Transfer: (Insert Reason)\nVerified Correct Pay Dates (if applicable): (Y/N)\nVerified Banking ABA / Account Numbers (if applicable): (Y/N)\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time Set To: (Insert Follow-Up Time)",
+    "body": "VBT (if applicable): (Y/NA)\nVerified not Military (if applicable): (Y/N/NA)\nVerified not in Bankruptcy (if applicable): (Y/N/NA)\nVerified not in Debt Consolidation (if applicable): (Y/N/NA)\nOriginal Store #: (Insert Original Store #)\nTransfer Store #: (Insert Transfer Store #)\nReason for Loan Transfer: (Insert Reason)\nVerified Correct Pay Dates (if applicable): (Y/NA)\nVerified Banking ABA / Account Numbers (if applicable): (Y/NA)\nTerms & Conditions Read: (Terms & Conditions Y/NA)\nE-Signed by Customer: (E-Signed Y/NA)\nFollow up Time Set To: (Insert Follow-Up Time)",
     "aliases": [
       "transfer store",
       "st19",
@@ -8002,6 +8002,13 @@ const NOTE_CUSTOM_DROPDOWNS = {
       options: ['8:00 PM', '10:00 PM', '11:00 PM'],
     },
   },
+  'note-loan-transfer': {
+    '(Insert Follow-Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['8:00 PM', '10:00 PM', '11:00 PM'],
+    },
+  },
   'note-verification-questions-rc-vip-af': {
     '(Insert Follow-Up Time)': {
       placeholder: 'Select follow-up time',
@@ -8229,7 +8236,7 @@ function createSearchableCombobox({ fieldId, label, placeholder, options, curren
 // Placeholder parser
 function parseTemplatePlaceholders(body) {
   if (!body) return [];
-  const regex = /\((?:Insert\s+[^)]+|Y\/N\/NA|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-]+)\)/gi;
+  const regex = /\((?:Insert\s+[^)]+|Y\/N\/NA|Y\/NA|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-&]+)\)/gi;
   const matches = [];
   const seen = new Set();
   let m;
@@ -8254,6 +8261,8 @@ function parseTemplatePlaceholders(body) {
       let type = 'text';
       if (/^y\/n\/na$/i.test(inner)) {
         type = 'ynna';
+      } else if (/(?:^|\s)y\/na$/i.test(inner)) {
+        type = 'yna';
       } else if (/(?:^|\s)y\/n$/i.test(inner)) {
         type = 'yn';
       } else if (/accepted\/declined/i.test(inner)) {
@@ -8517,6 +8526,15 @@ function formatPlaceholderLabel(rawLabel, noteId) {
   if (/^y\/n\/na$/i.test(rawLabel) || /^\(y\/n\/na\)$/i.test(rawLabel)) {
     return 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable) <span class="req-star">*</span>';
   }
+  if (/^terms\s*&\s*conditions\s+y\/na$/i.test(rawLabel)) {
+    return 'Terms &amp; Conditions';
+  }
+  if (/^e-signed\s+y\/na$/i.test(rawLabel)) {
+    return 'E-Signed by Customer';
+  }
+  if (/^y\/na$/i.test(rawLabel)) {
+    return 'Y/NA';
+  }
   if (/^y\/n$/i.test(rawLabel) && noteId === 'note-pif-quote-pending-existing') {
     return 'Notified Customer of Pending Payment (if applicable)';
   }
@@ -8705,11 +8723,14 @@ function renderDynamicForm(note) {
         hint.textContent = val ? `Selected: ${val}` : customDropdown.placeholder;
         group.appendChild(hint);
       }
-    } else if (p.type === 'yn') {
+    } else if (p.type === 'yn' || p.type === 'yna') {
+      const isYnaOnly = p.type === 'yna';
       const isPifQuotePending = isPifQuote && p.raw === '(Y/N)';
       const fallbackVal = isPifQuotePending ? 'NA' : '';
       const effectiveVal = val || fallbackVal;
-      // Accessible Y/N (or Y/N/NA for PIF Quote Pending Payment) toggle group
+      const secondCode = isYnaOnly ? 'NA' : 'N';
+      const secondLabel = isYnaOnly ? 'NA (Not Applicable)' : 'N (No)';
+      // Accessible Y/N (or Y/NA or Y/N/NA for PIF Quote Pending Payment) toggle group
       const btnGroup = document.createElement('div');
       btnGroup.className = 'dynamic-yn-group';
       btnGroup.role = 'radiogroup';
@@ -8725,18 +8746,18 @@ function renderDynamicForm(note) {
         renderDynamicForm(note);
       };
 
-      const btnN = document.createElement('button');
-      btnN.type = 'button';
-      btnN.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'N' ? ' active' : '');
-      btnN.textContent = 'N (No)';
-      btnN.onclick = () => {
-        const newVal = (getTemplateValue(note.id, p.raw) === 'N' ? fallbackVal : 'N');
+      const btnSecond = document.createElement('button');
+      btnSecond.type = 'button';
+      btnSecond.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === secondCode ? ' active' : '');
+      btnSecond.textContent = secondLabel;
+      btnSecond.onclick = () => {
+        const newVal = (getTemplateValue(note.id, p.raw) === secondCode ? fallbackVal : secondCode);
         setTemplateValue(note.id, p.raw, newVal);
         renderDynamicForm(note);
       };
 
       btnGroup.appendChild(btnY);
-      btnGroup.appendChild(btnN);
+      btnGroup.appendChild(btnSecond);
 
       if (isPifQuotePending) {
         const btnNA = document.createElement('button');
@@ -9150,6 +9171,8 @@ function updateDynamicNote(note) {
     const formattedText = blocked ? '' : formatNotationWithTitle(note.title, selectedLines.join('\n'));
     if ($('note-output')) $('note-output').value = formattedText;
     if ($('copy-note')) $('copy-note').disabled = blocked;
+  if ($('copy-note-body')) $('copy-note-body').disabled = blocked;
+    if ($('copy-note-body')) $('copy-note-body').disabled = blocked;
     if ($('note-ready-status')) {
       $('note-ready-status').textContent = blocked ? 'Incomplete Required Fields' : 'Ready to Paste';
       $('note-ready-status').classList?.toggle('ready', !blocked);
@@ -9217,6 +9240,7 @@ function updateDynamicNote(note) {
   const formattedText = blocked ? '' : formatNotationWithTitle(note.title, text);
   if ($('note-output')) $('note-output').value = formattedText;
   if ($('copy-note')) $('copy-note').disabled = blocked;
+  if ($('copy-note-body')) $('copy-note-body').disabled = blocked;
   if ($('note-ready-status')) {
     $('note-ready-status').textContent = blocked ? 'Incomplete Required Fields' : 'Ready to Paste';
     $('note-ready-status').classList?.toggle('ready', !blocked);
@@ -9576,6 +9600,47 @@ async function copyNoteTitle() {
 if ($('copy-note-title')) $('copy-note-title').onclick = copyNoteTitle;
 if ($('note-copy-title-top')) $('note-copy-title-top').onclick = copyNoteTitle;
 
+function extractNoteBodyWithoutTitle(fullNotation, noteTitle) {
+  const raw = String(fullNotation || '');
+  if (!raw.trim()) return '';
+  const lines = raw.split(/\r?\n/);
+  const cleanTitle = String(noteTitle || '').trim().toUpperCase();
+  if (lines.length > 1 && cleanTitle && lines[0].trim().toUpperCase() === cleanTitle) {
+    return lines.slice(1).join('\n').trim();
+  }
+  return raw.trim();
+}
+
+async function copyNoteBodyOnly() {
+  const out = $('note-output');
+  if (!out || $('copy-note-body')?.disabled) return;
+  const currentNote = availableEpicNotes.find(n => n.id === currentEpicNoteId) || availableEpicNotes[0];
+  const bodyOnly = extractNoteBodyWithoutTitle(out.value, currentNote?.title);
+  if (!bodyOnly) return;
+  try {
+    await navigator.clipboard.writeText(bodyOnly);
+  } catch {
+    const tempTa = document.createElement('textarea');
+    tempTa.value = bodyOnly;
+    document.body.appendChild(tempTa);
+    tempTa.select();
+    document.execCommand('copy');
+    document.body.removeChild(tempTa);
+  }
+  if (currentEpicNoteId) {
+    recordEpicNoteUsage(currentEpicNoteId, { copied: true });
+    globalThis.JPUsage?.trackNoteCopy?.(currentEpicNoteId, bodyOnly);
+  }
+  const lbl = $('copy-note-body-label');
+  if (lbl) {
+    lbl.textContent = 'Copied Notes!';
+    setTimeout(() => { if ($('copy-note-body-label')) $('copy-note-body-label').textContent = 'Copy Notes'; }, 1800);
+  }
+  if ($('note-ready-status')) $('note-ready-status').textContent = 'Notes Copied (No Title)!';
+}
+
+if ($('copy-note-body')) $('copy-note-body').onclick = copyNoteBodyOnly;
+
 
 // Enhance all static type-first date combo inputs (typing without interrupting calendar popup)
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
@@ -9800,6 +9865,7 @@ function updateNotes() {
 
   if ($('note-output')) $('note-output').value = notation;
   if ($('copy-note')) $('copy-note').disabled = pifBlocked || !notation;
+  if ($('copy-note-body')) $('copy-note-body').disabled = pifBlocked || !notation;
   if ($('note-ready-status')) {
     $('note-ready-status').textContent = pifBlocked ? 'Incomplete Required Fields' : 'Ready to Paste';
     $('note-ready-status').classList?.toggle('ready', !pifBlocked);
@@ -12123,11 +12189,17 @@ function renderWsMiniFields(note) {
         updateWsMiniNoteOutput();
       });
       addGroup(custom.label || p.label, s);
-    } else if (p.type === 'yn') {
+    } else if (p.type === 'yn' || p.type === 'yna') {
       const s = document.createElement('select');
-      s.add(new Option('Select Y / N', ''));
-      s.add(new Option('Y', 'Y'));
-      s.add(new Option('N', 'N'));
+      if (p.type === 'yna') {
+        s.add(new Option('Select Y / NA', ''));
+        s.add(new Option('Y', 'Y'));
+        s.add(new Option('NA', 'NA'));
+      } else {
+        s.add(new Option('Select Y / N', ''));
+        s.add(new Option('Y', 'Y'));
+        s.add(new Option('N', 'N'));
+      }
       s.value = st.values[p.raw] || '';
       s.addEventListener('change', () => {
         st.values[p.raw] = s.value;
@@ -13022,20 +13094,13 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     const treeEl = $('custom-folders-tree');
     if (!treeEl) return;
     const allCount = items.length;
-    const unfiledCount = items.filter(it => !it.folderId || !folders.some(f => f.id === it.folderId)).length;
 
     const rows = [
-      `<div class="custom-folder-row${activeFolderFilter === 'all' ? ' is-active' : ''}" data-folder-select="all" role="treeitem" aria-selected="${activeFolderFilter === 'all'}">
+      `<div class="custom-folder-row${activeFolderFilter === 'all' ? ' is-active' : ''}" data-folder-select="all" data-folder-drop="" role="treeitem" aria-selected="${activeFolderFilter === 'all'}">
         <span class="custom-folder-chevron-spacer" aria-hidden="true"></span>
         <span class="custom-folder-icon" aria-hidden="true">&#128193;</span>
         <span class="custom-folder-name">All Items</span>
         <span class="custom-folder-count">${allCount}</span>
-      </div>`,
-      `<div class="custom-folder-row${activeFolderFilter === 'unfiled' ? ' is-active' : ''}" data-folder-select="unfiled" data-folder-drop="" role="treeitem" aria-selected="${activeFolderFilter === 'unfiled'}">
-        <span class="custom-folder-chevron-spacer" aria-hidden="true"></span>
-        <span class="custom-folder-icon" aria-hidden="true">&#128196;</span>
-        <span class="custom-folder-name">Unfiled</span>
-        <span class="custom-folder-count">${unfiledCount}</span>
       </div>`,
     ];
 
@@ -13621,6 +13686,68 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const itemId = e.dataTransfer?.getData?.('text/plain') || draggedItemId;
       if (itemId) assignItemFolder(itemId, dropRow.dataset.folderDrop || null);
       draggedItemId = null;
+    });
+    $('custom-folders-tree').addEventListener('contextmenu', e => {
+      const row = e.target?.closest?.('[data-folder-select]');
+      const folderId = row?.dataset?.folderSelect;
+      if (!folderId || folderId === 'all') return;
+      e.preventDefault();
+      openFolderContextMenu(folderId, e.clientX, e.clientY);
+    });
+  }
+
+  let contextMenuFolderId = null;
+  function closeFolderContextMenu() {
+    const menu = $('custom-folder-context-menu');
+    if (menu) menu.hidden = true;
+    contextMenuFolderId = null;
+  }
+
+  function openFolderContextMenu(folderId, x, y) {
+    const menu = $('custom-folder-context-menu');
+    if (!menu) return;
+    contextMenuFolderId = folderId;
+    menu.hidden = false;
+    const vw = globalThis.window?.innerWidth || 1280;
+    const vh = globalThis.window?.innerHeight || 800;
+    const left = Math.max(8, Math.min(Number(x) || 0, vw - 190));
+    const top = Math.max(8, Math.min(Number(y) || 0, vh - 150));
+    if (menu.style) {
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
+  }
+
+  if ($('custom-ctx-new-sub')) {
+    $('custom-ctx-new-sub').onclick = () => {
+      const targetId = contextMenuFolderId;
+      closeFolderContextMenu();
+      if (targetId) openInlineFolderForm({ parentId: targetId, renameId: null });
+    };
+  }
+  if ($('custom-ctx-rename')) {
+    $('custom-ctx-rename').onclick = () => {
+      const targetId = contextMenuFolderId;
+      closeFolderContextMenu();
+      if (targetId) openInlineFolderForm({ parentId: null, renameId: targetId });
+    };
+  }
+  if ($('custom-ctx-delete')) {
+    $('custom-ctx-delete').onclick = () => {
+      const targetId = contextMenuFolderId;
+      closeFolderContextMenu();
+      if (targetId) deleteFolder(targetId);
+    };
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', e => {
+      const menu = $('custom-folder-context-menu');
+      if (menu && !menu.hidden && (!e.target || !menu.contains?.(e.target))) {
+        closeFolderContextMenu();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeFolderContextMenu();
     });
   }
   if ($('custom-notes-stage')) {
@@ -15588,6 +15715,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resetChatSlot,
     formatChatSlotSummary,
     formatNotationWithTitle,
+    extractNoteBodyWithoutTitle,
     CHAT_CANNED_SCRIPTS,
     setChatActiveScript,
     setChatOutputTab,

@@ -12050,6 +12050,58 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: var(--text-muted);
 }
 
+.custom-folder-context-menu {
+  position: fixed;
+  z-index: 9600;
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.custom-folder-context-menu[hidden] {
+  display: none;
+}
+
+.custom-ctx-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.custom-ctx-item:hover {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.custom-ctx-item.is-danger {
+  color: #ef4444;
+}
+
+.custom-ctx-item.is-danger:hover {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+.custom-ctx-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+
 .custom-notes-main {
   min-width: 0;
 }
