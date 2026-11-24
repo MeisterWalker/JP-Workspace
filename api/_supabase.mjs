@@ -262,8 +262,39 @@ export function clearSessionCookies(req, res, env = process.env) {
   ]);
 }
 
+const ALLOWED_TIMEOUT_SCOPES = new Set(['chat', 'phone', 'both']);
+const ALLOWED_TIMEOUT_UNITS = new Set(['hour', 'day', 'week', 'month', 'year']);
+
+export function extractActiveAdminTimeout(workspacePrefs, nowMs = Date.now()) {
+  const raw = workspacePrefs && typeof workspacePrefs === 'object' && !Array.isArray(workspacePrefs)
+    ? workspacePrefs.adminTimeout
+    : null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const scope = String(raw.scope || '').toLowerCase();
+  if (!ALLOWED_TIMEOUT_SCOPES.has(scope)) return null;
+  const untilIso = typeof raw.until === 'string' ? raw.until : '';
+  const untilMs = new Date(untilIso).getTime();
+  if (!Number.isFinite(untilMs) || untilMs <= nowMs) return null;
+  const durationValue = Math.max(1, Math.min(365, Math.floor(Number(raw.durationValue) || 1)));
+  const durationUnit = ALLOWED_TIMEOUT_UNITS.has(String(raw.durationUnit || '').toLowerCase())
+    ? String(raw.durationUnit).toLowerCase()
+    : 'hour';
+  return {
+    scope,
+    until: new Date(untilMs).toISOString(),
+    durationValue,
+    durationUnit,
+    reason: typeof raw.reason === 'string' ? raw.reason.trim().slice(0, 160) : '',
+    setAt: typeof raw.setAt === 'string' ? raw.setAt : null,
+    setBy: typeof raw.setBy === 'string' ? raw.setBy.trim().slice(0, 60) : '',
+  };
+}
+
 export function sanitizeProfile(row) {
   if (!row) return null;
+  const prefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
+    ? row.workspace_prefs
+    : {};
   return {
     id: row.id,
     email: row.email,
@@ -271,7 +302,8 @@ export function sanitizeProfile(row) {
     role: row.role,
     status: row.status,
     avatarKey: normalizeAvatarKey(row.avatar_key),
-    workspacePrefs: row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs) ? row.workspace_prefs : {},
+    workspacePrefs: prefs,
+    timeout: extractActiveAdminTimeout(prefs),
     inviteCodeId: row.invite_code_id ?? null,
     lastSignInAt: row.last_sign_in_at ?? null,
     createdAt: row.created_at ?? null,

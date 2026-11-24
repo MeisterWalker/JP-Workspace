@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import {
   ALLOWED_UPDATE_CATEGORIES,
   checkSameOrigin,
+  extractActiveAdminTimeout,
   formatSiteUpdateRow,
   getSessionContext,
   normalizeAvatarKey,
+  parseAvatarKeyInput,
   readJsonBody,
   sanitizeProfile,
   sendJson,
@@ -13,10 +15,22 @@ import {
 } from './_supabase.mjs';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const TIMEOUT_UNIT_MS = Object.freeze({
+  hour: 3600 * 1000,
+  day: 86400 * 1000,
+  week: 7 * 86400 * 1000,
+  month: 30 * 86400 * 1000,
+  year: 365 * 86400 * 1000,
+});
+const ALLOWED_TIMEOUT_SCOPES = new Set(['chat', 'phone', 'both']);
 const ALLOWED_ADMIN_ACTIONS = new Set([
   'create-invite',
   'revoke-invite',
   'update-user-status',
+  'admin-edit-user',
+  'admin-reset-password',
+  'admin-set-timeout',
+  'delete-user',
   'create-update',
   'edit-update',
   'delete-update',
@@ -236,6 +250,7 @@ export function buildAdminDashboardPayload({
         events30d: uStat.total,
         toolUses30d: uStat.toolUses,
         noteUses30d: uStat.noteUses,
+        timeout: extractActiveAdminTimeout(p.workspace_prefs, nowMs),
         lastActiveAt: uStat.lastEventAt || p.last_sign_in_at || null,
         lastSignInAt: p.last_sign_in_at || null,
         createdAt: p.created_at || null,
@@ -336,7 +351,7 @@ export function createAdminHandler({
         const [profilesRes, invitesRes, eventsRes, updatesRes, redisTotals] = await Promise.all([
           supabaseRequest(
             config,
-            '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
+            '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -548,6 +563,219 @@ export function createAdminHandler({
         return sendJson(res, 200, {
           user: sanitizeProfile(updatedProfile),
         });
+      }
+
+      if (action === 'admin-edit-user') {
+        const userId = String(body.userId || '').trim();
+        if (!UUID_RE.test(userId)) {
+          return sendJson(res, 400, { error: 'Valid user ID is required.' });
+        }
+
+        const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ');
+        if (displayName.length < 2 || displayName.length > 60) {
+          return sendJson(res, 400, { error: 'Display name must be between 2 and 60 characters.' });
+        }
+
+        const patchPayload = { display_name: displayName };
+        if (Object.prototype.hasOwnProperty.call(body, 'avatarKey')) {
+          const parsedAvatar = parseAvatarKeyInput(body.avatarKey);
+          if (!parsedAvatar.valid) {
+            return sendJson(res, 400, { error: 'Invalid avatar selection.' });
+          }
+          patchPayload.avatar_key = parsedAvatar.value;
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'role')) {
+          const nextRole = String(body.role || '').trim().toLowerCase();
+          if (nextRole !== 'agent' && nextRole !== 'admin') {
+            return sendJson(res, 400, { error: 'Role must be agent or admin.' });
+          }
+          if (userId === session.user.id && nextRole !== 'admin') {
+            return sendJson(res, 400, { error: 'You cannot demote your own administrator account.' });
+          }
+          patchPayload.role = nextRole;
+        }
+
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: patchPayload,
+          },
+          fetchImpl
+        );
+        const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+        if (!patchRes.ok || !updatedProfile) {
+          return sendJson(res, patchRes.ok ? 404 : 503, { error: patchRes.ok ? 'User not found.' : 'Unable to update user profile.' });
+        }
+
+        await supabaseRequest(
+          config,
+          `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+          {
+            method: 'PUT',
+            keyType: 'secret',
+            body: { user_metadata: { display_name: displayName } },
+          },
+          fetchImpl
+        ).catch(() => null);
+
+        return sendJson(res, 200, {
+          ok: true,
+          user: sanitizeProfile(updatedProfile),
+        });
+      }
+
+      if (action === 'admin-reset-password') {
+        const userId = String(body.userId || '').trim();
+        const newPassword = String(body.newPassword || '');
+        if (!UUID_RE.test(userId)) {
+          return sendJson(res, 400, { error: 'Valid user ID is required.' });
+        }
+        if (newPassword.length < 8 || newPassword.length > 128) {
+          return sendJson(res, 400, { error: 'New password must be between 8 and 128 characters.' });
+        }
+
+        const authRes = await supabaseRequest(
+          config,
+          `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+          {
+            method: 'PUT',
+            keyType: 'secret',
+            body: { password: newPassword },
+          },
+          fetchImpl
+        );
+        if (!authRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to reset user password right now.' });
+        }
+
+        return sendJson(res, 200, { ok: true, userId });
+      }
+
+      if (action === 'admin-set-timeout') {
+        const userId = String(body.userId || '').trim();
+        if (!UUID_RE.test(userId)) {
+          return sendJson(res, 400, { error: 'Valid user ID is required.' });
+        }
+        if (userId === session.user.id) {
+          return sendJson(res, 400, { error: 'You cannot time out your own administrator account.' });
+        }
+
+        const lookupRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,role,workspace_prefs&limit=1`,
+          { method: 'GET', keyType: 'secret' },
+          fetchImpl
+        );
+        const targetProfile = Array.isArray(lookupRes.data) ? lookupRes.data[0] : null;
+        if (!targetProfile) {
+          return sendJson(res, 404, { error: 'User not found.' });
+        }
+        if (targetProfile.role === 'admin') {
+          return sendJson(res, 400, { error: 'Administrator accounts cannot be timed out.' });
+        }
+
+        const existingPrefs = targetProfile.workspace_prefs && typeof targetProfile.workspace_prefs === 'object' && !Array.isArray(targetProfile.workspace_prefs)
+          ? { ...targetProfile.workspace_prefs }
+          : {};
+
+        if (body.clear === true) {
+          delete existingPrefs.adminTimeout;
+        } else {
+          const scope = String(body.scope || '').trim().toLowerCase();
+          const durationUnit = String(body.durationUnit || '').trim().toLowerCase();
+          const durationValue = Math.floor(Number(body.durationValue));
+          const reason = String(body.reason || '').trim().slice(0, 160);
+
+          if (!ALLOWED_TIMEOUT_SCOPES.has(scope)) {
+            return sendJson(res, 400, { error: 'Select Chat Desk, Phone Desk, or Both.' });
+          }
+          if (!Object.hasOwn(TIMEOUT_UNIT_MS, durationUnit)) {
+            return sendJson(res, 400, { error: 'Select a valid duration unit (hour, day, week, month, or year).' });
+          }
+          if (!Number.isFinite(durationValue) || durationValue < 1 || durationValue > 365) {
+            return sendJson(res, 400, { error: 'Duration must be between 1 and 365.' });
+          }
+
+          const nowMs = Date.now();
+          const untilIso = new Date(nowMs + durationValue * TIMEOUT_UNIT_MS[durationUnit]).toISOString();
+          existingPrefs.adminTimeout = {
+            scope,
+            until: untilIso,
+            durationValue,
+            durationUnit,
+            reason,
+            setAt: new Date(nowMs).toISOString(),
+            setBy: session.user.displayName || session.user.email || 'Admin',
+          };
+        }
+
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: { workspace_prefs: existingPrefs },
+          },
+          fetchImpl
+        );
+        const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+        if (!patchRes.ok || !updatedProfile) {
+          return sendJson(res, 503, { error: 'Unable to update user timeout right now.' });
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          user: sanitizeProfile(updatedProfile),
+        });
+      }
+
+      if (action === 'delete-user') {
+        const userId = String(body.userId || '').trim();
+        if (!UUID_RE.test(userId)) {
+          return sendJson(res, 400, { error: 'Valid user ID is required.' });
+        }
+        if (userId === session.user.id) {
+          return sendJson(res, 400, { error: 'You cannot delete your own administrator account.' });
+        }
+
+        const lookupRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,role&limit=1`,
+          { method: 'GET', keyType: 'secret' },
+          fetchImpl
+        );
+        const target = Array.isArray(lookupRes.data) ? lookupRes.data[0] : null;
+        if (!target) {
+          return sendJson(res, 404, { error: 'User not found.' });
+        }
+        if (target.role === 'admin') {
+          return sendJson(res, 400, { error: 'Demote administrator role before removing this account.' });
+        }
+
+        const delAuthRes = await supabaseRequest(
+          config,
+          `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+          { method: 'DELETE', keyType: 'secret' },
+          fetchImpl
+        );
+        if (!delAuthRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to remove user account.' });
+        }
+
+        await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`,
+          { method: 'DELETE', keyType: 'secret' },
+          fetchImpl
+        ).catch(() => null);
+
+        return sendJson(res, 200, { ok: true, deletedUserId: userId });
       }
 
       if (action === 'create-update' || action === 'edit-update') {

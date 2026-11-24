@@ -2031,3 +2031,270 @@ test('CSP-safe prepaint.js restores theme, palette, font, density, and hides Ove
   assert.equal(root.dataset.density, 'compact');
   assert.equal(addedClasses.has('jp-prepaint-hide-home'), true);
 });
+
+test('POST /api/admin supports admin-edit-user, admin-reset-password, and delete-user with safety guards', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const adminId = '11111111-1111-4111-8111-111111111111';
+  const agentId = '22222222-2222-4222-8222-222222222222';
+  let patchedProfile = null;
+  let resetPasswordBody = null;
+  let deletedAuthUser = false;
+
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: adminId, email: 'admin@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${adminId}`)) {
+        return makeResponse(200, [{
+          id: adminId,
+          email: 'admin@example.com',
+          display_name: 'Admin User',
+          role: 'admin',
+          status: 'active',
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && init.method === 'PATCH') {
+        patchedProfile = JSON.parse(init.body);
+        return makeResponse(200, [{
+          id: agentId,
+          email: 'agent@example.com',
+          display_name: patchedProfile.display_name,
+          role: patchedProfile.role || 'agent',
+          status: 'active',
+          avatar_key: patchedProfile.avatar_key ?? null,
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && init.method === 'GET') {
+        return makeResponse(200, [{ id: agentId, role: 'agent' }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && init.method === 'DELETE') {
+        return makeResponse(204, '');
+      }
+      if (target.endsWith(`/auth/v1/admin/users/${agentId}`) && init.method === 'PUT') {
+        const body = JSON.parse(init.body);
+        if (body.password) resetPasswordBody = body;
+        return makeResponse(200, { id: agentId });
+      }
+      if (target.endsWith(`/auth/v1/admin/users/${agentId}`) && init.method === 'DELETE') {
+        deletedAuthUser = true;
+        return makeResponse(200, {});
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Edit user name, role, and avatar
+  const editRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-edit-user', userId: agentId, displayName: 'Updated Agent Name', avatarKey: 'owl', role: 'agent' },
+  }), editRes);
+  assert.equal(editRes.statusCode, 200);
+  assert.equal(editRes.json().user.displayName, 'Updated Agent Name');
+  assert.equal(editRes.json().user.avatarKey, 'owl');
+  assert.equal(patchedProfile.display_name, 'Updated Agent Name');
+
+  // 2) Short password rejected (400)
+  const shortPwRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-reset-password', userId: agentId, newPassword: 'short' },
+  }), shortPwRes);
+  assert.equal(shortPwRes.statusCode, 400);
+
+  // 3) Valid password reset succeeds (200)
+  const pwRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-reset-password', userId: agentId, newPassword: 'NewSecurePassword2026!' },
+  }), pwRes);
+  assert.equal(pwRes.statusCode, 200);
+  assert.equal(resetPasswordBody.password, 'NewSecurePassword2026!');
+
+  // 4) Self-delete blocked (400)
+  const selfDelRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'delete-user', userId: adminId },
+  }), selfDelRes);
+  assert.equal(selfDelRes.statusCode, 400);
+
+  // 5) Deleting agent succeeds (200)
+  const delRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'delete-user', userId: agentId },
+  }), delRes);
+  assert.equal(delRes.statusCode, 200);
+  assert.equal(deletedAuthUser, true);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="admin-manage-user-modal"/);
+  assert.match(html, /id="admin-manage-new-password"/);
+  assert.match(html, /id="admin-manage-delete-user-btn"/);
+});
+
+test('Admin analytics aggregates Brand Directory, Payroll Finder, Bank Directory, Bank Lookup and separates About JP in sidebar', async () => {
+  const { buildAdminDashboardPayload } = await import('../api/admin.mjs');
+  const now = new Date('2026-11-24T12:00:00.000Z');
+  const payload = buildAdminDashboardPayload({
+    profiles: [{ id: 'u1', email: 'a@example.com', display_name: 'Agent A', role: 'agent', status: 'active' }],
+    invites: [],
+    events: [
+      { user_id: 'u1', event_type: 'tool_use', desk: 'bank', tool_key: 'brand-directory', created_at: '2026-11-24T11:00:00.000Z' },
+      { user_id: 'u1', event_type: 'tool_use', desk: 'bank', tool_key: 'brand-directory', created_at: '2026-11-24T11:01:00.000Z' },
+      { user_id: 'u1', event_type: 'tool_use', desk: 'phone', tool_key: 'payroll-deposits', created_at: '2026-11-24T11:02:00.000Z' },
+      { user_id: 'u1', event_type: 'tool_use', desk: 'bank', tool_key: 'bank-directory', created_at: '2026-11-24T11:03:00.000Z' },
+      { user_id: 'u1', event_type: 'tool_use', desk: 'bank', tool_key: 'bank-lookup', created_at: '2026-11-24T11:04:00.000Z' },
+    ],
+    now,
+  });
+
+  const byKey = Object.fromEntries(payload.analytics.tools.map(t => [t.toolKey, t.count]));
+  assert.equal(byKey['brand-directory'], 2);
+  assert.equal(byKey['payroll-deposits'], 1);
+  assert.equal(byKey['bank-directory'], 1);
+  assert.equal(byKey['bank-lookup'], 1);
+  assert.equal(payload.analytics.deskBreakdown.bank, 4);
+  assert.equal(payload.analytics.deskBreakdown.phone, 1);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="sidebar-creator-group"[\s\S]*?id="desk-about-btn"/);
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(appJs, /trackCopy\('brand-directory'/);
+  assert.match(appJs, /trackCopy\('bank-directory'/);
+  assert.match(appJs, /trackCopy\('bank-lookup'/);
+  assert.match(appJs, /trackCopy\('payroll-deposits'/);
+});
+
+test('POST /api/admin admin-set-timeout sets/clears desk timeouts and user guard opens timeout popup', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const adminId = '11111111-1111-4111-8111-111111111111';
+  const agentId = '22222222-2222-4222-8222-222222222222';
+  let savedPrefs = { pinnedNoteIds: ['note-pay-in-full'] };
+
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: adminId, email: 'admin@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${adminId}`)) {
+        return makeResponse(200, [{
+          id: adminId, email: 'admin@example.com', display_name: 'JP Admin', role: 'admin', status: 'active',
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && init.method === 'GET') {
+        return makeResponse(200, [{
+          id: agentId, role: 'agent', workspace_prefs: savedPrefs,
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && init.method === 'PATCH') {
+        const body = JSON.parse(init.body);
+        savedPrefs = body.workspace_prefs;
+        return makeResponse(200, [{
+          id: agentId, email: 'agent@example.com', display_name: 'Agent One', role: 'agent', status: 'active', workspace_prefs: savedPrefs,
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Self timeout blocked
+  const selfRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-set-timeout', userId: adminId, scope: 'chat', durationValue: 1, durationUnit: 'day' },
+  }), selfRes);
+  assert.equal(selfRes.statusCode, 400);
+
+  // 2) Apply 2-day Chat Desk timeout (preserves existing workspace_prefs)
+  const setRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-set-timeout', userId: agentId, scope: 'chat', durationValue: 2, durationUnit: 'day', reason: 'Coaching hold' },
+  }), setRes);
+  assert.equal(setRes.statusCode, 200);
+  const setData = setRes.json();
+  assert.equal(setData.user.timeout.scope, 'chat');
+  assert.equal(setData.user.timeout.durationValue, 2);
+  assert.equal(setData.user.timeout.durationUnit, 'day');
+  assert.equal(setData.user.timeout.reason, 'Coaching hold');
+  assert.deepEqual(savedPrefs.pinnedNoteIds, ['note-pay-in-full']);
+
+  // 3) Frontend guard blocks Chat Desk, allows Phone Desk, and opens popup with readable message
+  const els = {};
+  const ids = [
+    'desk-timeout-modal', 'desk-timeout-title', 'desk-timeout-headline',
+    'desk-timeout-remaining', 'desk-timeout-until', 'desk-timeout-reason', 'desk-timeout-close-btn',
+  ];
+  for (const id of ids) {
+    els[id] = { id, hidden: true, textContent: '', focus() {}, addEventListener() {}, classList: { toggle() {}, add() {}, remove() {} } };
+  }
+  const authCode = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  const ctx = vm.createContext({
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    Set,
+    Map,
+    JSON,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      documentElement: { classList: { toggle() {}, add() {}, remove() {} }, dataset: {} },
+      body: { classList: { toggle() {}, add() {}, remove() {} } },
+    },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', hash: '' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    module: { exports: {} },
+  });
+  ctx.globalThis = ctx;
+  ctx.window = ctx;
+  vm.runInContext(authCode, ctx);
+  const authApi = ctx.JPAuth;
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: agentId, email: 'agent@example.com', displayName: 'Agent One', role: 'agent', status: 'active', timeout: setData.user.timeout },
+  });
+  const blockedChat = authApi.getActiveDeskTimeout('chat', 'payoff');
+  assert.ok(blockedChat);
+  assert.equal(authApi.getActiveDeskTimeout('phone', 'notes'), null);
+
+  authApi.openDeskTimeoutModal(blockedChat, 'chat');
+  assert.equal(els['desk-timeout-modal'].hidden, false);
+  assert.match(els['desk-timeout-headline'].textContent, /timed out from Chat Desk for 2 days/i);
+  assert.match(els['desk-timeout-reason'].textContent, /Coaching hold/);
+
+  // 4) Clear timeout succeeds
+  const clearRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-set-timeout', userId: agentId, clear: true },
+  }), clearRes);
+  assert.equal(clearRes.statusCode, 200);
+  assert.equal(clearRes.json().user.timeout, null);
+});

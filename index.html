@@ -156,6 +156,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             <span>Bank Directory</span>
           </button>
+        </div>
+
+        <div class="sidebar-group sidebar-group-separated" id="sidebar-creator-group">
+          <span class="sidebar-group-label" aria-hidden="true">Creator &amp; Reviews</span>
           <button id="desk-about-btn" class="desk-btn desk-btn-highlight" type="button" aria-pressed="false" aria-label="About JP" title="About John Paul Lacaron &amp; Story">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>About JP</span>
@@ -6365,6 +6369,128 @@
       <div class="update-popup-foot">
         <button id="update-popup-view-all-btn" class="btn btn-sm btn-ghost" type="button" disabled>View All Updates</button>
         <button id="update-popup-close-btn" class="btn btn-sm btn-primary" type="button" disabled>Skip (3s)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Manage User Modal (Edit Name, Role, Avatar, Password & Remove User) -->
+  <div id="admin-manage-user-modal" class="update-popup-modal" role="dialog" aria-modal="true" aria-labelledby="admin-manage-user-title" hidden>
+    <div id="admin-manage-user-backdrop" class="update-popup-backdrop"></div>
+    <div class="update-popup-card admin-manage-modal-card">
+      <div class="update-popup-head">
+        <div>
+          <h2 id="admin-manage-user-title" class="update-popup-title">Manage Team Member</h2>
+          <p id="admin-manage-user-email" class="admin-manage-sub"></p>
+        </div>
+        <button id="admin-manage-user-close" class="btn btn-sm btn-ghost" type="button" aria-label="Close manage user modal">&times;</button>
+      </div>
+
+      <p id="admin-manage-alert" class="admin-manage-alert" role="status" hidden></p>
+
+      <form id="admin-manage-profile-form" class="admin-manage-section" novalidate>
+        <h3 class="admin-manage-section-title">Profile &amp; Customization</h3>
+        <div class="admin-manage-grid-2">
+          <label class="updates-inline-field">
+            <span>Display Name</span>
+            <input id="admin-manage-name" type="text" maxlength="60" required autocomplete="off">
+          </label>
+          <label class="updates-inline-field">
+            <span>Role</span>
+            <select id="admin-manage-role" class="config-select">
+              <option value="agent">Agent</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+        </div>
+        <div class="updates-inline-field">
+          <span>Profile Avatar</span>
+          <div id="admin-manage-avatar-grid" class="admin-manage-avatar-grid" role="radiogroup" aria-label="Choose user avatar"></div>
+        </div>
+        <div class="admin-manage-row-end">
+          <button id="admin-manage-save-profile-btn" class="btn btn-sm btn-primary" type="submit">Save Profile Changes</button>
+        </div>
+      </form>
+
+      <form id="admin-manage-password-form" class="admin-manage-section" novalidate>
+        <h3 class="admin-manage-section-title">Manual Password Reset</h3>
+        <div class="admin-manage-pw-row">
+          <input id="admin-manage-new-password" type="password" minlength="8" maxlength="128" placeholder="Enter new password (min 8 characters)" autocomplete="new-password">
+          <button id="admin-manage-toggle-pw" class="btn btn-sm btn-ghost" type="button">Show</button>
+          <button id="admin-manage-reset-pw-btn" class="btn btn-sm btn-primary" type="submit">Change Password</button>
+        </div>
+      </form>
+
+      <form id="admin-manage-timeout-form" class="admin-manage-section admin-manage-timeout-section" novalidate>
+        <div class="admin-timeout-head">
+          <h3 class="admin-manage-section-title">Desk Timeout / Restriction</h3>
+          <span id="admin-manage-timeout-status" class="admin-timeout-status-pill" hidden></span>
+        </div>
+        <div class="admin-manage-timeout-grid">
+          <label class="updates-inline-field">
+            <span>Restrict Access To</span>
+            <select id="admin-manage-timeout-scope" class="config-select">
+              <option value="chat">Chat Desk</option>
+              <option value="phone">Phone Desk</option>
+              <option value="both">Both (Chat &amp; Phone Desk)</option>
+            </select>
+          </label>
+          <label class="updates-inline-field">
+            <span>Duration</span>
+            <div class="admin-timeout-duration-row">
+              <input id="admin-manage-timeout-value" type="number" min="1" max="365" value="1" required>
+              <select id="admin-manage-timeout-unit" class="config-select">
+                <option value="hour">Hour(s)</option>
+                <option value="day">Day(s)</option>
+                <option value="week">Week(s)</option>
+                <option value="month">Month(s)</option>
+                <option value="year">Year(s)</option>
+              </select>
+            </div>
+          </label>
+        </div>
+        <label class="updates-inline-field">
+          <span>Message / Reason (Optional)</span>
+          <input id="admin-manage-timeout-reason" type="text" maxlength="160" placeholder="e.g. Pending coaching or temporary desk restriction" autocomplete="off">
+        </label>
+        <div class="admin-manage-row-end">
+          <button id="admin-manage-clear-timeout-btn" class="btn btn-sm btn-ghost" type="button" hidden>Clear Timeout</button>
+          <button id="admin-manage-apply-timeout-btn" class="btn btn-sm btn-primary admin-btn-warn" type="submit">Apply Timeout</button>
+        </div>
+      </form>
+
+      <div id="admin-manage-danger-zone" class="admin-manage-section admin-manage-danger">
+        <h3 class="admin-manage-section-title">Account Removal</h3>
+        <div class="admin-manage-danger-row">
+          <p>Permanently remove this account from JP Desk. This cannot be undone.</p>
+          <button id="admin-manage-delete-user-btn" class="btn btn-sm btn-ghost admin-btn-danger" type="button">Remove User</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Desk Timeout Restriction Popup -->
+  <div id="desk-timeout-modal" class="update-popup-modal" role="alertdialog" aria-modal="true" aria-labelledby="desk-timeout-title" aria-describedby="desk-timeout-headline" hidden>
+    <div id="desk-timeout-backdrop" class="update-popup-backdrop"></div>
+    <div class="update-popup-card desk-timeout-card">
+      <div class="desk-timeout-icon-wrap" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
+      <span id="desk-timeout-badge" class="desk-timeout-badge">TEMPORARILY RESTRICTED</span>
+      <h2 id="desk-timeout-title" class="desk-timeout-title">Desk Timed Out</h2>
+      <p id="desk-timeout-headline" class="desk-timeout-headline"></p>
+      <div class="desk-timeout-meta">
+        <div class="desk-timeout-meta-row">
+          <span>Time Remaining</span>
+          <strong id="desk-timeout-remaining">-</strong>
+        </div>
+        <div class="desk-timeout-meta-row">
+          <span>Access Resumes</span>
+          <strong id="desk-timeout-until">-</strong>
+        </div>
+      </div>
+      <p id="desk-timeout-reason" class="desk-timeout-reason" hidden></p>
+      <div class="desk-timeout-actions">
+        <button id="desk-timeout-close-btn" class="btn btn-sm btn-primary" type="button">Understood</button>
       </div>
     </div>
   </div>

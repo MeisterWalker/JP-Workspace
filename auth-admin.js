@@ -95,9 +95,13 @@
     'rescind': { label: 'Rescind Script', desk: 'chat' },
     'top-up': { label: 'Top Up Script', desk: 'chat' },
     'follow-up': { label: 'Follow Up Script', desk: 'chat' },
+    'take-payment': { label: 'Take a Payment', desk: 'chat' },
     'payroll-deposits': { label: 'Payroll Deposit Finder', desk: 'phone' },
     'epic-notes': { label: 'EPIC Note Templates', desk: 'phone' },
     'five9-mini-note': { label: 'Five9 Worksheet Mini Pad', desk: 'phone' },
+    'brand-directory': { label: 'Brand Directory', desk: 'bank' },
+    'bank-directory': { label: 'Bank Directory', desk: 'bank' },
+    'bank-lookup': { label: 'Bank Lookup', desk: 'bank' },
   });
 
   const AVATAR_CATALOG = Object.freeze([
@@ -174,7 +178,7 @@
   function getDeskLabel(desk) {
     if (desk === 'chat') return 'Chat Desk';
     if (desk === 'phone') return 'Phone Desk';
-    if (desk === 'bank') return 'Bank Lookup';
+    if (desk === 'bank') return 'Reference & Bank';
     if (desk === 'overview') return 'Overview';
     return String(desk || 'Desk');
   }
@@ -379,6 +383,113 @@
 
   function isAdminSection(section) {
     return ADMIN_SECTIONS.has(section);
+  }
+
+  const CHAT_DESK_SECTIONS = new Set(['payoff', 'formatter', 'chat-custom']);
+  const PHONE_DESK_SECTIONS = new Set(['notes', 'faqs', 'worksheet', 'phone-scripts', 'phone-custom']);
+
+  function formatTimeoutDurationLabel(value, unit) {
+    const n = Math.max(1, Math.floor(Number(value) || 1));
+    const u = String(unit || 'hour').toLowerCase();
+    const labelMap = {
+      hour: n === 1 ? 'hour' : 'hours',
+      day: n === 1 ? 'day' : 'days',
+      week: n === 1 ? 'week' : 'weeks',
+      month: n === 1 ? 'month' : 'months',
+      year: n === 1 ? 'year' : 'years',
+    };
+    return `${n} ${labelMap[u] || (n === 1 ? 'hour' : 'hours')}`;
+  }
+
+  function formatTimeoutScopeLabel(scope) {
+    if (scope === 'chat') return 'Chat Desk';
+    if (scope === 'phone') return 'Phone Desk';
+    return 'Chat Desk & Phone Desk';
+  }
+
+  function formatTimeoutRemaining(untilIso) {
+    const ms = new Date(untilIso).getTime() - Date.now();
+    if (!Number.isFinite(ms) || ms <= 0) return 'Expired';
+    const totalMinutes = Math.max(1, Math.ceil(ms / 60000));
+    if (totalMinutes < 60) return `${totalMinutes} ${totalMinutes === 1 ? 'minute' : 'minutes'}`;
+    const totalHours = Math.floor(totalMinutes / 60);
+    if (totalHours < 24) {
+      const remMin = totalMinutes % 60;
+      return remMin > 0
+        ? `${totalHours} ${totalHours === 1 ? 'hr' : 'hrs'} ${remMin}m`
+        : `${totalHours} ${totalHours === 1 ? 'hour' : 'hours'}`;
+    }
+    const totalDays = Math.floor(totalHours / 24);
+    if (totalDays < 30) {
+      const remHrs = totalHours % 24;
+      return remHrs > 0
+        ? `${totalDays} ${totalDays === 1 ? 'day' : 'days'} ${remHrs}h`
+        : `${totalDays} ${totalDays === 1 ? 'day' : 'days'}`;
+    }
+    const totalMonths = Math.floor(totalDays / 30);
+    if (totalMonths < 12) return `${totalMonths} ${totalMonths === 1 ? 'month' : 'months'}`;
+    const totalYears = Math.floor(totalDays / 365);
+    return `${totalYears} ${totalYears === 1 ? 'year' : 'years'}`;
+  }
+
+  function getActiveDeskTimeout(desk, section) {
+    if (!isAuthenticated() || isAdmin()) return null;
+    const t = state.user?.timeout;
+    if (!t || !t.until) return null;
+    const untilMs = new Date(t.until).getTime();
+    if (!Number.isFinite(untilMs) || untilMs <= Date.now()) return null;
+
+    let targetDesk = null;
+    if (CHAT_DESK_SECTIONS.has(section)) targetDesk = 'chat';
+    else if (PHONE_DESK_SECTIONS.has(section)) targetDesk = 'phone';
+    else if (!section && (desk === 'chat' || desk === 'phone')) targetDesk = desk;
+
+    if (!targetDesk) return null;
+    if (t.scope === 'both' || t.scope === targetDesk) {
+      return { ...t, targetDesk };
+    }
+    return null;
+  }
+
+  function openDeskTimeoutModal(timeout, attemptedDesk = '') {
+    const modal = el('desk-timeout-modal');
+    if (!modal || !timeout) return;
+    const deskName = timeout.scope === 'both'
+      ? 'Chat Desk & Phone Desk'
+      : attemptedDesk === 'phone' || timeout.scope === 'phone'
+        ? 'Phone Desk'
+        : 'Chat Desk';
+    const durationText = formatTimeoutDurationLabel(timeout.durationValue, timeout.durationUnit);
+    if (el('desk-timeout-title')) el('desk-timeout-title').textContent = `${deskName} Timed Out`;
+    if (el('desk-timeout-headline')) {
+      el('desk-timeout-headline').textContent = `You have been timed out from ${deskName} for ${durationText}.`;
+    }
+    if (el('desk-timeout-remaining')) {
+      el('desk-timeout-remaining').textContent = formatTimeoutRemaining(timeout.until);
+    }
+    if (el('desk-timeout-until')) {
+      try {
+        el('desk-timeout-until').textContent = new Date(timeout.until).toLocaleString();
+      } catch {
+        el('desk-timeout-until').textContent = String(timeout.until);
+      }
+    }
+    const reasonEl = el('desk-timeout-reason');
+    if (reasonEl) {
+      if (timeout.reason) {
+        reasonEl.textContent = `Admin note: ${timeout.reason}`;
+        reasonEl.hidden = false;
+      } else {
+        reasonEl.textContent = '';
+        reasonEl.hidden = true;
+      }
+    }
+    modal.hidden = false;
+    el('desk-timeout-close-btn')?.focus?.();
+  }
+
+  function closeDeskTimeoutModal() {
+    if (el('desk-timeout-modal')) el('desk-timeout-modal').hidden = true;
   }
 
   function canAccessSection(section) {
@@ -954,7 +1065,7 @@
     const router = globalThis.JPWorkspaceRouter;
     if (targetDesk === 'phone') {
       router?.routeTo?.('phone', 'notes', true);
-      if (!isPhoneTourDismissed()) {
+      if (!isPhoneTourDismissed() && !getActiveDeskTimeout('phone', 'notes')) {
         startPhoneDeskTour({ force: false });
       }
     } else {
@@ -2082,10 +2193,17 @@
     const split = el('admin-desk-breakdown');
     if (split) {
       const d = analytics.deskBreakdown || {};
+      const toolCounts = new Map(
+        (Array.isArray(analytics.tools) ? analytics.tools : []).map(t => [t.toolKey, Number(t.count || 0)])
+      );
       const items = [
         ['Chat Desk', d.chat || 0],
         ['Phone Desk', d.phone || 0],
-        ['Bank Lookup', d.bank || 0],
+        ['Brand Directory', toolCounts.get('brand-directory') || 0],
+        ['Payroll Deposit Finder', toolCounts.get('payroll-deposits') || 0],
+        ['Bank Lookup', toolCounts.get('bank-lookup') || 0],
+        ['Bank Directory', toolCounts.get('bank-directory') || 0],
+        ['Reference & Bank Total', d.bank || 0],
         ['Redis All-Time', redisTotals?.totalUses ?? '-'],
       ];
       split.innerHTML = items.map(([label, val]) => `
@@ -2183,6 +2301,11 @@
       const nextStatus = u.status === 'active' ? 'suspended' : 'active';
       const actionLabel = u.status === 'active' ? 'Suspend' : 'Reactivate';
       const avatarHtml = renderAvatarMarkup(u.avatarKey, getInitials(u.displayName, u.email), 'admin-user-avatar');
+      const hasActiveTimeout = Boolean(u.timeout && u.timeout.until && new Date(u.timeout.until).getTime() > Date.now());
+      const timeoutScopeShort = u.timeout?.scope === 'chat' ? 'Chat' : u.timeout?.scope === 'phone' ? 'Phone' : 'Both';
+      const timeoutBadgeHtml = hasActiveTimeout
+        ? `<span class="admin-status-pill" data-status="timed-out" title="Timed out (${escapeHtml(formatTimeoutDurationLabel(u.timeout.durationValue, u.timeout.durationUnit))})">Timed Out: ${timeoutScopeShort}</span>`
+        : '';
       return `
         <tr>
           <td>
@@ -2195,14 +2318,17 @@
             </div>
           </td>
           <td><span class="admin-status-pill" data-status="${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
-          <td><span class="admin-status-pill" data-status="${escapeHtml(u.status)}">${escapeHtml(u.status)}</span></td>
+          <td><span class="admin-status-pill" data-status="${escapeHtml(u.status)}">${escapeHtml(u.status)}</span>${timeoutBadgeHtml}</td>
           <td class="admin-code-cell">${escapeHtml(u.inviteCode || (isTargetAdmin ? 'Admin Bootstrap' : '-'))}</td>
           <td>${Number(u.events30d || 0).toLocaleString()}</td>
           <td>${escapeHtml(formatRelativeOrDate(u.lastActiveAt))}</td>
           <td>
-            ${isTargetAdmin
+            <div class="admin-user-actions-cell">
+              <button class="btn btn-sm btn-ghost" type="button" data-admin-action="manage-user" data-user-id="${escapeHtml(u.id)}">Manage</button>
+              ${isTargetAdmin
     ? '<span class="admin-muted-label">Protected</span>'
     : `<button class="btn btn-sm btn-ghost" type="button" data-admin-action="toggle-user-status" data-user-id="${escapeHtml(u.id)}" data-next-status="${nextStatus}">${actionLabel}</button>`}
+            </div>
           </td>
         </tr>`;
     }).join('');
@@ -2356,6 +2482,12 @@
       return;
     }
 
+    if (action === 'manage-user') {
+      const userId = target.dataset.userId || '';
+      if (userId) openAdminManageUserModal(userId);
+      return;
+    }
+
     if (action === 'toggle-user-status') {
       const userId = target.dataset.userId || '';
       const status = target.dataset.nextStatus || '';
@@ -2417,6 +2549,101 @@
       btn.textContent = showing ? 'Show' : 'Hide';
       btn.setAttribute('aria-pressed', showing ? 'false' : 'true');
     });
+  }
+
+  let managedAdminUserId = null;
+  let managedAdminAvatarKey = null;
+  let managedDeleteConfirmArmed = false;
+
+  function setAdminManageAlert(msg = '', tone = '') {
+    const alertEl = el('admin-manage-alert');
+    if (!alertEl) return;
+    alertEl.textContent = msg;
+    alertEl.hidden = !msg;
+    alertEl.classList?.remove?.('is-error', 'is-success');
+    if (tone === 'error') alertEl.classList?.add?.('is-error');
+    if (tone === 'success') alertEl.classList?.add?.('is-success');
+  }
+
+  function renderAdminManageAvatarGrid() {
+    const grid = el('admin-manage-avatar-grid');
+    if (!grid) return;
+    const options = [{ key: null, label: 'Initials' }, ...AVATAR_CATALOG];
+    grid.innerHTML = options.map(opt => {
+      const isSelected = (opt.key || null) === (managedAdminAvatarKey || null);
+      const thumb = opt.key
+        ? `<img src="assets/avatars/${escapeHtml(opt.key)}.png" alt="${escapeHtml(opt.label)}">`
+        : '<span class="admin-user-avatar" style="width:30px;height:30px;font-size:11px;">AA</span>';
+      return `<button type="button" class="admin-manage-avatar-tile ${isSelected ? 'is-selected' : ''}" data-manage-avatar="${escapeHtml(opt.key || '')}" role="radio" aria-checked="${isSelected ? 'true' : 'false'}">${thumb}<span>${escapeHtml(opt.label)}</span></button>`;
+    }).join('');
+  }
+
+  function openAdminManageUserModal(userId) {
+    const modal = el('admin-manage-user-modal');
+    const users = Array.isArray(state.adminData?.users) ? state.adminData.users : [];
+    const targetUser = users.find(u => u.id === userId);
+    if (!modal || !targetUser) return;
+
+    managedAdminUserId = targetUser.id;
+    managedAdminAvatarKey = targetUser.avatarKey || null;
+    managedDeleteConfirmArmed = false;
+    setAdminManageAlert('');
+
+    if (el('admin-manage-user-title')) el('admin-manage-user-title').textContent = `Manage ${targetUser.displayName || 'User'}`;
+    if (el('admin-manage-user-email')) el('admin-manage-user-email').textContent = targetUser.email || '';
+    if (el('admin-manage-name')) el('admin-manage-name').value = targetUser.displayName || '';
+    if (el('admin-manage-role')) {
+      el('admin-manage-role').value = targetUser.role === 'admin' ? 'admin' : 'agent';
+      el('admin-manage-role').disabled = targetUser.id === state.user?.id;
+    }
+    if (el('admin-manage-new-password')) {
+      el('admin-manage-new-password').value = '';
+      el('admin-manage-new-password').type = 'password';
+    }
+    if (el('admin-manage-toggle-pw')) el('admin-manage-toggle-pw').textContent = 'Show';
+
+    const dangerZone = el('admin-manage-danger-zone');
+    const delBtn = el('admin-manage-delete-user-btn');
+    const isSelf = targetUser.id === state.user?.id;
+    const isTargetAdmin = targetUser.role === 'admin';
+    if (dangerZone) dangerZone.hidden = isSelf || isTargetAdmin;
+    if (delBtn) {
+      delBtn.disabled = isSelf || isTargetAdmin;
+      delBtn.textContent = 'Remove User';
+    }
+
+    const timeoutForm = el('admin-manage-timeout-form');
+    const timeoutStatus = el('admin-manage-timeout-status');
+    const clearTimeoutBtn = el('admin-manage-clear-timeout-btn');
+    if (timeoutForm) timeoutForm.hidden = isSelf || isTargetAdmin;
+    const activeTo = targetUser.timeout && targetUser.timeout.until && new Date(targetUser.timeout.until).getTime() > Date.now()
+      ? targetUser.timeout
+      : null;
+    if (el('admin-manage-timeout-scope')) el('admin-manage-timeout-scope').value = activeTo?.scope || 'chat';
+    if (el('admin-manage-timeout-value')) el('admin-manage-timeout-value').value = String(activeTo?.durationValue || 1);
+    if (el('admin-manage-timeout-unit')) el('admin-manage-timeout-unit').value = activeTo?.durationUnit || 'hour';
+    if (el('admin-manage-timeout-reason')) el('admin-manage-timeout-reason').value = activeTo?.reason || '';
+    if (timeoutStatus) {
+      if (activeTo) {
+        timeoutStatus.textContent = `Active: ${formatTimeoutScopeLabel(activeTo.scope)} (${formatTimeoutRemaining(activeTo.until)} left)`;
+        timeoutStatus.hidden = false;
+      } else {
+        timeoutStatus.textContent = '';
+        timeoutStatus.hidden = true;
+      }
+    }
+    if (clearTimeoutBtn) clearTimeoutBtn.hidden = !activeTo;
+
+    renderAdminManageAvatarGrid();
+    modal.hidden = false;
+    el('admin-manage-name')?.focus?.();
+  }
+
+  function closeAdminManageUserModal() {
+    managedAdminUserId = null;
+    managedDeleteConfirmArmed = false;
+    setAdminManageAlert('');
+    if (el('admin-manage-user-modal')) el('admin-manage-user-modal').hidden = true;
   }
 
   function bindEvents() {
@@ -2516,6 +2743,213 @@
       }
     });
 
+    el('admin-manage-user-close')?.addEventListener('click', closeAdminManageUserModal);
+    el('admin-manage-user-backdrop')?.addEventListener('click', closeAdminManageUserModal);
+
+    el('admin-manage-avatar-grid')?.addEventListener('click', e => {
+      const tile = e.target?.closest?.('[data-manage-avatar]');
+      if (!tile) return;
+      managedAdminAvatarKey = tile.dataset.manageAvatar || null;
+      renderAdminManageAvatarGrid();
+    });
+
+    el('admin-manage-toggle-pw')?.addEventListener('click', () => {
+      const pwInput = el('admin-manage-new-password');
+      if (!pwInput) return;
+      const show = pwInput.type === 'password';
+      pwInput.type = show ? 'text' : 'password';
+      if (el('admin-manage-toggle-pw')) el('admin-manage-toggle-pw').textContent = show ? 'Hide' : 'Show';
+    });
+
+    el('admin-manage-profile-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!managedAdminUserId) return;
+      const displayName = String(el('admin-manage-name')?.value || '').trim();
+      const role = String(el('admin-manage-role')?.value || 'agent');
+      const saveBtn = el('admin-manage-save-profile-btn');
+      if (displayName.length < 2 || displayName.length > 60) {
+        setAdminManageAlert('Display name must be between 2 and 60 characters.', 'error');
+        return;
+      }
+      setAdminManageAlert('');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'admin-edit-user',
+            userId: managedAdminUserId,
+            displayName,
+            role,
+            avatarKey: managedAdminAvatarKey,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminManageAlert(data.error || 'Could not update user profile.', 'error');
+          return;
+        }
+        setAdminManageAlert('User profile updated.', 'success');
+        if (managedAdminUserId === state.user?.id && data.user) {
+          state.user = { ...state.user, ...data.user };
+          saveAuthHint(state.user);
+          syncAuthChrome();
+        }
+        await loadAdminDashboard();
+      } catch {
+        setAdminManageAlert('Network error while saving profile.', 'error');
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Profile Changes'; }
+      }
+    });
+
+    el('admin-manage-password-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!managedAdminUserId) return;
+      const newPassword = String(el('admin-manage-new-password')?.value || '');
+      const btn = el('admin-manage-reset-pw-btn');
+      if (newPassword.length < 8) {
+        setAdminManageAlert('New password must be at least 8 characters.', 'error');
+        return;
+      }
+      setAdminManageAlert('');
+      if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'admin-reset-password',
+            userId: managedAdminUserId,
+            newPassword,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminManageAlert(data.error || 'Could not reset user password.', 'error');
+          return;
+        }
+        if (el('admin-manage-new-password')) el('admin-manage-new-password').value = '';
+        setAdminManageAlert('Password updated successfully.', 'success');
+      } catch {
+        setAdminManageAlert('Network error while updating password.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Change Password'; }
+      }
+    });
+
+    el('admin-manage-timeout-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!managedAdminUserId) return;
+      const scope = el('admin-manage-timeout-scope')?.value || 'chat';
+      const durationValue = Number(el('admin-manage-timeout-value')?.value || 1);
+      const durationUnit = el('admin-manage-timeout-unit')?.value || 'hour';
+      const reason = String(el('admin-manage-timeout-reason')?.value || '').trim();
+      const btn = el('admin-manage-apply-timeout-btn');
+      if (!Number.isFinite(durationValue) || durationValue < 1 || durationValue > 365) {
+        setAdminManageAlert('Duration must be between 1 and 365.', 'error');
+        return;
+      }
+      setAdminManageAlert('');
+      if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'admin-set-timeout',
+            userId: managedAdminUserId,
+            scope,
+            durationValue,
+            durationUnit,
+            reason,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminManageAlert(data.error || 'Could not apply desk timeout.', 'error');
+          return;
+        }
+        setAdminManageAlert(`Timed out from ${formatTimeoutScopeLabel(scope)} for ${formatTimeoutDurationLabel(durationValue, durationUnit)}.`, 'success');
+        await loadAdminDashboard();
+        openAdminManageUserModal(managedAdminUserId);
+      } catch {
+        setAdminManageAlert('Network error while applying timeout.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Apply Timeout'; }
+      }
+    });
+
+    el('admin-manage-clear-timeout-btn')?.addEventListener('click', async () => {
+      if (!managedAdminUserId) return;
+      const btn = el('admin-manage-clear-timeout-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'admin-set-timeout',
+            userId: managedAdminUserId,
+            clear: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminManageAlert(data.error || 'Could not clear timeout.', 'error');
+          return;
+        }
+        setAdminManageAlert('Desk timeout cleared.', 'success');
+        await loadAdminDashboard();
+        openAdminManageUserModal(managedAdminUserId);
+      } catch {
+        setAdminManageAlert('Network error while clearing timeout.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Clear Timeout'; }
+      }
+    });
+
+    el('desk-timeout-close-btn')?.addEventListener('click', closeDeskTimeoutModal);
+    el('desk-timeout-backdrop')?.addEventListener('click', closeDeskTimeoutModal);
+
+    el('admin-manage-delete-user-btn')?.addEventListener('click', async () => {
+      if (!managedAdminUserId) return;
+      const btn = el('admin-manage-delete-user-btn');
+      if (!managedDeleteConfirmArmed) {
+        managedDeleteConfirmArmed = true;
+        if (btn) btn.textContent = 'Confirm Remove';
+        setAdminManageAlert('Click "Confirm Remove" again to permanently delete this user.', 'error');
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Removing...'; }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete-user', userId: managedAdminUserId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          managedDeleteConfirmArmed = false;
+          if (btn) btn.textContent = 'Remove User';
+          setAdminManageAlert(data.error || 'Could not remove user.', 'error');
+          return;
+        }
+        closeAdminManageUserModal();
+        await loadAdminDashboard();
+      } catch {
+        setAdminManageAlert('Network error while removing user.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('click', e => {
         const wrap = el('topbar-account-wrap');
@@ -2526,7 +2960,9 @@
       });
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
-          if (state.phoneTourOpen) {
+          if (managedAdminUserId) {
+            closeAdminManageUserModal();
+          } else if (state.phoneTourOpen) {
             closePhoneDeskTour({ dismissForever: false });
           } else if (state.deskChooserOpen) {
             closeDeskChooserModal();
@@ -2805,6 +3241,9 @@
     isPrivateSection,
     isAdminSection,
     canAccessSection,
+    getActiveDeskTimeout,
+    openDeskTimeoutModal,
+    closeDeskTimeoutModal,
     setPendingRoute,
     consumePendingRoute,
     clearPendingRoute,

@@ -10935,6 +10935,7 @@ function renderBrandCards() {
       if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(`Copied ${brand} Mailing Address`);
       }
+      globalThis.JPUsage?.trackCopy('brand-directory', `${brand}:address:${addr}`);
     });
   });
 
@@ -10957,6 +10958,7 @@ function renderBrandCards() {
       if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(`Copied ${brand} ${dept}: ${phone}`);
       }
+      globalThis.JPUsage?.trackCopy('brand-directory', `${brand}:${dept}:${phone}`);
       if (dept === 'Customer Service' && $('pay-brand')) {
         $('pay-brand').value = brand;
         $('pay-phone').value = phone;
@@ -11269,6 +11271,7 @@ function renderBankCsDirectory() {
       try { await navigator.clipboard.writeText(item.phone); } catch { }
       copyBtn.textContent = 'Copied!';
       if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied ${item.name}: ${item.phone}`);
+      globalThis.JPUsage?.trackCopy('bank-directory', `${item.name}:${item.phone}`);
       setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
     });
     bottom.appendChild(phoneEl);
@@ -11703,6 +11706,7 @@ updatePayroll(true);
 
   const authSeen = new Map();
   const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
+  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory']);
 
   async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
     if (!available || !globalThis.JPAuth?.trackEvent) return;
@@ -11720,7 +11724,11 @@ updatePayroll(true);
     authSeen.set(dedupeKey, now);
     if (authSeen.size > 200) authSeen.delete(authSeen.keys().next().value);
 
-    const desk = PHONE_TRACK_TOOLS.has(toolKey) ? 'phone' : 'chat';
+    const desk = PHONE_TRACK_TOOLS.has(toolKey)
+      ? 'phone'
+      : BANK_TRACK_TOOLS.has(toolKey)
+        ? 'bank'
+        : 'chat';
     globalThis.JPAuth.trackEvent({
       eventType,
       desk,
@@ -12962,6 +12970,17 @@ function routeTo(desk, section, pushHash = true) {
     }
     auth.showAccessNotice?.('Admin Control Center is restricted to the workspace administrator.');
     return routeTo(currentDesk, 'home', pushHash);
+  }
+
+  const activeDeskTimeout = auth?.getActiveDeskTimeout?.(desk, section);
+  if (activeDeskTimeout) {
+    auth.openDeskTimeoutModal?.(activeDeskTimeout, activeDeskTimeout.targetDesk || desk);
+    if (!pushHash) {
+      if (activeDeskTimeout.scope === 'chat') return routeTo('phone', 'notes', false);
+      if (activeDeskTimeout.scope === 'phone') return routeTo('chat', 'payoff', false);
+      return routeTo('chat', 'brands', false);
+    }
+    return;
   }
 
   if ($('desk-brands-btn')) {
@@ -16825,6 +16844,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const val = $('bank-result-routingNumber')?.textContent?.trim();
     if (!val) return;
     try { await navigator.clipboard.writeText(val); } catch { }
+    globalThis.JPUsage?.trackCopy('bank-lookup', `copy-rn:${val}`);
     $('bank-copy-rn-btn').textContent = 'Copied!';
     setTimeout(() => { if ($('bank-copy-rn-btn')) $('bank-copy-rn-btn').textContent = 'Copy Routing #'; }, 1400);
   });
@@ -16833,6 +16853,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const val = $('bank-result-customerService')?.textContent?.trim();
     if (!val || val === 'Not listed') return;
     try { await navigator.clipboard.writeText(val); } catch { }
+    globalThis.JPUsage?.trackCopy('bank-lookup', `copy-cs:${val}`);
     $('bank-copy-cs-btn').textContent = 'Copied!';
     setTimeout(() => { if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').textContent = 'Copy CS #'; }, 1400);
   });
@@ -16902,6 +16923,7 @@ if (typeof module !== 'undefined' && module.exports) {
         if (status) status.textContent = `${bankName} (${b.routingNumber}) · Customer Service: ${csPhone}`;
         if (resultEl) resultEl.hidden = false;
         pushRecentLookup(b.routingNumber || validation.routingNumber, bankName);
+        globalThis.JPUsage?.trackCopy('bank-lookup', `lookup:${b.routingNumber || validation.routingNumber}:${bankName}`);
       } else {
         if ($('bank-state-title')) $('bank-state-title').textContent = res.status === 404 ? 'No Matching Bank Found' : 'Lookup Unavailable';
         if (status) status.textContent = data.error || 'Routing number not found in directory.';
