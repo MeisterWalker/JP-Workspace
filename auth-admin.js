@@ -492,6 +492,82 @@
     if (el('desk-timeout-modal')) el('desk-timeout-modal').hidden = true;
   }
 
+  function enforceActiveDeskTimeoutOnCurrentView({ openModal = true } = {}) {
+    const router = globalThis.JPWorkspaceRouter;
+    const currentDesk = router?.getCurrentDesk?.() || 'chat';
+    const currentSection = router?.getCurrentSection?.() || '';
+    const blocked = getActiveDeskTimeout(currentDesk, currentSection);
+    if (!blocked) return false;
+
+    if (blocked.scope === 'chat') {
+      router?.routeTo?.('phone', 'notes', true);
+    } else if (blocked.scope === 'phone') {
+      router?.routeTo?.('chat', 'payoff', true);
+    } else {
+      router?.routeTo?.('chat', 'brands', true);
+    }
+    if (openModal) {
+      openDeskTimeoutModal(blocked, blocked.targetDesk || currentDesk);
+    }
+    return true;
+  }
+
+  let liveAccessSyncTimer = null;
+  let liveAccessSyncInFlight = false;
+
+  async function syncLiveAccessState() {
+    if (liveAccessSyncInFlight) return false;
+    if (!state.authenticated || isAdmin() || !state.configured || typeof globalThis.fetch !== 'function') return false;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+    liveAccessSyncInFlight = true;
+    try {
+      const res = await globalThis.fetch('/api/auth', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (!data) return false;
+      if (!data.authenticated || !data.user) {
+        state.authenticated = false;
+        state.user = null;
+        clearAuthHint();
+        stopLiveAccessSync();
+        syncLockAndTopbarUI();
+        syncAuthViewShell();
+        globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'login', true);
+        showAccessNotice('Your account access was updated by an administrator. Please sign in again.');
+        return true;
+      }
+      state.user = { ...state.user, ...data.user };
+      saveAuthHint(state.user);
+      return enforceActiveDeskTimeoutOnCurrentView({ openModal: true });
+    } catch {
+      return false;
+    } finally {
+      liveAccessSyncInFlight = false;
+    }
+  }
+
+  function startLiveAccessSync() {
+    if (liveAccessSyncTimer || !state.authenticated || isAdmin() || !state.configured) return;
+    if (typeof setInterval !== 'function') return;
+    liveAccessSyncTimer = setInterval(() => {
+      syncLiveAccessState();
+    }, 15000);
+    if (typeof liveAccessSyncTimer?.unref === 'function') {
+      liveAccessSyncTimer.unref();
+    }
+  }
+
+  function stopLiveAccessSync() {
+    if (liveAccessSyncTimer) {
+      clearInterval(liveAccessSyncTimer);
+      liveAccessSyncTimer = null;
+    }
+  }
+
   function canAccessSection(section) {
     if (!isAuthEnforced()) return true;
     if (PUBLIC_SECTIONS.has(section)) return true;
@@ -1298,6 +1374,8 @@
       } else if (currentSection === 'admin' && !isAdmin()) {
         router?.routeTo?.('chat', 'home', false);
       }
+      enforceActiveDeskTimeoutOnCurrentView({ openModal: true });
+      startLiveAccessSync();
     } else if (isAuthEnforced()) {
       if (isPrivateSection(currentSection) || isAdminSection(currentSection)) {
         const currentDesk = router?.getCurrentDesk?.() || 'chat';
@@ -1361,6 +1439,7 @@
         ? pending
         : { desk: 'chat', section: 'payoff' };
       globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
+      startLiveAccessSync();
       openDeskChooserModal();
     } catch {
       setAuthAlert('Network error while signing in. Please try again.');
@@ -1474,6 +1553,8 @@
   }
 
   async function logout() {
+    stopLiveAccessSync();
+    closeDeskTimeoutModal();
     closeAccountPopover();
     closeAvatarPickerModal({ restoreFocus: false });
     closeDeskChooserModal();
@@ -2917,6 +2998,14 @@
     el('desk-timeout-close-btn')?.addEventListener('click', closeDeskTimeoutModal);
     el('desk-timeout-backdrop')?.addEventListener('click', closeDeskTimeoutModal);
 
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          syncLiveAccessState();
+        }
+      });
+    }
+
     el('admin-manage-delete-user-btn')?.addEventListener('click', async () => {
       if (!managedAdminUserId) return;
       const btn = el('admin-manage-delete-user-btn');
@@ -3244,6 +3333,8 @@
     getActiveDeskTimeout,
     openDeskTimeoutModal,
     closeDeskTimeoutModal,
+    enforceActiveDeskTimeoutOnCurrentView,
+    syncLiveAccessState,
     setPendingRoute,
     consumePendingRoute,
     clearPendingRoute,

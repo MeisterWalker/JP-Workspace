@@ -2288,7 +2288,39 @@ test('POST /api/admin admin-set-timeout sets/clears desk timeouts and user guard
   assert.match(els['desk-timeout-headline'].textContent, /timed out from Chat Desk for 2 days/i);
   assert.match(els['desk-timeout-reason'].textContent, /Coaching hold/);
 
-  // 4) Clear timeout succeeds
+  // 4) Live mid-session eviction: user already inside Phone Desk gets kicked out immediately when Phone timeout is applied
+  let evictedRoute = null;
+  ctx.JPWorkspaceRouter = {
+    getCurrentDesk: () => 'phone',
+    getCurrentSection: () => 'notes',
+    routeTo: (d, s) => { evictedRoute = { desk: d, section: s }; },
+  };
+  ctx.fetch = async () => makeResponse(200, {
+    configured: true,
+    authenticated: true,
+    user: {
+      id: agentId,
+      email: 'agent@example.com',
+      displayName: 'Agent One',
+      role: 'agent',
+      status: 'active',
+      timeout: {
+        scope: 'phone',
+        until: new Date(Date.now() + 3600 * 1000).toISOString(),
+        durationValue: 1,
+        durationUnit: 'hour',
+        reason: 'Live eviction test',
+      },
+    },
+  });
+  els['desk-timeout-modal'].hidden = true;
+  const evicted = await authApi.syncLiveAccessState();
+  assert.equal(evicted, true);
+  assert.deepEqual(evictedRoute, { desk: 'chat', section: 'payoff' });
+  assert.equal(els['desk-timeout-modal'].hidden, false);
+  assert.match(els['desk-timeout-headline'].textContent, /timed out from Phone Desk for 1 hour/i);
+
+  // 5) Clear timeout succeeds
   const clearRes = makeMockRes();
   await handler(makeReq({
     method: 'POST',
