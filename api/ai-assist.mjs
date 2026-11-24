@@ -6,9 +6,20 @@ import {
 } from './_supabase.mjs';
 
 const DEFAULT_BASE_URL = 'https://api.raunai.com/v1';
-const DEFAULT_MODEL = 'gpt-4.1-nano';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
 const DEFAULT_REASONING_EFFORT = 'none';
 const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic']);
+const ALLOWED_GRAMMAR_MODELS = new Set([
+  'claude-haiku-5-5',
+  'claude-haiku-4-5-20251001',
+  'glm-5.3-flash',
+  'deepseek-v4.1-flash',
+  'az-gpt-6-luna',
+  'gpt-5.6-luna',
+  'gpt-6-luna',
+  'grok-4.6',
+  'claude-sonnet-5-5',
+]);
 
 function supportsReasoningEffort(modelName) {
   return /(?:^|\/)(?:gpt-[56]|o[134])/i.test(String(modelName || '').trim());
@@ -186,6 +197,8 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       const mode = ALLOWED_MODES.has(String(body?.mode || '').toLowerCase())
         ? String(body.mode).toLowerCase()
         : 'grammar';
+      const requestedModel = String(body?.model || '').trim();
+      const grammarModel = ALLOWED_GRAMMAR_MODELS.has(requestedModel) ? requestedModel : model;
       const wantStream = body?.stream === true;
       if (rawText.length > 3000) {
         return sendJson(res, 400, { error: 'Message is too long (max 3,000 characters).' });
@@ -197,7 +210,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       const safeText = redactSensitivePii(rawText);
       const maxTokens = Math.min(450, Math.max(80, Math.ceil(safeText.length / 2) + 40));
       const payload = {
-        model,
+        model: grammarModel,
         temperature: 0.1,
         max_tokens: maxTokens,
         messages: [
@@ -205,7 +218,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           { role: 'user', content: safeText },
         ],
       };
-      if (supportsReasoningEffort(model)) {
+      if (supportsReasoningEffort(grammarModel)) {
         payload.reasoning_effort = reasoningEffort;
       }
 
@@ -253,7 +266,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
                 }
               }
             }
-            res.write(`data: ${JSON.stringify({ done: true, model })}\n\n`);
+            res.write(`data: ${JSON.stringify({ done: true, model: grammarModel })}\n\n`);
             return res.end();
           }
 
@@ -263,7 +276,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           return sendJson(res, 200, {
             corrected,
             changes,
-            model,
+            model: grammarModel,
             fallback: false,
           });
         } catch {
@@ -285,7 +298,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 200, {
           corrected,
           changes,
-          model,
+          model: grammarModel,
           fallback: false,
         });
       } catch {

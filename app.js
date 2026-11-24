@@ -17842,6 +17842,7 @@ if (typeof module !== 'undefined' && module.exports) {
   const grammarResultCache = new Map();
   let grammarAbortCtrl = null;
   const gLatencyPill = $('grammar-latency-pill');
+  const gModelSelect = $('grammar-model-select');
   let grammarTimerId = null;
   let grammarStartedAt = 0;
 
@@ -17972,7 +17973,8 @@ if (typeof module !== 'undefined' && module.exports) {
     const text = String(gInput?.value || '').trim();
     if (!text) return;
     const { clean: safeText, maskedCount } = redactPiiClientSide(text);
-    const cacheKey = `${activeGrammarMode}::${safeText}`;
+    const selectedModel = String(gModelSelect?.value || '').trim();
+    const cacheKey = `${selectedModel || 'default'}::${activeGrammarMode}::${safeText}`;
     setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before checking.` : '');
 
     if (grammarResultCache.has(cacheKey)) {
@@ -18000,7 +18002,13 @@ if (typeof module !== 'undefined' && module.exports) {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         signal: myCtrl?.signal,
-        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text: safeText, stream: true }),
+        body: JSON.stringify({
+          action: 'grammar',
+          mode: activeGrammarMode,
+          text: safeText,
+          stream: true,
+          ...(selectedModel ? { model: selectedModel } : {}),
+        }),
       });
 
       const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
