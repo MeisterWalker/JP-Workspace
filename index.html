@@ -2694,58 +2694,46 @@
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="pay-method">
-                <span>Payment Method</span>
-                <span class="req-star">*</span>
-              </label>
-              <select id="pay-method" class="config-select">
-                <option value="">Select payment method</option>
-                <option value="ACH">ACH</option>
-                <option value="Debit Card">Debit Card</option>
-                <option value="Credit Card">Credit Card</option>
-                <option value="Direct Deposit">Direct Deposit</option>
-                <option value="Wire / Money Transfer">Wire / Money Transfer</option>
-                <option value="Cashier's Check">Cashier's Check</option>
-                <option value="Money Order">Money Order</option>
-                <option value="MoneyGram">MoneyGram</option>
-              </select>
-              <span class="field-hint-text">Used in EpicLoan notation (opening Debit Card shows extra checks below).</span>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pay-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pay-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="Cashier's Check">Cashier's Check</option>
+                  <option value="Money Order">Money Order</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+                <span class="field-hint-text">Used in EpicLoan notation (Debit Card expands checks below).</span>
+              </div>
+
+              <div class="form-group epic-ach-red-group">
+                <label for="pay-epicamount" class="epic-ach-red-label">
+                  <span>Epic's ACH Date</span>
+                  <span class="diff-badge" id="pay-diff-badge">$0.00</span>
+                </label>
+                <input id="pay-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <div class="epic-ach-inline-meta">
+                  <span id="pay-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
+                  <button id="pay-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
+                </div>
+              </div>
             </div>
 
-            <!-- Collapsible Optional Drawer: EpicLoan Processing Amount Difference -->
-            <details id="pay-diff-drawer" class="chat-optional-drawer">
+            <details id="pay-diff-drawer" class="chat-optional-drawer" hidden>
               <summary class="chat-drawer-summary">
                 <span class="chat-drawer-title">Optional: Processing Amount Difference</span>
                 <span class="chat-drawer-pill" id="pay-diff-drawer-pill">$0.00 (Match)</span>
               </summary>
-              <div class="chat-drawer-body">
-                <div class="form-group">
-                  <label for="pay-epicamount">
-                    <span>EpicLoan Processing Amount ($)</span>
-                    <span class="field-optional">Optional</span>
-                  </label>
-                  <input id="pay-epicamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-                  <span class="field-hint-text">Enter only if EpicLoan shows a different payoff figure.</span>
-                </div>
-
-                <!-- Difference Calculator Callout -->
-                <div class="diff-calc-card" id="pay-diff-calc-box">
-                  <div class="diff-calc-header">
-                    <div class="diff-calc-title">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-                      <span class="diff-calc-label">Processing Amount Difference</span>
-                    </div>
-                    <span class="diff-badge" id="pay-diff-badge">$0.00</span>
-                  </div>
-                  <div class="diff-calc-detail">
-                    <span id="pay-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
-                    <div class="diff-calc-actions">
-                      <span id="pay-diff-calc-note" class="diff-calc-status">Amounts match</span>
-                      <button id="pay-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
-                    </div>
-                  </div>
-                </div>
+              <div class="diff-calc-card" id="pay-diff-calc-box">
+                <span id="pay-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
               </div>
             </details>
 
@@ -4287,58 +4275,46 @@
               <input id="pp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
             </div>
 
-            <div class="form-group">
-              <label for="pp-method">
-                <span>Payment Method</span>
-                <span class="req-star">*</span>
-              </label>
-              <select id="pp-method" class="config-select">
-                <option value="">Select payment method</option>
-                <option value="ACH">ACH</option>
-                <option value="Debit Card">Debit Card</option>
-                <option value="Credit Card">Credit Card</option>
-                <option value="Direct Deposit">Direct Deposit</option>
-                <option value="Wire / Money Transfer">Wire / Money Transfer</option>
-                <option value="Cashier's Check">Cashier's Check</option>
-                <option value="Money Order">Money Order</option>
-                <option value="MoneyGram">MoneyGram</option>
-              </select>
-              <span class="field-hint-text">Used in EpicLoan notation (Debit Card expands extra checks below).</span>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pp-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pp-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="Cashier's Check">Cashier's Check</option>
+                  <option value="Money Order">Money Order</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+                <span class="field-hint-text">Used in EpicLoan notation (Debit Card expands checks below).</span>
+              </div>
+
+              <div class="form-group epic-ach-red-group">
+                <label for="pp-epicamount" class="epic-ach-red-label">
+                  <span>Epic's ACH Date</span>
+                  <span class="diff-badge" id="pp-diff-badge">$0.00</span>
+                </label>
+                <input id="pp-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <div class="epic-ach-inline-meta">
+                  <span id="pp-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
+                  <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
+                </div>
+              </div>
             </div>
 
-            <!-- Collapsible Optional Drawer: Processing Amount Difference -->
-            <details id="pp-diff-drawer" class="chat-optional-drawer">
+            <details id="pp-diff-drawer" class="chat-optional-drawer" hidden>
               <summary class="chat-drawer-summary">
                 <span class="chat-drawer-title">Optional: Processing Amount Difference</span>
                 <span class="chat-drawer-pill" id="pp-diff-drawer-pill">$0.00 (Match)</span>
               </summary>
-              <div class="chat-drawer-body">
-                <div class="form-group">
-                  <label for="pp-epicamount">
-                    <span>EpicLoan Processing Amount ($)</span>
-                    <span class="field-optional">Optional</span>
-                  </label>
-                  <input id="pp-epicamount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-                  <span class="field-hint-text">Enter only if EpicLoan shows a different payoff figure.</span>
-                </div>
-
-                <!-- Difference Calculator Callout -->
-                <div class="diff-calc-card" id="pp-diff-calc-box">
-                  <div class="diff-calc-header">
-                    <div class="diff-calc-title">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-                      <span class="diff-calc-label">Processing Amount Difference</span>
-                    </div>
-                    <span class="diff-badge" id="pp-diff-badge">$0.00</span>
-                  </div>
-                  <div class="diff-calc-detail">
-                    <span id="pp-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
-                    <div class="diff-calc-actions">
-                      <span id="pp-diff-calc-note" class="diff-calc-status">Amounts match</span>
-                      <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
-                    </div>
-                  </div>
-                </div>
+              <div class="diff-calc-card" id="pp-diff-calc-box">
+                <span id="pp-diff-calc-formula">EpicLoan ($0.00) − Today's PIF ($0.00)</span>
               </div>
             </details>
 

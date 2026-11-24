@@ -13156,3 +13156,121 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 :root.jp-prepaint-hide-home #homeview {
   display: none !important;
 }
+
+/* ==========================================================================
+   Chat Desk Compact Studio Revamp (Reversible Override Layer)
+   ========================================================================== */
+#chat-session-bar {
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+
+#chat-session-bar .chat-session-tab {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+#payoffview .payoff-top-controls,
+#payoffview > header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+#payoffview .chat-canned-bar {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+
+#payoffview .chat-canned-head-row {
+  gap: 8px;
+  align-items: center;
+}
+
+#payoffview #payoff-brand-toolbar {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: 8px 0 0;
+  margin: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+
+#payoffview #chat-workflow-strip {
+  display: none;
+}
+
+#payoffview .prompter-grid {
+  gap: 14px;
+  align-items: start;
+}
+
+#payoffview .prompter-grid .card-header {
+  padding: 10px 14px;
+}
+
+#payoffview .prompter-grid .card-body {
+  padding: 12px 14px;
+}
+
+#payoffview .prompter-grid .form-group {
+  margin-bottom: 10px;
+}
+
+#payoffview .prompter-grid .field-hint-text {
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+@media (min-width: 980px) {
+  #payoffview .prompter-right-stack {
+    position: sticky;
+    top: 14px;
+    align-self: start;
+  }
+}
+
+#payoffview .chat-note-panel:has(.output-blocker-banner:not([hidden])) .chat-structured-preview {
+  display: none;
+}
+
+#payoffview .chat-output-bar {
+  margin-bottom: 8px;
+}
+
+.epic-ach-red-label {
+  color: #ef4444 !important;
+  font-weight: 700 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.epic-ach-red-input {
+  border-color: rgba(239, 68, 68, 0.55) !important;
+}
+
+.epic-ach-red-input:focus {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18) !important;
+}
+
+.epic-ach-inline-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
