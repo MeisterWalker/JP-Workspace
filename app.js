@@ -17505,19 +17505,179 @@ if (typeof module !== 'undefined' && module.exports) {
 
 // --- AI GRAMMAR CHECKER & FIVE9 CHAT AUTO-SUMMARY (RAUNAI) ---
 (() => {
+  function redactPiiClientSide(text, customerName = '') {
+    let clean = String(text || '');
+    let maskedCount = 0;
+    const bump = (re, token) => {
+      clean = clean.replace(re, () => { maskedCount += 1; return token; });
+    };
+    bump(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]');
+    bump(/(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]');
+    bump(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL]');
+    bump(/\b\d(?:[ -]?\d){8,18}\b/g, '[ACCOUNT_NUM]');
+    const trimmedName = String(customerName || '').trim();
+    if (trimmedName.length >= 3 && !/^customer$/i.test(trimmedName)) {
+      const escaped = trimmedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      clean = clean.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), 'Customer');
+    }
+    return { clean, maskedCount };
+  }
+
+  function countWords(text) {
+    const t = String(text || '').trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+
+  function buildWordDiffHtml(beforeText, afterText) {
+    const a = String(beforeText || '').trim().split(/\s+/).filter(Boolean);
+    const b = String(afterText || '').trim().split(/\s+/).filter(Boolean);
+    if (!a.length || !b.length || a.length * b.length > 40000) {
+      return escapeHtml(afterText || '');
+    }
+    const m = a.length;
+    const n = b.length;
+    const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const parts = [];
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        parts.push(escapeHtml(b[j]));
+        i++; j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        parts.push(`<del class="grammar-diff-del">${escapeHtml(a[i])}</del>`);
+        i++;
+      } else {
+        parts.push(`<ins class="grammar-diff-ins">${escapeHtml(b[j])}</ins>`);
+        j++;
+      }
+    }
+    while (i < m) parts.push(`<del class="grammar-diff-del">${escapeHtml(a[i++])}</del>`);
+    while (j < n) parts.push(`<ins class="grammar-diff-ins">${escapeHtml(b[j++])}</ins>`);
+    return parts.join(' ');
+  }
+
   // 1) Grammar Checker Controller
   let activeGrammarMode = 'grammar';
+  let showGrammarDiff = true;
+  let lastCheckedSource = '';
   const gInput = $('grammar-input');
   const gOutput = $('grammar-output');
+  const gDiffView = $('grammar-diff-view');
+  const gDiffToggle = $('grammar-diff-toggle');
   const gCheckBtn = $('grammar-check-btn');
   const gClearBtn = $('grammar-clear-btn');
+  const gPasteBtn = $('grammar-paste-btn');
   const gCopyBtn = $('grammar-copy-btn');
   const gReplaceBtn = $('grammar-use-draft-btn');
   const gCharCount = $('grammar-char-count');
+  const gOutCount = $('grammar-out-count');
+  const gPiiPill = $('grammar-pii-pill');
   const gAlert = $('grammar-alert');
   const gChangesBox = $('grammar-changes-box');
   const gChangesList = $('grammar-changes-list');
-  const gModelBadge = $('grammar-model-badge');
+  const gGuestLock = $('grammar-guest-lock');
+  const gGuestSigninBtn = $('grammar-guest-signin-btn');
+  const gOutputStage = $('grammar-output-stage');
+
+  const SHOWCASE_SLIDES = [
+    {
+      pill: 'Fix Grammar',
+      before: 'ur payment was process yesterday',
+      after: 'Your payment was processed yesterday.',
+    },
+    {
+      pill: 'Polite & Professional',
+      before: 'we need u to send the doc asap so we can check',
+      after: 'Please send the document at your earliest convenience so we can review your account.',
+    },
+    {
+      pill: 'Shorter & Clearer',
+      before: 'I am writing this message to let you know that your payoff quote is ready today',
+      after: 'Your payoff quote is ready today.',
+    },
+    {
+      pill: 'Warm & Empathetic',
+      before: 'we cant skip ur payment right now sorry',
+      after: 'I understand how stressful that can be. Let us review the best available options for your account.',
+    },
+  ];
+  let showcaseIdx = 0;
+  let showcaseTimer = null;
+
+  function renderShowcaseSlide(idx) {
+    const stage = $('grammar-showcase-stage');
+    const pillEl = $('grammar-showcase-pill');
+    const beforeEl = $('grammar-showcase-before');
+    const afterEl = $('grammar-showcase-after');
+    if (!stage || !pillEl || !beforeEl || !afterEl) return;
+    const slide = SHOWCASE_SLIDES[idx % SHOWCASE_SLIDES.length];
+    stage.classList?.add?.('is-transitioning');
+    setTimeout(() => {
+      pillEl.textContent = slide.pill;
+      beforeEl.textContent = slide.before;
+      afterEl.textContent = slide.after;
+      document.querySelectorAll?.('#grammar-showcase-dots .grammar-showcase-dot')?.forEach((dot, i) => {
+        dot.classList?.toggle?.('active', i === (idx % SHOWCASE_SLIDES.length));
+      });
+      stage.classList?.remove?.('is-transitioning');
+    }, 260);
+  }
+
+  if (typeof setInterval === 'function' && $('grammar-showcase-stage')) {
+    showcaseTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if ($('grammarview')?.hidden) return;
+      showcaseIdx = (showcaseIdx + 1) % SHOWCASE_SLIDES.length;
+      renderShowcaseSlide(showcaseIdx);
+    }, 4200);
+    if (typeof showcaseTimer?.unref === 'function') showcaseTimer.unref();
+  }
+
+  function isGrammarUnlocked() {
+    const auth = globalThis.JPAuth;
+    if (!auth) return true;
+    const enforced = typeof auth.isAuthEnforced === 'function' ? auth.isAuthEnforced() : true;
+    if (!enforced) return true;
+    return Boolean(auth.isAuthenticated?.());
+  }
+
+  function syncGrammarAuthLock() {
+    const unlocked = isGrammarUnlocked();
+    if (gGuestLock) gGuestLock.hidden = unlocked;
+    if (gInput) {
+      gInput.disabled = !unlocked;
+      gInput.readOnly = !unlocked;
+      if (!unlocked) {
+        gInput.value = '';
+        gInput.placeholder = 'Sign in with your registered account to type, paste, and polish messages...';
+      } else {
+        gInput.placeholder = 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
+      }
+    }
+    if (gOutput) {
+      gOutput.disabled = !unlocked;
+      gOutput.readOnly = !unlocked;
+    }
+    if (gPasteBtn) gPasteBtn.disabled = !unlocked;
+    syncGrammarButtons();
+  }
+
+  gGuestSigninBtn?.addEventListener('click', () => {
+    globalThis.JPAuth?.setPendingRoute?.('chat', 'grammar', 'Sign in to unlock the Grammar & Writing Studio.');
+    routeTo(currentDesk, 'login');
+  });
+
+  globalThis.JPGrammarStudio = {
+    syncAuthLock: syncGrammarAuthLock,
+  };
 
   function setGrammarAlert(msg = '', tone = '') {
     if (!gAlert) return;
@@ -17528,14 +17688,37 @@ if (typeof module !== 'undefined' && module.exports) {
     if (tone === 'success') gAlert.classList?.add?.('is-success');
   }
 
+  function syncDiffDisplay() {
+    const outVal = String(gOutput?.value || '').trim();
+    const canDiff = Boolean(showGrammarDiff && outVal && lastCheckedSource);
+    if (gDiffView) {
+      gDiffView.hidden = !canDiff;
+      if (canDiff) gDiffView.innerHTML = buildWordDiffHtml(lastCheckedSource, outVal);
+    }
+    if (gOutput) gOutput.hidden = canDiff;
+    if (gDiffToggle) {
+      gDiffToggle.classList?.toggle?.('active', showGrammarDiff);
+      gDiffToggle.setAttribute?.('aria-pressed', showGrammarDiff ? 'true' : 'false');
+    }
+  }
+
   function syncGrammarButtons() {
-    const hasInput = Boolean(String(gInput?.value || '').trim());
-    const hasOutput = Boolean(String(gOutput?.value || '').trim());
+    const unlocked = isGrammarUnlocked();
+    const rawIn = String(gInput?.value || '');
+    const rawOut = String(gOutput?.value || '');
+    const hasInput = unlocked && Boolean(rawIn.trim());
+    const hasOutput = unlocked && Boolean(rawOut.trim());
     if (gCheckBtn) gCheckBtn.disabled = !hasInput;
-    if (gClearBtn) gClearBtn.disabled = !gInput?.value && !gOutput?.value;
+    if (gClearBtn) gClearBtn.disabled = !unlocked || (!rawIn && !rawOut);
+    if (gPasteBtn) gPasteBtn.disabled = !unlocked;
     if (gCopyBtn) gCopyBtn.disabled = !hasOutput;
     if (gReplaceBtn) gReplaceBtn.disabled = !hasOutput;
-    if (gCharCount) gCharCount.textContent = `${String(gInput?.value || '').length} / 3000`;
+    if (gCharCount) gCharCount.textContent = `${countWords(rawIn)} words \u00b7 ${rawIn.length} / 3000 chars`;
+    if (gOutCount) gOutCount.textContent = `${countWords(rawOut)} words`;
+    if (gPiiPill) {
+      const check = redactPiiClientSide(rawIn);
+      gPiiPill.hidden = !unlocked || check.maskedCount === 0;
+    }
   }
 
   $('grammar-modes-bar')?.addEventListener('click', e => {
@@ -17549,15 +17732,53 @@ if (typeof module !== 'undefined' && module.exports) {
     });
   });
 
-  gInput?.addEventListener('input', syncGrammarButtons);
+  gDiffToggle?.addEventListener('click', () => {
+    showGrammarDiff = !showGrammarDiff;
+    syncDiffDisplay();
+  });
+
+  gDiffView?.addEventListener('click', () => {
+    showGrammarDiff = false;
+    syncDiffDisplay();
+    gOutput?.focus?.();
+  });
+
+  gPasteBtn?.addEventListener('click', async () => {
+    if (!isGrammarUnlocked()) return;
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && gInput) {
+        gInput.value = clip.slice(0, 3000);
+        syncGrammarButtons();
+        gInput.focus?.();
+      }
+    } catch {
+      gInput?.focus?.();
+    }
+  });
+
+  gInput?.addEventListener('input', () => {
+    if (!isGrammarUnlocked() && gInput) {
+      gInput.value = '';
+      return;
+    }
+    syncGrammarButtons();
+  });
+  gInput?.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !gCheckBtn?.disabled) {
+      e.preventDefault();
+      gCheckBtn?.click?.();
+    }
+  });
   gOutput?.addEventListener('input', syncGrammarButtons);
 
   gClearBtn?.addEventListener('click', () => {
+    lastCheckedSource = '';
     if (gInput) gInput.value = '';
     if (gOutput) gOutput.value = '';
     if (gChangesBox) gChangesBox.hidden = true;
-    if (gModelBadge) gModelBadge.hidden = true;
     setGrammarAlert('');
+    syncDiffDisplay();
     syncGrammarButtons();
     gInput?.focus?.();
   });
@@ -17565,8 +17786,10 @@ if (typeof module !== 'undefined' && module.exports) {
   gReplaceBtn?.addEventListener('click', () => {
     if (!gInput || !gOutput || !gOutput.value.trim()) return;
     gInput.value = gOutput.value;
+    lastCheckedSource = '';
+    syncDiffDisplay();
     syncGrammarButtons();
-    if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Replaced draft with polished text.');
+    if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Applied polished text to draft.');
   });
 
   gCopyBtn?.addEventListener('click', async () => {
@@ -17579,47 +17802,54 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   gCheckBtn?.addEventListener('click', async () => {
-    const text = String(gInput?.value || '').trim();
-    if (!text) return;
-    if (!globalThis.JPAuth?.isAuthenticated?.()) {
-      setGrammarAlert('Please sign in to use the AI Grammar Checker.', 'error');
+    if (!isGrammarUnlocked()) {
+      setGrammarAlert('Please sign in with a registered account to use the Grammar Checker.', 'error');
       return;
     }
-    setGrammarAlert('');
+    const text = String(gInput?.value || '').trim();
+    if (!text) return;
+    const { clean: safeText, maskedCount } = redactPiiClientSide(text);
+    setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before checking.` : '');
     gCheckBtn.disabled = true;
     gCheckBtn.textContent = 'Checking...';
+    gOutputStage?.classList?.add?.('is-checking');
     try {
       const res = await globalThis.fetch('/api/ai-assist', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text }),
+        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text: safeText }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setGrammarAlert(data.error || 'Could not check grammar right now.', 'error');
         return;
       }
-      if (gOutput) gOutput.value = data.corrected || text;
-      if (gModelBadge && data.model) {
-        gModelBadge.textContent = data.model;
-        gModelBadge.hidden = false;
+      lastCheckedSource = safeText;
+      if (gOutput) gOutput.value = data.corrected || safeText;
+      syncDiffDisplay();
+      if (gDiffView) {
+        gDiffView.classList?.remove?.('is-reveal');
+        void gDiffView.offsetWidth;
+        gDiffView.classList?.add?.('is-reveal');
       }
       if (gChangesBox && gChangesList) {
         const list = Array.isArray(data.changes) ? data.changes : [];
         gChangesList.innerHTML = list.map(c => `<li>${escapeHtml(c)}</li>`).join('');
         gChangesBox.hidden = list.length === 0;
       }
-      globalThis.JPUsage?.trackCopy('grammar-checker', data.corrected || text);
+      globalThis.JPUsage?.trackCopy('grammar-checker', data.corrected || safeText);
     } catch {
       setGrammarAlert('Network error while checking grammar.', 'error');
     } finally {
+      gOutputStage?.classList?.remove?.('is-checking');
       gCheckBtn.textContent = 'Check & Polish';
       syncGrammarButtons();
     }
   });
 
-  syncGrammarButtons();
+  syncDiffDisplay();
+  syncGrammarAuthLock();
 
   // 2) Five9 Chat Formatter AI Auto-Summary Controller
   const fmtSummaryBtn = $('fmt-summary-btn');
@@ -17627,7 +17857,6 @@ if (typeof module !== 'undefined' && module.exports) {
   const fmtSummaryOutput = $('fmt-summary-output');
   const fmtSummaryCopyBtn = $('fmt-summary-copy-btn');
   const fmtSummaryCloseBtn = $('fmt-summary-close-btn');
-  const fmtSummaryBadge = $('fmt-summary-badge');
 
   function syncFmtSummaryBtn() {
     if (!fmtSummaryBtn) return;
@@ -17660,6 +17889,8 @@ if (typeof module !== 'undefined' && module.exports) {
   fmtSummaryBtn?.addEventListener('click', async () => {
     const transcript = String($('output')?.value || $('raw')?.value || '').trim();
     if (!transcript) return;
+    const customerName = String($('customer')?.value || '').trim();
+    const { clean: safeTranscript } = redactPiiClientSide(transcript, customerName);
     fmtSummaryBtn.disabled = true;
     fmtSummaryBtn.textContent = 'Summarizing...';
     try {
@@ -17667,14 +17898,11 @@ if (typeof module !== 'undefined' && module.exports) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'chat-summary', text: transcript }),
+        body: JSON.stringify({ action: 'chat-summary', text: safeTranscript }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.summary) {
         if (fmtSummaryOutput) fmtSummaryOutput.value = data.summary;
-        if (fmtSummaryBadge) {
-          fmtSummaryBadge.textContent = data.fallback ? 'Local Fallback' : (data.model || 'AI');
-        }
         if (fmtSummaryBox) fmtSummaryBox.hidden = false;
         globalThis.JPUsage?.trackCopy('chat-ai-summary', data.summary);
       } else if (typeof showEpicLoanToast === 'function') {

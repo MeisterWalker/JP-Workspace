@@ -1533,7 +1533,6 @@
               <div class="fmt-summary-head">
                 <div class="fmt-summary-title-wrap">
                   <strong>Auto Wrap-Up Summary</strong>
-                  <span id="fmt-summary-badge" class="fmt-summary-badge"></span>
                 </div>
                 <div class="pane-actions">
                   <button id="fmt-summary-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Summary</button>
@@ -4754,61 +4753,98 @@
     </section>
 
     <!-- ====================================================================
-         VIEW 3C: AI Grammar & Customer-Service Tone Checker
+         VIEW 3C: Grammar & Writing Studio (QuillBot / Grammarly Style)
          ==================================================================== -->
     <section id="grammarview" class="workspace-panel" hidden aria-label="Grammar Checker">
-      <div class="workbench-card grammar-workbench">
-        <header class="brand-dir-header">
-          <div class="brand-dir-title-wrap">
-            <svg class="brand-dir-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9"/>
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-            </svg>
-            <h2 class="brand-dir-title">Grammar &amp; Tone Checker</h2>
+      <div class="workbench-card grammar-studio-shell">
+        <div class="grammar-disclaimer-bar" role="note" aria-label="Privacy and AI safety disclaimer">
+          <svg class="grammar-disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <div class="grammar-disclaimer-copy">
+            <strong>Privacy &amp; AI Safety Reminder:</strong> Never paste SSNs, full bank or debit card numbers, routing numbers, dates of birth, or customer passwords. Even though JP has already built automatic censoring into this system to mask sensitive details in your browser before checking, practicing data privacy yourself is an essential habit in the age of AI. Always keep confidential customer information out of any AI tool.
           </div>
-          <span class="brand-dir-subtitle">Fix grammar, spelling, and customer-care phrasing instantly (sensitive PII is masked automatically)</span>
-        </header>
+        </div>
 
-        <div class="card-body grammar-body">
-          <div class="grammar-modes-bar" id="grammar-modes-bar" role="radiogroup" aria-label="Correction mode">
-            <button class="faq-filter-chip active" type="button" data-grammar-mode="grammar" aria-pressed="true">Fix Grammar Only</button>
-            <button class="faq-filter-chip" type="button" data-grammar-mode="professional" aria-pressed="false">Polite &amp; Professional</button>
-            <button class="faq-filter-chip" type="button" data-grammar-mode="concise" aria-pressed="false">Shorter &amp; Clearer</button>
-            <button class="faq-filter-chip" type="button" data-grammar-mode="empathetic" aria-pressed="false">Warm &amp; Empathetic</button>
+        <div class="grammar-showcase-strip" id="grammar-showcase-strip" aria-live="polite">
+          <div class="grammar-showcase-glow" aria-hidden="true"></div>
+          <div class="grammar-showcase-content">
+            <span id="grammar-showcase-pill" class="grammar-showcase-pill">Fix Grammar</span>
+            <div id="grammar-showcase-stage" class="grammar-showcase-stage">
+              <span id="grammar-showcase-before" class="grammar-showcase-before">ur payment was process yesterday</span>
+              <span class="grammar-showcase-arrow" aria-hidden="true">&#8594;</span>
+              <span id="grammar-showcase-after" class="grammar-showcase-after">Your payment was processed yesterday.</span>
+            </div>
           </div>
+          <div class="grammar-showcase-dots" id="grammar-showcase-dots" aria-hidden="true">
+            <span class="grammar-showcase-dot active"></span>
+            <span class="grammar-showcase-dot"></span>
+            <span class="grammar-showcase-dot"></span>
+            <span class="grammar-showcase-dot"></span>
+          </div>
+        </div>
 
-          <p id="grammar-alert" class="admin-manage-alert" role="status" hidden></p>
+        <div class="grammar-studio-topbar">
+          <div class="grammar-mode-tabs" id="grammar-modes-bar" role="radiogroup" aria-label="Writing mode">
+            <span class="grammar-modes-label">Modes:</span>
+            <button class="grammar-mode-tab active" type="button" data-grammar-mode="grammar" aria-pressed="true">Fix Grammar</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="professional" aria-pressed="false">Polite &amp; Professional</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="concise" aria-pressed="false">Shorter &amp; Clearer</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="empathetic" aria-pressed="false">Warm &amp; Empathetic</button>
+          </div>
+          <div class="grammar-topbar-right">
+            <button id="grammar-diff-toggle" class="btn btn-sm btn-ghost grammar-diff-toggle active" type="button" aria-pressed="true" title="Highlight word changes like Grammarly / QuillBot">Highlight Changes</button>
+          </div>
+        </div>
 
-          <div class="grammar-split-grid">
-            <div class="grammar-pane">
-              <div class="grammar-pane-head">
-                <label class="phonetics-input-label" for="grammar-input">Your Draft Message</label>
-                <span id="grammar-char-count" class="grammar-char-count">0 / 3000</span>
-              </div>
-              <textarea id="grammar-input" class="grammar-textarea" rows="8" maxlength="3000" placeholder="Type or paste your draft chat reply or email here..."></textarea>
-              <div class="grammar-pane-foot">
+        <div id="grammar-guest-lock" class="grammar-guest-lock" hidden>
+          <div class="grammar-guest-lock-copy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span><strong>Registered Team Members Only:</strong> You can preview the Grammar Studio here, but please sign in to type, paste, and polish your messages.</span>
+          </div>
+          <button id="grammar-guest-signin-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button">Sign In to Unlock</button>
+        </div>
+
+        <p id="grammar-alert" class="admin-manage-alert grammar-studio-alert" role="status" hidden></p>
+
+        <div class="grammar-studio-canvas">
+          <!-- Left: Draft Input Pane -->
+          <div class="grammar-studio-pane grammar-pane-input">
+            <div class="grammar-pane-top">
+              <label class="grammar-pane-title" for="grammar-input">Original Draft</label>
+              <div class="grammar-pane-top-actions">
+                <span id="grammar-pii-pill" class="grammar-pii-pill" hidden>Sensitive info will be masked</span>
+                <button id="grammar-paste-btn" class="btn btn-sm btn-ghost" type="button">Paste</button>
                 <button id="grammar-clear-btn" class="btn btn-sm btn-ghost" type="button" disabled>Clear</button>
-                <button id="grammar-check-btn" class="btn btn-sm btn-primary" type="button" disabled>Check &amp; Polish</button>
               </div>
             </div>
-
-            <div class="grammar-pane">
-              <div class="grammar-pane-head">
-                <label class="phonetics-input-label" for="grammar-output">Polished Version</label>
-                <span id="grammar-model-badge" class="fmt-summary-badge" hidden></span>
-              </div>
-              <textarea id="grammar-output" class="grammar-textarea" rows="8" placeholder="Your corrected message will appear here ready to copy..."></textarea>
-              <div class="grammar-pane-foot">
-                <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost" type="button" disabled>Replace Draft</button>
-                <button id="grammar-copy-btn" class="btn btn-sm btn-primary" type="button" disabled>Copy Result</button>
-              </div>
+            <textarea id="grammar-input" class="grammar-studio-editor" rows="10" maxlength="3000" placeholder="Type or paste your customer reply here, then press Check &amp; Polish (or Ctrl+Enter)..."></textarea>
+            <div class="grammar-pane-bottom">
+              <span id="grammar-char-count" class="grammar-word-counter">0 words &middot; 0 / 3000 chars</span>
+              <button id="grammar-check-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button" disabled>Check &amp; Polish</button>
             </div>
           </div>
 
-          <div id="grammar-changes-box" class="grammar-changes-box" hidden>
-            <span class="phonetics-input-label">What Was Fixed</span>
-            <ul id="grammar-changes-list" class="grammar-changes-list"></ul>
+          <!-- Right: Polished Output Pane -->
+          <div class="grammar-studio-pane grammar-pane-output">
+            <div class="grammar-pane-top">
+              <label class="grammar-pane-title" for="grammar-output">Polished Result</label>
+              <div class="grammar-pane-top-actions">
+                <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost" type="button" disabled>Apply to Draft</button>
+              </div>
+            </div>
+            <div class="grammar-output-stage" id="grammar-output-stage">
+              <div id="grammar-diff-view" class="grammar-diff-view" hidden aria-live="polite"></div>
+              <textarea id="grammar-output" class="grammar-studio-editor" rows="10" placeholder="Your polished message and highlighted fixes will appear here..."></textarea>
+            </div>
+            <div class="grammar-pane-bottom">
+              <span id="grammar-out-count" class="grammar-word-counter">0 words</span>
+              <button id="grammar-copy-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button" disabled>Copy Result</button>
+            </div>
           </div>
+        </div>
+
+        <div id="grammar-changes-box" class="grammar-studio-fixes" hidden>
+          <span class="grammar-fixes-title">Improvements Made</span>
+          <ul id="grammar-changes-list" class="grammar-changes-list"></ul>
         </div>
       </div>
     </section>

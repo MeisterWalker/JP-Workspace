@@ -1354,6 +1354,7 @@
 
     syncLockAndTopbarUI();
     syncAuthViewShell();
+    globalThis.JPGrammarStudio?.syncAuthLock?.();
     globalThis.JPUsage?.refresh?.();
 
     const router = globalThis.JPWorkspaceRouter;
@@ -1594,6 +1595,7 @@
 
     syncLockAndTopbarUI();
     syncAuthViewShell();
+    globalThis.JPGrammarStudio?.syncAuthLock?.();
     globalThis.JPUsage?.refresh?.();
     globalThis.JPUsage?.refresh?.();
 
