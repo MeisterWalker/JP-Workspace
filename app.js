@@ -6846,7 +6846,7 @@ const epicNotesData = [
     "kbLink": "http://operations.helpdocsonline.com/new-data-ndr/ndu-manual-process",
     "kbText": "http://operations.helpdocsonline.com/new-data-ndr/ndu-manual-process",
     "instructions": "",
-    "body": "New Data received reviewed by the agent in the EPIC Account:\nIncome: (Y/N)\nNew Email: (Y/N)\nNew Phone: (Y/N)\nPay Frequency: (Y/N)\nState of Residence: (Y/N)\nDid the ACH Endpoint require an update due to State change? (Y/N)\nUpdated ACH Endpoint to (if applicable): (PDS OR VIKING)",
+    "body": "New Data received reviewed by the agent in the EPIC Account:\nIncome: (Income Y/N)\nNew Email: (New Email Y/N)\nNew Phone: (New Phone Y/N)\nPay Frequency: (Pay Frequency Y/N)\nState of Residence: (State of Residence Y/N)\nDid the ACH Endpoint require an update due to State change? (ACH Endpoint Update Required Y/N/NA)\nUpdated ACH Endpoint to (if applicable): (PDS OR VIKING)",
     "aliases": [
       "ndr",
       "ndu",
@@ -8242,6 +8242,20 @@ const DENIAL_REASONS = [
 ];
 
 const NOTE_CUSTOM_DROPDOWNS = {
+  'note-ndr-ndu': {
+    '(ACH Endpoint Update Required Y/N/NA)': {
+      placeholder: 'Select NA, Y, or N',
+      label: 'Did the ACH Endpoint require an update due to State change?',
+      options: ['NA', 'Y', 'N'],
+      defaultValue: 'NA',
+    },
+    '(PDS OR VIKING)': {
+      placeholder: 'Select NA, PDS, or VIKING',
+      label: 'Updated ACH Endpoint to (if applicable)',
+      options: ['NA', 'PDS', 'VIKING'],
+      defaultValue: 'NA',
+    },
+  },
   'note-ghost-call': {
     '(AGENT OR CUSTOMER)': {
       placeholder: 'Select Agent or Customer',
@@ -8338,12 +8352,14 @@ function getTemplateValue(noteId, key) {
     if (noteId === 'note-pif-quote-pending-existing' && key !== '(Y/N)' && dynamicFormState[key] !== undefined) {
       return dynamicFormState[key];
     }
-    return '';
+    const defaultVal = NOTE_CUSTOM_DROPDOWNS[noteId]?.[key]?.defaultValue;
+    return defaultVal !== undefined ? defaultVal : '';
   }
   if (noteId === 'note-pif-quote-pending-existing' && key !== '(Y/N)') {
     return dynamicFormState[key] || '';
   }
-  return '';
+  const defaultVal = NOTE_CUSTOM_DROPDOWNS[noteId]?.[key]?.defaultValue;
+  return defaultVal !== undefined ? defaultVal : '';
 }
 
 function setTemplateValue(noteId, key, val) {
@@ -8843,6 +8859,9 @@ function formatPlaceholderLabel(rawLabel, noteId) {
   let label = rawLabel;
   if (/^Insert\s+/i.test(label)) {
     label = label.replace(/^Insert\s+/i, '');
+  }
+  if (noteId === 'note-ndr-ndu') {
+    label = label.replace(/\s+Y\/N$/i, '');
   }
   return escapeHtml(label);
 }
@@ -12594,7 +12613,10 @@ function renderWsMiniFields(note) {
       const s = document.createElement('select');
       s.add(new Option(custom.placeholder || 'Select...', ''));
       (custom.options || []).forEach(opt => s.add(new Option(opt, opt)));
-      s.value = st.values[p.raw] || '';
+      s.value = st.values[p.raw] || custom.defaultValue || '';
+      if (!st.values[p.raw] && custom.defaultValue) {
+        st.values[p.raw] = custom.defaultValue;
+      }
       s.addEventListener('change', () => {
         st.values[p.raw] = s.value;
         updateWsMiniNoteOutput();
