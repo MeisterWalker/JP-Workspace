@@ -8577,7 +8577,7 @@ function parseTemplatePlaceholders(body) {
     if (!seen.has(raw)) {
       seen.add(raw);
       let type = 'text';
-      if (/^y\/n\/na$/i.test(inner)) {
+      if (/(?:^|\s)y\/n\/na$/i.test(inner)) {
         type = 'ynna';
       } else if (/(?:^|\s)y\/na$/i.test(inner)) {
         type = 'yna';
@@ -8585,7 +8585,7 @@ function parseTemplatePlaceholders(body) {
         type = 'yn';
       } else if (/accepted\/declined/i.test(inner)) {
         type = 'decision';
-      } else if (/mm\/dd\/yy/i.test(inner) || /date/i.test(inner)) {
+      } else if (/mm\/dd\/yy/i.test(inner) || /\bdate\b/i.test(inner)) {
         type = 'date';
       } else if (/\$xxx\.xx/i.test(inner) && !/\bvs\.?\b/i.test(inner)) {
         type = 'currency';
@@ -8861,6 +8861,8 @@ function formatPlaceholderLabel(rawLabel, noteId) {
     label = label.replace(/^Insert\s+/i, '');
   }
   if (noteId === 'note-ndr-ndu') {
+    if (/ach endpoint update required/i.test(label)) return 'Did the ACH Endpoint require an update due to State change?';
+    if (/^pds or viking$/i.test(label)) return 'Updated ACH Endpoint to (if applicable)';
     label = label.replace(/\s+Y\/N$/i, '');
   }
   return escapeHtml(label);
@@ -9033,15 +9035,15 @@ function renderDynamicForm(note) {
         });
 
         select.value = val || '';
-        select.addEventListener('change', e => {
-          setTemplateValue(note.id, p.raw, e.target.value);
-          updateDynamicNote(note);
-        });
-        group.appendChild(select);
-
         const hint = document.createElement('span');
         hint.className = 'field-hint-text';
         hint.textContent = val ? `Selected: ${val}` : customDropdown.placeholder;
+        select.addEventListener('change', e => {
+          setTemplateValue(note.id, p.raw, e.target.value);
+          hint.textContent = e.target.value ? `Selected: ${e.target.value}` : customDropdown.placeholder;
+          updateDynamicNote(note);
+        });
+        group.appendChild(select);
         group.appendChild(hint);
       }
     } else if (p.type === 'yn' || p.type === 'yna') {
