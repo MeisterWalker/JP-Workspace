@@ -17839,7 +17839,55 @@ if (typeof module !== 'undefined' && module.exports) {
   });
   gOutput?.addEventListener('input', syncGrammarButtons);
 
+  const grammarResultCache = new Map();
+  let grammarAbortCtrl = null;
+
+  function buildLocalGrammarChanges(beforeText, afterText, mode) {
+    const a = String(beforeText || '').trim();
+    const b = String(afterText || '').trim();
+    if (!b || a === b) return ['No changes needed.'];
+    const aWords = a.split(/\s+/).filter(Boolean);
+    const bWords = b.split(/\s+/).filter(Boolean);
+    const diffCount = Math.abs(bWords.length - aWords.length);
+    const modeLabel = {
+      grammar: 'grammar, spelling, and punctuation',
+      professional: 'professional customer-service tone',
+      concise: 'concise, direct phrasing',
+      empathetic: 'warm, empathetic tone',
+    }[mode] || 'grammar and phrasing';
+    const bullets = [`Refined for ${modeLabel}.`];
+    if (diffCount > 0) {
+      bullets.push(bWords.length < aWords.length
+        ? `Tightened by ${diffCount} word${diffCount === 1 ? '' : 's'}.`
+        : `Expanded by ${diffCount} word${diffCount === 1 ? '' : 's'} for clarity.`);
+    }
+    return bullets;
+  }
+
+  function applyGrammarResult(safeText, corrected, changesList) {
+    lastCheckedSource = safeText;
+    if (gOutput) gOutput.value = corrected || safeText;
+    syncDiffDisplay();
+    if (gDiffView) {
+      gDiffView.classList?.remove?.('is-reveal');
+      void gDiffView.offsetWidth;
+      gDiffView.classList?.add?.('is-reveal');
+    }
+    if (gChangesBox && gChangesList) {
+      const list = Array.isArray(changesList) && changesList.length
+        ? changesList
+        : buildLocalGrammarChanges(safeText, corrected || safeText, activeGrammarMode);
+      gChangesList.innerHTML = list.map(c => `<li>${escapeHtml(c)}</li>`).join('');
+      gChangesBox.hidden = list.length === 0;
+    }
+    globalThis.JPUsage?.trackCopy('grammar-checker', corrected || safeText);
+  }
+
   gClearBtn?.addEventListener('click', () => {
+    if (grammarAbortCtrl) {
+      try { grammarAbortCtrl.abort(); } catch { }
+      grammarAbortCtrl = null;
+    }
     lastCheckedSource = '';
     if (gInput) gInput.value = '';
     if (gOutput) gOutput.value = '';
@@ -17876,7 +17924,22 @@ if (typeof module !== 'undefined' && module.exports) {
     const text = String(gInput?.value || '').trim();
     if (!text) return;
     const { clean: safeText, maskedCount } = redactPiiClientSide(text);
+    const cacheKey = `${activeGrammarMode}::${safeText}`;
     setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before checking.` : '');
+
+    if (grammarResultCache.has(cacheKey)) {
+      const cached = grammarResultCache.get(cacheKey);
+      applyGrammarResult(safeText, cached.corrected, cached.changes);
+      syncGrammarButtons();
+      return;
+    }
+
+    if (grammarAbortCtrl) {
+      try { grammarAbortCtrl.abort(); } catch { }
+    }
+    grammarAbortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const myCtrl = grammarAbortCtrl;
+
     gCheckBtn.disabled = true;
     gCheckBtn.textContent = 'Checking...';
     gOutputStage?.classList?.add?.('is-checking');
@@ -17885,30 +17948,79 @@ if (typeof module !== 'undefined' && module.exports) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text: safeText }),
+        signal: myCtrl?.signal,
+        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text: safeText, stream: true }),
       });
-      const data = await res.json().catch(() => ({}));
+
+      const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
       if (!res.ok) {
-        setGrammarAlert(data.error || 'Could not check grammar right now.', 'error');
+        const errData = await res.json().catch(() => ({}));
+        setGrammarAlert(errData.error || 'Could not check grammar right now.', 'error');
         return;
       }
-      lastCheckedSource = safeText;
-      if (gOutput) gOutput.value = data.corrected || safeText;
-      syncDiffDisplay();
-      if (gDiffView) {
-        gDiffView.classList?.remove?.('is-reveal');
-        void gDiffView.offsetWidth;
-        gDiffView.classList?.add?.('is-reveal');
+
+      let corrected = '';
+      let changes = null;
+
+      if (contentType.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
+        // Show live textarea while tokens stream in so the user sees instant output
+        if (gDiffView) gDiffView.hidden = true;
+        if (gOutput) {
+          gOutput.hidden = false;
+          gOutput.value = '';
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let gotFirstChunk = false;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let nlIdx;
+          while ((nlIdx = buf.indexOf('\n')) !== -1) {
+            const line = buf.slice(0, nlIdx).trim();
+            buf = buf.slice(nlIdx + 1);
+            if (!line.startsWith('data:')) continue;
+            const payloadStr = line.slice(5).trim();
+            if (!payloadStr) continue;
+            try {
+              const evt = JSON.parse(payloadStr);
+              if (typeof evt.delta === 'string' && evt.delta.length > 0) {
+                if (!gotFirstChunk) {
+                  gotFirstChunk = true;
+                  gOutputStage?.classList?.remove?.('is-checking');
+                }
+                corrected += evt.delta;
+                if (gOutput) gOutput.value = corrected;
+              }
+            } catch {
+              // ignore partial event
+            }
+          }
+        }
+        corrected = corrected.trim() || safeText;
+        changes = buildLocalGrammarChanges(safeText, corrected, activeGrammarMode);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        corrected = String(data.corrected || safeText).trim() || safeText;
+        changes = Array.isArray(data.changes) && data.changes.length
+          ? data.changes
+          : buildLocalGrammarChanges(safeText, corrected, activeGrammarMode);
       }
-      if (gChangesBox && gChangesList) {
-        const list = Array.isArray(data.changes) ? data.changes : [];
-        gChangesList.innerHTML = list.map(c => `<li>${escapeHtml(c)}</li>`).join('');
-        gChangesBox.hidden = list.length === 0;
+
+      if (grammarResultCache.size >= 40) {
+        const oldestKey = grammarResultCache.keys().next().value;
+        if (oldestKey !== undefined) grammarResultCache.delete(oldestKey);
       }
-      globalThis.JPUsage?.trackCopy('grammar-checker', data.corrected || safeText);
-    } catch {
-      setGrammarAlert('Network error while checking grammar.', 'error');
+      grammarResultCache.set(cacheKey, { corrected, changes });
+      applyGrammarResult(safeText, corrected, changes);
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        setGrammarAlert('Network error while checking grammar.', 'error');
+      }
     } finally {
+      if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
       gOutputStage?.classList?.remove?.('is-checking');
       gCheckBtn.textContent = 'Check & Polish';
       syncGrammarButtons();

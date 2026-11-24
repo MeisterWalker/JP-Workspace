@@ -2660,3 +2660,84 @@ test('POST /api/ai-assist masks PII, calls RaunAI gpt-6-luna for grammar & chat-
   assert.match(html, /id="fmt-summary-btn"/);
   assert.match(html, /id="fmt-summary-box"/);
 });
+
+test('POST /api/ai-assist sends reasoning_effort=none, retries on 400 fallback, and streams SSE deltas', async () => {
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+  const userId = '66666666-6666-4666-8666-666666666666';
+  const capturedPayloads = [];
+  let streamAttempts = 0;
+
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, RAUNAI_API_KEY: 'test-raun-key', RAUNAI_BASE_URL: 'https://api.raunai.com/v1', RAUNAI_MODEL: 'gpt-6-luna' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{ id: userId, email: 'agent@example.com', display_name: 'Agent AI', role: 'agent', status: 'active' }]);
+      }
+      if (target === 'https://api.raunai.com/v1/chat/completions') {
+        const body = JSON.parse(init.body);
+        capturedPayloads.push(body);
+        if (body.stream) {
+          streamAttempts += 1;
+          if (streamAttempts === 1 && body.reasoning_effort === 'none') {
+            return makeResponse(400, { error: { message: 'reasoning_effort unsupported' } });
+          }
+          const encoder = new TextEncoder();
+          const chunks = [
+            encoder.encode('data: {"choices":[{"delta":{"content":"Your payment "}}]}\n\n'),
+            encoder.encode('data: {"choices":[{"delta":{"content":"is confirmed."}}]}\n\n'),
+            encoder.encode('data: [DONE]\n\n'),
+          ];
+          let idx = 0;
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'text/event-stream' }),
+            body: {
+              getReader() {
+                return {
+                  async read() {
+                    if (idx < chunks.length) return { value: chunks[idx++], done: false };
+                    return { value: undefined, done: true };
+                  },
+                };
+              },
+            },
+          };
+        }
+        return makeResponse(200, {
+          choices: [{ message: { content: 'Your payment is confirmed.' } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Plain-text non-stream check verifies reasoning_effort: 'none'
+  const plainRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { action: 'grammar', mode: 'grammar', text: 'ur payment confirm' },
+  }), plainRes);
+  assert.equal(plainRes.statusCode, 200);
+  assert.equal(capturedPayloads[0].reasoning_effort, 'none');
+  assert.equal(plainRes.json().corrected, 'Your payment is confirmed.');
+
+  // 2) Streaming check verifies 400 fallback without reasoning_effort and SSE delta chunks
+  const written = [];
+  const sseRes = makeMockRes();
+  sseRes.write = chunk => { written.push(String(chunk)); };
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { action: 'grammar', mode: 'grammar', text: 'ur payment confirm', stream: true },
+  }), sseRes);
+  assert.equal(sseRes.statusCode, 200);
+  assert.equal(capturedPayloads[1].reasoning_effort, 'none');
+  assert.equal(capturedPayloads[2].reasoning_effort, undefined);
+  assert.match(written.join(''), /"delta":"Your payment "/);
+  assert.match(written.join(''), /"delta":"is confirmed\."/);
+  assert.match(written.join(''), /"done":true/);
+});

@@ -7,6 +7,7 @@ import {
 
 const DEFAULT_BASE_URL = 'https://api.raunai.com/v1';
 const DEFAULT_MODEL = 'gpt-6-luna';
+const DEFAULT_REASONING_EFFORT = 'none';
 const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic']);
 
 export function redactSensitivePii(text) {
@@ -57,27 +58,23 @@ export function buildLocalFallbackSummary(transcript) {
 
 function buildGrammarSystemPrompt(mode) {
   const modeGuidance = {
-    grammar: 'Fix ONLY grammar, spelling, punctuation, and capitalization errors. Preserve the original wording and tone as closely as possible.',
-    professional: 'Fix grammar and polish the message into clear, polite, professional customer-service phrasing.',
+    grammar: 'Fix ONLY grammar, spelling, punctuation, and capitalization. Keep original wording and tone.',
+    professional: 'Fix grammar and rewrite into clear, polite, professional customer-service phrasing.',
     concise: 'Fix grammar and make the message shorter, clearer, and direct while staying polite.',
     empathetic: 'Fix grammar and soften the tone to be warm, calm, and empathetic for customer support.',
-  }[mode] || 'Fix grammar, spelling, and punctuation errors.';
+  }[mode] || 'Fix grammar, spelling, and punctuation.';
 
   return [
-    'You are a fast, precise customer-service writing assistant.',
     modeGuidance,
-    'Never invent facts, dollar amounts, dates, or policy promises.',
-    'Return ONLY valid JSON with two keys: "corrected" (string, the ready-to-send message) and "changes" (array of 1 to 4 short bullet strings describing what was fixed, or ["No changes needed."] if already clean).',
-    'Do not include markdown code fences.',
+    'Never invent facts, amounts, dates, or policy promises. Keep placeholders like [PHONE] or [ACCOUNT_NUM] unchanged.',
+    'Return ONLY the corrected message as plain text. No quotes, no explanations, no markdown.',
   ].join(' ');
 }
 
 function buildSummarySystemPrompt() {
   return [
-    'You summarize customer-service Five9 chat transcripts for EpicLoan agent wrap-up notes.',
-    'Write a concise, factual 2 to 4 line summary covering: (1) customer request/reason, (2) key details mentioned (amounts, dates, payment method if present), and (3) resolution or chat outcome.',
-    'Never invent facts, names, amounts, or dates that are not in the transcript. Keep placeholders like [PHONE] or [ACCOUNT_NUM] as-is if present.',
-    'Return plain text only (no markdown headings or bullet asterisks).',
+    'You summarize Five9 customer-service chat transcripts for EpicLoan agent wrap-up notes in 2 to 4 concise factual lines covering: (1) customer request, (2) key details (amounts, dates, payment method if present), and (3) resolution/outcome.',
+    'Never invent facts, names, amounts, or dates. Keep placeholders like [PHONE] or [ACCOUNT_NUM] as-is. Plain text only, no markdown.',
   ].join(' ');
 }
 
@@ -87,11 +84,60 @@ function parseJsonLoose(content) {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
+  if (!cleaned.startsWith('{')) return null;
   try {
     return JSON.parse(cleaned);
   } catch {
     return null;
   }
+}
+
+function extractCorrectedText(content, fallbackText) {
+  const raw = String(content || '').trim();
+  if (!raw) return { corrected: fallbackText, changes: ['No changes needed.'] };
+  const parsed = parseJsonLoose(raw);
+  if (parsed && typeof parsed === 'object' && typeof parsed.corrected === 'string') {
+    const changes = Array.isArray(parsed.changes)
+      ? parsed.changes.map(c => String(c || '').trim()).filter(Boolean).slice(0, 5)
+      : ['Grammar and phrasing checked.'];
+    return { corrected: parsed.corrected.trim() || fallbackText, changes };
+  }
+  const stripped = raw
+    .replace(/^```(?:\w+)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return {
+    corrected: stripped || fallbackText,
+    changes: stripped && stripped !== fallbackText
+      ? ['Grammar and phrasing updated.']
+      : ['No changes needed.'],
+  };
+}
+
+async function callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload }) {
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
+  const makeInit = bodyObj => {
+    const init = {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(bodyObj),
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      init.signal = AbortSignal.timeout(25000);
+    }
+    return init;
+  };
+
+  let aiRes = await fetchImpl(`${baseUrl}/chat/completions`, makeInit(payload));
+  if (aiRes.status === 400 && Object.prototype.hasOwnProperty.call(payload, 'reasoning_effort')) {
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.reasoning_effort;
+    aiRes = await fetchImpl(`${baseUrl}/chat/completions`, makeInit(fallbackPayload));
+  }
+  return aiRes;
 }
 
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -130,11 +176,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
     const apiKey = String(env.RAUNAI_API_KEY || '').trim();
     const baseUrl = String(env.RAUNAI_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
     const model = String(env.RAUNAI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+    const reasoningEffort = String(env.RAUNAI_REASONING_EFFORT || DEFAULT_REASONING_EFFORT).trim().toLowerCase() || DEFAULT_REASONING_EFFORT;
 
     if (action === 'grammar') {
       const mode = ALLOWED_MODES.has(String(body?.mode || '').toLowerCase())
         ? String(body.mode).toLowerCase()
         : 'grammar';
+      const wantStream = body?.stream === true;
       if (rawText.length > 3000) {
         return sendJson(res, 400, { error: 'Message is too long (max 3,000 characters).' });
       }
@@ -143,24 +191,82 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeText = redactSensitivePii(rawText);
-      try {
-        const aiRes = await fetchImpl(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            max_tokens: 500,
-            messages: [
-              { role: 'system', content: buildGrammarSystemPrompt(mode) },
-              { role: 'user', content: safeText },
-            ],
-          }),
-        });
+      const maxTokens = Math.min(450, Math.max(80, Math.ceil(safeText.length / 2) + 40));
+      const payload = {
+        model,
+        reasoning_effort: reasoningEffort,
+        temperature: 0.1,
+        max_tokens: maxTokens,
+        messages: [
+          { role: 'system', content: buildGrammarSystemPrompt(mode) },
+          { role: 'user', content: safeText },
+        ],
+      };
 
+      if (wantStream) {
+        payload.stream = true;
+        try {
+          const aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
+          if (!aiRes.ok) {
+            const errData = await aiRes.json().catch(() => ({}));
+            const msg = errData?.error?.message || 'AI grammar service returned an error.';
+            return sendJson(res, 502, { error: msg });
+          }
+
+          const contentType = String(aiRes.headers?.get?.('content-type') || '').toLowerCase();
+          if (contentType.includes('text/event-stream') && aiRes.body && typeof aiRes.body.getReader === 'function') {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-transform');
+            res.setHeader('Connection', 'keep-alive');
+            res.setHeader('X-Accel-Buffering', 'no');
+            if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+            const reader = aiRes.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              let nlIdx;
+              while ((nlIdx = buffer.indexOf('\n')) !== -1) {
+                const line = buffer.slice(0, nlIdx).trim();
+                buffer = buffer.slice(nlIdx + 1);
+                if (!line.startsWith('data:')) continue;
+                const dataStr = line.slice(5).trim();
+                if (!dataStr || dataStr === '[DONE]') continue;
+                try {
+                  const chunk = JSON.parse(dataStr);
+                  const delta = chunk?.choices?.[0]?.delta?.content;
+                  if (typeof delta === 'string' && delta.length > 0) {
+                    res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+                  }
+                } catch {
+                  // ignore malformed keep-alive or partial chunk
+                }
+              }
+            }
+            res.write(`data: ${JSON.stringify({ done: true, model })}\n\n`);
+            return res.end();
+          }
+
+          const data = await aiRes.json().catch(() => ({}));
+          const content = data?.choices?.[0]?.message?.content || '';
+          const { corrected, changes } = extractCorrectedText(content, rawText);
+          return sendJson(res, 200, {
+            corrected,
+            changes,
+            model,
+            fallback: false,
+          });
+        } catch {
+          return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
+        }
+      }
+
+      try {
+        const aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {
           const msg = data?.error?.message || 'AI grammar service returned an error.';
@@ -168,11 +274,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         }
 
         const content = data?.choices?.[0]?.message?.content || '';
-        const parsed = parseJsonLoose(content);
-        const corrected = String(parsed?.corrected || content || rawText).trim();
-        const changes = Array.isArray(parsed?.changes)
-          ? parsed.changes.map(c => String(c || '').trim()).filter(Boolean).slice(0, 5)
-          : ['Grammar and phrasing checked.'];
+        const { corrected, changes } = extractCorrectedText(content, rawText);
 
         return sendJson(res, 200, {
           corrected,
@@ -200,21 +302,19 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
 
       const safeTranscript = redactSensitivePii(rawText);
       try {
-        const aiRes = await fetchImpl(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
+        const aiRes = await callUpstreamChat(fetchImpl, {
+          baseUrl,
+          apiKey,
+          payload: {
             model,
-            temperature: 0.2,
-            max_tokens: 300,
+            reasoning_effort: reasoningEffort,
+            temperature: 0.1,
+            max_tokens: 240,
             messages: [
               { role: 'system', content: buildSummarySystemPrompt() },
               { role: 'user', content: safeTranscript },
             ],
-          }),
+          },
         });
 
         const data = await aiRes.json().catch(() => ({}));
