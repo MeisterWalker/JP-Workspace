@@ -17771,6 +17771,16 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
+  function positionModeIndicator() {
+    const bar = $('grammar-modes-bar');
+    const ind = bar?.querySelector?.('.grammar-mode-indicator');
+    const active = bar?.querySelector?.('.grammar-mode-tab.active');
+    if (!bar || !ind || !active || !active.offsetWidth) return;
+    bar.style?.setProperty?.('--ind-x', `${active.offsetLeft}px`);
+    bar.style?.setProperty?.('--ind-w', `${active.offsetWidth}px`);
+    bar.classList?.add?.('has-indicator');
+  }
+
   $('grammar-modes-bar')?.addEventListener('click', e => {
     const btn = e.target?.closest?.('[data-grammar-mode]');
     if (!btn) return;
@@ -17780,7 +17790,14 @@ if (typeof module !== 'undefined' && module.exports) {
       b.classList?.toggle?.('active', on);
       b.setAttribute?.('aria-pressed', on ? 'true' : 'false');
     });
+    positionModeIndicator();
   });
+
+  if (typeof globalThis.ResizeObserver === 'function' && $('grammar-modes-bar')) {
+    new globalThis.ResizeObserver(() => positionModeIndicator()).observe($('grammar-modes-bar'));
+  }
+  positionModeIndicator();
+  globalThis.document?.fonts?.ready?.then?.(positionModeIndicator);
 
   gDiffToggle?.addEventListener('click', () => {
     showGrammarDiff = !showGrammarDiff;
