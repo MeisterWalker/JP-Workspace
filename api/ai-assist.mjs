@@ -16,6 +16,8 @@ const ALLOWED_GRAMMAR_MODELS = new Set([
   'vertex-gemini-3.8-flash',
   'gemini-3.6-flash',
   'gemini-4-hydrogen',
+  'gemini-4-carbon',
+  'gemini-4-argon',
   'vertex-gemini-4-argon',
   'gpt-6-luna',
   'gpt-5.6-luna',
