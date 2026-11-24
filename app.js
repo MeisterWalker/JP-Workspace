@@ -17841,6 +17841,53 @@ if (typeof module !== 'undefined' && module.exports) {
 
   const grammarResultCache = new Map();
   let grammarAbortCtrl = null;
+  const gLatencyPill = $('grammar-latency-pill');
+  let grammarTimerId = null;
+  let grammarStartedAt = 0;
+
+  function nowMs() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  function startGrammarTimer() {
+    if (grammarTimerId) {
+      clearInterval(grammarTimerId);
+      grammarTimerId = null;
+    }
+    grammarStartedAt = nowMs();
+    if (!gLatencyPill) return;
+    gLatencyPill.hidden = false;
+    gLatencyPill.classList?.add?.('is-running');
+    gLatencyPill.textContent = '0.0s';
+    grammarTimerId = setInterval(() => {
+      const sec = ((nowMs() - grammarStartedAt) / 1000).toFixed(1);
+      if (gLatencyPill) gLatencyPill.textContent = `${sec}s`;
+    }, 100);
+    if (typeof grammarTimerId?.unref === 'function') grammarTimerId.unref();
+  }
+
+  function stopGrammarTimer({ hide = false, label = '' } = {}) {
+    if (grammarTimerId) {
+      clearInterval(grammarTimerId);
+      grammarTimerId = null;
+    }
+    if (!gLatencyPill) return;
+    gLatencyPill.classList?.remove?.('is-running');
+    if (hide) {
+      gLatencyPill.hidden = true;
+      gLatencyPill.textContent = '';
+      return;
+    }
+    gLatencyPill.hidden = false;
+    if (label) {
+      gLatencyPill.textContent = label;
+    } else if (grammarStartedAt) {
+      const sec = Math.max(0.1, (nowMs() - grammarStartedAt) / 1000).toFixed(1);
+      gLatencyPill.textContent = `${sec}s`;
+    }
+  }
 
   function buildLocalGrammarChanges(beforeText, afterText, mode) {
     const a = String(beforeText || '').trim();
@@ -17888,6 +17935,7 @@ if (typeof module !== 'undefined' && module.exports) {
       try { grammarAbortCtrl.abort(); } catch { }
       grammarAbortCtrl = null;
     }
+    stopGrammarTimer({ hide: true });
     lastCheckedSource = '';
     if (gInput) gInput.value = '';
     if (gOutput) gOutput.value = '';
@@ -17930,6 +17978,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (grammarResultCache.has(cacheKey)) {
       const cached = grammarResultCache.get(cacheKey);
       applyGrammarResult(safeText, cached.corrected, cached.changes);
+      stopGrammarTimer({ label: 'Cached \u00b7 0.0s' });
       syncGrammarButtons();
       return;
     }
@@ -17943,6 +17992,8 @@ if (typeof module !== 'undefined' && module.exports) {
     gCheckBtn.disabled = true;
     gCheckBtn.textContent = 'Checking...';
     gOutputStage?.classList?.add?.('is-checking');
+    startGrammarTimer();
+    let succeeded = false;
     try {
       const res = await globalThis.fetch('/api/ai-assist', {
         method: 'POST',
@@ -18015,12 +18066,14 @@ if (typeof module !== 'undefined' && module.exports) {
       }
       grammarResultCache.set(cacheKey, { corrected, changes });
       applyGrammarResult(safeText, corrected, changes);
+      succeeded = true;
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setGrammarAlert('Network error while checking grammar.', 'error');
       }
     } finally {
       if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
+      stopGrammarTimer({ hide: !succeeded });
       gOutputStage?.classList?.remove?.('is-checking');
       gCheckBtn.textContent = 'Check & Polish';
       syncGrammarButtons();

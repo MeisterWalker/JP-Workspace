@@ -13928,6 +13928,45 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
 }
 
+.grammar-latency-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-panel) 75%, transparent);
+  border: 1px solid var(--border-subtle);
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.grammar-latency-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success, #22c55e);
+  flex-shrink: 0;
+}
+
+.grammar-latency-pill.is-running {
+  color: var(--text-secondary);
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+}
+
+.grammar-latency-pill.is-running::before {
+  background: var(--accent);
+  animation: grammar-timer-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes grammar-timer-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
 .grammar-output-stage {
   position: relative;
   flex: 1;
