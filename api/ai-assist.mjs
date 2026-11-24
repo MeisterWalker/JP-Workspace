@@ -12,13 +12,15 @@ const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic
 const ALLOWED_GRAMMAR_MODELS = new Set([
   'claude-haiku-5-5',
   'claude-haiku-4-5-20251001',
-  'glm-5.3-flash',
-  'deepseek-v4.1-flash',
-  'az-gpt-6-luna',
-  'gpt-5.6-luna',
+  'gemini-3.8-flash',
+  'vertex-gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-4-hydrogen',
+  'vertex-gemini-4-argon',
   'gpt-6-luna',
-  'grok-4.6',
+  'gpt-5.6-luna',
   'claude-sonnet-5-5',
+  'grok-4.6',
 ]);
 
 function supportsReasoningEffort(modelName) {
