@@ -160,6 +160,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             <span>Military Phonetics</span>
           </button>
+          <button id="desk-grammar-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Grammar Checker" title="AI Grammar & Customer-Service Tone Checker">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>Grammar Checker</span>
+          </button>
         </div>
 
         <div class="sidebar-group sidebar-group-separated" id="sidebar-creator-group">
@@ -1515,6 +1519,9 @@
                 <span>Step 2: Clean EpicLoan Transcript</span>
               </div>
               <div class="pane-actions">
+                <button class="btn btn-sm btn-ghost" id="fmt-summary-btn" disabled type="button" title="Generate a concise AI wrap-up summary (sensitive PII is masked automatically)">
+                  <span>AI Summary</span>
+                </button>
                 <button class="btn btn-sm btn-primary" id="copy" disabled type="button">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                   <span id="copylabel">Copy Transcript</span>
@@ -1522,6 +1529,19 @@
               </div>
             </div>
             <div id="format-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+            <div id="fmt-summary-box" class="fmt-summary-box" hidden>
+              <div class="fmt-summary-head">
+                <div class="fmt-summary-title-wrap">
+                  <strong>Auto Wrap-Up Summary</strong>
+                  <span id="fmt-summary-badge" class="fmt-summary-badge"></span>
+                </div>
+                <div class="pane-actions">
+                  <button id="fmt-summary-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Summary</button>
+                  <button id="fmt-summary-close-btn" class="btn btn-sm btn-ghost" type="button" aria-label="Hide summary">&times;</button>
+                </div>
+              </div>
+              <textarea id="fmt-summary-output" class="fmt-summary-output" rows="4" aria-label="Editable chat summary"></textarea>
+            </div>
             <div class="pane-editor">
               <textarea id="output" aria-label="Formatted transcript" readonly spellcheck="false" hidden></textarea>
               <div class="empty-state" id="empty">
@@ -4728,6 +4748,66 @@
           <div class="phonetics-section">
             <h3 class="phonetics-section-title">Numbers (0 - 9) &amp; Common Symbols</h3>
             <div id="phonetics-num-grid" class="phonetics-grid phonetics-grid-compact"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3C: AI Grammar & Customer-Service Tone Checker
+         ==================================================================== -->
+    <section id="grammarview" class="workspace-panel" hidden aria-label="Grammar Checker">
+      <div class="workbench-card grammar-workbench">
+        <header class="brand-dir-header">
+          <div class="brand-dir-title-wrap">
+            <svg class="brand-dir-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            <h2 class="brand-dir-title">Grammar &amp; Tone Checker</h2>
+          </div>
+          <span class="brand-dir-subtitle">Fix grammar, spelling, and customer-care phrasing instantly (sensitive PII is masked automatically)</span>
+        </header>
+
+        <div class="card-body grammar-body">
+          <div class="grammar-modes-bar" id="grammar-modes-bar" role="radiogroup" aria-label="Correction mode">
+            <button class="faq-filter-chip active" type="button" data-grammar-mode="grammar" aria-pressed="true">Fix Grammar Only</button>
+            <button class="faq-filter-chip" type="button" data-grammar-mode="professional" aria-pressed="false">Polite &amp; Professional</button>
+            <button class="faq-filter-chip" type="button" data-grammar-mode="concise" aria-pressed="false">Shorter &amp; Clearer</button>
+            <button class="faq-filter-chip" type="button" data-grammar-mode="empathetic" aria-pressed="false">Warm &amp; Empathetic</button>
+          </div>
+
+          <p id="grammar-alert" class="admin-manage-alert" role="status" hidden></p>
+
+          <div class="grammar-split-grid">
+            <div class="grammar-pane">
+              <div class="grammar-pane-head">
+                <label class="phonetics-input-label" for="grammar-input">Your Draft Message</label>
+                <span id="grammar-char-count" class="grammar-char-count">0 / 3000</span>
+              </div>
+              <textarea id="grammar-input" class="grammar-textarea" rows="8" maxlength="3000" placeholder="Type or paste your draft chat reply or email here..."></textarea>
+              <div class="grammar-pane-foot">
+                <button id="grammar-clear-btn" class="btn btn-sm btn-ghost" type="button" disabled>Clear</button>
+                <button id="grammar-check-btn" class="btn btn-sm btn-primary" type="button" disabled>Check &amp; Polish</button>
+              </div>
+            </div>
+
+            <div class="grammar-pane">
+              <div class="grammar-pane-head">
+                <label class="phonetics-input-label" for="grammar-output">Polished Version</label>
+                <span id="grammar-model-badge" class="fmt-summary-badge" hidden></span>
+              </div>
+              <textarea id="grammar-output" class="grammar-textarea" rows="8" placeholder="Your corrected message will appear here ready to copy..."></textarea>
+              <div class="grammar-pane-foot">
+                <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost" type="button" disabled>Replace Draft</button>
+                <button id="grammar-copy-btn" class="btn btn-sm btn-primary" type="button" disabled>Copy Result</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="grammar-changes-box" class="grammar-changes-box" hidden>
+            <span class="phonetics-input-label">What Was Fixed</span>
+            <ul id="grammar-changes-list" class="grammar-changes-list"></ul>
           </div>
         </div>
       </div>

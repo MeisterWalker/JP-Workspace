@@ -11474,6 +11474,7 @@ updatePayroll(true);
     bank: 'Bank Lookup',
     'bank-directory': 'Bank Directory',
     phonetics: 'Military Phonetics',
+    grammar: 'Grammar Checker',
     updates: 'Workspace Updates',
     admin: 'Admin Center',
     about: 'About JP',
@@ -11707,7 +11708,7 @@ updatePayroll(true);
 
   const authSeen = new Map();
   const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
-  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics']);
+  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics', 'grammar-checker']);
 
   async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
     if (!available || !globalThis.JPAuth?.trackEvent) return;
@@ -12777,6 +12778,7 @@ function showSection(section) {
   const isBrands = section === 'brands';
   const isPayroll = section === 'payroll';
   const isPhonetics = section === 'phonetics';
+  const isGrammar = section === 'grammar';
   const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
 
@@ -12801,11 +12803,12 @@ function showSection(section) {
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
   if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
+  if ($('grammarview')) $('grammarview').hidden = !isGrammar;
   if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isLogin || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -12864,6 +12867,7 @@ function showSection(section) {
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
     phonetics: 'Military Phonetics',
+    grammar: 'Grammar Checker',
     worksheet: 'Five9 Worksheet',
     usage: 'Workspace Activity'
   };
@@ -12886,6 +12890,7 @@ function showSection(section) {
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
     phonetics: 'Military Phonetics',
+    grammar: 'Grammar Checker',
     worksheet: 'Phone Desk',
     formatter: 'Chat Desk',
     payoff: 'Chat Desk',
@@ -13008,6 +13013,10 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-phonetics-btn').classList.toggle('active', section === 'phonetics');
     $('desk-phonetics-btn').setAttribute('aria-pressed', section === 'phonetics' ? 'true' : 'false');
   }
+  if ($('desk-grammar-btn')) {
+    $('desk-grammar-btn').classList.toggle('active', section === 'grammar');
+    $('desk-grammar-btn').setAttribute('aria-pressed', section === 'grammar' ? 'true' : 'false');
+  }
   if ($('desk-about-btn')) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
@@ -13024,13 +13033,14 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'login' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     const isBrands = section === 'brands';
     const isPayroll = section === 'payroll';
     const isPhonetics = section === 'phonetics';
+    const isGrammar = section === 'grammar';
     const isLogin = section === 'login';
     const isUpdates = section === 'updates';
     const isTestimonials = section === 'testimonials';
@@ -13064,6 +13074,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? 'Payroll Deposit Finder \u2022 DecisionLogic Statement Parser'
                 : isPhonetics
                   ? 'Military Phonetics \u2022 NATO Phonetic Alphabet'
+                : isGrammar
+                  ? 'Grammar Checker \u2022 AI Grammar & Tone Polish'
                 : pendingRestore
                   ? 'Workspace \u2022 Restoring session...'
                 : isLogin
@@ -13087,7 +13099,7 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Reference'
               : isPayroll
                 ? 'Reference'
-                : isPhonetics
+                : isPhonetics || isGrammar
                   ? 'Reference'
                 : isLogin
                   ? 'Account Access'
@@ -13113,6 +13125,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? 'Payroll Deposit Finder'
                 : isPhonetics
                   ? 'Military Phonetics'
+                : isGrammar
+                  ? 'Grammar Checker'
                 : pendingRestoreTool
                   ? 'Restoring session...'
                 : isLogin
@@ -13146,6 +13160,8 @@ function routeTo(desk, section, pushHash = true) {
               ? '#payroll-deposits'
               : isPhonetics
                 ? '#military-phonetics'
+              : isGrammar
+                ? '#grammar-checker'
               : isLogin
                 ? '#login'
                 : isUpdates
@@ -13200,6 +13216,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank-directory', false);
   } else if (hash === '#military-phonetics' || hash === '#phonetics') {
     routeTo(currentDesk, 'phonetics', false);
+  } else if (hash === '#grammar-checker' || hash === '#grammar') {
+    routeTo(currentDesk, 'grammar', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
     routeTo(currentDesk, 'login', false);
   } else if (hash === '#updates' || hash === '#whats-new' || hash === '#changelog') {
@@ -13268,6 +13286,7 @@ if ($('desk-payroll-btn')) $('desk-payroll-btn').onclick = () => routeTo(current
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(currentDesk, 'phonetics');
+if ($('desk-grammar-btn')) $('desk-grammar-btn').onclick = () => routeTo(currentDesk, 'grammar');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
 if ($('desk-updates-btn')) $('desk-updates-btn').onclick = () => routeTo(currentDesk, 'updates');
@@ -17481,5 +17500,191 @@ if (typeof module !== 'undefined' && module.exports) {
       globalThis.JPUsage?.trackCopy('military-phonetics', phrase);
       if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied: ${phrase}`);
     });
+  });
+})();
+
+// --- AI GRAMMAR CHECKER & FIVE9 CHAT AUTO-SUMMARY (RAUNAI) ---
+(() => {
+  // 1) Grammar Checker Controller
+  let activeGrammarMode = 'grammar';
+  const gInput = $('grammar-input');
+  const gOutput = $('grammar-output');
+  const gCheckBtn = $('grammar-check-btn');
+  const gClearBtn = $('grammar-clear-btn');
+  const gCopyBtn = $('grammar-copy-btn');
+  const gReplaceBtn = $('grammar-use-draft-btn');
+  const gCharCount = $('grammar-char-count');
+  const gAlert = $('grammar-alert');
+  const gChangesBox = $('grammar-changes-box');
+  const gChangesList = $('grammar-changes-list');
+  const gModelBadge = $('grammar-model-badge');
+
+  function setGrammarAlert(msg = '', tone = '') {
+    if (!gAlert) return;
+    gAlert.textContent = msg;
+    gAlert.hidden = !msg;
+    gAlert.classList?.remove?.('is-error', 'is-success');
+    if (tone === 'error') gAlert.classList?.add?.('is-error');
+    if (tone === 'success') gAlert.classList?.add?.('is-success');
+  }
+
+  function syncGrammarButtons() {
+    const hasInput = Boolean(String(gInput?.value || '').trim());
+    const hasOutput = Boolean(String(gOutput?.value || '').trim());
+    if (gCheckBtn) gCheckBtn.disabled = !hasInput;
+    if (gClearBtn) gClearBtn.disabled = !gInput?.value && !gOutput?.value;
+    if (gCopyBtn) gCopyBtn.disabled = !hasOutput;
+    if (gReplaceBtn) gReplaceBtn.disabled = !hasOutput;
+    if (gCharCount) gCharCount.textContent = `${String(gInput?.value || '').length} / 3000`;
+  }
+
+  $('grammar-modes-bar')?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-grammar-mode]');
+    if (!btn) return;
+    activeGrammarMode = btn.dataset.grammarMode || 'grammar';
+    document.querySelectorAll?.('#grammar-modes-bar [data-grammar-mode]')?.forEach(b => {
+      const on = b === btn;
+      b.classList?.toggle?.('active', on);
+      b.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+    });
+  });
+
+  gInput?.addEventListener('input', syncGrammarButtons);
+  gOutput?.addEventListener('input', syncGrammarButtons);
+
+  gClearBtn?.addEventListener('click', () => {
+    if (gInput) gInput.value = '';
+    if (gOutput) gOutput.value = '';
+    if (gChangesBox) gChangesBox.hidden = true;
+    if (gModelBadge) gModelBadge.hidden = true;
+    setGrammarAlert('');
+    syncGrammarButtons();
+    gInput?.focus?.();
+  });
+
+  gReplaceBtn?.addEventListener('click', () => {
+    if (!gInput || !gOutput || !gOutput.value.trim()) return;
+    gInput.value = gOutput.value;
+    syncGrammarButtons();
+    if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Replaced draft with polished text.');
+  });
+
+  gCopyBtn?.addEventListener('click', async () => {
+    const text = String(gOutput?.value || '').trim();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy('grammar-checker', text);
+    gCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (gCopyBtn) gCopyBtn.textContent = 'Copy Result'; }, 1400);
+  });
+
+  gCheckBtn?.addEventListener('click', async () => {
+    const text = String(gInput?.value || '').trim();
+    if (!text) return;
+    if (!globalThis.JPAuth?.isAuthenticated?.()) {
+      setGrammarAlert('Please sign in to use the AI Grammar Checker.', 'error');
+      return;
+    }
+    setGrammarAlert('');
+    gCheckBtn.disabled = true;
+    gCheckBtn.textContent = 'Checking...';
+    try {
+      const res = await globalThis.fetch('/api/ai-assist', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'grammar', mode: activeGrammarMode, text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setGrammarAlert(data.error || 'Could not check grammar right now.', 'error');
+        return;
+      }
+      if (gOutput) gOutput.value = data.corrected || text;
+      if (gModelBadge && data.model) {
+        gModelBadge.textContent = data.model;
+        gModelBadge.hidden = false;
+      }
+      if (gChangesBox && gChangesList) {
+        const list = Array.isArray(data.changes) ? data.changes : [];
+        gChangesList.innerHTML = list.map(c => `<li>${escapeHtml(c)}</li>`).join('');
+        gChangesBox.hidden = list.length === 0;
+      }
+      globalThis.JPUsage?.trackCopy('grammar-checker', data.corrected || text);
+    } catch {
+      setGrammarAlert('Network error while checking grammar.', 'error');
+    } finally {
+      gCheckBtn.textContent = 'Check & Polish';
+      syncGrammarButtons();
+    }
+  });
+
+  syncGrammarButtons();
+
+  // 2) Five9 Chat Formatter AI Auto-Summary Controller
+  const fmtSummaryBtn = $('fmt-summary-btn');
+  const fmtSummaryBox = $('fmt-summary-box');
+  const fmtSummaryOutput = $('fmt-summary-output');
+  const fmtSummaryCopyBtn = $('fmt-summary-copy-btn');
+  const fmtSummaryCloseBtn = $('fmt-summary-close-btn');
+  const fmtSummaryBadge = $('fmt-summary-badge');
+
+  function syncFmtSummaryBtn() {
+    if (!fmtSummaryBtn) return;
+    const hasTranscript = Boolean(String($('output')?.value || $('raw')?.value || '').trim());
+    fmtSummaryBtn.disabled = !hasTranscript;
+  }
+
+  $('raw')?.addEventListener('input', () => setTimeout(syncFmtSummaryBtn, 0));
+  $('clear')?.addEventListener('click', () => {
+    if (fmtSummaryBox) fmtSummaryBox.hidden = true;
+    if (fmtSummaryOutput) fmtSummaryOutput.value = '';
+    setTimeout(syncFmtSummaryBtn, 0);
+  });
+  $('sample')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
+  syncFmtSummaryBtn();
+
+  fmtSummaryCloseBtn?.addEventListener('click', () => {
+    if (fmtSummaryBox) fmtSummaryBox.hidden = true;
+  });
+
+  fmtSummaryCopyBtn?.addEventListener('click', async () => {
+    const val = String(fmtSummaryOutput?.value || '').trim();
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    globalThis.JPUsage?.trackCopy('chat-ai-summary', val);
+    fmtSummaryCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (fmtSummaryCopyBtn) fmtSummaryCopyBtn.textContent = 'Copy Summary'; }, 1400);
+  });
+
+  fmtSummaryBtn?.addEventListener('click', async () => {
+    const transcript = String($('output')?.value || $('raw')?.value || '').trim();
+    if (!transcript) return;
+    fmtSummaryBtn.disabled = true;
+    fmtSummaryBtn.textContent = 'Summarizing...';
+    try {
+      const res = await globalThis.fetch('/api/ai-assist', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'chat-summary', text: transcript }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.summary) {
+        if (fmtSummaryOutput) fmtSummaryOutput.value = data.summary;
+        if (fmtSummaryBadge) {
+          fmtSummaryBadge.textContent = data.fallback ? 'Local Fallback' : (data.model || 'AI');
+        }
+        if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+        globalThis.JPUsage?.trackCopy('chat-ai-summary', data.summary);
+      } else if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(data.error || 'Could not generate summary right now.');
+      }
+    } catch {
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Network error while generating summary.');
+    } finally {
+      fmtSummaryBtn.textContent = 'AI Summary';
+      syncFmtSummaryBtn();
+    }
   });
 })();

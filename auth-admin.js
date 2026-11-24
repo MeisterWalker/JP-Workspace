@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'brands', 'payroll', 'phonetics', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'brands', 'payroll', 'phonetics', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
     'worksheet', 'usage', 'updates',
@@ -103,6 +103,8 @@
     'bank-directory': { label: 'Bank Directory', desk: 'bank' },
     'bank-lookup': { label: 'Bank Lookup', desk: 'bank' },
     'military-phonetics': { label: 'Military Phonetics', desk: 'bank' },
+    'grammar-checker': { label: 'Grammar Checker', desk: 'bank' },
+    'chat-ai-summary': { label: 'Five9 AI Summary', desk: 'chat' },
   });
 
   const AVATAR_CATALOG = Object.freeze([

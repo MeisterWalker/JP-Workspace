@@ -2541,3 +2541,95 @@ test('Military Phonetics reference tool is registered as public Reference view w
   assert.match(appJs, /NATO_LETTERS/);
   assert.match(appJs, /'Zulu'/);
 });
+
+test('POST /api/ai-assist masks PII, calls RaunAI gpt-6-luna for grammar & chat-summary, and supports fallback', async () => {
+  const { createAiAssistHandler, redactSensitivePii } = await import('../api/ai-assist.mjs');
+  const masked = redactSensitivePii('Call 844-456-4686 or email jane@example.com for SSN 123-45-6789 acct 1234567890');
+  assert.doesNotMatch(masked, /844-456-4686|jane@example\.com|123-45-6789|1234567890/);
+  assert.match(masked, /\[PHONE\]/);
+  assert.match(masked, /\[EMAIL\]/);
+  assert.match(masked, /\[SSN\]/);
+  assert.match(masked, /\[ACCOUNT_NUM\]/);
+
+  const userId = '66666666-6666-4666-8666-666666666666';
+  let capturedAiReq = null;
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, RAUNAI_API_KEY: 'test-raun-key', RAUNAI_BASE_URL: 'https://api.raunai.com/v1', RAUNAI_MODEL: 'gpt-6-luna' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{
+          id: userId, email: 'agent@example.com', display_name: 'Agent AI', role: 'agent', status: 'active',
+        }]);
+      }
+      if (target === 'https://api.raunai.com/v1/chat/completions') {
+        capturedAiReq = JSON.parse(init.body);
+        if (capturedAiReq.messages[0].content.includes('summarize')) {
+          return makeResponse(200, {
+            choices: [{ message: { content: 'Customer requested a Pay in Full quote of $1,200.00. Agent provided payoff details and disclosure.' } }],
+          });
+        }
+        return makeResponse(200, {
+          choices: [{ message: { content: JSON.stringify({ corrected: 'Thank you for contacting us. Your payment is scheduled.', changes: ['Fixed verb tense and capitalization.'] }) } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Grammar check via RaunAI
+  const gRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { action: 'grammar', mode: 'professional', text: 'thanks for contact us your payment schedule call 555-123-4567' },
+  }), gRes);
+  assert.equal(gRes.statusCode, 200);
+  assert.equal(capturedAiReq.model, 'gpt-6-luna');
+  assert.doesNotMatch(capturedAiReq.messages[1].content, /555-123-4567/);
+  assert.equal(gRes.json().corrected, 'Thank you for contacting us. Your payment is scheduled.');
+  assert.equal(gRes.json().changes.length, 1);
+
+  // 2) Chat summary via RaunAI
+  const sRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { action: 'chat-summary', text: 'Customer: I want to pay in full $1,200.00 on 11/25/2026.\nAgent: Sent payoff disclosure.' },
+  }), sRes);
+  assert.equal(sRes.statusCode, 200);
+  assert.equal(sRes.json().fallback, false);
+  assert.match(sRes.json().summary, /Pay in Full/i);
+
+  // 3) Chat summary local fallback when RAUNAI_API_KEY is unset
+  const fallbackHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, RAUNAI_API_KEY: '' },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{ id: userId, email: 'agent@example.com', display_name: 'Agent AI', role: 'agent', status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const fbRes = makeMockRes();
+  await fallbackHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { action: 'chat-summary', text: 'Customer: Need to skip payment for $350.00 on 12/01/2026.' },
+  }), fbRes);
+  assert.equal(fbRes.statusCode, 200);
+  assert.equal(fbRes.json().fallback, true);
+  assert.match(fbRes.json().summary, /Skip Payment/);
+  assert.match(fbRes.json().summary, /\$350\.00/);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="desk-grammar-btn"/);
+  assert.match(html, /id="grammarview"/);
+  assert.match(html, /id="fmt-summary-btn"/);
+  assert.match(html, /id="fmt-summary-box"/);
+});
