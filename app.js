@@ -8308,7 +8308,7 @@ const NOTE_CUSTOM_DROPDOWNS = {
     '(Insert Follow Up Time)': {
       placeholder: 'Select follow-up time',
       label: 'Follow Up Time',
-      options: ['9:00 PM', '10:00 PM', '11:00 PM'],
+      options: ['8:00 PM', '10:00 PM', '11:00 PM'],
     },
   },
   'note-loan-origination': {
