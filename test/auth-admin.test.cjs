@@ -2470,7 +2470,7 @@ test('GET/POST/PATCH/DELETE /api/shared-notes supports Team Library, Direct Shar
   assert.equal(directPost.statusCode, 201);
   assert.equal(directPost.json().note.recipientName, 'Agent Beta');
 
-  // 3) Agent B fetches GET /api/shared-notes and sees Team Library + Direct Inbox
+  // 3) Agent B fetches GET /api/shared-notes and sees Team Library + Pending Direct Inbox
   currentActor = { id: agentB, role: 'agent', display_name: 'Agent Beta' };
   const getB = makeMockRes();
   await handler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=tok' } }), getB);
@@ -2478,6 +2478,17 @@ test('GET/POST/PATCH/DELETE /api/shared-notes supports Team Library, Direct Shar
   assert.equal(getB.json().teamNotes.length, 1);
   assert.equal(getB.json().directInbox.length, 1);
   assert.equal(getB.json().directInbox[0].title, 'Quick Callback Tip');
+  assert.equal(getB.json().directInbox[0].directStatus, 'pending');
+
+  // 3b) Agent B accepts the direct shared note -> status becomes 'accepted'
+  const acceptRes = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { id: 2, directStatus: 'accepted' },
+  }), acceptRes);
+  assert.equal(acceptRes.statusCode, 200);
+  assert.equal(acceptRes.json().note.directStatus, 'accepted');
 
   // 4) Non-admin cannot pin team note (403)
   const badPin = makeMockRes();

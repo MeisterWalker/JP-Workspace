@@ -14864,8 +14864,14 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       // Non-fatal
     } finally {
       sharedState.loading = false;
+      const pendingInboxCount = sharedState.directInbox.filter(n => n.directStatus !== 'accepted').length;
       if ($('custom-team-count-badge')) $('custom-team-count-badge').textContent = String(sharedState.teamNotes.length);
-      if ($('custom-inbox-count-badge')) $('custom-inbox-count-badge').textContent = String(sharedState.directInbox.length);
+      if ($('custom-inbox-count-badge')) {
+        $('custom-inbox-count-badge').textContent = pendingInboxCount > 0
+          ? `${pendingInboxCount} new`
+          : String(sharedState.directInbox.length);
+        $('custom-inbox-count-badge').classList?.toggle?.('is-pending', pendingInboxCount > 0);
+      }
       renderSharedNotesList();
     }
   }
@@ -14905,6 +14911,12 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
     listEl.innerHTML = visible.map(n => {
       const pinBadge = n.isPinned ? '<span class="custom-shared-pin-pill">Pinned</span>' : '';
+      const isDirectReceivedPending = activeScopeTab === 'inbox' && activeInboxSub === 'received' && n.directStatus !== 'accepted';
+      const statusBadge = activeScopeTab === 'inbox'
+        ? (n.directStatus === 'accepted'
+          ? '<span class="custom-shared-status-pill is-accepted">Accepted</span>'
+          : '<span class="custom-shared-status-pill is-pending">Pending</span>')
+        : '';
       const tagHtml = n.tag ? `<span class="custom-note-tag">${escHtml(n.tag)}</span>` : '';
       const metaFoot = activeScopeTab === 'team'
         ? `Shared by <strong>${escHtml(n.authorName)}</strong>`
@@ -14918,18 +14930,24 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const delBtn = n.canDelete
         ? `<button class="btn btn-sm btn-ghost custom-delete-btn" type="button" data-shared-action="delete" data-shared-id="${n.id}">${delLabel}</button>`
         : '';
-      return `<article class="card custom-note-card${n.isPinned ? ' is-pinned' : ''}" data-shared-note-id="${n.id}">
+      const actionsHtml = isDirectReceivedPending
+        ? `<button class="btn btn-sm btn-primary" type="button" data-shared-action="accept" data-shared-id="${n.id}" title="Accept and save this note into your personal My Notes">Accept &amp; Save</button>
+           <button class="btn btn-sm btn-ghost custom-delete-btn" type="button" data-shared-action="decline" data-shared-id="${n.id}" title="Decline and dismiss this shared note">Decline</button>
+           <button class="btn btn-sm btn-ghost" type="button" data-shared-action="copy" data-shared-id="${n.id}">Copy</button>`
+        : `${pinBtn}
+           <button class="btn btn-sm btn-ghost" type="button" data-shared-action="save-mine" data-shared-id="${n.id}" title="Save a copy into your personal My Notes">Save to Mine</button>
+           ${delBtn}
+           <button class="btn btn-sm btn-primary" type="button" data-shared-action="copy" data-shared-id="${n.id}">Copy</button>`;
+      return `<article class="card custom-note-card${n.isPinned ? ' is-pinned' : ''}${isDirectReceivedPending ? ' is-pending-share' : ''}" data-shared-note-id="${n.id}">
         <div class="custom-note-card-head">
           <div class="custom-note-meta">
             ${pinBadge}
+            ${statusBadge}
             <span class="phone-script-badge">${escHtml(n.category)}</span>
             ${tagHtml}
           </div>
           <div class="custom-note-card-actions">
-            ${pinBtn}
-            <button class="btn btn-sm btn-ghost" type="button" data-shared-action="save-mine" data-shared-id="${n.id}" title="Save a copy into your personal My Notes">Save to Mine</button>
-            ${delBtn}
-            <button class="btn btn-sm btn-primary" type="button" data-shared-action="copy" data-shared-id="${n.id}">Copy</button>
+            ${actionsHtml}
           </div>
         </div>
         <h3 class="custom-note-title">${escHtml(n.title)}</h3>
@@ -15085,6 +15103,60 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         btn.textContent = 'Copied!';
         setTimeout(() => { btn.textContent = orig; }, 1400);
       } catch { }
+      return;
+    }
+
+    if (action === 'accept') {
+      btn.disabled = true;
+      btn.textContent = 'Accepting...';
+      try {
+        const res = await globalThis.fetch('/api/shared-notes', {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sharedId, directStatus: 'accepted' }),
+        });
+        if (res.ok) {
+          const imported = {
+            id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+            title: String(note.title || 'Shared Note').slice(0, 100),
+            category: VALID_CATEGORIES.includes(note.category) ? note.category : 'Script',
+            folderId: null,
+            tag: String(note.tag || '').slice(0, 32),
+            pinned: false,
+            body: String(note.body || '').slice(0, 4000),
+            updatedAt: new Date().toISOString(),
+          };
+          items.unshift(imported);
+          saveItems();
+          renderCustomNotes();
+          if (typeof showEpicLoanToast === 'function') {
+            showEpicLoanToast(`Accepted & saved "${imported.title}" to My Notes!`);
+          }
+          await loadSharedNotes({ silent: true });
+        }
+      } catch { } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    if (action === 'decline') {
+      btn.disabled = true;
+      try {
+        const res = await globalThis.fetch('/api/shared-notes', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sharedId }),
+        });
+        if (res.ok) {
+          if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Declined shared note.');
+          await loadSharedNotes({ silent: true });
+        }
+      } catch { } finally {
+        btn.disabled = false;
+      }
       return;
     }
 

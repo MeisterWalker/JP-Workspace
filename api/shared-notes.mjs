@@ -27,6 +27,7 @@ function mapSharedNoteRow(row, profileById, currentUser) {
     tag: String(row.tag || ''),
     body: String(row.body || ''),
     isPinned: Boolean(row.is_pinned),
+    directStatus: row.direct_status === 'accepted' ? 'accepted' : 'pending',
     authorId: row.author_id,
     authorName: String(author?.display_name || 'Workspace Member').trim() || 'Workspace Member',
     authorAvatarKey: normalizeAvatarKey(author?.avatar_key),
@@ -76,19 +77,19 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         const [teamRes, inboxRes, sentRes, profilesRes] = await Promise.all([
           supabaseRequest(
             config,
-            '/rest/v1/shared_custom_notes?share_scope=eq.team&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,created_at,updated_at&order=is_pinned.desc,created_at.desc&limit=200',
+            '/rest/v1/shared_custom_notes?share_scope=eq.team&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,direct_status,created_at,updated_at&order=is_pinned.desc,created_at.desc&limit=200',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
           supabaseRequest(
             config,
-            `/rest/v1/shared_custom_notes?share_scope=eq.direct&recipient_id=eq.${encodeURIComponent(user.id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,created_at,updated_at&order=created_at.desc&limit=100`,
+            `/rest/v1/shared_custom_notes?share_scope=eq.direct&recipient_id=eq.${encodeURIComponent(user.id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,direct_status,created_at,updated_at&order=created_at.desc&limit=100`,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
           supabaseRequest(
             config,
-            `/rest/v1/shared_custom_notes?share_scope=eq.direct&author_id=eq.${encodeURIComponent(user.id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,created_at,updated_at&order=created_at.desc&limit=100`,
+            `/rest/v1/shared_custom_notes?share_scope=eq.direct&author_id=eq.${encodeURIComponent(user.id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,direct_status,created_at,updated_at&order=created_at.desc&limit=100`,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -196,6 +197,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
               tag,
               body: content,
               is_pinned: isAdmin && shareScope === 'team' ? Boolean(body?.isPinned) : false,
+              direct_status: shareScope === 'team' ? 'accepted' : 'pending',
             },
           },
           fetchImpl
@@ -244,6 +246,16 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
       }
 
       const patch = { updated_at: new Date().toISOString() };
+      if (Object.hasOwn(body, 'directStatus')) {
+        const nextStatus = String(body.directStatus || '').trim().toLowerCase();
+        if (nextStatus !== 'accepted') {
+          return sendJson(res, 400, { error: 'Invalid direct share status.' });
+        }
+        if (existing.share_scope !== 'direct' || existing.recipient_id !== user.id) {
+          return sendJson(res, 403, { error: 'Only the recipient can accept a direct shared note.' });
+        }
+        patch.direct_status = 'accepted';
+      }
       if (Object.hasOwn(body, 'isPinned')) {
         if (!isAdmin || existing.share_scope !== 'team') {
           return sendJson(res, 403, { error: 'Only administrators can pin team shared notes.' });
@@ -274,7 +286,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
 
       const patchRes = await supabaseRequest(
         config,
-        `/rest/v1/shared_custom_notes?id=eq.${encodeURIComponent(id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,created_at,updated_at`,
+        `/rest/v1/shared_custom_notes?id=eq.${encodeURIComponent(id)}&select=id,author_id,recipient_id,share_scope,title,category,tag,body,is_pinned,direct_status,created_at,updated_at`,
         {
           method: 'PATCH',
           keyType: 'secret',

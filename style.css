@@ -13432,3 +13432,33 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: var(--text-secondary);
   margin-top: 2px;
 }
+
+.custom-shared-tab-count.is-pending {
+  background: rgba(245, 158, 11, 0.22);
+  color: #f59e0b;
+}
+
+.custom-shared-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.custom-shared-status-pill.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.36);
+}
+
+.custom-shared-status-pill.is-accepted {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.34);
+}
+
+.custom-note-card.is-pending-share {
+  border-color: rgba(245, 158, 11, 0.38);
+}
