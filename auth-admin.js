@@ -1601,6 +1601,50 @@
       const catLabel = UPDATE_CATEGORY_LABELS[cat] || 'Feature';
       const authorName = u.authorName || 'Workspace Admin';
       const authorAvatar = renderAvatarMarkup(u.authorAvatarKey, getInitials(authorName, ''), 'updates-author-avatar');
+      const canManage = isAdmin();
+
+      if (canManage && Number(state.editingUpdateId) === Number(u.id)) {
+        return `
+          <article class="updates-entry updates-entry-editing">
+            <form class="updates-inline-edit-form" data-edit-update-id="${escapeHtml(u.id)}" novalidate>
+              <div class="updates-inline-edit-grid">
+                <label class="updates-inline-field">
+                  <span>Headline</span>
+                  <input type="text" name="title" maxlength="140" value="${escapeHtml(u.title)}" required>
+                </label>
+                <label class="updates-inline-field">
+                  <span>Version Tag</span>
+                  <input type="text" name="versionTag" maxlength="24" value="${escapeHtml(u.versionTag || '')}" placeholder="e.g. v2.5">
+                </label>
+                <label class="updates-inline-field">
+                  <span>Category</span>
+                  <select name="category" class="config-select">
+                    <option value="feature" ${cat === 'feature' ? 'selected' : ''}>Feature</option>
+                    <option value="improvement" ${cat === 'improvement' ? 'selected' : ''}>Improvement</option>
+                    <option value="fix" ${cat === 'fix' ? 'selected' : ''}>Fix</option>
+                    <option value="announcement" ${cat === 'announcement' ? 'selected' : ''}>Announcement</option>
+                  </select>
+                </label>
+              </div>
+              <label class="updates-inline-field">
+                <span>Summary</span>
+                <textarea name="summary" rows="4" maxlength="2000" required>${escapeHtml(u.summary)}</textarea>
+              </label>
+              <div class="updates-inline-edit-foot">
+                <label class="updates-inline-pin">
+                  <input type="checkbox" name="isPinned" ${u.isPinned ? 'checked' : ''}>
+                  <span>Pin to top</span>
+                </label>
+                <div class="updates-inline-edit-actions">
+                  <span class="updates-inline-error" role="alert" hidden></span>
+                  <button class="btn btn-sm btn-ghost" type="button" data-update-action="cancel-edit">Cancel</button>
+                  <button class="btn btn-sm btn-primary" type="submit">Save Changes</button>
+                </div>
+              </div>
+            </form>
+          </article>`;
+      }
+
       return `
         <article class="updates-entry">
           <div class="updates-entry-meta">
@@ -1609,7 +1653,15 @@
               <span class="updates-cat-badge" data-category="${escapeHtml(cat)}">${escapeHtml(catLabel)}</span>
               ${u.versionTag ? `<span class="updates-version-badge">${escapeHtml(u.versionTag)}</span>` : ''}
             </div>
-            <span class="updates-date">${escapeHtml(formatRelativeOrDate(u.createdAt))}</span>
+            <div class="updates-entry-right">
+              <span class="updates-date">${escapeHtml(formatRelativeOrDate(u.createdAt))}</span>
+              ${canManage ? `
+                <div class="updates-entry-actions">
+                  <button class="btn btn-sm btn-ghost" type="button" data-update-action="edit-update" data-update-id="${escapeHtml(u.id)}">Edit</button>
+                  <button class="btn btn-sm btn-ghost" type="button" data-update-action="delete-update" data-update-id="${escapeHtml(u.id)}">Delete</button>
+                </div>
+              ` : ''}
+            </div>
           </div>
           <h2 class="updates-entry-title">${escapeHtml(u.title)}</h2>
           <p class="updates-entry-body">${escapeHtml(u.summary)}</p>
@@ -2505,6 +2557,97 @@
     el('updates-open-admin-btn')?.addEventListener('click', () => {
       setAdminTab('updates');
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
+    });
+
+    el('updates-feed-list')?.addEventListener('click', async e => {
+      if (!isAdmin()) return;
+      const btn = e.target?.closest?.('[data-update-action]');
+      if (!btn) return;
+      const action = btn.dataset.updateAction;
+      const updateId = Number(btn.dataset.updateId);
+      if (action === 'edit-update' && updateId > 0) {
+        state.editingUpdateId = updateId;
+        renderUpdatesFeed();
+        return;
+      }
+      if (action === 'cancel-edit') {
+        state.editingUpdateId = null;
+        renderUpdatesFeed();
+        return;
+      }
+      if (action === 'delete-update' && updateId > 0) {
+        btn.disabled = true;
+        try {
+          const res = await globalThis.fetch('/api/admin', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete-update', updateId }),
+          });
+          if (res.ok) {
+            state.editingUpdateId = null;
+            await Promise.all([loadUpdates({ silent: false }), loadAdminDashboard()]);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      }
+    });
+
+    el('updates-feed-list')?.addEventListener('submit', async e => {
+      if (!isAdmin()) return;
+      const form = e.target?.closest?.('.updates-inline-edit-form');
+      if (!form) return;
+      e.preventDefault();
+      const updateId = Number(form.dataset.editUpdateId);
+      if (!updateId) return;
+      const title = String(form.querySelector('[name="title"]')?.value || '').trim();
+      const versionTag = String(form.querySelector('[name="versionTag"]')?.value || '').trim();
+      const category = String(form.querySelector('[name="category"]')?.value || 'feature').trim().toLowerCase();
+      const summary = String(form.querySelector('[name="summary"]')?.value || '').trim();
+      const isPinned = Boolean(form.querySelector('[name="isPinned"]')?.checked);
+      const errEl = form.querySelector('.updates-inline-error');
+      const saveBtn = form.querySelector('button[type="submit"]');
+      const showErr = msg => {
+        if (!errEl) return;
+        errEl.textContent = msg || '';
+        errEl.hidden = !msg;
+      };
+      if (title.length < 3 || title.length > 140) {
+        showErr('Headline must be 3-140 characters.');
+        return;
+      }
+      if (summary.length < 10 || summary.length > 2000) {
+        showErr('Summary must be 10-2000 characters.');
+        return;
+      }
+      showErr('');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+      }
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'edit-update', updateId, title, versionTag, category, summary, isPinned }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showErr(data.error || 'Could not save changes.');
+          return;
+        }
+        state.editingUpdateId = null;
+        await Promise.all([loadUpdates({ silent: false }), loadAdminDashboard()]);
+      } catch {
+        showErr('Network error while saving update.');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Changes';
+        }
+      }
     });
 
     el('update-popup-close-btn')?.addEventListener('click', () => {

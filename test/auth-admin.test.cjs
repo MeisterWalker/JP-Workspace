@@ -1940,4 +1940,59 @@ test('Unread update popup locks skip for 3 seconds before allowing dismissal and
   assert.match(authJs, /Skip \(\$\{updatePopupRemaining\}s\)/);
   assert.match(authJs, /countdownSeconds = 3/);
   assert.match(authJs, /maybeShowUnreadUpdatePopup\(\)/);
+  assert.match(authJs, /data-update-action="edit-update"/);
+});
+
+test('POST /api/admin edit-update lets admin edit workspace updates directly', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  let patchedBody = null;
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles') && target.includes('id=eq.admin-1')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'John Paul Lacaron',
+          role: 'admin',
+          status: 'active',
+        }]);
+      }
+      if (target.includes('/rest/v1/site_updates?id=eq.5') && init.method === 'PATCH') {
+        patchedBody = JSON.parse(init.body);
+        return makeResponse(200, [{
+          id: 5,
+          ...patchedBody,
+          published_by: 'admin-1',
+          created_at: '2026-11-24T10:00:00.000Z',
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: {
+      action: 'edit-update',
+      updateId: 5,
+      title: 'Updated Bank Lookup v2.5 Headline',
+      summary: 'Updated release notes edited directly by the workspace admin.',
+      category: 'improvement',
+      versionTag: 'v2.5.1',
+      isPinned: true,
+    },
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().ok, true);
+  assert.equal(patchedBody.title, 'Updated Bank Lookup v2.5 Headline');
+  assert.equal(patchedBody.version_tag, 'v2.5.1');
+  assert.equal(res.json().update.title, 'Updated Bank Lookup v2.5 Headline');
 });

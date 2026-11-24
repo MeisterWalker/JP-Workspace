@@ -18,6 +18,7 @@ const ALLOWED_ADMIN_ACTIONS = new Set([
   'revoke-invite',
   'update-user-status',
   'create-update',
+  'edit-update',
   'delete-update',
 ]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -549,7 +550,7 @@ export function createAdminHandler({
         });
       }
 
-      if (action === 'create-update') {
+      if (action === 'create-update' || action === 'edit-update') {
         const title = String(body.title || '').trim().replace(/\s+/g, ' ');
         const summary = String(body.summary || '').trim();
         const category = String(body.category || 'feature').trim().toLowerCase();
@@ -564,6 +565,39 @@ export function createAdminHandler({
         }
         if (!ALLOWED_UPDATE_CATEGORIES.has(category)) {
           return sendJson(res, 400, { error: 'Invalid update category.' });
+        }
+
+        if (action === 'edit-update') {
+          const updateId = Number(body.updateId);
+          if (!Number.isInteger(updateId) || updateId <= 0) {
+            return sendJson(res, 400, { error: 'Valid update ID is required.' });
+          }
+          const patchRes = await supabaseRequest(
+            config,
+            `/rest/v1/site_updates?id=eq.${encodeURIComponent(updateId)}`,
+            {
+              method: 'PATCH',
+              keyType: 'secret',
+              headers: { Prefer: 'return=representation' },
+              body: {
+                title,
+                summary,
+                category,
+                version_tag: versionTag,
+                is_pinned: isPinned,
+              },
+            },
+            fetchImpl
+          );
+          const updated = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+          if (!patchRes.ok || !updated) {
+            return sendJson(res, patchRes.ok ? 404 : 503, { error: patchRes.ok ? 'Workspace update not found.' : 'Unable to save workspace update.' });
+          }
+          const authorMap = new Map([[session.user.id, session.user]]);
+          return sendJson(res, 200, {
+            ok: true,
+            update: formatSiteUpdateRow(updated, authorMap),
+          });
         }
 
         const insertRes = await supabaseRequest(config, '/rest/v1/site_updates', {
