@@ -6,9 +6,13 @@ import {
 } from './_supabase.mjs';
 
 const DEFAULT_BASE_URL = 'https://api.raunai.com/v1';
-const DEFAULT_MODEL = 'gpt-6-luna';
+const DEFAULT_MODEL = 'gpt-4.1-nano';
 const DEFAULT_REASONING_EFFORT = 'none';
 const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic']);
+
+function supportsReasoningEffort(modelName) {
+  return /(?:^|\/)(?:gpt-[56]|o[134])/i.test(String(modelName || '').trim());
+}
 
 export function redactSensitivePii(text) {
   let clean = String(text || '');
@@ -194,7 +198,6 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       const maxTokens = Math.min(450, Math.max(80, Math.ceil(safeText.length / 2) + 40));
       const payload = {
         model,
-        reasoning_effort: reasoningEffort,
         temperature: 0.1,
         max_tokens: maxTokens,
         messages: [
@@ -202,6 +205,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           { role: 'user', content: safeText },
         ],
       };
+      if (supportsReasoningEffort(model)) {
+        payload.reasoning_effort = reasoningEffort;
+      }
 
       if (wantStream) {
         payload.stream = true;
@@ -301,20 +307,23 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeTranscript = redactSensitivePii(rawText);
+      const summaryPayload = {
+        model,
+        temperature: 0.1,
+        max_tokens: 240,
+        messages: [
+          { role: 'system', content: buildSummarySystemPrompt() },
+          { role: 'user', content: safeTranscript },
+        ],
+      };
+      if (supportsReasoningEffort(model)) {
+        summaryPayload.reasoning_effort = reasoningEffort;
+      }
       try {
         const aiRes = await callUpstreamChat(fetchImpl, {
           baseUrl,
           apiKey,
-          payload: {
-            model,
-            reasoning_effort: reasoningEffort,
-            temperature: 0.1,
-            max_tokens: 240,
-            messages: [
-              { role: 'system', content: buildSummarySystemPrompt() },
-              { role: 'user', content: safeTranscript },
-            ],
-          },
+          payload: summaryPayload,
         });
 
         const data = await aiRes.json().catch(() => ({}));
