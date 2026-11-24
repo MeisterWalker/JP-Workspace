@@ -5,10 +5,10 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'brands', 'payroll', 'phonetics', 'grammar', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
-    'worksheet', 'usage', 'updates',
+    'brands', 'payroll', 'worksheet', 'usage', 'updates',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
@@ -741,6 +741,18 @@
       chatBtn.title = locked ? 'Sign in required for Chat Desk' : 'Switch to Chat Desk';
     }
 
+    const brandsBtn = el('desk-brands-btn');
+    if (brandsBtn) {
+      brandsBtn.dataset.locked = locked ? 'true' : 'false';
+      brandsBtn.title = locked ? 'Sign in required for Brand Directory' : 'Brand Routing Directory (8 Brands)';
+    }
+
+    const payrollBtn = el('desk-payroll-btn');
+    if (payrollBtn) {
+      payrollBtn.dataset.locked = locked ? 'true' : 'false';
+      payrollBtn.title = locked ? 'Sign in required for Payroll Deposit Finder' : 'DecisionLogic Payroll Deposit Finder';
+    }
+
     const homeNavBtn = el('desk-home-btn');
     if (homeNavBtn) {
       homeNavBtn.hidden = uiAuthed;
@@ -755,6 +767,8 @@
     if (sidebarAccountGroup) {
       sidebarAccountGroup.hidden = !uiAuthed;
     }
+
+    globalThis.JPGrammarStudio?.syncAuthLock?.();
 
     const updatesNavBtn = el('desk-updates-btn');
     if (updatesNavBtn) {

@@ -12855,6 +12855,9 @@ function showSection(section) {
   if (isCustomNotes) {
     globalThis.JPWorkspaceCustomNotes?.maybeStartTour?.();
   }
+  if (isGrammar) {
+    globalThis.JPGrammarStudio?.syncAuthLock?.();
+  }
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
@@ -13405,6 +13408,12 @@ if ($('home-shortcut-formatter')) $('home-shortcut-formatter').onclick = () => r
 if ($('home-shortcut-quote')) $('home-shortcut-quote').onclick = () => routeTo('phone', 'quote');
 if ($('home-shortcut-brands')) $('home-shortcut-brands').onclick = () => routeTo('phone', 'brands');
 if ($('home-shortcut-payroll')) $('home-shortcut-payroll').onclick = () => routeTo('phone', 'payroll');
+if ($('home-shortcut-grammar')) $('home-shortcut-grammar').onclick = () => routeTo(currentDesk, 'grammar');
+if ($('home-shortcut-phonetics')) $('home-shortcut-phonetics').onclick = () => routeTo(currentDesk, 'phonetics');
+if ($('home-shortcut-bank')) $('home-shortcut-bank').onclick = () => routeTo(currentDesk, 'bank');
+if ($('home-shortcut-bank-dir')) $('home-shortcut-bank-dir').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('home-shortcut-custom')) $('home-shortcut-custom').onclick = () => routeTo('chat', 'custom-notes');
+if ($('home-shortcut-testimonials')) $('home-shortcut-testimonials').onclick = () => routeTo(currentDesk, 'testimonials');
 
 // Subnav Tab Clicks
 if ($('tab-phone-notes')) $('tab-phone-notes').onclick = () => routeTo('phone', 'notes');
@@ -17346,6 +17355,16 @@ if (typeof module !== 'undefined' && module.exports) {
     if (errorEl) errorEl.textContent = '';
     input.removeAttribute('aria-invalid');
 
+    const auth = globalThis.JPAuth;
+    const authEnforced = Boolean(auth && typeof auth.isAuthEnforced === 'function' && auth.isAuthEnforced());
+    if (authEnforced && !auth.isAuthenticated?.()) {
+      const msg = 'Please sign in with a registered account to look up the routing directory.';
+      if (errorEl) errorEl.textContent = msg;
+      if ($('bank-state-title')) $('bank-state-title').textContent = 'Sign In Required';
+      if (status) status.textContent = msg;
+      return;
+    }
+
     const validation = globalThis.JPBankLookup?.validateRoutingNumber?.(input.value);
     if (!validation || !validation.valid) {
       const msg = validation?.message || 'Enter an exact 9-digit ABA routing number.';
@@ -17670,7 +17689,10 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!auth) return true;
     const enforced = typeof auth.isAuthEnforced === 'function' ? auth.isAuthEnforced() : true;
     if (!enforced) return true;
-    return Boolean(auth.isAuthenticated?.());
+    if (auth.isAuthenticated?.()) return true;
+    const st = auth.getState?.();
+    if (st && !st.sessionResolved && st.sessionHint) return true;
+    return false;
   }
 
   function syncGrammarAuthLock() {

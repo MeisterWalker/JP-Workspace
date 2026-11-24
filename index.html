@@ -143,10 +143,12 @@
           <button id="desk-brands-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Brand Directory" title="Brand Routing Directory (8 Brands)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
             <span>Brand Directory</span>
+            <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </button>
           <button id="desk-payroll-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Payroll Deposit Finder" title="DecisionLogic Payroll Deposit Finder">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <span>Payroll Deposit Finder</span>
+            <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </button>
           <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Lookup (mock data)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
@@ -544,7 +546,7 @@
             <div class="home-preview-backdrop-card" aria-hidden="true">
               <span>Chat Desk</span>
               <span>Phone Desk</span>
-              <span>Bank Lookup (mock)</span>
+              <span>Bank Lookup</span>
             </div>
 
             <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
@@ -621,9 +623,9 @@
                 <path d="M185 28 L210 105 L165 186" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
               </svg>
               <span class="home-tab-chip chip-a">Five9 Chat Tab</span>
-              <span class="home-tab-chip chip-b">Local Notepad</span>
-              <span class="home-tab-chip chip-c">FAQ Reference Doc</span>
-              <span class="home-tab-chip chip-d">Routing Lookup Sheet</span>
+              <span class="home-tab-chip chip-b">Sticky Notes</span>
+              <span class="home-tab-chip chip-c">Knowledgebase</span>
+              <span class="home-tab-chip chip-d">Google Routing Lookup</span>
               <span class="home-tab-chip chip-e">Transaction History</span>
               <span class="home-tab-chip chip-f">Brand Phone List</span>
             </div>
@@ -663,7 +665,7 @@
                 </div>
                 <div class="home-hub-node">
                   <strong>Bank Lookup</strong>
-                  <small>ABA &amp; Mock Ref</small>
+                  <small>ABA &amp; Bank Directory</small>
                 </div>
               </div>
             </div>
@@ -703,10 +705,10 @@
               <h3>Chat Desk</h3>
               <p class="home-env-desc">A dedicated environment bringing everyday chat support utilities together cleanly inside one browser workspace.</p>
               <ul class="home-env-features">
-                <li>Five9 chat transcript formatter &amp; multi-speaker conversation formatting</li>
-                <li>Automatic customer concern extraction &amp; optional timestamp controls</li>
-                <li>Payoff quote, Pay in Full response utilities &amp; fee calculations</li>
-                <li>Brand directory lookup, FAQ search &amp; aggregate productivity counters</li>
+                <li>Five9 chat transcript formatter with AI wrap-up summary &amp; speaker formatting</li>
+                <li>Payoff / PIF scripts, Take a Payment, Pending + PIF, Skip Payment &amp; fee calculations</li>
+                <li>4-slot concurrent chat session tabs with isolated customer details</li>
+                <li>Custom Scripts &amp; Notes with Team Library &amp; direct teammate sharing</li>
               </ul>
               <div class="home-env-actions">
                 <button class="home-desk-btn" id="home-open-chat" type="button">
@@ -742,10 +744,10 @@
               <h3>Phone Desk</h3>
               <p class="home-env-desc">A structured call environment supporting DecisionLogic-style payroll review, verification workflow steps, and notation generation.</p>
               <ul class="home-env-features">
-                <li>Payroll deposit finder using DecisionLogic-style transaction rows</li>
-                <li>Payoff notes, EPIC structured notation templates &amp; required-field checks</li>
-                <li>Brand routing directory (8 profiles) &amp; searchable customer FAQs</li>
-                <li>Integrated Five9 call worksheet &amp; productivity counters</li>
+                <li>Structured EPIC notation templates with required-field checks &amp; 1-click copy</li>
+                <li>Quick-read Phone Scripts, Customer FAQs &amp; Payroll Deposit Finder</li>
+                <li>Integrated Five9 guided call worksheet with Quick Notation Mini Pad</li>
+                <li>Custom Scripts &amp; Notes with OneNote/Notepad import &amp; Team Library sharing</li>
               </ul>
               <div class="home-env-actions">
                 <button class="home-desk-btn" id="home-open-phone" type="button">
@@ -777,19 +779,16 @@
                 <span class="home-desk-icon-badge bank-badge">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
                 </span>
-                <span class="home-desk-tag">REFERENCE UTILITY (MOCK)</span>
+                <span class="home-desk-tag">FEDERAL RESERVE FEDACH DIRECTORY</span>
               </div>
               <h3>Bank Lookup</h3>
-              <p class="home-env-desc">A separate banking reference and 9-digit ABA routing validation utility with transparent historical boundary notices.</p>
+              <p class="home-env-desc">An instant 9-digit U.S. ABA routing lookup and bank customer service reference built for live calls and chats.</p>
               <ul class="home-env-features">
-                <li>Local ABA routing number checksum validation (mod-10 &amp; prefix rules)</li>
-                <li>Historical November 2018 sample fixture lookup (reference only)</li>
-                <li>Explicit historical context and non-verified status warnings</li>
+                <li>18,198+ Federal Reserve FedACH bank records with instant auto-lookup on the 9th digit</li>
+                <li>Real-time ABA mod-10 checksum validation with preserved leading zeros</li>
+                <li>Automatic Customer Service phone matching, bank logo badges &amp; 1-click copy</li>
+                <li>Searchable U.S. Bank &amp; Credit Union Customer Service Directory</li>
               </ul>
-              <div class="home-mock-disclosure" role="note">
-                <strong>Mock / Reference Implementation:</strong>
-                <span>Bank Lookup is a local reference and ABA checksum validation tool using a static November 2018 sample fixture. It is not a live banking verification service or API.</span>
-              </div>
               <div class="home-env-actions">
                 <button class="home-desk-btn" id="home-open-bank" type="button">
                   <span>Open Bank Lookup</span>
@@ -799,16 +798,16 @@
               </div>
             </div>
 
-            <div class="home-env-preview" aria-label="Bank Lookup mock interface preview">
+            <div class="home-env-preview" aria-label="Bank Lookup interface preview">
               <div class="home-env-preview-bar">
-                <span class="home-env-preview-title">ABA Routing Reference</span>
-                <span class="home-mock-pill">MOCK / HISTORICAL SAMPLE</span>
+                <span class="home-env-preview-title">ABA Routing Directory</span>
+                <span class="home-mock-pill">FEDACH DIRECTORY</span>
               </div>
               <div class="home-env-preview-body">
                 <div class="home-mini-ledger-row"><span>Routing Number</span><strong>121000358 (Checksum Valid)</strong></div>
-                <div class="home-mini-ledger-row"><span>Sample Fixture Bank</span><strong>BANK OF AMERICA, N.A.</strong></div>
-                <div class="home-mini-ledger-row"><span>Directory Context</span><strong>November 2018 (Henrico, VA)</strong></div>
-                <div class="home-mini-ledger-total is-warning"><span>Live Status</span><strong>Unknown &middot; Not verified</strong></div>
+                <div class="home-mini-ledger-row"><span>Institution</span><strong>BANK OF AMERICA, N.A.</strong></div>
+                <div class="home-mini-ledger-row"><span>Customer Service</span><strong>1-800-432-1000</strong></div>
+                <div class="home-mini-ledger-total"><span>ACH Status</span><strong>Active ACH Participant</strong></div>
               </div>
             </div>
           </article>
@@ -839,6 +838,30 @@
           </button>
           <button id="home-shortcut-payroll" type="button">
             <span>Payroll Finder<small>4-deposit average calculator</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-grammar" type="button">
+            <span>Grammar Checker<small>Polish tone &amp; fix grammar</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-phonetics" type="button">
+            <span>Military Phonetics<small>NATO A-Z &amp; live spell-out</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-bank" type="button">
+            <span>Bank Lookup<small>ABA routing &amp; CS lookup</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-bank-dir" type="button">
+            <span>Bank Directory<small>U.S. bank customer service</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-custom" type="button">
+            <span>Custom &amp; Team Notes<small>Personal &amp; shared scripts</small></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button id="home-shortcut-testimonials" type="button">
+            <span>Team Testimonials<small>Agent ratings &amp; feedback</small></span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
         </div>

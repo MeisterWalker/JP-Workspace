@@ -5960,10 +5960,11 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
     assert.equal((html.match(new RegExp(`id="${gradId}"`, 'g')) || []).length, 1, `${gradId} must be unique`);
   }
 
-  // 2. Accuracy & Mock Disclosures (no invented live banking verification claims)
-  assert.match(homeSlice, /Mock \/ Reference Implementation:/);
-  assert.match(homeSlice, /Not a live banking verification service or API/i);
-  assert.match(homeSlice, /November 2018/);
+  // 2. Accuracy & FedACH Bank Lookup Showcase
+  assert.match(homeSlice, /FEDERAL RESERVE FEDACH DIRECTORY/);
+  assert.match(homeSlice, /Sticky Notes/);
+  assert.match(homeSlice, /Knowledgebase/);
+  assert.match(homeSlice, /Google Routing Lookup/);
   assert.doesNotMatch(homeSlice, /John Paul Lacaron.*team of/i, 'Must not fabricate user counts or personal bio inside Section 05');
 
   // 3. WCAG AA contrast check for default Coral Light & Dark homepage primary CTAs

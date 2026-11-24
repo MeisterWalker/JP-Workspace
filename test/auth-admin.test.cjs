@@ -1832,10 +1832,20 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
   assert.equal(rows.length, 1);
   assert.match(toFedAchCsv(rows), /121000358,O,121000374/);
 
+  const authedUserId = '77777777-7777-4777-8777-777777777777';
+  const authHeaders = { cookie: 'jpw_at=valid-agent-token' };
   const handler = createRoutingLookupHandler({
     env: BASE_ENV,
     fetchImpl: async url => {
       const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: authedUserId, email: 'agent@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${authedUserId}`)) {
+        return makeResponse(200, [{
+          id: authedUserId, email: 'agent@example.com', display_name: 'Agent Bank', role: 'agent', status: 'active',
+        }]);
+      }
       if (target.includes('routing_number=eq.121000358')) {
         return makeResponse(200, [parsed]);
       }
@@ -1849,24 +1859,29 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
     },
   });
 
+  // Unauthenticated lookup must be rejected (401)
+  const unauthRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000358' }), unauthRes);
+  assert.equal(unauthRes.statusCode, 401);
+
   const badRes = makeMockRes();
-  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000359' }), badRes);
+  await handler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=121000359' }), badRes);
   assert.equal(badRes.statusCode, 400);
 
   const okRes = makeMockRes();
-  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000358' }), okRes);
+  await handler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=121000358' }), okRes);
   assert.equal(okRes.statusCode, 200);
   assert.equal(okRes.json().found, true);
   assert.equal(okRes.json().bank.name, 'BANK OF AMERICA, N.A.');
   assert.equal(okRes.json().bank.phone, '(800) 432-1000');
 
   const missRes = makeMockRes();
-  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), missRes);
+  await handler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=021000021' }), missRes);
   assert.equal(missRes.statusCode, 404);
   assert.equal(missRes.json().found, false);
 
   const searchRes = makeMockRes();
-  await handler(makeReq({ method: 'GET', url: '/api/routing-lookup?q=Bank' }), searchRes);
+  await handler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?q=Bank' }), searchRes);
   assert.equal(searchRes.statusCode, 200);
   assert.equal(searchRes.json().results.length, 1);
 
@@ -1877,6 +1892,14 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
     env: { ...BASE_ENV, API_NINJAS_KEY: 'ninja-secret-key' },
     fetchImpl: async (url, init = {}) => {
       const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: authedUserId, email: 'agent@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${authedUserId}`)) {
+        return makeResponse(200, [{
+          id: authedUserId, email: 'agent@example.com', display_name: 'Agent Bank', role: 'agent', status: 'active',
+        }]);
+      }
       if (target.includes('routing_number=eq.121000358')) {
         return makeResponse(200, [parsed]);
       }
@@ -1906,14 +1929,14 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
 
   // 1) Cache hit uses 0 API Ninjas calls
   const hitRes = makeMockRes();
-  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=121000358' }), hitRes);
+  await comboHandler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=121000358' }), hitRes);
   assert.equal(hitRes.statusCode, 200);
   assert.equal(hitRes.json().cached, true);
   assert.equal(ninjaCalls, 0);
 
   // 2) Cache miss calls API Ninjas once and auto-caches into fedach_banks
   const missToNinjaRes = makeMockRes();
-  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), missToNinjaRes);
+  await comboHandler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=021000021' }), missToNinjaRes);
   assert.equal(missToNinjaRes.statusCode, 200);
   assert.equal(missToNinjaRes.json().found, true);
   assert.equal(missToNinjaRes.json().cached, false);
@@ -1923,10 +1946,14 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
 
   // 3) Second lookup for 021000021 hits Supabase cache -> still 1 API Ninjas call total
   const secondHitRes = makeMockRes();
-  await comboHandler(makeReq({ method: 'GET', url: '/api/routing-lookup?routing=021000021' }), secondHitRes);
+  await comboHandler(makeReq({ method: 'GET', headers: authHeaders, url: '/api/routing-lookup?routing=021000021' }), secondHitRes);
   assert.equal(secondHitRes.statusCode, 200);
   assert.equal(secondHitRes.json().cached, true);
   assert.equal(ninjaCalls, 1);
+
+  // Verify Brand Directory and Payroll Deposit Finder are gated to PRIVATE_SECTIONS
+  const authSrc = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(authSrc, /PRIVATE_SECTIONS\s*=\s*new Set\([\s\S]*?'brands'[\s\S]*?'payroll'/);
 });
 
 test('Unread update popup locks skip for 3 seconds before allowing dismissal and marks updates seen', () => {

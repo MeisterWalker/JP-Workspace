@@ -1,4 +1,5 @@
 import {
+  getSessionContext,
   getSupabaseConfig,
   sendJson,
   supabaseRequest,
@@ -73,6 +74,16 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
     const config = getSupabaseConfig(env);
     if (!config.configured) {
       return sendJson(res, 503, { configured: false, error: 'Routing directory is not configured yet.' });
+    }
+
+    let session;
+    try {
+      session = await getSessionContext(req, res, { env, fetchImpl });
+    } catch {
+      return sendJson(res, 503, { error: 'Authentication service is temporarily unavailable.' });
+    }
+    if (!session.authenticated || !session.user) {
+      return sendJson(res, 401, { error: 'Please sign in with a registered account to look up the routing directory.' });
     }
 
     const reqUrl = new URL(req.url || '/api/routing-lookup', 'https://localhost');
