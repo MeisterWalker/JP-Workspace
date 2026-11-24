@@ -1470,6 +1470,97 @@
     syncUpdatesUnreadDot();
   }
 
+  let updatePopupShownForId = null;
+  let updatePopupTimerId = null;
+  let updatePopupRemaining = 0;
+
+  function clearUpdatePopupTimer() {
+    if (updatePopupTimerId) {
+      clearInterval(updatePopupTimerId);
+      updatePopupTimerId = null;
+    }
+  }
+
+  function syncUpdatePopupButtons() {
+    const closeBtn = el('update-popup-close-btn');
+    const viewAllBtn = el('update-popup-view-all-btn');
+    const timerPill = el('update-popup-timer-pill');
+    const locked = updatePopupRemaining > 0;
+    if (closeBtn) {
+      closeBtn.disabled = locked;
+      closeBtn.textContent = locked ? `Skip (${updatePopupRemaining}s)` : 'Got it';
+    }
+    if (viewAllBtn) {
+      viewAllBtn.disabled = locked;
+    }
+    if (timerPill) {
+      timerPill.textContent = locked ? `Please read (${updatePopupRemaining}s)` : 'Ready';
+    }
+  }
+
+  function openUpdatePopup(update, { countdownSeconds = 3 } = {}) {
+    const modal = el('update-popup-modal');
+    if (!modal || !update) return;
+    clearUpdatePopupTimer();
+    updatePopupShownForId = Number(update.id || 0) || updatePopupShownForId;
+
+    const catMap = {
+      feature: 'Feature',
+      improvement: 'Improvement',
+      fix: 'Fix',
+      announcement: 'Announcement',
+    };
+    const cat = String(update.category || 'feature').toLowerCase();
+    if (el('update-popup-title')) el('update-popup-title').textContent = String(update.title || 'Workspace Update');
+    if (el('update-popup-summary')) el('update-popup-summary').textContent = String(update.summary || '');
+    if (el('update-popup-category')) el('update-popup-category').textContent = catMap[cat] || 'Update';
+    const verEl = el('update-popup-version');
+    if (verEl) {
+      const ver = String(update.versionTag || '').trim();
+      verEl.textContent = ver;
+      verEl.hidden = !ver;
+    }
+
+    updatePopupRemaining = Math.max(0, Number(countdownSeconds) || 0);
+    syncUpdatePopupButtons();
+    modal.hidden = false;
+
+    if (updatePopupRemaining > 0 && typeof setInterval === 'function') {
+      updatePopupTimerId = setInterval(() => {
+        updatePopupRemaining = Math.max(0, updatePopupRemaining - 1);
+        syncUpdatePopupButtons();
+        if (updatePopupRemaining <= 0) {
+          clearUpdatePopupTimer();
+          el('update-popup-close-btn')?.focus?.();
+        }
+      }, 1000);
+    }
+  }
+
+  function closeUpdatePopup({ markSeen = true, force = false } = {}) {
+    if (!force && updatePopupRemaining > 0) return false;
+    clearUpdatePopupTimer();
+    updatePopupRemaining = 0;
+    const modal = el('update-popup-modal');
+    if (modal) modal.hidden = true;
+    if (markSeen) markUpdatesSeen();
+    return true;
+  }
+
+  function maybeShowUnreadUpdatePopup() {
+    if (!isAuthenticated() || state.deskChooserOpen || state.phoneTourOpen) return;
+    const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+    if (activeSection === 'updates' || activeSection === 'login') return;
+    if (getUnreadUpdatesCount() <= 0) return;
+    const seenId = getLastSeenUpdateId();
+    const unread = (state.updates || []).filter(u => Number(u?.id || 0) > seenId);
+    if (!unread.length) return;
+    unread.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+    const latest = unread[0];
+    if (!latest || Number(latest.id || 0) === updatePopupShownForId) return;
+    openUpdatePopup(latest);
+  }
+
   function setUpdateAdminAlert(msg = '', tone = 'error') {
     const alertEl = el('admin-update-alert');
     if (!alertEl) return;
@@ -1552,6 +1643,7 @@
       if (!silent || activeSection === 'updates') {
         renderUpdatesFeed();
       }
+      maybeShowUnreadUpdatePopup();
       return state.updates;
     } catch {
       return state.updates;
@@ -2415,6 +2507,15 @@
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin');
     });
 
+    el('update-popup-close-btn')?.addEventListener('click', () => {
+      closeUpdatePopup({ markSeen: true });
+    });
+
+    el('update-popup-view-all-btn')?.addEventListener('click', () => {
+      if (!closeUpdatePopup({ markSeen: true })) return;
+      globalThis.JPWorkspaceRouter?.routeTo?.('phone', 'updates');
+    });
+
     el('testimonials-signin-btn')?.addEventListener('click', () => {
       state.pendingRoute = { desk: 'phone', section: 'testimonials' };
       globalThis.JPWorkspaceRouter?.routeTo?.('phone', 'login');
@@ -2592,6 +2693,9 @@
     loadUpdates,
     renderUpdatesFeed,
     markUpdatesSeen,
+    openUpdatePopup,
+    closeUpdatePopup,
+    maybeShowUnreadUpdatePopup,
     loadTestimonials,
     renderTestimonials,
     setTestimonialRating,

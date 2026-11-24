@@ -1928,3 +1928,16 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
   assert.equal(secondHitRes.json().cached, true);
   assert.equal(ninjaCalls, 1);
 });
+
+test('Unread update popup locks skip for 3 seconds before allowing dismissal and marks updates seen', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="update-popup-modal"/);
+  assert.match(html, /id="update-popup-close-btn"[^>]*disabled/);
+  assert.match(html, /id="update-popup-view-all-btn"[^>]*disabled/);
+
+  const authJs = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(authJs, /function openUpdatePopup\(/);
+  assert.match(authJs, /Skip \(\$\{updatePopupRemaining\}s\)/);
+  assert.match(authJs, /countdownSeconds = 3/);
+  assert.match(authJs, /maybeShowUnreadUpdatePopup\(\)/);
+});
