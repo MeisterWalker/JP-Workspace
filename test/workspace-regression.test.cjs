@@ -50,7 +50,9 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
 test('theme controller toggles and persists both themes', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="dark">/i, 'initial HTML defaults to Night Mode');
-  assert.match(html, /localStorage\.getItem\(['"]jp-workspace\.theme\.v1['"]\)[\s\S]*?'dark'/, 'pre-paint inline theme initializer must exist before stylesheets');
+  assert.match(html, /<script src="prepaint\.js"><\/script>\s*<link rel="stylesheet"/, 'pre-paint external script must exist before stylesheets');
+  const prepaint = fs.readFileSync(path.resolve(__dirname, '../prepaint.js'), 'utf8');
+  assert.match(prepaint, /localStorage\.getItem\(['"]jp-workspace\.theme\.v1['"]\)[\s\S]*?'dark'/);
 
   const h = loadApp();
   assert.equal(h.root.dataset.theme, 'dark');

@@ -1996,3 +1996,38 @@ test('POST /api/admin edit-update lets admin edit workspace updates directly', a
   assert.equal(patchedBody.version_tag, 'v2.5.1');
   assert.equal(res.json().update.title, 'Updated Bank Lookup v2.5 Headline');
 });
+
+test('CSP-safe prepaint.js restores theme, palette, font, density, and hides Overview before first paint', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+  assert.match(head, /<script src="prepaint\.js"><\/script>/);
+  assert.doesNotMatch(head, /<script(?![^>]*src=)[^>]*>/i, 'Head must not contain inline scripts blocked by CSP');
+
+  const prepaintSrc = fs.readFileSync(path.join(__dirname, '..', 'prepaint.js'), 'utf8');
+  const addedClasses = new Set();
+  const root = {
+    dataset: {},
+    style: {},
+    classList: { add(c) { addedClasses.add(c); } },
+  };
+  const store = {
+    'jp-workspace.theme.v1': 'light',
+    'jp-workspace.palette.v1': 'pink',
+    'jp-workspace.font.v1': 'georgia',
+    'jp-workspace.density.v1': 'compact',
+    'jp-workspace.auth-hint.v1': '{"displayName":"Agent"}',
+  };
+  const context = vm.createContext({
+    document: { documentElement: root },
+    window: { location: { search: '', hash: '#notes' } },
+    localStorage: { getItem: k => store[k] ?? null },
+    URLSearchParams,
+  });
+  vm.runInContext(prepaintSrc, context);
+
+  assert.equal(root.dataset.theme, 'light');
+  assert.equal(root.dataset.palette, 'pink');
+  assert.equal(root.dataset.font, 'georgia');
+  assert.equal(root.dataset.density, 'compact');
+  assert.equal(addedClasses.has('jp-prepaint-hide-home'), true);
+});

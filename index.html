@@ -25,34 +25,7 @@
   <meta name="twitter:image:alt" content="JP Workspace - Unified operations workstation for Phone Desk and Chat Desk support agents">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var params = new URLSearchParams(window.location.search || '');
-        var urlTheme = params.get('theme');
-        var savedTheme = localStorage.getItem('jp-workspace.theme.v1');
-        var theme = (urlTheme === 'light' || urlTheme === 'dark')
-          ? urlTheme
-          : (savedTheme === 'light' || savedTheme === 'dark') ? savedTheme : 'dark';
-        root.dataset.theme = theme;
-        root.style.colorScheme = theme;
-
-        var urlPalette = params.get('palette');
-        var palette = (urlPalette || localStorage.getItem('jp-workspace.palette.v1') || 'default').trim().toLowerCase();
-        if (['default', 'pink', 'ocean', 'emerald', 'violet', 'amber', 'crimson', 'teal', 'indigo', 'mono'].indexOf(palette) === -1) palette = 'default';
-        root.dataset.palette = palette;
-
-        var font = (localStorage.getItem('jp-workspace.font.v1') || 'default').trim().toLowerCase();
-        if (font === 'serif') font = 'times';
-        if (['default', 'arial', 'times'].indexOf(font) === -1) font = 'default';
-        root.dataset.font = font;
-
-        var density = (localStorage.getItem('jp-workspace.density.v1') || '').trim().toLowerCase();
-        root.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
-      } catch (e) { }
-    })();
-  </script>
+  <script src="prepaint.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bank-lookup.css">
   <link rel="stylesheet" href="auth-admin.css">

@@ -12772,6 +12772,9 @@ function showSection(section) {
 
   // Toggle Section Views
   if ($('homeview')) $('homeview').hidden = !isHome;
+  if (typeof document !== 'undefined') {
+    document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');
+  }
   if ($('aboutview')) $('aboutview').hidden = !isAbout;
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
