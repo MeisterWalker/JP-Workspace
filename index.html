@@ -4783,7 +4783,8 @@
         <div class="grammar-disclaimer-bar" role="note" aria-label="Privacy and AI safety disclaimer">
           <svg class="grammar-disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           <div class="grammar-disclaimer-copy">
-            <strong>Privacy &amp; AI Safety Reminder:</strong> Never paste SSNs, full bank or debit card numbers, routing numbers, dates of birth, or customer passwords. Even though JP has already built automatic censoring into this system to mask sensitive details in your browser before checking, practicing data privacy yourself is an essential habit in the age of AI. Always keep confidential customer information out of any AI tool.
+            <p class="grammar-disclaimer-title">Privacy &amp; AI safety reminder</p>
+            <p class="grammar-disclaimer-text">Never paste SSNs, full bank or debit card numbers, routing numbers, dates of birth, or customer passwords. JP has already built automatic censoring into this system that masks sensitive details in your browser before anything is checked, but practicing data privacy yourself is an essential habit in the age of AI. Keep confidential customer information out of every AI tool.</p>
           </div>
         </div>
 
@@ -4793,7 +4794,7 @@
             <span id="grammar-showcase-pill" class="grammar-showcase-pill">Fix Grammar</span>
             <div id="grammar-showcase-stage" class="grammar-showcase-stage">
               <span id="grammar-showcase-before" class="grammar-showcase-before">ur payment was process yesterday</span>
-              <span class="grammar-showcase-arrow" aria-hidden="true">&#8594;</span>
+              <svg class="grammar-showcase-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>
               <span id="grammar-showcase-after" class="grammar-showcase-after">Your payment was processed yesterday.</span>
             </div>
           </div>
@@ -4807,21 +4808,21 @@
 
         <div class="grammar-studio-topbar">
           <div class="grammar-mode-tabs" id="grammar-modes-bar" role="radiogroup" aria-label="Writing mode">
-            <span class="grammar-modes-label">Modes:</span>
+            <span class="grammar-mode-indicator" aria-hidden="true"></span>
             <button class="grammar-mode-tab active" type="button" data-grammar-mode="grammar" aria-pressed="true">Fix Grammar</button>
             <button class="grammar-mode-tab" type="button" data-grammar-mode="professional" aria-pressed="false">Polite &amp; Professional</button>
             <button class="grammar-mode-tab" type="button" data-grammar-mode="concise" aria-pressed="false">Shorter &amp; Clearer</button>
             <button class="grammar-mode-tab" type="button" data-grammar-mode="empathetic" aria-pressed="false">Warm &amp; Empathetic</button>
           </div>
           <div class="grammar-topbar-right">
-            <button id="grammar-diff-toggle" class="btn btn-sm btn-ghost grammar-diff-toggle active" type="button" aria-pressed="true" title="Highlight word changes like Grammarly / QuillBot">Highlight Changes</button>
+            <button id="grammar-diff-toggle" class="btn btn-sm btn-ghost grammar-diff-toggle active" type="button" aria-pressed="true" title="Show word-level changes in the polished result"><span class="grammar-switch" aria-hidden="true"></span>Highlight Changes</button>
           </div>
         </div>
 
         <div id="grammar-guest-lock" class="grammar-guest-lock" hidden>
           <div class="grammar-guest-lock-copy">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span><strong>Registered Team Members Only:</strong> You can preview the Grammar Studio here, but please sign in to type, paste, and polish your messages.</span>
+            <span><strong>Registered team members only.</strong> You can explore the studio and watch the live examples, then sign in to type, paste, and polish your own messages.</span>
           </div>
           <button id="grammar-guest-signin-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button">Sign In to Unlock</button>
         </div>
@@ -4832,7 +4833,7 @@
           <!-- Left: Draft Input Pane -->
           <div class="grammar-studio-pane grammar-pane-input">
             <div class="grammar-pane-top">
-              <label class="grammar-pane-title" for="grammar-input">Original Draft</label>
+              <label class="grammar-pane-title" for="grammar-input"><span class="grammar-pane-dot" aria-hidden="true"></span>Your draft</label>
               <div class="grammar-pane-top-actions">
                 <span id="grammar-pii-pill" class="grammar-pii-pill" hidden>Sensitive info will be masked</span>
                 <button id="grammar-paste-btn" class="btn btn-sm btn-ghost" type="button">Paste</button>
@@ -4849,7 +4850,7 @@
           <!-- Right: Polished Output Pane -->
           <div class="grammar-studio-pane grammar-pane-output">
             <div class="grammar-pane-top">
-              <label class="grammar-pane-title" for="grammar-output">Polished Result</label>
+              <label class="grammar-pane-title" for="grammar-output"><span class="grammar-pane-dot" aria-hidden="true"></span>Polished version</label>
               <div class="grammar-pane-top-actions">
                 <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost" type="button" disabled>Apply to Draft</button>
               </div>
@@ -4866,7 +4867,7 @@
         </div>
 
         <div id="grammar-changes-box" class="grammar-studio-fixes" hidden>
-          <span class="grammar-fixes-title">Improvements Made</span>
+          <span class="grammar-fixes-title">What changed</span>
           <ul id="grammar-changes-list" class="grammar-changes-list"></ul>
         </div>
       </div>

@@ -5586,14 +5586,14 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
       $('pp-interest-adj-box').open = Boolean(ppAdjManualState);
     }
 
+    if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
+      const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
+      showSection(targetSection);
+    }
     if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
-    }
-    if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
-      const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
-      showSection(targetSection);
     }
 
     syncBrandQuickRefStrips(activeBrand);
@@ -12847,8 +12847,12 @@ function showSection(section) {
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   }
   if (section === 'payoff') {
-    responseMode(true);
-    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
+    if (typeof activeChatScriptId !== 'undefined' && activeChatScriptId && activeChatScriptId !== 'payoff-pif' && typeof setChatActiveScript === 'function') {
+      setChatActiveScript(activeChatScriptId);
+    } else {
+      responseMode(true);
+      if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
+    }
   }
 
   // Sync Subnav Tab highlights
