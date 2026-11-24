@@ -11473,6 +11473,7 @@ updatePayroll(true);
     payroll: 'Payroll Finder',
     bank: 'Bank Lookup',
     'bank-directory': 'Bank Directory',
+    phonetics: 'Military Phonetics',
     updates: 'Workspace Updates',
     admin: 'Admin Center',
     about: 'About JP',
@@ -11706,7 +11707,7 @@ updatePayroll(true);
 
   const authSeen = new Map();
   const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
-  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory']);
+  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics']);
 
   async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
     if (!available || !globalThis.JPAuth?.trackEvent) return;
@@ -12775,6 +12776,7 @@ function showSection(section) {
   const isPayoff = section === 'payoff' || section === 'quote';
   const isBrands = section === 'brands';
   const isPayroll = section === 'payroll';
+  const isPhonetics = section === 'phonetics';
   const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
 
@@ -12798,11 +12800,12 @@ function showSection(section) {
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
+  if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
   if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isLogin || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isLogin || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -12860,6 +12863,7 @@ function showSection(section) {
     quote: 'PIF Quote',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
+    phonetics: 'Military Phonetics',
     worksheet: 'Five9 Worksheet',
     usage: 'Workspace Activity'
   };
@@ -12881,6 +12885,7 @@ function showSection(section) {
     'custom-notes': currentDesk === 'chat' ? 'Chat Desk' : 'Phone Desk',
     brands: 'Brand Directory',
     payroll: 'Payroll Deposit Finder',
+    phonetics: 'Military Phonetics',
     worksheet: 'Phone Desk',
     formatter: 'Chat Desk',
     payoff: 'Chat Desk',
@@ -12999,6 +13004,10 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
     $('desk-bank-dir-btn').setAttribute('aria-pressed', section === 'bank-directory' ? 'true' : 'false');
   }
+  if ($('desk-phonetics-btn')) {
+    $('desk-phonetics-btn').classList.toggle('active', section === 'phonetics');
+    $('desk-phonetics-btn').setAttribute('aria-pressed', section === 'phonetics' ? 'true' : 'false');
+  }
   if ($('desk-about-btn')) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
@@ -13015,12 +13024,13 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'login' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'login' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     const isBrands = section === 'brands';
     const isPayroll = section === 'payroll';
+    const isPhonetics = section === 'phonetics';
     const isLogin = section === 'login';
     const isUpdates = section === 'updates';
     const isTestimonials = section === 'testimonials';
@@ -13052,6 +13062,8 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Brand Directory \u2022 8 Brand Routing Profiles'
               : isPayroll
                 ? 'Payroll Deposit Finder \u2022 DecisionLogic Statement Parser'
+                : isPhonetics
+                  ? 'Military Phonetics \u2022 NATO Phonetic Alphabet'
                 : pendingRestore
                   ? 'Workspace \u2022 Restoring session...'
                 : isLogin
@@ -13075,6 +13087,8 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Reference'
               : isPayroll
                 ? 'Reference'
+                : isPhonetics
+                  ? 'Reference'
                 : isLogin
                   ? 'Account Access'
                   : isUpdates
@@ -13097,6 +13111,8 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Brand Directory'
               : isPayroll
                 ? 'Payroll Deposit Finder'
+                : isPhonetics
+                  ? 'Military Phonetics'
                 : pendingRestoreTool
                   ? 'Restoring session...'
                 : isLogin
@@ -13128,6 +13144,8 @@ function routeTo(desk, section, pushHash = true) {
             ? '#brand-directory'
             : isPayroll
               ? '#payroll-deposits'
+              : isPhonetics
+                ? '#military-phonetics'
               : isLogin
                 ? '#login'
                 : isUpdates
@@ -13180,6 +13198,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank', false);
   } else if (hash === '#bank-directory') {
     routeTo(currentDesk, 'bank-directory', false);
+  } else if (hash === '#military-phonetics' || hash === '#phonetics') {
+    routeTo(currentDesk, 'phonetics', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
     routeTo(currentDesk, 'login', false);
   } else if (hash === '#updates' || hash === '#whats-new' || hash === '#changelog') {
@@ -13247,6 +13267,7 @@ if ($('desk-brands-btn')) $('desk-brands-btn').onclick = () => routeTo(currentDe
 if ($('desk-payroll-btn')) $('desk-payroll-btn').onclick = () => routeTo(currentDesk, 'payroll');
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(currentDesk, 'phonetics');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
 if ($('desk-updates-btn')) $('desk-updates-btn').onclick = () => routeTo(currentDesk, 'updates');
@@ -17345,4 +17366,120 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
   }, true);
+})();
+
+// --- MILITARY PHONETICS (NATO PHONETIC ALPHABET) REFERENCE TOOL ---
+(() => {
+  const NATO_LETTERS = [
+    ['A', 'Alfa', 'AL-fah'], ['B', 'Bravo', 'BRAH-voh'], ['C', 'Charlie', 'CHAR-lee'],
+    ['D', 'Delta', 'DELL-tah'], ['E', 'Echo', 'ECK-oh'], ['F', 'Foxtrot', 'FOKS-trot'],
+    ['G', 'Golf', 'GOLF'], ['H', 'Hotel', 'hoh-TELL'], ['I', 'India', 'IN-dee-ah'],
+    ['J', 'Juliett', 'JEW-lee-ETT'], ['K', 'Kilo', 'KEY-loh'], ['L', 'Lima', 'LEE-mah'],
+    ['M', 'Mike', 'MIKE'], ['N', 'November', 'no-VEM-ber'], ['O', 'Oscar', 'OSS-cah'],
+    ['P', 'Papa', 'pah-PAH'], ['Q', 'Quebec', 'keh-BECK'], ['R', 'Romeo', 'ROW-me-oh'],
+    ['S', 'Sierra', 'see-AIR-rah'], ['T', 'Tango', 'TANG-go'], ['U', 'Uniform', 'YOU-nee-form'],
+    ['V', 'Victor', 'VIK-tah'], ['W', 'Whiskey', 'WISS-key'], ['X', 'X-ray', 'ECKS-ray'],
+    ['Y', 'Yankee', 'YANG-key'], ['Z', 'Zulu', 'ZOO-loo'],
+  ];
+  const NATO_NUMBERS_SYMBOLS = [
+    ['0', 'Zero', 'ZEE-roh'], ['1', 'One', 'WUN'], ['2', 'Two', 'TOO'],
+    ['3', 'Three', 'TREE'], ['4', 'Four', 'FOW-er'], ['5', 'Five', 'FIFE'],
+    ['6', 'Six', 'SIX'], ['7', 'Seven', 'SEV-en'], ['8', 'Eight', 'AIT'],
+    ['9', 'Niner', 'NIN-er'], ['@', 'At Sign', 'AT'], ['.', 'Dot', 'DOT / Period'],
+    ['-', 'Dash', 'Hyphen'], ['_', 'Underscore', 'UN-der-score'], ['/', 'Slash', 'Forward Slash'],
+  ];
+
+  const LOOKUP = new Map([...NATO_LETTERS, ...NATO_NUMBERS_SYMBOLS].map(([ch, word, pron]) => [ch, { ch, word, pron }]));
+
+  function spellOutTokens(raw) {
+    const tokens = [];
+    for (const ch of String(raw || '')) {
+      if (ch === ' ') {
+        tokens.push({ space: true });
+        continue;
+      }
+      const upper = ch.toUpperCase();
+      const found = LOOKUP.get(upper);
+      if (found) {
+        tokens.push({ ch, word: found.word });
+      } else {
+        tokens.push({ ch, word: ch });
+      }
+    }
+    return tokens;
+  }
+
+  function renderGrid(containerId, entries) {
+    const grid = $(containerId);
+    if (!grid) return;
+    grid.innerHTML = entries.map(([ch, word, pron]) => `
+      <button type="button" class="phonetics-card" data-phonetic-char="${escapeHtml(ch)}" data-phonetic-word="${escapeHtml(word)}" title="Click to copy ${escapeHtml(ch)} as in ${escapeHtml(word)}">
+        <span class="phonetics-card-letter">${escapeHtml(ch)}</span>
+        <span class="phonetics-card-meta">
+          <span class="phonetics-card-word">${escapeHtml(word)}</span>
+          <span class="phonetics-card-pron">${escapeHtml(pron)}</span>
+        </span>
+      </button>
+    `).join('');
+  }
+
+  renderGrid('phonetics-alpha-grid', NATO_LETTERS);
+  renderGrid('phonetics-num-grid', NATO_NUMBERS_SYMBOLS);
+
+  const input = $('phonetics-input');
+  const chipsEl = $('phonetics-output-chips');
+  const copyBtn = $('phonetics-copy-btn');
+  const clearBtn = $('phonetics-clear-btn');
+
+  function updateConverter() {
+    if (!input || !chipsEl) return;
+    const raw = input.value || '';
+    const trimmed = raw.trim();
+    if (copyBtn) copyBtn.disabled = !trimmed;
+    if (clearBtn) clearBtn.disabled = !raw;
+    if (!trimmed) {
+      chipsEl.innerHTML = '<span class="phonetics-placeholder">Start typing above to see the instant NATO phonetic spell-out.</span>';
+      return;
+    }
+    const tokens = spellOutTokens(raw);
+    chipsEl.innerHTML = tokens.map(t => (
+      t.space
+        ? '<span class="phonetics-chip-space" aria-hidden="true"></span>'
+        : `<span class="phonetics-chip"><span class="phonetics-chip-char">${escapeHtml(t.ch)}</span><span class="phonetics-chip-word">${escapeHtml(t.word)}</span></span>`
+    )).join('');
+  }
+
+  input?.addEventListener('input', updateConverter);
+  clearBtn?.addEventListener('click', () => {
+    if (input) input.value = '';
+    updateConverter();
+    input?.focus?.();
+  });
+  copyBtn?.addEventListener('click', async () => {
+    const raw = String(input?.value || '').trim();
+    if (!raw) return;
+    const text = spellOutTokens(raw)
+      .map(t => (t.space ? ' / ' : `${t.ch} (${t.word})`))
+      .join(' - ')
+      .replace(/\s*-\s*\/\s*-\s*/g, '  |  ');
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy('military-phonetics', text);
+    if (copyBtn) {
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { if (copyBtn) copyBtn.textContent = 'Copy Readout'; }, 1400);
+    }
+  });
+
+  ['phonetics-alpha-grid', 'phonetics-num-grid'].forEach(gridId => {
+    $(gridId)?.addEventListener('click', async e => {
+      const card = e.target?.closest?.('.phonetics-card');
+      if (!card) return;
+      const ch = card.dataset.phoneticChar || '';
+      const word = card.dataset.phoneticWord || '';
+      const phrase = `${ch} as in ${word}`;
+      try { await navigator.clipboard.writeText(phrase); } catch { }
+      globalThis.JPUsage?.trackCopy('military-phonetics', phrase);
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied: ${phrase}`);
+    });
+  });
 })();

@@ -13462,3 +13462,169 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .custom-note-card.is-pending-share {
   border-color: rgba(245, 158, 11, 0.38);
 }
+
+/* Military Phonetics (NATO Alphabet) Reference Tool */
+.phonetics-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.phonetics-converter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-subtle);
+}
+
+.phonetics-converter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.phonetics-input-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.phonetics-converter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phonetics-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.96rem;
+  font-family: var(--font-mono, monospace);
+}
+
+.phonetics-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  align-items: center;
+}
+
+.phonetics-placeholder {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.phonetics-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-card);
+  font-size: 0.82rem;
+}
+
+.phonetics-chip-char {
+  font-weight: 800;
+  color: var(--accent, #60a5fa);
+  font-family: var(--font-mono, monospace);
+}
+
+.phonetics-chip-word {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.phonetics-chip-space {
+  width: 10px;
+  display: inline-block;
+}
+
+.phonetics-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phonetics-section-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.phonetics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+}
+
+.phonetics-grid-compact {
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+}
+
+.phonetics-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+  background: var(--bg-subtle);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.phonetics-card:hover {
+  border-color: var(--accent, #60a5fa);
+  background: var(--accent-subtle, rgba(59, 130, 246, 0.08));
+  transform: translateY(-1px);
+}
+
+.phonetics-card-letter {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--accent, #60a5fa);
+  background: var(--accent-subtle, rgba(59, 130, 246, 0.14));
+  font-family: var(--font-mono, monospace);
+}
+
+.phonetics-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phonetics-card-word {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phonetics-card-pron {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}

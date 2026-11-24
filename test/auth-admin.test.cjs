@@ -2523,3 +2523,21 @@ test('GET/POST/PATCH/DELETE /api/shared-notes supports Team Library, Direct Shar
   assert.match(html, /id="custom-view-tab-inbox"/);
   assert.match(html, /id="share-note-modal"/);
 });
+
+test('Military Phonetics reference tool is registered as public Reference view with live converter and NATO grid', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="desk-phonetics-btn"/);
+  assert.match(html, /id="phoneticsview"/);
+  assert.match(html, /id="phonetics-input"/);
+  assert.match(html, /id="phonetics-alpha-grid"/);
+  assert.match(html, /id="phonetics-num-grid"/);
+
+  const authJs = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(authJs, /'phonetics'/);
+  assert.match(authJs, /'military-phonetics'/);
+
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(appJs, /hash === '#military-phonetics'/);
+  assert.match(appJs, /NATO_LETTERS/);
+  assert.match(appJs, /'Zulu'/);
+});
