@@ -5871,17 +5871,20 @@
 
         <div id="testimonials-already-submitted" class="testimonials-state-banner testimonials-state-done" hidden>
           <div>
-            <strong>Thank you! You have already submitted your one-time review.</strong>
+            <strong>Thank you! You have already submitted your review.</strong>
             <p id="testimonials-own-summary">Your rating and feedback are featured below.</p>
           </div>
-          <span class="testimonials-submitted-pill">1 of 1 Submitted</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="testimonials-submitted-pill">1 of 1 Submitted</span>
+            <button id="testimonials-edit-btn" class="btn btn-sm btn-ghost" type="button">Edit My Review</button>
+          </div>
         </div>
 
         <form id="testimonials-form" class="testimonials-form" hidden novalidate>
           <div class="testimonials-form-head">
             <div>
-              <h2>Share Your Workspace Feedback</h2>
-              <p>One submission per registered account. Choose your star rating, top feature, and a brief note.</p>
+              <h2 id="testimonials-form-title">Share Your Workspace Feedback</h2>
+              <p>One review per registered account (you can edit it anytime). Choose your star rating, top feature, and a brief note.</p>
             </div>
             <span class="testimonials-one-time-pill">One-Time Review</span>
           </div>
@@ -5924,7 +5927,10 @@
 
           <div class="testimonials-form-foot">
             <p id="testimonial-form-error" class="testimonials-form-error" hidden role="alert"></p>
-            <button id="testimonial-submit-btn" class="btn btn-sm btn-primary" type="submit">Submit One-Time Review</button>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="testimonial-cancel-edit-btn" class="btn btn-sm btn-ghost" type="button" hidden>Cancel</button>
+              <button id="testimonial-submit-btn" class="btn btn-sm btn-primary" type="submit">Submit One-Time Review</button>
+            </div>
           </div>
         </form>
       </div>

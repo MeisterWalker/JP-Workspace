@@ -2330,3 +2330,56 @@ test('POST /api/admin admin-set-timeout sets/clears desk timeouts and user guard
   assert.equal(clearRes.statusCode, 200);
   assert.equal(clearRes.json().user.timeout, null);
 });
+
+test('PATCH /api/testimonials lets signed-in users edit their own review and exposes edit UI', async () => {
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const userId = '33333333-3333-4333-8333-333333333333';
+  let patchedBody = null;
+
+  const handler = createTestimonialsHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{
+          id: userId, email: 'agent@example.com', display_name: 'Agent Review', role: 'agent', status: 'active',
+        }]);
+      }
+      if (target.includes(`/rest/v1/testimonials?user_id=eq.${userId}`) && init.method === 'PATCH') {
+        patchedBody = JSON.parse(init.body);
+        return makeResponse(200, [{
+          id: 9,
+          user_id: userId,
+          rating: patchedBody.rating,
+          best_feature: patchedBody.best_feature,
+          feedback: patchedBody.feedback,
+          created_at: '2026-11-24T10:00:00.000Z',
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const patchRes = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      rating: 5,
+      bestFeature: 'Bank Lookup & Directory',
+      feedback: 'Fixed my typo - the live Bank Lookup saves so much time on calls!',
+    },
+  }), patchRes);
+  assert.equal(patchRes.statusCode, 200);
+  assert.equal(patchedBody.rating, 5);
+  assert.equal(patchedBody.best_feature, 'Bank Lookup & Directory');
+  assert.equal(patchRes.json().testimonial.feedback, 'Fixed my typo - the live Bank Lookup saves so much time on calls!');
+  assert.equal(patchRes.json().testimonial.isOwn, true);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="testimonials-edit-btn"/);
+  assert.match(html, /id="testimonial-cancel-edit-btn"/);
+});

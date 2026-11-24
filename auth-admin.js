@@ -1936,8 +1936,18 @@
     const form = el('testimonials-form');
 
     if (guestCta) guestCta.hidden = authed;
-    if (doneBanner) doneBanner.hidden = !authed || !state.testimonialsHasSubmitted;
-    if (form) form.hidden = !authed || state.testimonialsHasSubmitted;
+    const isEditingOwn = Boolean(authed && state.testimonialsHasSubmitted && state.testimonialEditing);
+    if (doneBanner) doneBanner.hidden = !authed || !state.testimonialsHasSubmitted || isEditingOwn;
+    if (form) form.hidden = !authed || (state.testimonialsHasSubmitted && !isEditingOwn);
+    if (el('testimonials-form-title')) {
+      el('testimonials-form-title').textContent = isEditingOwn ? 'Edit Your Workspace Review' : 'Share Your Workspace Feedback';
+    }
+    if (el('testimonial-cancel-edit-btn')) {
+      el('testimonial-cancel-edit-btn').hidden = !isEditingOwn;
+    }
+    if (el('testimonial-submit-btn') && !el('testimonial-submit-btn').disabled) {
+      el('testimonial-submit-btn').textContent = isEditingOwn ? 'Save Review Changes' : 'Submit One-Time Review';
+    }
 
     if (authed && state.testimonialsHasSubmitted && state.myTestimonial && el('testimonials-own-summary')) {
       el('testimonials-own-summary').textContent =
@@ -1979,7 +1989,10 @@
               ${authorAvatar}
               <span class="testimonial-author-name">${escapeHtml(authorName)}${item.isOwn ? ' (You)' : ''}</span>
             </div>
-            <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${item.isOwn ? '<button class="btn btn-sm btn-ghost" type="button" data-testimonial-action="edit-own">Edit</button>' : ''}
+              <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
+            </div>
           </div>
         </article>
       `;
@@ -2014,10 +2027,40 @@
     }
   }
 
+  function startEditingTestimonial() {
+    const mine = state.myTestimonial;
+    if (!mine || !isAuthenticated()) return;
+    state.testimonialEditing = true;
+    setTestimonialRating(Number(mine.rating || 5));
+    if (el('testimonial-feature-select')) el('testimonial-feature-select').value = mine.bestFeature || '';
+    if (el('testimonial-feedback-input')) {
+      el('testimonial-feedback-input').value = mine.feedback || '';
+      if (el('testimonial-char-count')) {
+        el('testimonial-char-count').textContent = `(${String(mine.feedback || '').length} / 800)`;
+      }
+    }
+    if (el('testimonial-form-error')) {
+      el('testimonial-form-error').textContent = '';
+      el('testimonial-form-error').hidden = true;
+    }
+    renderTestimonials();
+    el('testimonial-feedback-input')?.focus?.();
+  }
+
+  function cancelEditingTestimonial() {
+    state.testimonialEditing = false;
+    if (el('testimonial-form-error')) {
+      el('testimonial-form-error').textContent = '';
+      el('testimonial-form-error').hidden = true;
+    }
+    renderTestimonials();
+  }
+
   async function handleTestimonialSubmit(e) {
     if (e?.preventDefault) e.preventDefault();
     const errEl = el('testimonial-form-error');
     const submitBtn = el('testimonial-submit-btn');
+    const isEditing = Boolean(state.testimonialEditing && state.testimonialsHasSubmitted);
     const showErr = msg => {
       if (!errEl) return;
       errEl.textContent = msg || '';
@@ -2046,33 +2089,34 @@
     showErr('');
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Submitting...';
+      submitBtn.textContent = isEditing ? 'Saving...' : 'Submitting...';
     }
     try {
       const res = await globalThis.fetch('/api/testimonials', {
-        method: 'POST',
+        method: isEditing ? 'PATCH' : 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating, bestFeature, feedback }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showErr(data.error || 'Could not submit your review. Please try again.');
+        showErr(data.error || (isEditing ? 'Could not update your review. Please try again.' : 'Could not submit your review. Please try again.'));
         if (res.status === 409) {
           await loadTestimonials({ silent: true });
         }
         return;
       }
+      state.testimonialEditing = false;
       if (el('testimonial-feedback-input')) el('testimonial-feedback-input').value = '';
       if (el('testimonial-feature-select')) el('testimonial-feature-select').value = '';
       setTestimonialRating(0);
       await loadTestimonials({ silent: true });
     } catch {
-      showErr('Network error while submitting your review.');
+      showErr(isEditing ? 'Network error while updating your review.' : 'Network error while submitting your review.');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Submit One-Time Review';
+        submitBtn.textContent = state.testimonialEditing ? 'Save Review Changes' : 'Submit One-Time Review';
       }
     }
   }
@@ -3190,6 +3234,12 @@
     });
 
     el('testimonials-form')?.addEventListener('submit', handleTestimonialSubmit);
+    el('testimonials-edit-btn')?.addEventListener('click', startEditingTestimonial);
+    el('testimonial-cancel-edit-btn')?.addEventListener('click', cancelEditingTestimonial);
+    el('testimonials-list')?.addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-testimonial-action="edit-own"]');
+      if (btn) startEditingTestimonial();
+    });
 
     el('testimonial-feedback-input')?.addEventListener('input', e => {
       const len = String(e.target?.value || '').length;
@@ -3372,6 +3422,8 @@
     loadTestimonials,
     renderTestimonials,
     setTestimonialRating,
+    startEditingTestimonial,
+    cancelEditingTestimonial,
     handleTestimonialSubmit,
     saveWorkspacePrefs,
     flushWorkspacePrefs,

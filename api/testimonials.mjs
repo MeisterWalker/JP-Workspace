@@ -207,7 +207,83 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
       }
     }
 
-    res.setHeader('Allow', 'GET, POST');
+    if (req.method === 'PATCH') {
+      if (!checkSameOrigin(req)) {
+        return sendJson(res, 403, { error: 'Invalid request origin.' });
+      }
+
+      let session;
+      try {
+        session = await getSessionContext(req, res, { env, fetchImpl });
+      } catch {
+        return sendJson(res, 503, { error: 'Testimonials service is temporarily unavailable.' });
+      }
+
+      if (!session.authenticated || !session.user) {
+        return sendJson(res, 401, { error: 'Please sign in to edit your review.' });
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid request payload.' });
+      }
+
+      const rating = Number(body?.rating);
+      const bestFeature = String(body?.bestFeature || '').trim();
+      const feedback = String(body?.feedback || '').trim();
+
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return sendJson(res, 400, { error: 'Please choose a star rating between 1 and 5.' });
+      }
+      if (!ALLOWED_TESTIMONIAL_FEATURES.has(bestFeature)) {
+        return sendJson(res, 400, { error: 'Please select the feature that helped you most.' });
+      }
+      if (feedback.length < 10 || feedback.length > 800) {
+        return sendJson(res, 400, { error: 'Feedback must be between 10 and 800 characters.' });
+      }
+
+      try {
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/testimonials?user_id=eq.${encodeURIComponent(session.user.id)}&select=id,user_id,rating,best_feature,feedback,created_at`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: {
+              rating,
+              best_feature: bestFeature,
+              feedback,
+            },
+          },
+          fetchImpl
+        );
+
+        if (!patchRes.ok) {
+          return sendJson(res, 503, { error: 'Could not update your review right now.' });
+        }
+
+        const updated = Array.isArray(patchRes.data) ? patchRes.data[0] : patchRes.data;
+        if (!updated) {
+          return sendJson(res, 404, { error: 'No existing review found to edit.' });
+        }
+
+        const profileById = new Map([
+          [session.user.id, { display_name: session.user.displayName || session.user.email, avatar_key: session.user.avatarKey || null }],
+        ]);
+        const testimonial = mapTestimonialRow(updated, profileById, session.user.id);
+        return sendJson(res, 200, {
+          testimonial,
+          hasSubmitted: true,
+        });
+      } catch {
+        return sendJson(res, 503, { error: 'Could not update your review right now.' });
+      }
+    }
+
+    res.setHeader('Allow', 'GET, POST, PATCH');
     return sendJson(res, 405, { error: 'Method not allowed.' });
   };
 }
