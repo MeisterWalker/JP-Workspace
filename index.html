@@ -2284,6 +2284,13 @@
             </div>
           </div>
 
+          <div class="custom-shared-tabs" id="custom-shared-tabs" role="tablist" aria-label="Notes scope">
+            <button id="custom-view-tab-mine" class="custom-shared-tab active" type="button" role="tab" aria-selected="true" data-custom-scope-tab="mine">My Notes</button>
+            <button id="custom-view-tab-team" class="custom-shared-tab" type="button" role="tab" aria-selected="false" data-custom-scope-tab="team">Team Library <span id="custom-team-count-badge" class="custom-shared-tab-count">0</span></button>
+            <button id="custom-view-tab-inbox" class="custom-shared-tab" type="button" role="tab" aria-selected="false" data-custom-scope-tab="inbox">Shared With Me <span id="custom-inbox-count-badge" class="custom-shared-tab-count">0</span></button>
+            <button id="custom-shared-refresh-btn" class="btn btn-sm btn-ghost custom-shared-refresh-btn" type="button" hidden>Refresh</button>
+          </div>
+
           <div class="custom-notes-toolbar">
             <div class="custom-notes-search-wrap">
               <div class="faq-search-box">
@@ -2425,6 +2432,21 @@
             </div>
           </div>
         </div>
+
+        <div id="custom-shared-panel" class="custom-shared-panel" hidden>
+          <div class="custom-shared-panel-bar">
+            <div class="faq-search-box" style="flex:1;min-width:220px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="custom-shared-search" class="faq-search-input" placeholder="Search shared scripts, notes, tags, or author..." autocomplete="off" spellcheck="false">
+            </div>
+            <div id="custom-inbox-subtabs" class="custom-inbox-subtabs" hidden>
+              <button id="custom-inbox-sub-received" class="faq-filter-chip active" type="button" data-inbox-sub="received">Received</button>
+              <button id="custom-inbox-sub-sent" class="faq-filter-chip" type="button" data-inbox-sub="sent">Sent by Me</button>
+            </div>
+          </div>
+          <div id="custom-shared-list" class="custom-notes-list custom-shared-grid"></div>
+        </div>
+
         <div id="custom-notes-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
     </section>
@@ -6498,6 +6520,53 @@
       <div class="desk-timeout-actions">
         <button id="desk-timeout-close-btn" class="btn btn-sm btn-primary" type="button">Understood</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Share Custom Note Modal (Team Library or Direct to Teammate) -->
+  <div id="share-note-modal" class="update-popup-modal" role="dialog" aria-modal="true" aria-labelledby="share-note-modal-title" hidden>
+    <div id="share-note-backdrop" class="update-popup-backdrop"></div>
+    <div class="update-popup-card share-note-modal-card">
+      <div class="update-popup-head">
+        <div>
+          <h2 id="share-note-modal-title" class="update-popup-title">Share Custom Note</h2>
+          <p id="share-note-preview-title" class="admin-manage-sub"></p>
+        </div>
+        <button id="share-note-close-btn" class="btn btn-sm btn-ghost" type="button" aria-label="Close share modal">&times;</button>
+      </div>
+
+      <p id="share-note-alert" class="admin-manage-alert" role="status" hidden></p>
+
+      <form id="share-note-form" class="share-note-form" novalidate>
+        <div class="share-note-scope-options" role="radiogroup" aria-label="Choose who to share with">
+          <label class="share-scope-card">
+            <input id="share-scope-team" type="radio" name="share-note-scope" value="team" checked>
+            <div>
+              <strong>Team Library (Everyone)</strong>
+              <span>Instantly visible to all signed-in agents across JP Workspace.</span>
+            </div>
+          </label>
+          <label class="share-scope-card">
+            <input id="share-scope-direct" type="radio" name="share-note-scope" value="direct">
+            <div>
+              <strong>Direct to a Teammate</strong>
+              <span>Send straight to one specific teammate's "Shared With Me" inbox.</span>
+            </div>
+          </label>
+        </div>
+
+        <label id="share-note-recipient-wrap" class="updates-inline-field" hidden>
+          <span>Select Teammate</span>
+          <select id="share-note-recipient" class="config-select">
+            <option value="">Choose a teammate...</option>
+          </select>
+        </label>
+
+        <div class="admin-manage-row-end">
+          <button id="share-note-cancel-btn" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+          <button id="share-note-submit-btn" class="btn btn-sm btn-primary" type="submit">Share Now</button>
+        </div>
+      </form>
     </div>
   </div>
 

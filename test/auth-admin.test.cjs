@@ -2383,3 +2383,132 @@ test('PATCH /api/testimonials lets signed-in users edit their own review and exp
   assert.match(html, /id="testimonials-edit-btn"/);
   assert.match(html, /id="testimonial-cancel-edit-btn"/);
 });
+
+test('GET/POST/PATCH/DELETE /api/shared-notes supports Team Library, Direct Share, and Admin Pin/Remove', async () => {
+  const { createSharedNotesHandler } = await import('../api/shared-notes.mjs');
+  const agentA = '44444444-4444-4444-8444-444444444444';
+  const agentB = '55555555-5555-4555-8555-555555555555';
+  const adminId = '11111111-1111-4111-8111-111111111111';
+  let currentActor = { id: agentA, role: 'agent', display_name: 'Agent Alpha' };
+  const store = [];
+  let nextId = 1;
+
+  const handler = createSharedNotesHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: currentActor.id, email: `${currentActor.role}@example.com` });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${currentActor.id}`)) {
+        return makeResponse(200, [{
+          id: currentActor.id, email: `${currentActor.role}@example.com`, display_name: currentActor.display_name, role: currentActor.role, status: 'active',
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentB}`)) {
+        return makeResponse(200, [{ id: agentB, display_name: 'Agent Beta', avatar_key: 'fox' }]);
+      }
+      if (target.includes('/rest/v1/profiles?status=eq.active')) {
+        return makeResponse(200, [
+          { id: agentA, display_name: 'Agent Alpha', avatar_key: 'cat', role: 'agent' },
+          { id: agentB, display_name: 'Agent Beta', avatar_key: 'fox', role: 'agent' },
+          { id: adminId, display_name: 'JP Admin', avatar_key: 'astronaut', role: 'admin' },
+        ]);
+      }
+      if (target.includes('/rest/v1/shared_custom_notes') && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        const row = { id: nextId++, ...body, created_at: '2026-11-24T12:00:00.000Z', updated_at: '2026-11-24T12:00:00.000Z' };
+        store.push(row);
+        return makeResponse(201, [row]);
+      }
+      if (target.includes('/rest/v1/shared_custom_notes?share_scope=eq.team') && init.method === 'GET') {
+        return makeResponse(200, store.filter(r => r.share_scope === 'team'));
+      }
+      if (target.includes(`recipient_id=eq.${currentActor.id}`) && init.method === 'GET') {
+        return makeResponse(200, store.filter(r => r.share_scope === 'direct' && r.recipient_id === currentActor.id));
+      }
+      if (target.includes(`author_id=eq.${currentActor.id}`) && init.method === 'GET') {
+        return makeResponse(200, store.filter(r => r.share_scope === 'direct' && r.author_id === currentActor.id));
+      }
+      const idMatch = target.match(/shared_custom_notes\?id=eq\.(\d+)/);
+      if (idMatch) {
+        const rowId = Number(idMatch[1]);
+        const idx = store.findIndex(r => r.id === rowId);
+        if (init.method === 'GET') {
+          return makeResponse(200, idx >= 0 ? [store[idx]] : []);
+        }
+        if (init.method === 'PATCH' && idx >= 0) {
+          Object.assign(store[idx], JSON.parse(init.body));
+          return makeResponse(200, [store[idx]]);
+        }
+        if (init.method === 'DELETE' && idx >= 0) {
+          store.splice(idx, 1);
+          return makeResponse(204, null);
+        }
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Agent A shares to Team Library
+  const teamPost = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { shareScope: 'team', title: 'Warm Transfer Script', category: 'Script', tag: 'Transfer', body: 'Hello, connecting you now.' },
+  }), teamPost);
+  assert.equal(teamPost.statusCode, 201);
+  assert.equal(teamPost.json().note.shareScope, 'team');
+
+  // 2) Agent A sends Direct Share to Agent B
+  const directPost = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { shareScope: 'direct', recipientId: agentB, title: 'Quick Callback Tip', category: 'Note', body: 'Check callback window first.' },
+  }), directPost);
+  assert.equal(directPost.statusCode, 201);
+  assert.equal(directPost.json().note.recipientName, 'Agent Beta');
+
+  // 3) Agent B fetches GET /api/shared-notes and sees Team Library + Direct Inbox
+  currentActor = { id: agentB, role: 'agent', display_name: 'Agent Beta' };
+  const getB = makeMockRes();
+  await handler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=tok' } }), getB);
+  assert.equal(getB.statusCode, 200);
+  assert.equal(getB.json().teamNotes.length, 1);
+  assert.equal(getB.json().directInbox.length, 1);
+  assert.equal(getB.json().directInbox[0].title, 'Quick Callback Tip');
+
+  // 4) Non-admin cannot pin team note (403)
+  const badPin = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { id: 1, isPinned: true },
+  }), badPin);
+  assert.equal(badPin.statusCode, 403);
+
+  // 5) Admin can pin and delete team note
+  currentActor = { id: adminId, role: 'admin', display_name: 'JP Admin' };
+  const goodPin = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { id: 1, isPinned: true },
+  }), goodPin);
+  assert.equal(goodPin.statusCode, 200);
+  assert.equal(goodPin.json().note.isPinned, true);
+
+  const delRes = makeMockRes();
+  await handler(makeReq({
+    method: 'DELETE',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=tok' },
+    body: { id: 1 },
+  }), delRes);
+  assert.equal(delRes.statusCode, 200);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="custom-view-tab-team"/);
+  assert.match(html, /id="custom-view-tab-inbox"/);
+  assert.match(html, /id="share-note-modal"/);
+});

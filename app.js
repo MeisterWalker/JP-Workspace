@@ -13664,6 +13664,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
           ${canReorder ? `<button class="btn btn-sm btn-ghost custom-icon-btn" type="button" data-custom-action="up" data-id="${escHtml(it.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">&uarr;</button>
           <button class="btn btn-sm btn-ghost custom-icon-btn" type="button" data-custom-action="down" data-id="${escHtml(it.id)}" ${idx === total - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">&darr;</button>` : ''}
           <button class="btn btn-sm btn-ghost" type="button" data-custom-action="edit" data-id="${escHtml(it.id)}">Edit</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-custom-action="share" data-id="${escHtml(it.id)}" title="Share to Team Library or directly to a teammate">Share</button>
           <button class="btn btn-sm btn-ghost" type="button" data-custom-action="clone" data-id="${escHtml(it.id)}">Clone</button>
           <button class="btn btn-sm btn-ghost custom-delete-btn" type="button" data-custom-action="delete" data-id="${escHtml(it.id)}" aria-label="Delete ${escHtml(it.title)}">Delete</button>
           <button class="btn btn-sm btn-primary" type="button" data-custom-action="copy" data-id="${escHtml(it.id)}">Copy</button>
@@ -13695,6 +13696,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       </div>
       <div class="custom-note-card-actions">
         <button class="btn btn-sm btn-ghost" type="button" data-custom-action="edit" data-id="${escHtml(active.id)}">Edit</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-custom-action="share" data-id="${escHtml(active.id)}">Share</button>
         <button class="btn btn-sm btn-primary" type="button" data-custom-action="copy" data-id="${escHtml(active.id)}">Copy Script</button>
       </div>
     </div>
@@ -13845,6 +13847,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       moveItem(id, 1);
     } else if (action === 'edit') {
       openEditor(id);
+    } else if (action === 'share') {
+      openShareNoteModal(item);
     } else if (action === 'delete') {
       deleteCustomItem(id);
     } else if (action === 'clone') {
@@ -14810,6 +14814,336 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     },
   };
 
+  // --- CENTRALIZED TEAM SHARED NOTES & DIRECT SHARE CONTROLLER ---
+  let activeScopeTab = 'mine'; // 'mine' | 'team' | 'inbox'
+  let activeInboxSub = 'received'; // 'received' | 'sent'
+  let sharedSearchQuery = '';
+  let sharedState = { loaded: false, loading: false, teamNotes: [], directInbox: [], directSent: [], teammates: [] };
+  let shareDraftItem = null;
+
+  function setShareAlert(msg = '', tone = '') {
+    const alertEl = $('share-note-alert');
+    if (!alertEl) return;
+    alertEl.textContent = msg;
+    alertEl.hidden = !msg;
+    alertEl.classList?.remove?.('is-error', 'is-success');
+    if (tone === 'error') alertEl.classList?.add?.('is-error');
+    if (tone === 'success') alertEl.classList?.add?.('is-success');
+  }
+
+  function populateShareRecipients() {
+    const sel = $('share-note-recipient');
+    if (!sel) return;
+    const prev = sel.value;
+    const opts = ['<option value="">Choose a teammate...</option>'];
+    for (const tm of sharedState.teammates) {
+      opts.push(`<option value="${escHtml(tm.id)}">${escHtml(tm.displayName)}${tm.role === 'admin' ? ' (Admin)' : ''}</option>`);
+    }
+    sel.innerHTML = opts.join('');
+    if (prev && sharedState.teammates.some(t => t.id === prev)) sel.value = prev;
+  }
+
+  async function loadSharedNotes({ silent = false } = {}) {
+    if (typeof globalThis.fetch !== 'function') return;
+    const authed = globalThis.JPAuth?.isAuthenticated?.();
+    if (!authed) return;
+    sharedState.loading = true;
+    if (!silent && !sharedState.loaded) renderSharedNotesList();
+    try {
+      const res = await globalThis.fetch('/api/shared-notes', { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        sharedState.teamNotes = Array.isArray(data.teamNotes) ? data.teamNotes : [];
+        sharedState.directInbox = Array.isArray(data.directInbox) ? data.directInbox : [];
+        sharedState.directSent = Array.isArray(data.directSent) ? data.directSent : [];
+        sharedState.teammates = Array.isArray(data.teammates) ? data.teammates : [];
+        sharedState.loaded = true;
+        populateShareRecipients();
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      sharedState.loading = false;
+      if ($('custom-team-count-badge')) $('custom-team-count-badge').textContent = String(sharedState.teamNotes.length);
+      if ($('custom-inbox-count-badge')) $('custom-inbox-count-badge').textContent = String(sharedState.directInbox.length);
+      renderSharedNotesList();
+    }
+  }
+
+  function renderSharedNotesList() {
+    const listEl = $('custom-shared-list');
+    if (!listEl || activeScopeTab === 'mine') return;
+
+    if (sharedState.loading && !sharedState.loaded) {
+      listEl.innerHTML = '<div class="custom-notes-empty"><p>Loading shared notes...</p></div>';
+      return;
+    }
+
+    const source = activeScopeTab === 'team'
+      ? sharedState.teamNotes
+      : (activeInboxSub === 'sent' ? sharedState.directSent : sharedState.directInbox);
+
+    const q = sharedSearchQuery.trim().toLowerCase();
+    const visible = q
+      ? source.filter(n =>
+        String(n.title || '').toLowerCase().includes(q)
+        || String(n.body || '').toLowerCase().includes(q)
+        || String(n.tag || '').toLowerCase().includes(q)
+        || String(n.authorName || '').toLowerCase().includes(q)
+        || String(n.recipientName || '').toLowerCase().includes(q))
+      : source;
+
+    if (!visible.length) {
+      const emptyMsg = activeScopeTab === 'team'
+        ? (q ? 'No team shared notes match your search.' : 'No notes shared to the Team Library yet. Open "My Notes" and click Share on any note!')
+        : activeInboxSub === 'sent'
+          ? (q ? 'No sent notes match your search.' : 'You have not directly shared any notes with teammates yet.')
+          : (q ? 'No received notes match your search.' : 'No teammates have directly shared a note with you yet.');
+      listEl.innerHTML = `<div class="custom-notes-empty"><p>${escHtml(emptyMsg)}</p></div>`;
+      return;
+    }
+
+    listEl.innerHTML = visible.map(n => {
+      const pinBadge = n.isPinned ? '<span class="custom-shared-pin-pill">Pinned</span>' : '';
+      const tagHtml = n.tag ? `<span class="custom-note-tag">${escHtml(n.tag)}</span>` : '';
+      const metaFoot = activeScopeTab === 'team'
+        ? `Shared by <strong>${escHtml(n.authorName)}</strong>`
+        : activeInboxSub === 'sent'
+          ? `Sent to <strong>${escHtml(n.recipientName || 'Teammate')}</strong>`
+          : `From <strong>${escHtml(n.authorName)}</strong>`;
+      const pinBtn = n.canPin
+        ? `<button class="btn btn-sm btn-ghost" type="button" data-shared-action="pin" data-shared-id="${n.id}" data-pinned="${n.isPinned ? 'true' : 'false'}">${n.isPinned ? 'Unpin' : 'Pin'}</button>`
+        : '';
+      const delLabel = n.isOwn ? 'Unshare' : 'Remove';
+      const delBtn = n.canDelete
+        ? `<button class="btn btn-sm btn-ghost custom-delete-btn" type="button" data-shared-action="delete" data-shared-id="${n.id}">${delLabel}</button>`
+        : '';
+      return `<article class="card custom-note-card${n.isPinned ? ' is-pinned' : ''}" data-shared-note-id="${n.id}">
+        <div class="custom-note-card-head">
+          <div class="custom-note-meta">
+            ${pinBadge}
+            <span class="phone-script-badge">${escHtml(n.category)}</span>
+            ${tagHtml}
+          </div>
+          <div class="custom-note-card-actions">
+            ${pinBtn}
+            <button class="btn btn-sm btn-ghost" type="button" data-shared-action="save-mine" data-shared-id="${n.id}" title="Save a copy into your personal My Notes">Save to Mine</button>
+            ${delBtn}
+            <button class="btn btn-sm btn-primary" type="button" data-shared-action="copy" data-shared-id="${n.id}">Copy</button>
+          </div>
+        </div>
+        <h3 class="custom-note-title">${escHtml(n.title)}</h3>
+        <div class="custom-note-body">${highlightPlaceholders(n.body)}</div>
+        <div class="custom-shared-card-foot">
+          <span>${metaFoot}</span>
+          <span>${n.createdAt ? escHtml(new Date(n.createdAt).toLocaleDateString()) : ''}</span>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function setCustomScopeTab(tab) {
+    activeScopeTab = tab === 'team' || tab === 'inbox' ? tab : 'mine';
+    const isMine = activeScopeTab === 'mine';
+    const toolbar = document.querySelector?.('#customnotesview .custom-notes-toolbar');
+    const bodyShell = document.querySelector?.('#customnotesview .custom-notes-body-shell');
+    const sharedPanel = $('custom-shared-panel');
+    const refreshBtn = $('custom-shared-refresh-btn');
+    const inboxSubtabs = $('custom-inbox-subtabs');
+
+    if (toolbar) toolbar.hidden = !isMine;
+    if (bodyShell) bodyShell.hidden = !isMine;
+    if (sharedPanel) sharedPanel.hidden = isMine;
+    if (refreshBtn) refreshBtn.hidden = isMine;
+    if (inboxSubtabs) inboxSubtabs.hidden = activeScopeTab !== 'inbox';
+
+    ['mine', 'team', 'inbox'].forEach(key => {
+      const btn = $(`custom-view-tab-${key}`);
+      if (btn) {
+        btn.classList?.toggle?.('active', activeScopeTab === key);
+        btn.setAttribute?.('aria-selected', activeScopeTab === key ? 'true' : 'false');
+      }
+    });
+
+    if (!isMine) {
+      if (!sharedState.loaded) loadSharedNotes();
+      else renderSharedNotesList();
+    }
+  }
+
+  function openShareNoteModal(item) {
+    if (!item) return;
+    if (!globalThis.JPAuth?.isAuthenticated?.()) {
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Sign in to share notes with your team.');
+      return;
+    }
+    shareDraftItem = item;
+    setShareAlert('');
+    if ($('share-note-preview-title')) {
+      $('share-note-preview-title').textContent = `${item.category}: ${item.title}`;
+    }
+    if ($('share-scope-team')) $('share-scope-team').checked = true;
+    if ($('share-scope-direct')) $('share-scope-direct').checked = false;
+    if ($('share-note-recipient-wrap')) $('share-note-recipient-wrap').hidden = true;
+    if (!sharedState.loaded) loadSharedNotes({ silent: true });
+    else populateShareRecipients();
+    if ($('share-note-modal')) $('share-note-modal').hidden = false;
+  }
+
+  function closeShareNoteModal() {
+    shareDraftItem = null;
+    setShareAlert('');
+    if ($('share-note-modal')) $('share-note-modal').hidden = true;
+  }
+
+  $('custom-shared-tabs')?.addEventListener('click', e => {
+    const tabBtn = e.target?.closest?.('[data-custom-scope-tab]');
+    if (tabBtn) setCustomScopeTab(tabBtn.dataset.customScopeTab);
+  });
+  $('custom-shared-refresh-btn')?.addEventListener('click', () => loadSharedNotes());
+  $('custom-shared-search')?.addEventListener('input', e => {
+    sharedSearchQuery = String(e.target?.value || '');
+    renderSharedNotesList();
+  });
+  $('custom-inbox-subtabs')?.addEventListener('click', e => {
+    const subBtn = e.target?.closest?.('[data-inbox-sub]');
+    if (!subBtn) return;
+    activeInboxSub = subBtn.dataset.inboxSub === 'sent' ? 'sent' : 'received';
+    if ($('custom-inbox-sub-received')) $('custom-inbox-sub-received').classList?.toggle?.('active', activeInboxSub === 'received');
+    if ($('custom-inbox-sub-sent')) $('custom-inbox-sub-sent').classList?.toggle?.('active', activeInboxSub === 'sent');
+    renderSharedNotesList();
+  });
+
+  $('share-scope-team')?.addEventListener('change', () => {
+    if ($('share-note-recipient-wrap')) $('share-note-recipient-wrap').hidden = true;
+  });
+  $('share-scope-direct')?.addEventListener('change', () => {
+    if ($('share-note-recipient-wrap')) $('share-note-recipient-wrap').hidden = false;
+    if (!sharedState.loaded) loadSharedNotes({ silent: true });
+  });
+  $('share-note-close-btn')?.addEventListener('click', closeShareNoteModal);
+  $('share-note-cancel-btn')?.addEventListener('click', closeShareNoteModal);
+  $('share-note-backdrop')?.addEventListener('click', closeShareNoteModal);
+
+  $('share-note-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!shareDraftItem) return;
+    const isDirect = Boolean($('share-scope-direct')?.checked);
+    const shareScope = isDirect ? 'direct' : 'team';
+    const recipientId = isDirect ? String($('share-note-recipient')?.value || '').trim() : null;
+    if (isDirect && !recipientId) {
+      setShareAlert('Please choose a teammate to send this note to.', 'error');
+      return;
+    }
+    const submitBtn = $('share-note-submit-btn');
+    setShareAlert('');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sharing...'; }
+    try {
+      const res = await globalThis.fetch('/api/shared-notes', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shareScope,
+          recipientId,
+          title: shareDraftItem.title,
+          category: shareDraftItem.category,
+          tag: shareDraftItem.tag || '',
+          body: shareDraftItem.body,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setShareAlert(data.error || 'Could not share note.', 'error');
+        return;
+      }
+      closeShareNoteModal();
+      await loadSharedNotes({ silent: true });
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(isDirect ? 'Note shared directly with teammate!' : 'Note published to Team Library!');
+      }
+    } catch {
+      setShareAlert('Network error while sharing note.', 'error');
+    } finally {
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Share Now'; }
+    }
+  });
+
+  $('custom-shared-list')?.addEventListener('click', async e => {
+    const btn = e.target?.closest?.('[data-shared-action]');
+    if (!btn) return;
+    const action = btn.dataset.sharedAction;
+    const sharedId = Number(btn.dataset.sharedId);
+    const allShared = [...sharedState.teamNotes, ...sharedState.directInbox, ...sharedState.directSent];
+    const note = allShared.find(n => Number(n.id) === sharedId);
+    if (!note) return;
+
+    if (action === 'copy') {
+      try {
+        if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(note.body);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch { }
+      return;
+    }
+
+    if (action === 'save-mine') {
+      const imported = {
+        id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+        title: String(note.title || 'Shared Note').slice(0, 100),
+        category: VALID_CATEGORIES.includes(note.category) ? note.category : 'Script',
+        folderId: null,
+        tag: String(note.tag || '').slice(0, 32),
+        pinned: false,
+        body: String(note.body || '').slice(0, 4000),
+        updatedAt: new Date().toISOString(),
+      };
+      items.unshift(imported);
+      saveItems();
+      renderCustomNotes();
+      btn.textContent = 'Saved!';
+      btn.disabled = true;
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Saved "${imported.title}" to My Notes`);
+      }
+      setTimeout(() => { btn.textContent = 'Save to Mine'; btn.disabled = false; }, 1800);
+      return;
+    }
+
+    if (action === 'pin') {
+      const nextPinned = btn.dataset.pinned !== 'true';
+      btn.disabled = true;
+      try {
+        const res = await globalThis.fetch('/api/shared-notes', {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sharedId, isPinned: nextPinned }),
+        });
+        if (res.ok) await loadSharedNotes({ silent: true });
+      } catch { } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    if (action === 'delete') {
+      btn.disabled = true;
+      try {
+        const res = await globalThis.fetch('/api/shared-notes', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sharedId }),
+        });
+        if (res.ok) await loadSharedNotes({ silent: true });
+      } catch { } finally {
+        btn.disabled = false;
+      }
+    }
+  });
+
   globalThis.JPWorkspaceCloudSync = {
     hydrate: cloudPrefs => {
       if (!cloudPrefs || typeof cloudPrefs !== 'object') return;
@@ -14822,6 +15156,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         renderWsMiniPersonalChips();
       }
       globalThis.JPWorkspaceCustomNotes?.hydrateFromCloud?.(cloudPrefs);
+      loadSharedNotes({ silent: true });
     },
   };
 })();
