@@ -1385,6 +1385,11 @@
         }
       } else if (currentSection === 'login' || currentSection === 'home') {
         router?.routeTo?.('chat', 'payoff', false);
+        try {
+          if (globalThis.history?.replaceState && globalThis.location && globalThis.location.hash !== '#pay-off') {
+            globalThis.history.replaceState(null, '', '#pay-off');
+          }
+        } catch { }
       } else if (currentSection === 'updates') {
         markUpdatesSeen();
       } else if (currentSection === 'admin' && isAdmin()) {
@@ -1399,6 +1404,8 @@
         const currentDesk = router?.getCurrentDesk?.() || 'chat';
         setPendingRoute(currentDesk, currentSection);
         router?.routeTo?.(currentDesk, 'login', false);
+      } else if (currentSection === 'home') {
+        router?.routeTo?.('chat', 'home', false);
       }
     }
 

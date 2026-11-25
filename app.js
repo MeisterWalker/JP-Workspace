@@ -13152,8 +13152,17 @@ function showSection(section) {
   const isUsage = section === 'usage';
 
   // Toggle Section Views
-  if ($('homeview')) $('homeview').hidden = !isHome;
-  if (typeof document !== 'undefined') {
+  let hasStoredAuthHint = false;
+  try {
+    hasStoredAuthHint = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('jp-workspace.auth-hint.v1'));
+  } catch { }
+  const authApi = globalThis.JPAuth;
+  const suppressHomeForAuth = isHome && (
+    Boolean(authApi?.isSessionPending?.() && authApi?.getState?.()?.sessionHint) ||
+    (!authApi && hasStoredAuthHint)
+  );
+  if ($('homeview')) $('homeview').hidden = !isHome || suppressHomeForAuth;
+  if (typeof document !== 'undefined' && !suppressHomeForAuth) {
     document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');
   }
   if ($('aboutview')) $('aboutview').hidden = !isAbout;
