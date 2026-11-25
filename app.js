@@ -1085,6 +1085,14 @@ function makeQuote({ amount, date, today = localDateValue() }) {
   const sameDay = normalizeFlexibleDateToIso(date) === normalizeFlexibleDateToIso(today);
   return `Your payoff amount as of ${formattedDate} is ${money}. The payoff amount quoted is only good for ${sameDay ? 'today' : formattedDate} since the interest accumulates daily. Would you like to have your payoff scheduled ${sameDay ? 'today' : 'for ' + formattedDate}?`;
 }
+function makeQuoteWithPending({ amount, date, pendingAmount, pendingDate }) {
+  const money = responseAmount(amount);
+  const formattedDate = formatTakePaymentDate(date);
+  const pendMoney = responseAmount(pendingAmount);
+  const formattedPendDate = formatTakePaymentDate(pendingDate);
+  if (!money || !formattedDate || !pendMoney || !formattedPendDate) return '';
+  return `Your amount for payoff as of ${formattedDate} is ${money}, and please be advised that there is a regular payment that is currently pending in the amount of ${pendMoney} on ${formattedPendDate}. The payoff amount that I have provided is only good for the specific date that you requested, as interest accumulates daily. Would you like me to schedule that payment for you today?`;
+}
 // Stage 1 question. Uses the same strict 4-digit rule as Stage 2; until the Account Last 4
 // is a valid 4-digit value the preview shows a visible placeholder (never fake digits).
 function payoffQuestion(lastFour) {
@@ -1205,7 +1213,7 @@ function formatPayrollSummary(rows, includeAverage = true) {
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
-for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
@@ -1414,16 +1422,29 @@ function phoneNote() {
   }
 }
 
+let activePayoffSubMode = 'pay';
+
 function updateResponses() {
   const amount = $('quote-amount')?.value, date = $('quote-date')?.value;
-  const quote = makeQuote({ amount, date });
+  const isQuotePending = activePayoffSubMode === 'quote-pending';
+  const pendingAmount = $('quote-pending-amount')?.value || '';
+  const pendingDate = $('quote-pending-date')?.value || '';
+  const quote = isQuotePending
+    ? makeQuoteWithPending({ amount, date, pendingAmount, pendingDate })
+    : makeQuote({ amount, date });
   if ($('quote-output')) $('quote-output').value = quote;
   if ($('copy-quote')) {
     $('copy-quote').disabled = !quote;
     $('copy-quote').textContent = 'Copy Quote';
   }
   if ($('quote-status')) {
-    $('quote-status').textContent = quote ? 'Quote ready to copy.' : amount && !responseAmount(amount) ? 'Enter a positive amount with up to 2 decimal places.' : 'Enter the amount and select a valid quote date.';
+    $('quote-status').textContent = quote
+      ? 'Quote ready to copy.'
+      : isQuotePending
+        ? 'Enter payoff amount, quote date, pending payment amount, and pending payment date.'
+        : amount && !responseAmount(amount)
+          ? 'Enter a positive amount with up to 2 decimal places.'
+          : 'Enter the amount and select a valid quote date.';
   }
   const hasQuote = !!responseAmount(amount);
   const decisionVal = $('quote-decision')?.value || '';
@@ -1464,11 +1485,16 @@ function updateResponses() {
       : 'Notation not generated. Still needed: ' + notationMissing.join(', ') + '.';
   }
 
-  const quoteMissing = syncRequiredFieldHighlights($('quote-view'), [
+  const quoteRequired = [
     { el: $('quote-amount'), label: 'Payoff Amount ($)', valid: hasQuote },
     { el: $('quote-date'), label: 'Quote Effective Date', valid: Boolean(responseDate(date)) },
+    ...(isQuotePending ? [
+      { el: $('quote-pending-amount'), label: 'Pending Payment Amount ($)', valid: Boolean(responseAmount(pendingAmount)) },
+      { el: $('quote-pending-date'), label: 'Pending Payment Date', valid: Boolean(responseDate(pendingDate)) }
+    ] : []),
     { el: $('quote-decision'), label: 'Customer Decision', valid: Boolean(decisionVal) }
-  ]);
+  ];
+  const quoteMissing = syncRequiredFieldHighlights($('quote-view'), quoteRequired);
   renderBlockerBanner($('quote-blocker-banner'), quoteMissing.filter(m => m.el !== $('quote-decision')));
   renderBlockerBanner($('quote-notation-blocker-banner'), quoteMissing);
   renderChatStructuredNotation('quote', quoteNotation, quoteMissing);
@@ -1528,8 +1554,12 @@ function updateResponses() {
 }
 
 function responseMode(mode) {
-  // Accepts 'quote' | 'pay', plus the legacy booleans (false = quote, true = pay).
-  const active = mode === 'pay' || mode === 'quote' ? mode : (mode ? 'pay' : 'quote');
+  // Accepts 'quote' | 'quote-pending' | 'pay', plus legacy booleans (false = quote, true = pay).
+  const active = (mode === 'pay' || mode === 'quote' || mode === 'quote-pending')
+    ? mode
+    : (mode ? 'pay' : 'quote');
+  activePayoffSubMode = active;
+  const isQuoteView = active === 'quote' || active === 'quote-pending';
   if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
   if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
   if ($('rescind-view')) $('rescind-view').hidden = true;
@@ -1540,9 +1570,18 @@ function responseMode(mode) {
   if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
   if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
-  if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
+  if ($('quote-view')) $('quote-view').hidden = !isQuoteView;
+  if ($('quote-pending-fields')) $('quote-pending-fields').hidden = active !== 'quote-pending';
   if ($('pay-view')) $('pay-view').hidden = active !== 'pay';
-  for (const [id, name] of [['quote-tab', 'quote'], ['pay-tab', 'pay']]) {
+  if (active === 'quote-pending') {
+    if ($('quote-pending') && $('quote-pending').value === 'NA') {
+      $('quote-pending').value = 'Y';
+    }
+    if ($('quote-pending-date') && !$('quote-pending-date').value && $('quote-date')?.value) {
+      setDateInputValue($('quote-pending-date'), $('quote-date').value);
+    }
+  }
+  for (const [id, name] of [['quote-tab', 'quote'], ['quote-pending-tab', 'quote-pending'], ['pay-tab', 'pay']]) {
     if ($(id)) {
       $(id).classList.toggle('active', active === name);
       $(id).setAttribute('aria-pressed', String(active === name));
@@ -1553,16 +1592,18 @@ function responseMode(mode) {
     if (hasOpt) $('chat-canned-select').value = 'payoff-pif';
   }
   activeChatScriptId = 'payoff-pif';
-  globalThis.JPUsage?.setTool(active === 'quote' ? 'pif-quote' : 'pay-off');
+  globalThis.JPUsage?.setTool(isQuoteView ? 'pif-quote' : 'pay-off');
+  if (typeof updateResponses === 'function') updateResponses();
   if (typeof syncChatOutputTabsDom === 'function') syncChatOutputTabsDom();
   if (typeof updateChatWorkflowStrip === 'function') updateChatWorkflowStrip();
 }
 
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
+if ($('quote-pending-tab')) $('quote-pending-tab').onclick = () => responseMode('quote-pending');
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
-  { id: 'payoff-pif', label: 'Payoff / PIF Scripts', category: 'payoff-pif', keywords: 'pif quote payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
+  { id: 'payoff-pif', label: 'Payoff Script / PIF Quote + Pending', category: 'payoff-pif', keywords: 'pif quote pending payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
   { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
   { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
   { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
@@ -1605,7 +1646,7 @@ function getActiveChatPaneId() {
   if (activeChatScriptId === 'skip-payment') return 'skip-payment-view';
   if (activeChatScriptId === 'take-payment') return 'take-payment-view';
   if (activeChatScriptId === 'reschedule-payment') return 'reschedule-payment-view';
-  if ($('quote-tab')?.classList?.contains('active')) return 'quote-view';
+  if ($('quote-tab')?.classList?.contains('active') || $('quote-pending-tab')?.classList?.contains('active')) return 'quote-view';
   if ($('quote-view') && !$('quote-view').hidden) return 'quote-view';
   return 'pay-view';
 }
@@ -2141,7 +2182,11 @@ function setChatActiveScript(scriptId) {
     if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
     globalThis.JPUsage?.setTool('reschedule-payment');
   } else {
-    const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
+    const activeMode = $('quote-pending-tab')?.classList?.contains('active')
+      ? 'quote-pending'
+      : $('quote-tab')?.classList?.contains('active')
+        ? 'quote'
+        : 'pay';
     responseMode(activeMode);
   }
   syncChatOutputTabsDom();
@@ -2264,7 +2309,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   });
 }
 
-for (const id of ['quote-amount', 'quote-date', 'quote-decision', 'quote-pending', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
+for (const id of ['quote-amount', 'quote-date', 'quote-pending-amount', 'quote-pending-date', 'quote-decision', 'quote-pending', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
   if ($(id)) {
     $(id).addEventListener('input', updateResponses);
     if (id === 'quote-pending') $(id).addEventListener('change', updateResponses);
@@ -5549,6 +5594,9 @@ function snapshotActiveChatSlot() {
     prevPayDiffNonZero: Boolean(prevPayDiffNonZero),
     quoteAmount: $('quote-amount') ? $('quote-amount').value : prev.quoteAmount,
     quoteDate: $('quote-date') ? $('quote-date').value : prev.quoteDate,
+    quotePendingMode: activePayoffSubMode === 'quote-pending',
+    quotePendingAmount: $('quote-pending-amount') ? $('quote-pending-amount').value : prev.quotePendingAmount,
+    quotePendingDate: $('quote-pending-date') ? $('quote-pending-date').value : prev.quotePendingDate,
     quoteDecision: $('quote-decision') ? $('quote-decision').value : prev.quoteDecision,
     quotePending: $('quote-pending') ? $('quote-pending').value : prev.quotePending,
     raw: $('raw') ? $('raw').value : prev.raw,
@@ -5714,6 +5762,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
 
     if ($('quote-amount')) $('quote-amount').value = slot.quoteAmount || '$';
     if ($('quote-date')) setDateInputValue($('quote-date'), slot.quoteDate || getUsBusinessToday());
+    if ($('quote-pending-amount')) $('quote-pending-amount').value = slot.quotePendingAmount || '$';
+    if ($('quote-pending-date')) setDateInputValue($('quote-pending-date'), slot.quotePendingDate ?? '', { preserveRaw: true });
     if ($('quote-decision')) $('quote-decision').value = slot.quoteDecision ?? '';
     if ($('quote-pending')) $('quote-pending').value = slot.quotePending || 'NA';
 
@@ -5862,7 +5912,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment' || slot.activeScript === 'reschedule-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
-      responseMode(Boolean(slot.payoffMode));
+      responseMode(slot.quotePendingMode ? 'quote-pending' : (slot.payoffMode ? 'pay' : 'quote'));
     }
 
     syncBrandQuickRefStrips(activeBrand);
@@ -17449,6 +17499,7 @@ if (typeof module !== 'undefined' && module.exports) {
     makeTakePaymentNotation,
     makeReschedulePaymentScript,
     makeReschedulePaymentNotation,
+    makeQuoteWithPending,
     updateTakePayment,
     makePendingPifStage1,
     makePendingPifStage2,

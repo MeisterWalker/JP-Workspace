@@ -248,8 +248,9 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   assert.doesNotMatch(html, /pitf-/);
   assert.equal((html.match(/id="payoff-mode-switcher"/g) || []).length, 1);
   const switcher = html.slice(html.indexOf('id="payoff-mode-switcher"'), html.indexOf('id="response-clear"'));
-  assert.equal((switcher.match(/class="desk-btn(?=\s|")/g) || []).length, 2);
+  assert.equal((switcher.match(/class="desk-btn(?=\s|")/g) || []).length, 3);
   assert.match(switcher, /id="quote-tab"/);
+  assert.match(switcher, /id="quote-pending-tab"/);
   assert.match(switcher, /id="pay-tab"/);
   // The notation preview lives inside the Pay Off Script view with its own copy button.
   assert.match(payoff, /id="payoff-notation-output"/);
@@ -591,7 +592,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
   assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 10, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, Take a Payment, and Reschedule Payment options');
-  assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
+  assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff Script \/ PIF Quote \+ Pending<\/option>/);
   assert.match(cannedSelect[0], /<option value="pending-pif">Pending Payment \+ Pay in Full Payment Disclosure<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation<\/option>/);
@@ -6502,5 +6503,26 @@ test('Chat Desk Reschedule Payment generates exact disclosure script and RESCHED
       'PAYMENT AUTHORIZATION EMAIL SENT: Y',
       'RESCHEDULE PAYMENT DISCLOSURE READ: Y'
     ].join('\n')
+  );
+});
+
+test('Chat Desk PIF Quote + Pending generates exact script and exposes 3 mode switcher buttons', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="quote-tab"[^>]*>PIF Quote<\/button>/);
+  assert.match(html, /id="quote-pending-tab"[^>]*>PIF Quote \+ Pending<\/button>/);
+  assert.match(html, /id="pay-tab"[^>]*>Pay Off Script<\/button>/);
+  assert.match(html, /id="quote-pending-amount"/);
+  assert.match(html, /id="quote-pending-date"/);
+
+  const { api } = loadApp();
+  const script = api.makeQuoteWithPending({
+    amount: '$443.91',
+    date: '2026-11-12',
+    pendingAmount: '$133.90',
+    pendingDate: '2026-11-12'
+  });
+  assert.equal(
+    script,
+    'Your amount for payoff as of 11/12/2026 is $443.91, and please be advised that there is a regular payment that is currently pending in the amount of $133.90 on 11/12/2026. The payoff amount that I have provided is only good for the specific date that you requested, as interest accumulates daily. Would you like me to schedule that payment for you today?'
   );
 });

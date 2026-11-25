@@ -2508,7 +2508,7 @@
             <div class="notes-template-picker-row">
               <label for="chat-canned-select" class="notes-picker-label">Active Script:</label>
               <select id="chat-canned-select" class="config-select notes-picker-select" aria-label="Select Canned Chat Script">
-                <option value="payoff-pif" selected>Payoff / PIF Scripts</option>
+                <option value="payoff-pif" selected>Payoff Script / PIF Quote + Pending</option>
                 <option value="pending-pif">Pending Payment + Pay in Full Payment Disclosure</option>
                 <option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation</option>
                 <option value="loan-originations">Loan Originations - Terms &amp; Conditions &amp; Notation</option>
@@ -2563,6 +2563,7 @@
             </div>
             <div class="desk-switcher" id="payoff-mode-switcher" role="group" aria-label="Response Type">
               <button id="quote-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote</button>
+              <button id="quote-pending-tab" class="desk-btn" type="button" aria-pressed="false">PIF Quote + Pending</button>
               <button id="pay-tab" class="desk-btn active" type="button" aria-pressed="true">Pay Off Script</button>
             </div>
           </div>
@@ -2619,6 +2620,16 @@
               <label for="quote-date">Quote Effective Date</label>
               <input id="quote-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
               <span class="field-hint-text">Defaults to today. Future date adds daily interest wording.</span>
+            </div>
+            <div id="quote-pending-fields" class="form-row" hidden>
+              <div class="form-group">
+                <label for="quote-pending-amount">Pending Payment Amount ($) <span class="req-star">*</span></label>
+                <input id="quote-pending-amount" type="text" inputmode="decimal" value="$" placeholder="$133.90" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="quote-pending-date">Pending Payment Date <span class="req-star">*</span></label>
+                <input id="quote-pending-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
             </div>
             <div class="form-group">
               <label for="quote-decision">Customer Decision (Accepted / Declined)</label>
