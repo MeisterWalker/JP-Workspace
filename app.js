@@ -1537,6 +1537,7 @@ function responseMode(mode) {
   if ($('follow-up-view')) $('follow-up-view').hidden = true;
   if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
   if ($('take-payment-view')) $('take-payment-view').hidden = true;
+  if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
   if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = active !== 'quote';
@@ -1569,7 +1570,8 @@ const CHAT_CANNED_SCRIPTS = [
   { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
   { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' },
   { id: 'skip-payment', label: 'Skip Payment - Courtesy Script & Notation', category: 'skip-payment', keywords: 'skip payment courtesy deferment schedule final payment next scheduled payment skip payment email sent' },
-  { id: 'take-payment', label: 'Take a Payment - Authorization Script & Notation', category: 'take-payment', keywords: 'take a payment authorization ach debit card bank account ending in managed fee payment disclosure' }
+  { id: 'take-payment', label: 'Take a Payment - Authorization Script & Notation', category: 'take-payment', keywords: 'take a payment authorization ach debit card bank account ending in managed fee payment disclosure' },
+  { id: 'reschedule-payment', label: 'Reschedule Payment - Script & Notation', category: 'reschedule-payment', keywords: 'reschedule payment move due date change payment date authorization bank account debit card next regularly scheduled payment managed fee' }
 ];
 let activeChatCannedCat = 'payoff-pif';
 let activeChatScriptId = 'payoff-pif';
@@ -1583,7 +1585,8 @@ const CHAT_DUAL_PANES = [
   'rescind-view',
   'top-up-view',
   'skip-payment-view',
-  'take-payment-view'
+  'take-payment-view',
+  'reschedule-payment-view'
 ];
 let chatOutputTabs = {};
 let chatCopiedStages = {};
@@ -1601,6 +1604,7 @@ function getActiveChatPaneId() {
   if (activeChatScriptId === 'follow-up') return 'follow-up-view';
   if (activeChatScriptId === 'skip-payment') return 'skip-payment-view';
   if (activeChatScriptId === 'take-payment') return 'take-payment-view';
+  if (activeChatScriptId === 'reschedule-payment') return 'reschedule-payment-view';
   if ($('quote-tab')?.classList?.contains('active')) return 'quote-view';
   if ($('quote-view') && !$('quote-view').hidden) return 'quote-view';
   return 'pay-view';
@@ -1997,13 +2001,16 @@ if ($('chat-wf-step-3')) {
 }
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment' || scriptId === 'take-payment') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment' || scriptId === 'take-payment' || scriptId === 'reschedule-payment') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
     if (hasOpt) $('chat-canned-select').value = target;
   }
-  const hideTakePayment = () => { if ($('take-payment-view')) $('take-payment-view').hidden = true; };
+  const hideTakePayment = () => {
+    if ($('take-payment-view')) $('take-payment-view').hidden = true;
+    if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
+  };
   if (target === 'pending-pif') {
     if ($('quote-view')) $('quote-view').hidden = true;
     if ($('pay-view')) $('pay-view').hidden = true;
@@ -2113,10 +2120,26 @@ function setChatActiveScript(scriptId) {
     if ($('top-up-view')) $('top-up-view').hidden = true;
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
+    if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('take-payment-view')) $('take-payment-view').hidden = false;
     if (typeof updateTakePayment === 'function') updateTakePayment();
     globalThis.JPUsage?.setTool('take-payment');
+  } else if (target === 'reschedule-payment') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
+    if ($('take-payment-view')) $('take-payment-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = false;
+    if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
+    globalThis.JPUsage?.setTool('reschedule-payment');
   } else {
     const activeMode = $('quote-tab')?.classList?.contains('active') ? 'quote' : 'pay';
     responseMode(activeMode);
@@ -2159,6 +2182,8 @@ function filterChatCannedScripts() {
         setChatActiveScript('skip-payment');
       } else if (filtered[0].id === 'take-payment' || /\btake\s*a?\s*payment\b|\bauthorization\b/i.test(q)) {
         setChatActiveScript('take-payment');
+      } else if (filtered[0].id === 'reschedule-payment' || /\breschedule\b|\bmove\s*payment\b|\bchange\s*due\s*date\b/i.test(q)) {
+        setChatActiveScript('reschedule-payment');
       } else if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
         setChatActiveScript('follow-up');
       } else if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
@@ -2178,6 +2203,8 @@ function filterChatCannedScripts() {
       setChatActiveScript('skip-payment');
     } else if (activeChatCannedCat === 'take-payment') {
       setChatActiveScript('take-payment');
+    } else if (activeChatCannedCat === 'reschedule-payment') {
+      setChatActiveScript('reschedule-payment');
     } else if (activeChatCannedCat === 'follow-up') {
       setChatActiveScript('follow-up');
     } else if (activeChatCannedCat === 'top-up') {
@@ -3722,6 +3749,196 @@ if ($('copy-tp-notation')) {
   $('copy-tp-notation').onclick = () => copyNotationOutput('tp-notation-output', 'copy-tp-notation', 'Copy Notation', 'take-payment');
 }
 
+// --- Reschedule Payment - Script & EpicLoan Notation Controller ---
+function makeReschedulePaymentScript({
+  customerName,
+  origDate,
+  newDate,
+  brand,
+  amount,
+  method = 'bank account',
+  lastFour,
+  authDate,
+  nextDate,
+  nextAmount,
+  phone
+} = {}) {
+  const cleanName = String(customerName || '').trim();
+  const origDateFormatted = formatTakePaymentDate(origDate);
+  const newDateFormatted = formatTakePaymentDate(newDate);
+  const activeBrand = String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
+  const money = responseAmount(amount);
+  const accountLabel = String(method || '').toLowerCase().includes('debit') ? 'debit card' : 'bank account';
+  const cleanLast4 = String(lastFour || '').replace(/\D/g, '').slice(-4);
+  const authDateFormatted = formatTakePaymentDate(authDate);
+  const nextDateFormatted = formatTakePaymentDate(nextDate);
+  const nextMoney = responseAmount(nextAmount);
+  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+
+  if (
+    !cleanName || !origDateFormatted || !newDateFormatted || !money ||
+    cleanLast4.length !== 4 || !authDateFormatted || !nextDateFormatted ||
+    !nextMoney || !resolvedPhone
+  ) {
+    return '';
+  }
+
+  return `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${accountLabel} ending in ${cleanLast4}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
+}
+
+function makeReschedulePaymentNotation({
+  origDate,
+  newDate,
+  nextDate,
+  understood = 'Y',
+  managedFees = 'NA',
+  emailSent = 'Y',
+  disclosureRead = 'Y'
+} = {}) {
+  const origDateFormatted = formatTakePaymentDate(origDate);
+  const newDateFormatted = formatTakePaymentDate(newDate);
+  const nextDateFormatted = formatTakePaymentDate(nextDate);
+  const understoodVal = String(understood || '').trim();
+  const feesVal = String(managedFees || '').trim() || 'NA';
+  const emailVal = String(emailSent || '').trim();
+  const disclosureVal = String(disclosureRead || '').trim();
+
+  if (!origDateFormatted || !newDateFormatted || !nextDateFormatted || !understoodVal || !emailVal || !disclosureVal) {
+    return '';
+  }
+
+  const lines = [
+    `Customer Requested to Reschedule Payment from: ${origDateFormatted} to ${newDateFormatted}.`,
+    `Advised Customer Next Scheduled Payment is: ${nextDateFormatted}`,
+    `Customer Understood/Agreed: ${understoodVal}`,
+    `Managed Fee(s) (if applicable): ${feesVal}`,
+    `PAYMENT AUTHORIZATION EMAIL SENT: ${emailVal}`,
+    `RESCHEDULE PAYMENT DISCLOSURE READ: ${disclosureVal}`
+  ];
+
+  return formatNotationWithTitle('RESCHEDULE PAYMENT', lines.join('\n'));
+}
+
+attachCurrencyInput($('rp-amount'));
+attachCurrencyInput($('rp-next-amount'));
+
+function updateReschedulePayment() {
+  const customerName = $('rp-customer-name')?.value || '';
+  const origDate = $('rp-orig-date')?.value || '';
+  const newDate = $('rp-new-date')?.value || '';
+  const amount = $('rp-amount')?.value || '';
+  const method = $('rp-method')?.value || 'bank account';
+  const lastFour = $('rp-last4')?.value || '';
+  const authDate = $('rp-auth-date')?.value || '';
+  const nextDate = $('rp-next-date')?.value || '';
+  const nextAmount = $('rp-next-amount')?.value || '';
+  const phone = $('rp-phone')?.value || '';
+  const understood = $('rp-understood')?.value || 'Y';
+  const managedFees = $('rp-managed-fees')?.value || 'NA';
+  const emailSent = $('rp-email-sent')?.value || 'Y';
+  const disclosureRead = $('rp-disclosure-read')?.value || 'Y';
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+
+  const script = makeReschedulePaymentScript({
+    customerName,
+    origDate,
+    newDate,
+    brand: activeBrand,
+    amount,
+    method,
+    lastFour,
+    authDate,
+    nextDate,
+    nextAmount,
+    phone
+  });
+  const notation = makeReschedulePaymentNotation({
+    origDate,
+    newDate,
+    nextDate,
+    understood,
+    managedFees,
+    emailSent,
+    disclosureRead
+  });
+
+  if ($('rp-script-text')) {
+    $('rp-script-text').textContent = script || 'Complete the reschedule payment fields on the left to generate the disclosure script.';
+  }
+  if ($('copy-rp-script')) $('copy-rp-script').disabled = !script;
+
+  if ($('rp-notation-output')) $('rp-notation-output').value = notation;
+  if ($('copy-rp-notation')) $('copy-rp-notation').disabled = !notation;
+  if ($('rp-notation-status')) {
+    $('rp-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Complete the Reschedule Payment fields on the left to generate the notation.';
+  }
+
+  const cleanLast4 = String(lastFour || '').replace(/\D/g, '');
+  const requiredFields = [
+    { el: $('rp-customer-name'), label: 'Customer Full Name', valid: Boolean(String(customerName || '').trim()) },
+    { el: $('rp-orig-date'), label: 'Original Payment Due Date', valid: Boolean(responseDate(origDate)) },
+    { el: $('rp-new-date'), label: 'Rescheduled Payment Date', valid: Boolean(responseDate(newDate)) },
+    { el: $('rp-amount'), label: 'Rescheduled Payment Amount ($)', valid: Boolean(responseAmount(amount)) },
+    { el: $('rp-last4'), label: 'Account / Card Ending In (Last 4)', valid: cleanLast4.length === 4 },
+    { el: $('rp-auth-date'), label: 'Authorization Date', valid: Boolean(responseDate(authDate)) },
+    { el: $('rp-next-date'), label: 'Next Regularly Scheduled Payment Due Date', valid: Boolean(responseDate(nextDate)) },
+    { el: $('rp-next-amount'), label: 'Next Regularly Scheduled Payment Amount ($)', valid: Boolean(responseAmount(nextAmount)) },
+    { el: $('rp-phone'), label: 'Customer Care Phone', valid: Boolean(String(phone || '').trim()) },
+    { el: $('rp-understood'), label: 'Customer Understood/Agreed', valid: Boolean(understood) },
+    { el: $('rp-email-sent'), label: 'PAYMENT AUTHORIZATION EMAIL SENT', valid: Boolean(emailSent) },
+    { el: $('rp-disclosure-read'), label: 'RESCHEDULE PAYMENT DISCLOSURE READ', valid: Boolean(disclosureRead) }
+  ];
+  const missing = syncRequiredFieldHighlights($('reschedule-payment-view'), requiredFields);
+  const scriptElSet = new Set([
+    $('rp-customer-name'), $('rp-orig-date'), $('rp-new-date'), $('rp-amount'),
+    $('rp-last4'), $('rp-auth-date'), $('rp-next-date'), $('rp-next-amount'), $('rp-phone')
+  ]);
+  const notationElSet = new Set([
+    $('rp-orig-date'), $('rp-new-date'), $('rp-next-date'),
+    $('rp-understood'), $('rp-email-sent'), $('rp-disclosure-read')
+  ]);
+  const rpNoteMissing = missing.filter(m => notationElSet.has(m.el));
+  renderBlockerBanner($('rp-script-blocker-banner'), missing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('rp-notation-blocker-banner'), rpNoteMissing);
+  renderChatStructuredNotation('rp', notation, rpNoteMissing);
+  setChatViewProgress('reschedule-payment-view', {
+    detailsMissing: missing.length,
+    scriptReady: Boolean(script),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-rp-script']
+  });
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'rp-customer-name', 'rp-orig-date', 'rp-new-date', 'rp-amount', 'rp-method',
+  'rp-last4', 'rp-auth-date', 'rp-next-date', 'rp-next-amount', 'rp-phone',
+  'rp-understood', 'rp-managed-fees', 'rp-email-sent', 'rp-disclosure-read'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateReschedulePayment);
+    $(id).addEventListener('change', updateReschedulePayment);
+  }
+}
+
+if ($('copy-rp-script')) {
+  $('copy-rp-script').onclick = async () => {
+    const text = $('rp-script-text')?.textContent?.trim();
+    if (!text || $('copy-rp-script').disabled) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy('reschedule-payment');
+    markChatStageCopied('copy-rp-script');
+    $('copy-rp-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-rp-script')) $('copy-rp-script').textContent = 'Copy Script'; }, 1600);
+  };
+}
+if ($('copy-rp-notation')) {
+  $('copy-rp-notation').onclick = () => copyNotationOutput('rp-notation-output', 'copy-rp-notation', 'Copy Notation', 'reschedule-payment');
+}
+
 // ─── Pending Payment + Pay in Full Payment Disclosure Controller ────────────
 function makePendingPifStage1({
   salutation = '',
@@ -3818,7 +4035,7 @@ function makePendingPifFull(params = {}) {
   ].join('\n');
 }
 
-for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-pay-amount', 'pp-epicamount', 'pp-originterest']) {
+for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-epicamount', 'pp-originterest']) {
   attachCurrencyInput($(id));
 }
 if ($('pp-auth-date') && !$('pp-auth-date').value) {
@@ -3855,7 +4072,7 @@ function updatePendingPif() {
   const name = $('pp-name')?.value || '';
   const pifAmount = $('pp-pif-amount')?.value || '';
   const pendingAmount = $('pp-pending-amount')?.value || '';
-  const paymentAmount = $('pp-pay-amount')?.value || '';
+  const paymentAmount = pifAmount;
   const debitDate = $('pp-debit-date')?.value || '';
   const payType = $('pp-pay-type')?.value || 'bank account';
   const lastFour = $('pp-lastfour')?.value || '';
@@ -3919,7 +4136,6 @@ function updatePendingPif() {
     { el: $('pp-name'), label: 'Customer Name', valid: Boolean(String(name).trim()) },
     { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
     { el: $('pp-pending-amount'), label: 'Pending Payment Amount ($)', valid: Boolean(responseAmount(pendingAmount)) },
-    { el: $('pp-pay-amount'), label: 'Payment Amount ($)', valid: Boolean(responseAmount(paymentAmount)) },
     { el: $('pp-debit-date'), label: 'Date Account Will Be Debited', valid: Boolean(formatSkipPaymentDate(debitDate)) },
     { el: $('pp-lastfour'), label: 'Account / Card Last 4 Digits', valid: /^\d{4}$/.test(String(lastFour).replace(/\D/g, '')) },
     { el: $('pp-auth-date'), label: "Today's Date (Authorization Date)", valid: Boolean(formatSkipPaymentDate(authDate)) },
@@ -3948,7 +4164,7 @@ function updatePendingPifProgress(scriptMissing = ppScriptMissingCount, scriptRe
 
 for (const id of [
   'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
-  'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour',
+  'pp-debit-date', 'pp-pay-type', 'pp-lastfour',
   'pp-auth-date', 'pp-dba', 'pp-phone'
 ]) {
   if ($(id)) {
@@ -4709,11 +4925,13 @@ function syncBrandQuickRefStrips(brand) {
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
   if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
   if ($('tp-phone')) $('tp-phone').value = activeBrandPhone;
+  if ($('rp-phone')) $('rp-phone').value = activeBrandPhone;
   if ($('pp-dba')) $('pp-dba').value = activeBrand;
   if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
   if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
   if (typeof updateTakePayment === 'function' && $('take-payment-view') && !$('take-payment-view').hidden) updateTakePayment();
+  if (typeof updateReschedulePayment === 'function' && $('reschedule-payment-view') && !$('reschedule-payment-view').hidden) updateReschedulePayment();
   if (typeof updatePendingPif === 'function' && $('pending-pif-view') && !$('pending-pif-view').hidden) updatePendingPif();
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
@@ -5263,8 +5481,12 @@ function formatChatSlotSummary(slot) {
   }
   const modeLabel = slot.activeScript === 'pending-pif'
     ? 'Pending + PIF'
-    : slot.activeScript === 'skip-payment'
-    ? 'Skip Payment'
+    : slot.activeScript === 'reschedule-payment'
+      ? 'Reschedule'
+      : slot.activeScript === 'take-payment'
+        ? 'Take a Payment'
+        : slot.activeScript === 'skip-payment'
+          ? 'Skip Payment'
     : slot.activeScript === 'follow-up'
       ? 'Follow Up'
       : slot.activeScript === 'top-up'
@@ -5414,6 +5636,20 @@ function snapshotActiveChatSlot() {
     tpManagedFees: $('tp-managed-fees') ? $('tp-managed-fees').value : (prev.tpManagedFees || 'NA'),
     tpEmailSent: $('tp-email-sent') ? $('tp-email-sent').value : (prev.tpEmailSent || 'Y'),
     tpDisclosureRead: $('tp-disclosure-read') ? $('tp-disclosure-read').value : (prev.tpDisclosureRead || 'Y'),
+    rpCustomerName: $('rp-customer-name') ? $('rp-customer-name').value : prev.rpCustomerName,
+    rpOrigDate: $('rp-orig-date') ? $('rp-orig-date').value : prev.rpOrigDate,
+    rpNewDate: $('rp-new-date') ? $('rp-new-date').value : prev.rpNewDate,
+    rpAmount: $('rp-amount') ? $('rp-amount').value : prev.rpAmount,
+    rpMethod: $('rp-method') ? $('rp-method').value : (prev.rpMethod || 'bank account'),
+    rpLast4: $('rp-last4') ? $('rp-last4').value : prev.rpLast4,
+    rpAuthDate: $('rp-auth-date') ? $('rp-auth-date').value : prev.rpAuthDate,
+    rpNextDate: $('rp-next-date') ? $('rp-next-date').value : prev.rpNextDate,
+    rpNextAmount: $('rp-next-amount') ? $('rp-next-amount').value : prev.rpNextAmount,
+    rpPhone: $('rp-phone') ? $('rp-phone').value : prev.rpPhone,
+    rpUnderstood: $('rp-understood') ? $('rp-understood').value : (prev.rpUnderstood || 'Y'),
+    rpManagedFees: $('rp-managed-fees') ? $('rp-managed-fees').value : (prev.rpManagedFees || 'NA'),
+    rpEmailSent: $('rp-email-sent') ? $('rp-email-sent').value : (prev.rpEmailSent || 'Y'),
+    rpDisclosureRead: $('rp-disclosure-read') ? $('rp-disclosure-read').value : (prev.rpDisclosureRead || 'Y'),
     ppSalutation: $('pp-salutation') ? $('pp-salutation').value : prev.ppSalutation,
     ppName: $('pp-name') ? $('pp-name').value : prev.ppName,
     ppPifAmount: $('pp-pif-amount') ? $('pp-pif-amount').value : prev.ppPifAmount,
@@ -5574,6 +5810,21 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('tp-email-sent')) $('tp-email-sent').value = slot.tpEmailSent || 'Y';
     if ($('tp-disclosure-read')) $('tp-disclosure-read').value = slot.tpDisclosureRead || 'Y';
 
+    if ($('rp-customer-name')) $('rp-customer-name').value = slot.rpCustomerName ?? '';
+    if ($('rp-orig-date')) setDateInputValue($('rp-orig-date'), slot.rpOrigDate ?? '', { preserveRaw: true });
+    if ($('rp-new-date')) setDateInputValue($('rp-new-date'), slot.rpNewDate ?? '', { preserveRaw: true });
+    if ($('rp-amount')) $('rp-amount').value = slot.rpAmount || '$';
+    if ($('rp-method')) $('rp-method').value = slot.rpMethod || 'bank account';
+    if ($('rp-last4')) $('rp-last4').value = slot.rpLast4 ?? '';
+    if ($('rp-auth-date')) setDateInputValue($('rp-auth-date'), slot.rpAuthDate || getUsBusinessToday());
+    if ($('rp-next-date')) setDateInputValue($('rp-next-date'), slot.rpNextDate ?? '', { preserveRaw: true });
+    if ($('rp-next-amount')) $('rp-next-amount').value = slot.rpNextAmount || '$';
+    if ($('rp-phone')) $('rp-phone').value = slot.rpPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('rp-understood')) $('rp-understood').value = slot.rpUnderstood || 'Y';
+    if ($('rp-managed-fees')) $('rp-managed-fees').value = slot.rpManagedFees || 'NA';
+    if ($('rp-email-sent')) $('rp-email-sent').value = slot.rpEmailSent || 'Y';
+    if ($('rp-disclosure-read')) $('rp-disclosure-read').value = slot.rpDisclosureRead || 'Y';
+
     if ($('pp-salutation')) $('pp-salutation').value = slot.ppSalutation ?? '';
     if ($('pp-name')) $('pp-name').value = slot.ppName ?? '';
     if ($('pp-pif-amount')) $('pp-pif-amount').value = slot.ppPifAmount || '$';
@@ -5608,7 +5859,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
       const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
       showSection(targetSection);
     }
-    if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment') && typeof setChatActiveScript === 'function') {
+    if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment' || slot.activeScript === 'reschedule-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(Boolean(slot.payoffMode));
@@ -5626,6 +5877,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateFollowUp === 'function') updateFollowUp();
     if (typeof updateSkipPayment === 'function') updateSkipPayment();
     if (typeof updateTakePayment === 'function') updateTakePayment();
+    if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
     if (typeof updatePendingPif === 'function') updatePendingPif();
 
     chatOutputTabs = (slot.chatOutputTabs && typeof slot.chatOutputTabs === 'object') ? { ...slot.chatOutputTabs } : {};
@@ -11855,7 +12107,7 @@ updatePayroll(true);
   }
 
   const CHAT_PAYOFF_PRESENCE_TOOLS = new Set([
-    'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'top-up', 'follow-up', 'skip-payment',
+    'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'top-up', 'follow-up', 'skip-payment', 'take-payment', 'reschedule-payment',
   ]);
 
   globalThis.JPUsage = {
@@ -17186,6 +17438,8 @@ if (typeof module !== 'undefined' && module.exports) {
     updateSkipPayment,
     makeTakePaymentScript,
     makeTakePaymentNotation,
+    makeReschedulePaymentScript,
+    makeReschedulePaymentNotation,
     updateTakePayment,
     makePendingPifStage1,
     makePendingPifStage2,

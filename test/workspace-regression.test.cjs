@@ -590,7 +590,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 9, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, and Take a Payment options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 10, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, Take a Payment, and Reschedule Payment options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff \/ PIF Scripts<\/option>/);
   assert.match(cannedSelect[0], /<option value="pending-pif">Pending Payment \+ Pay in Full Payment Disclosure<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
@@ -600,7 +600,8 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(cannedSelect[0], /<option value="follow-up">Follow Up Times \/ Numbers - EpicLoan Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="take-payment">Take a Payment - Authorization Script &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(9\)</);
+  assert.match(cannedSelect[0], /<option value="reschedule-payment">Reschedule Payment - Script &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(10\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(2\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
@@ -1204,7 +1205,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(9\)</);
+  assert.match(html, />All \(10\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -4275,7 +4276,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
-    'pp-pay-amount', 'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
+    'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
     'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-stage3-text',
     'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3', 'copy-pp-full', 'copy-pp-v2-full'
   ]) {
@@ -4764,9 +4765,8 @@ test('Chat Desk Pending Payment + Pay in Full supports Version 1 / Version 2 tog
   makeNode('pp-v2-stages', '', 'DIV');
   makeNode('pp-salutation', '', 'SELECT');
   makeNode('pp-name', 'Jane Doe', 'INPUT');
-  makeNode('pp-pif-amount', '$255.00', 'INPUT');
+  makeNode('pp-pif-amount', '$752.30', 'INPUT');
   makeNode('pp-pending-amount', '$50.00', 'INPUT');
-  makeNode('pp-pay-amount', '$752.30', 'INPUT');
   makeNode('pp-debit-date', '2026-11-23', 'INPUT');
   makeNode('pp-pay-type', 'bank account', 'SELECT');
   makeNode('pp-lastfour', '4242', 'INPUT');
@@ -6439,4 +6439,68 @@ test('Chat Desk and Phone Desk date inputs auto-insert slashes while typing and 
   assert.equal(api.formatSlashDateWhileTyping('06/21', '06/21/'), '06/21');
   assert.equal(api.formatSlashDateWhileTyping('2026-06-21', ''), '2026-06-21');
   assert.equal(api.formatSlashDateWhileTyping('1/5/2026', '1/5/202'), '1/5/2026');
+});
+
+test('Chat Desk Reschedule Payment generates exact disclosure script and RESCHEDULE PAYMENT notation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /value="reschedule-payment"/);
+  assert.match(html, /id="reschedule-payment-view"/);
+  assert.match(html, /id="rp-customer-name"/);
+  assert.match(html, /id="rp-notation-output"/);
+
+  const { api } = loadApp();
+  const scriptBank = api.makeReschedulePaymentScript({
+    customerName: 'Alex Rivera',
+    origDate: '2026-11-17',
+    newDate: '2026-11-30',
+    brand: 'Minto Money',
+    amount: '$281.19',
+    method: 'bank account',
+    lastFour: '3792',
+    authDate: '2026-11-15',
+    nextDate: '2026-12-01',
+    nextAmount: '$563.13',
+    phone: '(844) 446-4686'
+  });
+  assert.equal(
+    scriptBank,
+    'You, Alex Rivera, have rescheduled your original payment due on 11/17/2026 to 11/30/2026. You agree to make a payment to Minto Money in the amount of $281.19 on 11/30/2026 via your bank account ending in 3792. You are authorizing this transaction on 11/15/2026. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on 12/01/2026 in the amount of $563.13. If you have any additional questions, please contact our customer care team at (844) 446-4686.'
+  );
+
+  const scriptCard = api.makeReschedulePaymentScript({
+    customerName: 'Alex Rivera',
+    origDate: '11/17/2026',
+    newDate: '11/30/2026',
+    brand: 'Minto Money',
+    amount: '281.19',
+    method: 'debit card',
+    lastFour: '9012',
+    authDate: '11/15/2026',
+    nextDate: '12/01/2026',
+    nextAmount: '563.13',
+    phone: '(844) 446-4686'
+  });
+  assert.match(scriptCard, /via your debit card ending in 9012/);
+
+  const notation = api.makeReschedulePaymentNotation({
+    origDate: '2026-11-02',
+    newDate: '2026-11-10',
+    nextDate: '2026-11-10',
+    understood: 'Y',
+    managedFees: 'NA',
+    emailSent: 'Y',
+    disclosureRead: 'Y'
+  });
+  assert.equal(
+    notation,
+    [
+      'RESCHEDULE PAYMENT',
+      'Customer Requested to Reschedule Payment from: 11/02/2026 to 11/10/2026.',
+      'Advised Customer Next Scheduled Payment is: 11/10/2026',
+      'Customer Understood/Agreed: Y',
+      'Managed Fee(s) (if applicable): NA',
+      'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+      'RESCHEDULE PAYMENT DISCLOSURE READ: Y'
+    ].join('\n')
+  );
 });

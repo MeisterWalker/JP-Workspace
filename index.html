@@ -2517,6 +2517,7 @@
                 <option value="follow-up">Follow Up Times / Numbers - EpicLoan Notation</option>
                 <option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation</option>
                 <option value="take-payment">Take a Payment - Authorization Script &amp; Notation</option>
+                <option value="reschedule-payment">Reschedule Payment - Script &amp; Notation</option>
               </select>
             </div>
             <div class="chat-canned-search-controls">
@@ -2533,7 +2534,7 @@
             </div>
           </div>
           <div class="notes-cat-chips" id="chat-canned-cats" role="tablist" aria-label="Canned Script Categories">
-            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (9)</button>
+            <button class="notes-cat-chip" data-chat-cat="all" type="button">All (10)</button>
             <button class="notes-cat-chip active" data-chat-cat="payoff-pif" type="button">Payoff &amp; PIF (2)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-transfers" type="button">Loan Transfers (1)</button>
             <button class="notes-cat-chip" data-chat-cat="loan-originations" type="button">Loan Originations (1)</button>
@@ -2542,6 +2543,7 @@
             <button class="notes-cat-chip" data-chat-cat="follow-up" type="button">Follow Up Times / Numbers (1)</button>
             <button class="notes-cat-chip" data-chat-cat="skip-payment" type="button">Skip Payment (1)</button>
             <button class="notes-cat-chip" data-chat-cat="take-payment" type="button">Take a Payment (1)</button>
+            <button class="notes-cat-chip" data-chat-cat="reschedule-payment" type="button">Reschedule Payment (1)</button>
           </div>
           <div id="chat-canned-empty" class="chat-canned-empty" hidden>
             <span>No matching canned scripts found.</span>
@@ -4242,6 +4244,193 @@
         </div>
       </div>
 
+      <!-- VIEW 2K: Reschedule Payment - Script & EpicLoan Notation -->
+      <div id="reschedule-payment-view" class="prompter-grid" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2>
+              <span class="pane-badge">01</span>
+              <span>Reschedule Payment Details</span>
+            </h2>
+          </div>
+          <div class="card-body">
+            <div class="lt-subsection-title">Step 1: Reschedule Payment Disclosure Script</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-customer-name">
+                  <span>Customer Full Name <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-customer-name" type="text" placeholder="e.g., Geyner Laguna" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="rp-amount">
+                  <span>Rescheduled Payment Amount ($) <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-amount" type="text" inputmode="decimal" value="$" placeholder="$281.19" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-orig-date">
+                  <span>Original Payment Due Date <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-orig-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
+              <div class="form-group">
+                <label for="rp-new-date">
+                  <span>Rescheduled Payment Date <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-new-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-method">
+                  <span>Payment Method <span class="req-star">*</span></span>
+                </label>
+                <select id="rp-method" class="config-select dynamic-select">
+                  <option value="bank account" selected>Bank Account (ACH)</option>
+                  <option value="debit card">Debit Card</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rp-last4">
+                  <span>Account / Card Ending In (Last 4) <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-last4" type="text" inputmode="numeric" maxlength="4" placeholder="e.g., 3792" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-auth-date">
+                  <span>Authorization Date <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-auth-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
+              <div class="form-group">
+                <label for="rp-phone">
+                  <span>Customer Care Phone <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-next-date">
+                  <span>Next Regularly Scheduled Payment Due Date <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-next-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
+              <div class="form-group">
+                <label for="rp-next-amount">
+                  <span>Next Regularly Scheduled Payment Amount ($) <span class="req-star">*</span></span>
+                </label>
+                <input id="rp-next-amount" type="text" inputmode="decimal" value="$" placeholder="$563.13" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="lt-subsection-title" style="margin-top: 14px;">Step 2: For EpicLoan Notation (RESCHEDULE PAYMENT)</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-understood">Customer Understood/Agreed</label>
+                <select id="rp-understood" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rp-managed-fees">Managed Fee(s) (if applicable)</label>
+                <input id="rp-managed-fees" type="text" value="NA" placeholder="NA or $0.00" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rp-email-sent">PAYMENT AUTHORIZATION EMAIL SENT</label>
+                <select id="rp-email-sent" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rp-disclosure-read">RESCHEDULE PAYMENT DISCLOSURE READ</label>
+                <select id="rp-disclosure-read" class="config-select dynamic-select">
+                  <option value="Y" selected>Y</option>
+                  <option value="N">N</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompter-right-stack" data-chat-pane="reschedule-payment-view" data-output-tab="script">
+          <div class="chat-output-bar">
+            <div class="chat-output-tabs" role="tablist" aria-label="Output View">
+              <button type="button" class="chat-output-tab active" data-pane-target="reschedule-payment-view" data-tab-mode="script" role="tab" aria-selected="true">
+                <span>1. Customer Script</span>
+                <span class="chat-tab-badge" data-badge-for="reschedule-payment-view-script"></span>
+              </button>
+              <button type="button" class="chat-output-tab" data-pane-target="reschedule-payment-view" data-tab-mode="note" role="tab" aria-selected="false">
+                <span>2. EpicLoan Note</span>
+                <span class="chat-tab-badge" data-badge-for="reschedule-payment-view-note"></span>
+              </button>
+              <button type="button" class="chat-output-tab chat-output-tab-both" data-pane-target="reschedule-payment-view" data-tab-mode="both" role="tab" aria-selected="false">
+                <span>Both</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-script-panel">
+            <div class="stage-card" data-stage-key="copy-rp-script">
+              <div class="stage-head">
+                <div class="chat-stage-label">
+                  <span class="chat-stage-num">1</span>
+                  <span class="chat-stage-title">Reschedule Payment Disclosure Script</span>
+                </div>
+                <div class="chat-stage-actions">
+                  <span class="stage-copied-badge" hidden>Copied</span>
+                  <button id="copy-rp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Script</button>
+                </div>
+              </div>
+              <div id="rp-script-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <p class="stage-text" id="rp-script-text" aria-live="polite">Complete the reschedule payment fields on the left to generate the disclosure script.</p>
+            </div>
+
+            <div class="chat-script-next-bar">
+              <button type="button" class="btn btn-sm btn-ghost chat-next-to-note-btn" data-pane-target="reschedule-payment-view" data-tab-mode="note">Next: Open EpicLoan Note &rarr;</button>
+            </div>
+          </div>
+
+          <div class="card pay-output-card chat-note-panel">
+            <div class="card-header">
+              <h2>
+                <span class="pane-badge">02</span>
+                <span>RESCHEDULE PAYMENT EpicLoan Notation</span>
+              </h2>
+              <div class="pane-actions">
+                <div class="note-mode-toggle chat-notation-mode-toggle" role="group" aria-label="Notation display format">
+                  <button type="button" class="note-mode-btn active" data-notation-mode="formatted" aria-pressed="true">Formatted</button>
+                  <button type="button" class="note-mode-btn" data-notation-mode="plain" aria-pressed="false">Plain</button>
+                </div>
+                <button id="copy-rp-notation" class="btn btn-sm btn-primary" disabled type="button">Copy Notation</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="rp-notation-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+              <div id="rp-structured-preview" class="note-structured-preview chat-structured-preview" aria-live="polite"></div>
+              <div class="chat-notation-plain-wrap" hidden>
+                <textarea id="rp-notation-output" readonly spellcheck="false" class="notation-output-textarea" aria-label="RESCHEDULE PAYMENT EpicLoan notation" placeholder="Complete the Reschedule Payment fields on the left to generate the RESCHEDULE PAYMENT notation."></textarea>
+              </div>
+              <div id="rp-notation-status" class="field-hint-text chat-notation-status-quiet" role="status">Complete the Reschedule Payment fields on the left to generate the notation.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- VIEW 2I: Pending Payment + Pay in Full Payment Disclosure -->
       <div id="pending-pif-view" class="prompter-grid" hidden>
         <div class="card">
@@ -4292,16 +4481,16 @@
             <div class="lt-subsection-title" style="margin-top: 14px;">ACH / Debit Disclosure Details</div>
             <div class="form-row">
               <div class="form-group">
-                <label for="pp-pay-amount">
-                  <span>Payment Amount ($) <span class="req-star">*</span></span>
-                </label>
-                <input id="pp-pay-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-              </div>
-              <div class="form-group">
                 <label for="pp-debit-date">
                   <span>Date Account Will Be Debited <span class="req-star">*</span></span>
                 </label>
                 <input id="pp-debit-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+              </div>
+              <div class="form-group">
+                <label for="pp-auth-date">
+                  <span>Today's Date (Authorization Date) <span class="req-star">*</span></span>
+                </label>
+                <input id="pp-auth-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
               </div>
             </div>
 
@@ -4327,24 +4516,17 @@
 
             <div class="form-row">
               <div class="form-group">
-                <label for="pp-auth-date">
-                  <span>Today's Date (Authorization Date) <span class="req-star">*</span></span>
-                </label>
-                <input id="pp-auth-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
-              </div>
-              <div class="form-group">
                 <label for="pp-dba">
                   <span>DBA Name <span class="req-star">*</span></span>
                 </label>
                 <input id="pp-dba" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
               </div>
-            </div>
-
-            <div class="form-group">
-              <label for="pp-phone">
-                <span>DBA Customer Service Phone # <span class="req-star">*</span></span>
-              </label>
-              <input id="pp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
+              <div class="form-group">
+                <label for="pp-phone">
+                  <span>DBA Customer Service Phone # <span class="req-star">*</span></span>
+                </label>
+                <input id="pp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
+              </div>
             </div>
 
             <div class="form-row">
