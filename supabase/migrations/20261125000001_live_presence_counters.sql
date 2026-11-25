@@ -59,7 +59,7 @@ declare
   v_now_ms bigint := floor(extract(epoch from v_now) * 1000)::bigint;
   v_hb_tool text;
   v_hb_section text;
-  v_inserted boolean := false;
+  v_row_count integer := 0;
   v_online_users jsonb := '[]'::jsonb;
   v_online_now integer := 0;
   v_tools jsonb := '{}'::jsonb;
@@ -104,8 +104,8 @@ begin
     insert into public.workspace_usage_dedupe (event_id, created_at)
     values (p_event_id, v_now)
     on conflict (event_id) do nothing;
-    get diagnostics v_inserted = row_count;
-    if v_inserted then
+    get diagnostics v_row_count = row_count;
+    if v_row_count > 0 then
       insert into public.workspace_usage_counters (kind, key, count, updated_at)
       values ('tool', p_tool, 1, v_now)
       on conflict (kind, key) do update set
@@ -118,8 +118,8 @@ begin
     insert into public.workspace_usage_dedupe (event_id, created_at)
     values (p_event_id, v_now)
     on conflict (event_id) do nothing;
-    get diagnostics v_inserted = row_count;
-    if v_inserted then
+    get diagnostics v_row_count = row_count;
+    if v_row_count > 0 then
       insert into public.workspace_usage_counters (kind, key, count, updated_at)
       values ('note', p_note_id, 1, v_now)
       on conflict (kind, key) do update set

@@ -2805,6 +2805,38 @@ select.is-field-guided {
   min-width: 0;
 }
 
+.brand-contact-value,
+.brand-portal-link {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  max-width: 100%;
+}
+
+.brand-portal-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.brand-portal-link:hover {
+  text-decoration: underline;
+}
+
+.brand-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.brand-open-link-btn {
+  text-decoration: none;
+}
+
 .brand-routing-meta {
   display: flex;
   flex-direction: column;

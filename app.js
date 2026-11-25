@@ -4437,6 +4437,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25V9.5L11.5 18L16 12.5" stroke="#7CE878" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 18L16 12.5L20.5 18" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12.5L20.5 18L28 9.5V25" stroke="#1B9CFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="7.2" r="2.2" fill="#FACC15"/></svg>',
     fraudPhone: '(800) 524-7582',
     collectionsPhone: '(844) 496-4686',
+    supportEmail: 'customerservice@mintomoney.com',
+    memberLoginUrl: 'https://members.mintomoney.com/Account/SLogin',
     mailingAddress: 'Minto Financial d/b/a Minto Money\nPO Box 58112\nMinto, AK 99758',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4450,6 +4452,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 5h10.5c3.6 0 6 2 6 5.2 0 2.1-1.2 3.8-3.1 4.5 2.4.7 3.9 2.6 3.9 5.1 0 3.5-2.7 5.7-6.8 5.7H7V5z" fill="#0D422C"/><rect x="10.5" y="7" width="2.4" height="16.5" fill="#FFFFFF"/><rect x="16.2" y="7" width="2.2" height="16.5" fill="#FFFFFF"/><path d="M10.5 10h2.4M10.5 15h2.4M10.5 20h2.4M16.2 12h2.2M16.2 18h2.2" stroke="#1A1A1A" stroke-width="1.3"/></svg>',
     fraudPhone: '(800) 485-5795',
     collectionsPhone: '(877) 652-4724',
+    supportEmail: 'customerservice@birchlending.com',
+    memberLoginUrl: 'https://members.birchlending.com/Account/SLogin',
     mailingAddress: 'Tolovana Financial dba Birch Lending\nPO Box 58020\nMinto, Alaska 99758',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4463,6 +4467,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><line x1="2.5" y1="24.5" x2="8.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><line x1="23.5" y1="24.5" x2="29.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><path d="M13 6L23 24.5H9L19 6" stroke="#C96928" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.5L13 24.5h6L16 14.5z" fill="#1A1A1A"/></svg>',
     fraudPhone: '(844) 335-0534',
     collectionsPhone: '(877) 498-1024',
+    supportEmail: 'customerservice@threestickslending.com',
+    memberLoginUrl: 'https://members.threestickslending.com/',
     mailingAddress: 'AFS CS dba Three Sticks Lending\n27565 Research Park Drive, Suite #2\nMission, SD 57555',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4476,6 +4482,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#1E6B7B" stroke="#489FB5" stroke-width="1.5"/><path d="M16 7.5c-4.8 0-8.2 3.4-8.2 7.8 0 1.4.4 2.7 1 3.7M16 7.5c4.8 0 8.2 3.4 8.2 7.8 0 1.4-.4 2.7-1 3.7M12.2 10.5c-1.3 2-1.8 4.8-1.5 7.5M19.8 10.5c1.3 2 1.8 4.8 1.5 7.5" stroke="#A7F3D0" stroke-width="1.6" stroke-linecap="round"/><path d="M16 12v9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M7.5 23.2c2.5 1 5.5 1 8.5 0 3-1 6-1 8.5 0" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>',
     fraudPhone: '(844) 828-5253',
     collectionsPhone: '(877) 886-5253',
+    supportEmail: 'customerservice@willowlakelending.com',
+    memberLoginUrl: 'https://members.willowlakelending.com/Account/SLogin',
     mailingAddress: 'Willow Lake Lending\n27565 Research Park Drive, Suite #9\nMission, SD 57555',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4489,6 +4497,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="15.5" r="10.5" fill="#F2545B"/><path d="M12.5 25v-5.5l-1.5-3 2.5-1.5 1-3.5-2.5-3M16 11.5l1.5 3.5 2.5 1.5-1.5 3V25M17.5 11.5l2.5-3M14.5 11.5l-1-2.5M18.5 11.5l1-2.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     fraudPhone: '(877) 604-3337',
     collectionsPhone: '(877) 655-3337',
+    supportEmail: 'customerservice@deercreeklending.com',
+    memberLoginUrl: 'https://members.deercreeklending.com/Account/SLogin',
     mailingAddress: 'Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4502,6 +4512,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="13.5" r="7.5" fill="#C61D4B"/><path d="M4 25.5L11.5 15.5L16.5 21L21.5 13.5L28 25.5H4Z" fill="#29172B"/></svg>',
     fraudPhone: '(866) 701-3778',
     collectionsPhone: '(844) 618-3778',
+    supportEmail: 'customerservice@desertridgelending.com',
+    memberLoginUrl: 'https://members.desertridgelending.com/account/slogin',
     mailingAddress: 'Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4515,6 +4527,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.5V8M10.5 6.5L12.5 9M21.5 6.5L19.5 9M7.5 10.5L10.5 11.5" stroke="#BE6223" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="12" r="2.1" fill="#BE6223"/><rect x="14.3" y="15.5" width="3.4" height="10" rx="1.5" fill="#0E3D46"/><path d="M5 25.5V16h4.2c1.8 0 3 1 3 2.6 0 1.4-.9 2.3-2.3 2.5l2.6 4.4M20.5 16v6.2c0 2 1.3 3.3 3.2 3.3s3.2-1.3 3.2-3.3V16" stroke="#0E3D46" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     fraudPhone: '(800) 916-9345',
     collectionsPhone: '(855) 680-7473',
+    supportEmail: 'customerservice@riseuplending.com',
+    memberLoginUrl: 'https://members.riseuplending.com/',
     mailingAddress: 'Inazin Lending dba Rise Up Lending\nPO Box 636\nFt. Thompson, SD 57339',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4528,6 +4542,8 @@ const brandQuickRefData = {
     logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2C3947" stroke="#687786" stroke-width="1.5"/><path d="M18.5 5.5c-5 2.5-7 6-2.5 9.5s2.5 7-4 11.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/></svg>',
     fraudPhone: '(800) 485-8941',
     collectionsPhone: '(833) 907-4837',
+    supportEmail: 'customerservice@rivervalleyloans.com',
+    memberLoginUrl: 'https://members.rivervalleyloans.com/Account/SLogin',
     mailingAddress: 'Wahido Lending DBA River Valley Loans\nP.O. Box 222\nFt. Thompson, SD 57339',
     cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
     hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
@@ -4545,6 +4561,8 @@ function getBrandQuickRef(brand) {
     customerCarePhone: phone,
     fraudPhone: meta.fraudPhone || '',
     collectionsPhone: meta.collectionsPhone || '',
+    supportEmail: meta.supportEmail || '',
+    memberLoginUrl: meta.memberLoginUrl || '',
     mailingAddress: meta.mailingAddress || '',
     primaryColor: meta.primaryColor,
     secondaryColor: meta.secondaryColor,
@@ -10910,6 +10928,35 @@ function renderBrandCards() {
       </div>
     `).join('');
 
+    const emailHtml = info.supportEmail ? `
+      <div class="brand-routing-row brand-contact-row">
+        <div class="brand-routing-meta">
+          <span class="brand-routing-label">Support Email</span>
+          <span class="brand-contact-value">${escapeHtml(info.supportEmail)}</span>
+        </div>
+        <button class="btn btn-sm btn-ghost copy-brand-email-btn" data-brand="${brand}" data-email="${escapeHtml(info.supportEmail)}" type="button" title="Copy ${brand} support email">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+    ` : '';
+
+    const portalHtml = info.memberLoginUrl ? `
+      <div class="brand-routing-row brand-contact-row">
+        <div class="brand-routing-meta">
+          <span class="brand-routing-label">Member Login</span>
+          <a class="brand-portal-link" href="${escapeHtml(info.memberLoginUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${brand} Member Login">${escapeHtml(info.memberLoginUrl.replace(/^https?:\/\//i, ''))}</a>
+        </div>
+        <div class="brand-row-actions">
+          <a class="btn btn-sm btn-ghost brand-open-link-btn" href="${escapeHtml(info.memberLoginUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${brand} Member Login">Open</a>
+          <button class="btn btn-sm btn-ghost copy-brand-url-btn" data-brand="${brand}" data-url="${escapeHtml(info.memberLoginUrl)}" type="button" title="Copy ${brand} Member Login URL">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Copy</span>
+          </button>
+        </div>
+      </div>
+    ` : '';
+
     const addressHtml = info.mailingAddress ? `
       <div class="brand-card-address">
         <div class="brand-address-head">
@@ -10931,10 +10978,56 @@ function renderBrandCards() {
           <span class="brand-card-badge">${getBrandInitials(brand)}</span>
         </div>
       </div>
-      <div class="brand-routing-rows">${rowsHtml}</div>
+      <div class="brand-routing-rows">${rowsHtml}${emailHtml}${portalHtml}</div>
       ${addressHtml}
     `;
     container.appendChild(card);
+  });
+
+  container.querySelectorAll('.copy-brand-email-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const brand = btn.dataset.brand;
+      const email = btn.dataset.email || getBrandQuickRef(brand).supportEmail;
+      if (!email) return;
+      try {
+        await navigator.clipboard.writeText(email);
+      } catch {
+        prompt('Copy support email:', email);
+      }
+      const span = btn.querySelector('span');
+      if (span) {
+        const orig = span.textContent;
+        span.textContent = 'Copied!';
+        setTimeout(() => { span.textContent = orig; }, 1800);
+      }
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Copied ${brand} Support Email: ${email}`);
+      }
+      globalThis.JPUsage?.trackCopy('brand-directory', `${brand}:email:${email}`);
+    });
+  });
+
+  container.querySelectorAll('.copy-brand-url-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const brand = btn.dataset.brand;
+      const url = btn.dataset.url || getBrandQuickRef(brand).memberLoginUrl;
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        prompt('Copy member login URL:', url);
+      }
+      const span = btn.querySelector('span');
+      if (span) {
+        const orig = span.textContent;
+        span.textContent = 'Copied!';
+        setTimeout(() => { span.textContent = orig; }, 1800);
+      }
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Copied ${brand} Member Login URL`);
+      }
+      globalThis.JPUsage?.trackCopy('brand-directory', `${brand}:portal:${url}`);
+    });
   });
 
   container.querySelectorAll('.copy-brand-address-btn').forEach(btn => {
