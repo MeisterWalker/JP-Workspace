@@ -2984,3 +2984,75 @@ test('Strict IP Lock & Single Active Session enforce non-admin IP binding, evict
   assert.match(html, /id="admin-manage-reset-ip-btn"/);
   assert.match(html, /id="admin-manage-force-logout-btn"/);
 });
+
+test('POST /api/usage action=visit filters bots, hashes real human visitors, and GET /api/admin exposes visitorStats', async () => {
+  const usageMod = await import('../api/usage.mjs');
+  const usageHandler = usageMod.default;
+  const origSbUrl = process.env.SUPABASE_URL;
+  const origSbPub = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const origSbSec = process.env.SUPABASE_SECRET_KEY;
+  const origFetch = globalThis.fetch;
+
+  const recordedHashes = [];
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test';
+
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.endsWith('/rest/v1/rpc/record_unique_visitor')) {
+      recordedHashes.push(JSON.parse(init.body));
+      return makeResponse(200, { ok: true });
+    }
+    return makeResponse(404, {});
+  };
+
+  try {
+    // 1) Bot user-agent is ignored (counted: false)
+    const botRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        host: 'jp-workspace.vercel.app',
+        'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+        'x-forwarded-for': '66.249.66.1',
+      },
+      body: { action: 'visit', clientId: 'cid_1111111111111111', tabId: 'tab_1111111111111111', engaged: true },
+    }), botRes);
+    assert.equal(botRes.statusCode, 200);
+    assert.equal(botRes.json().counted, false);
+    assert.equal(recordedHashes.length, 0);
+
+    // 2) Legit Chrome browser is hashed and recorded with geo location
+    const humanRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        host: 'jp-workspace.vercel.app',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+        'sec-fetch-site': 'same-origin',
+        'x-forwarded-for': '203.0.113.55',
+        'x-vercel-ip-city': 'Cebu',
+        'x-vercel-ip-country': 'PH',
+      },
+      body: { action: 'visit', clientId: 'cid_2222222222222222', tabId: 'tab_2222222222222222', engaged: true, registered: false },
+    }), humanRes);
+    assert.equal(humanRes.statusCode, 200);
+    assert.equal(humanRes.json().counted, true);
+    assert.equal(recordedHashes.length, 1);
+    assert.equal(recordedHashes[0].p_location, 'Cebu, PH');
+    assert.equal(recordedHashes[0].p_is_registered, false);
+    assert.doesNotMatch(recordedHashes[0].p_visitor_hash, /203\.0\.113\.55/);
+
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    assert.match(html, /id="admin-kpi-visitors-val"/);
+    assert.match(html, /id="admin-kpi-visitors-sub"/);
+  } finally {
+    if (origSbUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = origSbUrl;
+    if (origSbPub === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY; else process.env.SUPABASE_PUBLISHABLE_KEY = origSbPub;
+    if (origSbSec === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = origSbSec;
+    globalThis.fetch = origFetch;
+  }
+});

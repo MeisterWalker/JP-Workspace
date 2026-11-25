@@ -1,5 +1,17 @@
 import {createHash} from 'node:crypto';
-import {getSupabaseConfig,supabaseRequest} from './_supabase.mjs';
+import {extractClientNetworkInfo,getSupabaseConfig,supabaseRequest} from './_supabase.mjs';
+
+const BOT_UA_RE=/bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|postman|insomnia|ahrefs|semrush|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vercel-screenshot|playwright|puppeteer|selenium/i;
+
+function getBrowserFamily(ua){
+ const s=String(ua||'').toLowerCase();
+ if(s.includes('edg/'))return 'edge';
+ if(s.includes('opr/')||s.includes('opera'))return 'opera';
+ if(s.includes('firefox/'))return 'firefox';
+ if(s.includes('chrome/')||s.includes('crios/'))return 'chrome';
+ if(s.includes('safari/'))return 'safari';
+ return 'other';
+}
 
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
@@ -107,10 +119,41 @@ async function bodyOf(req){
   const origin=req.headers.origin,host=req.headers.host;
   if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
   let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
-  const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section'];
+  const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section','engaged','registered'];
   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
-  let userName='',userRole='',userAvatar='',section='';
-  ({action,clientId,tabId,tool='',eventId='none',noteId='',userName='',userRole='',userAvatar='',section=''}=body);
+  let userName='',userRole='',userAvatar='',section='',engaged=false,registered=false;
+  ({action,clientId,tabId,tool='',eventId='none',noteId='',userName='',userRole='',userAvatar='',section='',engaged=false,registered=false}=body);
+  if(action==='visit'){
+   if(typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
+   const ua=String(req.headers['user-agent']||'').trim();
+   const secFetchSite=String(req.headers['sec-fetch-site']||'').toLowerCase();
+   const isBot=!ua||ua.length<12||BOT_UA_RE.test(ua)||(secFetchSite&&secFetchSite!=='same-origin'&&secFetchSite!=='none');
+   if(!engaged||isBot){
+    return send(res,200,{ok:true,counted:false});
+   }
+   const sbConfigVisit=getSupabaseConfig(process.env);
+   if(!sbConfigVisit.configured){
+    return send(res,200,{ok:true,counted:false});
+   }
+   const net=extractClientNetworkInfo(req,process.env);
+   const salt=String(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||sbConfigVisit.url||'jpw-visitor-salt');
+   const identitySeed=net.rawIp?`${net.rawIp}|${getBrowserFamily(ua)}`:`cid:${clientId}`;
+   const visitorHash=createHash('sha256').update(`${salt}|visit|${identitySeed}`).digest('hex').slice(0,32);
+   try{
+    await supabaseRequest(sbConfigVisit,'/rest/v1/rpc/record_unique_visitor',{
+     method:'POST',
+     keyType:'secret',
+     body:{
+      p_visitor_hash:visitorHash,
+      p_location:net.location||'',
+      p_is_registered:Boolean(registered||clientId.startsWith('usr_')),
+     },
+    });
+    return send(res,200,{ok:true,counted:true});
+   }catch{
+    return send(res,200,{ok:true,counted:false});
+   }
+  }
   if(!['heartbeat','leave','use','note-use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
   if(action==='note-use'){
    if(typeof noteId!=='string'||!NOTE_ID.test(noteId)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Invalid note event'});

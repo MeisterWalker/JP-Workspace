@@ -12225,6 +12225,25 @@ updatePayroll(true);
     refresh() {
       if (available) tick();
     },
+    recordHumanVisit() {
+      if (!available || typeof fetch !== 'function') return;
+      try {
+        if (sessionStorage.getItem('jp-workspace.visit-sent.v1') === '1') return;
+        sessionStorage.setItem('jp-workspace.visit-sent.v1', '1');
+      } catch { }
+      fetch('/api/usage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          action: 'visit',
+          clientId: getPresenceClientId(),
+          tabId,
+          engaged: true,
+          registered: Boolean(globalThis.JPAuth?.isAuthenticated?.()),
+        }),
+      }).catch(() => { });
+    },
     async trackCopy(tool, text) {
       forwardAuthUsageEvent('tool_use', tool, text || '');
       if (!available || !tools.includes(tool) || !text) return;
@@ -12272,6 +12291,30 @@ updatePayroll(true);
   window.addEventListener('pageshow', () => { stopped = false; tick(); });
   setInterval(tick, 30000);
   tick();
+
+  // Record 1 verified human visit per session (requires visible tab + interaction or 2.5s dwell)
+  (function scheduleHumanVisitBeacon() {
+    let sent = false;
+    try {
+      if (sessionStorage.getItem('jp-workspace.visit-sent.v1') === '1') return;
+    } catch { }
+    let dwellTimer = null;
+    function fire() {
+      if (sent) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      sent = true;
+      if (dwellTimer) clearTimeout(dwellTimer);
+      for (const evt of ['pointerdown', 'keydown', 'scroll', 'click']) {
+        window.removeEventListener(evt, fire);
+      }
+      globalThis.JPUsage?.recordHumanVisit?.();
+    }
+    for (const evt of ['pointerdown', 'keydown', 'scroll', 'click']) {
+      window.addEventListener(evt, fire, { passive: true, once: true });
+    }
+    dwellTimer = setTimeout(fire, 2500);
+    if (typeof dwellTimer?.unref === 'function') dwellTimer.unref();
+  })();
 })();
 
 // --- 9B. FIVE9 WORKSHEET (PHONE DESK) ---

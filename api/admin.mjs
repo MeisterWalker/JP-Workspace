@@ -355,7 +355,7 @@ export function createAdminHandler({
       if (req.method === 'GET') {
         const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
 
-        const [profilesRes, invitesRes, eventsRes, updatesRes, redisTotals] = await Promise.all([
+        const [profilesRes, invitesRes, eventsRes, updatesRes, visitorsRes, redisTotals] = await Promise.all([
           supabaseRequest(
             config,
             '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
@@ -380,12 +380,44 @@ export function createAdminHandler({
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
+          supabaseRequest(
+            config,
+            '/rest/v1/workspace_unique_visitors?select=visitor_hash,first_seen_at,last_seen_at,last_visit_date,visit_days,last_location,is_registered&order=last_seen_at.desc&limit=5000',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ).catch(() => ({ ok: false, data: [] })),
           readRedisToolTotals(env, fetchImpl),
         ]);
 
         if (!profilesRes.ok || !invitesRes.ok || !eventsRes.ok) {
           return sendJson(res, 503, { error: 'Could not load admin dashboard metrics.' });
         }
+
+        const visitorRows = visitorsRes?.ok && Array.isArray(visitorsRes.data) ? visitorsRes.data : [];
+        const nowTs = Date.now();
+        const todayStr = new Date(nowTs).toISOString().slice(0, 10);
+        const sevenDaysAgoTs = nowTs - 7 * 86400000;
+        let todayCount = 0;
+        let last7dCount = 0;
+        let guestCount = 0;
+        let registeredCount = 0;
+        let returningCount = 0;
+        for (const v of visitorRows) {
+          if (String(v.last_visit_date || '').slice(0, 10) === todayStr) todayCount += 1;
+          const seenTs = new Date(v.last_seen_at || 0).getTime();
+          if (Number.isFinite(seenTs) && seenTs >= sevenDaysAgoTs) last7dCount += 1;
+          if (v.is_registered) registeredCount += 1;
+          else guestCount += 1;
+          if (Number(v.visit_days || 0) > 1) returningCount += 1;
+        }
+        const visitorStats = {
+          total: visitorRows.length,
+          today: todayCount,
+          last7d: last7dCount,
+          guests: guestCount,
+          registered: registeredCount,
+          returning: returningCount,
+        };
 
         const payload = buildAdminDashboardPayload({
           profiles: Array.isArray(profilesRes.data) ? profilesRes.data : [],
@@ -394,6 +426,7 @@ export function createAdminHandler({
           updates: updatesRes.ok && Array.isArray(updatesRes.data) ? updatesRes.data : [],
           redisTotals,
         });
+        payload.visitorStats = visitorStats;
 
         return sendJson(res, 200, payload);
       }

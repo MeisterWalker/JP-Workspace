@@ -2507,6 +2507,13 @@
         ? `${s.topToolCount} uses (${s.topToolSharePct}% share)`
         : 'Waiting for first events';
     }
+    const vs = data.visitorStats || {};
+    if (el('admin-kpi-visitors-val')) {
+      el('admin-kpi-visitors-val').textContent = Number(vs.total || 0).toLocaleString();
+    }
+    if (el('admin-kpi-visitors-sub')) {
+      el('admin-kpi-visitors-sub').textContent = `${Number(vs.today || 0).toLocaleString()} today \u00b7 ${Number(vs.last7d || 0).toLocaleString()} (7d) \u00b7 ${Number(vs.guests || 0).toLocaleString()} guests`;
+    }
 
     if (el('admin-tab-invites-count')) el('admin-tab-invites-count').textContent = String(data.invites?.length || 0);
     if (el('admin-tab-users-count')) el('admin-tab-users-count').textContent = String(data.users?.length || 0);
