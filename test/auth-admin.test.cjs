@@ -2741,3 +2741,77 @@ test('POST /api/ai-assist sends reasoning_effort=none, retries on 400 fallback, 
   assert.match(written.join(''), /"delta":"is confirmed\."/);
   assert.match(written.join(''), /"done":true/);
 });
+
+test('POST /api/usage routes live presence through Supabase RPC workspace_usage_sync without needing Upstash', async () => {
+  const usageMod = await import('../api/usage.mjs');
+  const handler = usageMod.default;
+  const origSbUrl = process.env.SUPABASE_URL;
+  const origSbPub = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const origSbSec = process.env.SUPABASE_SECRET_KEY;
+  const origUpUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origUpTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origFetch = globalThis.fetch;
+
+  let capturedRpc = null;
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test';
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    assert.match(target, /\/rest\/v1\/rpc\/workspace_usage_sync$/);
+    capturedRpc = JSON.parse(init.body);
+    return makeResponse(200, {
+      configured: true,
+      onlineNow: 2,
+      onlineUsers: [
+        { clientId: 'usr_1111111111111111', name: 'JP Admin', role: 'admin', avatarKey: 'fox', section: 'grammar', tool: 'workspace' },
+        { clientId: 'usr_2222222222222222', name: 'Agent Two', role: 'agent', avatarKey: '', section: 'payoff', tool: 'pay-off' },
+      ],
+      totalUses: 42,
+      tools: {
+        'chat-formatter': { online: 0, uses: 10 },
+        'pif-quote': { online: 0, uses: 12 },
+        'pay-off': { online: 1, uses: 15 },
+        'payroll-deposits': { online: 0, uses: 5 },
+      },
+      noteCounts: { 'note-pay-in-full': 7 },
+      windowSeconds: 90,
+      updatedAt: Date.now(),
+    });
+  };
+
+  try {
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+      body: {
+        action: 'heartbeat',
+        clientId: 'usr_1111111111111111',
+        tabId: 'tab_aaaaaaaaaaaaaaaa',
+        tool: 'workspace',
+        userName: 'JP Admin',
+        userRole: 'admin',
+        userAvatar: 'fox',
+        section: 'grammar',
+      },
+    }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(capturedRpc.p_action, 'heartbeat');
+    assert.equal(capturedRpc.p_user_name, 'JP Admin');
+    assert.equal(capturedRpc.p_section, 'grammar');
+    assert.equal(res.json().onlineNow, 2);
+    assert.equal(res.json().onlineUsers.length, 2);
+    assert.equal(res.json().noteCounts['note-pay-in-full'], 7);
+  } finally {
+    if (origSbUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = origSbUrl;
+    if (origSbPub === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY; else process.env.SUPABASE_PUBLISHABLE_KEY = origSbPub;
+    if (origSbSec === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = origSbSec;
+    if (origUpUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL; else process.env.UPSTASH_REDIS_REST_URL = origUpUrl;
+    if (origUpTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = origUpTok;
+    globalThis.fetch = origFetch;
+  }
+});

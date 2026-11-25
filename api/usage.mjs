@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {getSupabaseConfig,supabaseRequest} from './_supabase.mjs';
 
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
@@ -99,9 +100,9 @@ async function bodyOf(req){
  if(req.body===undefined){for await(const chunk of req){text+=chunk.toString();if(Buffer.byteLength(text)>2048)throw Error('large');}}
  if(Buffer.byteLength(text)>2048)throw Error('large');return JSON.parse(text);
 }
-export default async function handler(req,res){
+ export default async function handler(req,res){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(res,405,{error:'Method not allowed'});}
- let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='',userMeta='';
+ let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='',userMeta='',cleanName='',cleanRole='agent',cleanAvatar='',cleanSection='';
  if(req.method==='POST'){
   const origin=req.headers.origin,host=req.headers.host;
   if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
@@ -118,10 +119,10 @@ export default async function handler(req,res){
    if(!tool)tool='workspace';
    if(!HEARTBEAT_TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
    noteId='';
-   const cleanName=typeof userName==='string'?userName.trim().slice(0,48):'';
-   const cleanRole=userRole==='admin'?'admin':userRole==='agent'?'agent':'guest';
-   const cleanAvatar=typeof userAvatar==='string'&&SHORT_KEY.test(userAvatar)?userAvatar:'';
-   const cleanSection=typeof section==='string'&&SHORT_KEY.test(section)?section:tool;
+   cleanName=typeof userName==='string'?userName.trim().slice(0,48):'';
+   cleanRole=userRole==='admin'?'admin':userRole==='agent'?'agent':'guest';
+   cleanAvatar=typeof userAvatar==='string'&&SHORT_KEY.test(userAvatar)?userAvatar:'';
+   cleanSection=typeof section==='string'&&SHORT_KEY.test(section)?section:tool;
    if(cleanName){
     userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});
    }
@@ -132,8 +133,40 @@ export default async function handler(req,res){
    noteId='';
   }
  }
+ const deployVersion=String(process.env.VERCEL_DEPLOYMENT_ID||process.env.VERCEL_GIT_COMMIT_SHA||'').trim();
+ const sbConfig=getSupabaseConfig(process.env);
  const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL||process.env.REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN||process.env.REDIS_REST_TOKEN;
- if(!url||!token)return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
+ if(!sbConfig.configured&&(!url||!token))return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
+ if(sbConfig.configured){
+  try{
+   const sbRes=await supabaseRequest(sbConfig,'/rest/v1/rpc/workspace_usage_sync',{
+    method:'POST',
+    keyType:'secret',
+    body:{
+     p_action:action,
+     p_client_id:clientId,
+     p_tab_id:tabId,
+     p_tool:tool,
+     p_note_id:noteId,
+     p_event_id:eventId==='none'?'':eventId,
+     p_user_name:cleanName,
+     p_user_role:cleanRole,
+     p_avatar_key:cleanAvatar,
+     p_section:cleanSection,
+    },
+   });
+   if(sbRes.ok&&sbRes.data&&typeof sbRes.data==='object'&&sbRes.data.configured){
+    const stats={...sbRes.data};
+    if(Array.isArray(stats.noteCounts))stats.noteCounts={};
+    if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
+    if(deployVersion)stats.deployVersion=deployVersion;
+    return send(res,200,stats);
+   }
+  }catch{
+   // Fall through to Upstash Redis if configured
+  }
+ }
+ if(!url||!token)return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});
  try{
   const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.upstash.io'))throw Error('config');
   const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
@@ -145,7 +178,6 @@ export default async function handler(req,res){
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
   if(Array.isArray(stats.noteCounts))stats.noteCounts={};
   if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
-  const deployVersion=String(process.env.VERCEL_DEPLOYMENT_ID||process.env.VERCEL_GIT_COMMIT_SHA||'').trim();
   if(deployVersion)stats.deployVersion=deployVersion;
   return send(res,200,stats);
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
