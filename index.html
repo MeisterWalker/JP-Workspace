@@ -4470,11 +4470,43 @@
                 </label>
                 <input id="pp-pif-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
               </div>
+              <div class="form-group epic-ach-red-group">
+                <label for="pp-epicamount" class="epic-ach-red-label">
+                  <span>Epic's ACH Date</span>
+                  <span class="diff-badge" id="pp-diff-badge">$0.00</span>
+                </label>
+                <input id="pp-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <div class="epic-ach-inline-meta">
+                  <span id="pp-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
+                  <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
               <div class="form-group">
                 <label for="pp-pending-amount">
                   <span>Pending Payment Amount ($) <span class="req-star">*</span></span>
                 </label>
                 <input id="pp-pending-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="pp-method">
+                  <span>Payment Method</span>
+                  <span class="req-star">*</span>
+                </label>
+                <select id="pp-method" class="config-select">
+                  <option value="">Select payment method</option>
+                  <option value="ACH">ACH</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Direct Deposit">Direct Deposit</option>
+                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                  <option value="Cashier's Check">Cashier's Check</option>
+                  <option value="Money Order">Money Order</option>
+                  <option value="MoneyGram">MoneyGram</option>
+                </select>
+                <span class="field-hint-text">Used in EpicLoan notation (Debit Card expands checks below).</span>
               </div>
             </div>
 
@@ -4526,39 +4558,6 @@
                   <span>DBA Customer Service Phone # <span class="req-star">*</span></span>
                 </label>
                 <input id="pp-phone" type="text" placeholder="Auto-filled from Brand" autocomplete="off">
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="pp-method">
-                  <span>Payment Method</span>
-                  <span class="req-star">*</span>
-                </label>
-                <select id="pp-method" class="config-select">
-                  <option value="">Select payment method</option>
-                  <option value="ACH">ACH</option>
-                  <option value="Debit Card">Debit Card</option>
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Direct Deposit">Direct Deposit</option>
-                  <option value="Wire / Money Transfer">Wire / Money Transfer</option>
-                  <option value="Cashier's Check">Cashier's Check</option>
-                  <option value="Money Order">Money Order</option>
-                  <option value="MoneyGram">MoneyGram</option>
-                </select>
-                <span class="field-hint-text">Used in EpicLoan notation (Debit Card expands checks below).</span>
-              </div>
-
-              <div class="form-group epic-ach-red-group">
-                <label for="pp-epicamount" class="epic-ach-red-label">
-                  <span>Epic's ACH Date</span>
-                  <span class="diff-badge" id="pp-diff-badge">$0.00</span>
-                </label>
-                <input id="pp-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-                <div class="epic-ach-inline-meta">
-                  <span id="pp-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
-                  <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
-                </div>
               </div>
             </div>
 
