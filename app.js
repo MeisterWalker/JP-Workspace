@@ -3867,6 +3867,56 @@ function makeReschedulePaymentNotation({
 attachCurrencyInput($('rp-amount'));
 attachCurrencyInput($('rp-next-amount'));
 
+let rpNextAmountOverridden = false;
+
+function syncRpNextAmountHint() {
+  if ($('rp-next-amount-hint')) {
+    $('rp-next-amount-hint').textContent = rpNextAmountOverridden
+      ? 'Custom override active (differs from Rescheduled Payment Amount)'
+      : 'Auto-synced from Rescheduled Payment Amount (edit anytime to override)';
+  }
+  if ($('rp-next-amount-resync')) {
+    $('rp-next-amount-resync').hidden = !rpNextAmountOverridden;
+  }
+}
+
+if ($('rp-amount')) {
+  const mirrorToNext = () => {
+    if (rpNextAmountOverridden || !$('rp-next-amount')) return;
+    $('rp-next-amount').value = $('rp-amount').value || '$';
+    syncRpNextAmountHint();
+  };
+  $('rp-amount').addEventListener('input', mirrorToNext);
+  $('rp-amount').addEventListener('change', mirrorToNext);
+  $('rp-amount').addEventListener('blur', mirrorToNext);
+}
+
+if ($('rp-next-amount')) {
+  const onNextManualEdit = () => {
+    const nextVal = String($('rp-next-amount').value || '').trim();
+    const baseVal = String($('rp-amount')?.value || '').trim();
+    if (!hasCurrencyDigits(nextVal)) {
+      rpNextAmountOverridden = false;
+    } else {
+      rpNextAmountOverridden = nextVal !== baseVal;
+    }
+    syncRpNextAmountHint();
+  };
+  $('rp-next-amount').addEventListener('input', onNextManualEdit);
+  $('rp-next-amount').addEventListener('change', onNextManualEdit);
+}
+
+if ($('rp-next-amount-resync')) {
+  $('rp-next-amount-resync').addEventListener('click', () => {
+    rpNextAmountOverridden = false;
+    if ($('rp-next-amount') && $('rp-amount')) {
+      $('rp-next-amount').value = $('rp-amount').value || '$';
+    }
+    syncRpNextAmountHint();
+    updateReschedulePayment();
+  });
+}
+
 function updateReschedulePayment() {
   const customerName = $('rp-customer-name')?.value || '';
   const origDate = $('rp-orig-date')?.value || '';
@@ -5693,6 +5743,7 @@ function snapshotActiveChatSlot() {
     rpAuthDate: $('rp-auth-date') ? $('rp-auth-date').value : prev.rpAuthDate,
     rpNextDate: $('rp-next-date') ? $('rp-next-date').value : prev.rpNextDate,
     rpNextAmount: $('rp-next-amount') ? $('rp-next-amount').value : prev.rpNextAmount,
+    rpNextAmountOverridden: Boolean(rpNextAmountOverridden),
     rpPhone: $('rp-phone') ? $('rp-phone').value : prev.rpPhone,
     rpUnderstood: $('rp-understood') ? $('rp-understood').value : (prev.rpUnderstood || 'Y'),
     rpManagedFees: $('rp-managed-fees') ? $('rp-managed-fees').value : (prev.rpManagedFees || 'NA'),
@@ -5867,8 +5918,10 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rp-method')) $('rp-method').value = slot.rpMethod || 'bank account';
     if ($('rp-last4')) $('rp-last4').value = slot.rpLast4 ?? '';
     if ($('rp-auth-date')) setDateInputValue($('rp-auth-date'), slot.rpAuthDate || getUsBusinessToday());
+    rpNextAmountOverridden = Boolean(slot.rpNextAmountOverridden);
     if ($('rp-next-date')) setDateInputValue($('rp-next-date'), slot.rpNextDate ?? '', { preserveRaw: true });
     if ($('rp-next-amount')) $('rp-next-amount').value = slot.rpNextAmount || '$';
+    if (typeof syncRpNextAmountHint === 'function') syncRpNextAmountHint();
     if ($('rp-phone')) $('rp-phone').value = slot.rpPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
     if ($('rp-understood')) $('rp-understood').value = slot.rpUnderstood || 'Y';
     if ($('rp-managed-fees')) $('rp-managed-fees').value = slot.rpManagedFees || 'NA';
