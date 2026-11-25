@@ -540,7 +540,12 @@
         syncLockAndTopbarUI();
         syncAuthViewShell();
         globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'login', true);
-        showAccessNotice('Your account access was updated by an administrator. Please sign in again.');
+        const msg = data.reason === 'ip_mismatch'
+          ? 'Session ended: unrecognized IP address or location. Contact your workspace admin to reset your trusted IP.'
+          : data.reason === 'session_replaced'
+            ? 'You were signed out because your account was logged in on another browser/device or signed out by an administrator.'
+            : 'Your account access was updated by an administrator. Please sign in again.';
+        showAccessNotice(msg);
         return true;
       }
       state.user = { ...state.user, ...data.user };
@@ -2785,6 +2790,46 @@
     }
     if (clearTimeoutBtn) clearTimeoutBtn.hidden = !activeTo;
 
+    const secSection = el('admin-manage-security-section');
+    const ipStatus = el('admin-manage-ip-status');
+    const ipMeta = el('admin-manage-ip-meta');
+    const ipBlocked = el('admin-manage-ip-blocked');
+    const toggleIpBtn = el('admin-manage-toggle-iplock-btn');
+    const resetIpBtn = el('admin-manage-reset-ip-btn');
+    const forceLogoutBtn = el('admin-manage-force-logout-btn');
+    const sec = targetUser.security || {};
+    const ipLockOn = sec.ipLockEnabled !== false;
+    if (secSection) secSection.hidden = isSelf || isTargetAdmin;
+    if (ipStatus) {
+      ipStatus.textContent = !ipLockOn
+        ? 'IP Lock: Off'
+        : sec.hasTrustedIp
+          ? `Locked: ${sec.trustedLocation || 'Trusted Network'}`
+          : 'IP Lock: Waiting for next login';
+    }
+    if (ipMeta) {
+      ipMeta.textContent = !ipLockOn
+        ? 'IP lock is disabled for this user. Single active session lock remains active.'
+        : sec.hasTrustedIp
+          ? `Bound to ${sec.trustedLocation || 'Trusted Network'}. Logins from a different IP are blocked until you click Reset Trusted IP.`
+          : 'Will automatically lock to this user\'s IP on their next login or active session check.';
+    }
+    if (ipBlocked) {
+      if (sec.lastBlockedLocation && sec.lastBlockedAt) {
+        ipBlocked.textContent = `Last blocked attempt: ${sec.lastBlockedLocation} (${formatTimeAgo(sec.lastBlockedAt)})`;
+        ipBlocked.hidden = false;
+      } else {
+        ipBlocked.textContent = '';
+        ipBlocked.hidden = true;
+      }
+    }
+    if (toggleIpBtn) {
+      toggleIpBtn.textContent = ipLockOn ? 'Disable IP Lock' : 'Enable IP Lock';
+      toggleIpBtn.dataset.nextEnabled = ipLockOn ? 'false' : 'true';
+    }
+    if (resetIpBtn) resetIpBtn.disabled = !sec.hasTrustedIp && !sec.lastBlockedLocation;
+    if (forceLogoutBtn) forceLogoutBtn.disabled = isSelf;
+
     renderAdminManageAvatarGrid();
     modal.hidden = false;
     el('admin-manage-name')?.focus?.();
@@ -3063,6 +3108,52 @@
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Clear Timeout'; }
       }
+    });
+
+    async function handleAdminSecurityAction(action, extraBody = {}, successMsg = 'Security settings updated.') {
+      if (!managedAdminUserId) return;
+      setAdminManageAlert('');
+      try {
+        const res = await globalThis.fetch('/api/admin', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, userId: managedAdminUserId, ...extraBody }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminManageAlert(data.error || 'Could not update user security settings.', 'error');
+          return;
+        }
+        await loadAdminDashboard();
+        openAdminManageUserModal(managedAdminUserId);
+        setAdminManageAlert(successMsg, 'success');
+      } catch {
+        setAdminManageAlert('Network error updating user security settings.', 'error');
+      }
+    }
+
+    el('admin-manage-toggle-iplock-btn')?.addEventListener('click', () => {
+      const nextEnabled = el('admin-manage-toggle-iplock-btn')?.dataset?.nextEnabled === 'true';
+      handleAdminSecurityAction(
+        'admin-toggle-ip-lock',
+        { enabled: nextEnabled },
+        nextEnabled ? 'IP Lock enabled for this account.' : 'IP Lock disabled for this account.'
+      );
+    });
+    el('admin-manage-reset-ip-btn')?.addEventListener('click', () => {
+      handleAdminSecurityAction(
+        'admin-reset-trusted-ip',
+        {},
+        'Trusted IP cleared. This user can now sign in from their new network.'
+      );
+    });
+    el('admin-manage-force-logout-btn')?.addEventListener('click', () => {
+      handleAdminSecurityAction(
+        'admin-force-logout',
+        {},
+        'Active session revoked. This user will be signed out immediately.'
+      );
     });
 
     el('desk-timeout-close-btn')?.addEventListener('click', closeDeskTimeoutModal);

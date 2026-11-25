@@ -1,5 +1,8 @@
+import { createHash, randomUUID } from 'node:crypto';
+
 export const ACCESS_COOKIE = 'jpw_at';
 export const REFRESH_COOKIE = 'jpw_rt';
+export const SESSION_ID_COOKIE = 'jpw_sid';
 export const ALLOWED_AVATAR_KEYS = new Set([
   'fox',
   'cat',
@@ -234,7 +237,7 @@ export function isHttpsRequest(req, env = process.env) {
   return false;
 }
 
-export function setSessionCookies(req, res, { accessToken, refreshToken } = {}, env = process.env) {
+export function setSessionCookies(req, res, { accessToken, refreshToken, sessionId } = {}, env = process.env) {
   const secureAttr = isHttpsRequest(req, env) ? '; Secure' : '';
   const cookies = [];
 
@@ -248,6 +251,11 @@ export function setSessionCookies(req, res, { accessToken, refreshToken } = {}, 
       `${REFRESH_COOKIE}=${encodeURIComponent(refreshToken)}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
     );
   }
+  if (sessionId) {
+    cookies.push(
+      `${SESSION_ID_COOKIE}=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
+    );
+  }
   if (cookies.length) {
     appendSetCookies(res, cookies);
   }
@@ -259,7 +267,83 @@ export function clearSessionCookies(req, res, env = process.env) {
   appendSetCookies(res, [
     `${ACCESS_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; ${expired}${secureAttr}`,
     `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; ${expired}${secureAttr}`,
+    `${SESSION_ID_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; ${expired}${secureAttr}`,
   ]);
+}
+
+function safeDecodeHeader(val) {
+  const raw = String(val || '').trim();
+  if (!raw) return '';
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw;
+  }
+}
+
+export function generateSessionId() {
+  return randomUUID();
+}
+
+export function extractClientNetworkInfo(req, env = process.env) {
+  const headers = req?.headers || {};
+  const forwarded = String(headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const realIp = String(headers['x-real-ip'] || '').trim();
+  const socketIp = String(req?.socket?.remoteAddress || '').trim();
+  const rawIp = (forwarded || realIp || socketIp).replace(/^::ffff:/i, '').trim();
+  const salt = String(env?.SUPABASE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || env?.SUPABASE_URL || 'jpw-ip-salt');
+  const ipHash = rawIp
+    ? createHash('sha256').update(`${salt}|${rawIp}`).digest('hex').slice(0, 32)
+    : '';
+  const city = safeDecodeHeader(headers['x-vercel-ip-city']);
+  const region = safeDecodeHeader(headers['x-vercel-ip-country-region']);
+  const country = safeDecodeHeader(headers['x-vercel-ip-country']).toUpperCase();
+  const locParts = [];
+  if (city) locParts.push(city);
+  else if (region) locParts.push(region);
+  if (country) locParts.push(country);
+  const location = locParts.join(', ') || (rawIp ? 'Trusted Network' : '');
+  return { rawIp, ipHash, location, city, region, country };
+}
+
+export function getRawSecurityState(workspacePrefs) {
+  const raw = workspacePrefs && typeof workspacePrefs === 'object' && !Array.isArray(workspacePrefs)
+    ? workspacePrefs.security
+    : null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      ipLockEnabled: true,
+      trustedIpHash: '',
+      trustedLocation: '',
+      boundAt: null,
+      activeSessionId: '',
+      lastBlockedLocation: '',
+      lastBlockedAt: null,
+    };
+  }
+  return {
+    ipLockEnabled: raw.ipLockEnabled !== false,
+    trustedIpHash: typeof raw.trustedIpHash === 'string' ? raw.trustedIpHash : '',
+    trustedLocation: typeof raw.trustedLocation === 'string' ? raw.trustedLocation.slice(0, 80) : '',
+    boundAt: typeof raw.boundAt === 'string' ? raw.boundAt : null,
+    activeSessionId: typeof raw.activeSessionId === 'string' ? raw.activeSessionId : '',
+    lastBlockedLocation: typeof raw.lastBlockedLocation === 'string' ? raw.lastBlockedLocation.slice(0, 80) : '',
+    lastBlockedAt: typeof raw.lastBlockedAt === 'string' ? raw.lastBlockedAt : null,
+  };
+}
+
+export function extractSecurityMeta(workspacePrefs, role = 'agent') {
+  const sec = getRawSecurityState(workspacePrefs);
+  return {
+    isAdminExempt: role === 'admin',
+    ipLockEnabled: sec.ipLockEnabled,
+    hasTrustedIp: Boolean(sec.trustedIpHash),
+    trustedLocation: sec.trustedLocation,
+    boundAt: sec.boundAt,
+    hasActiveSession: Boolean(sec.activeSessionId),
+    lastBlockedLocation: sec.lastBlockedLocation,
+    lastBlockedAt: sec.lastBlockedAt,
+  };
 }
 
 const ALLOWED_TIMEOUT_SCOPES = new Set(['chat', 'phone', 'both']);
@@ -292,9 +376,10 @@ export function extractActiveAdminTimeout(workspacePrefs, nowMs = Date.now()) {
 
 export function sanitizeProfile(row) {
   if (!row) return null;
-  const prefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
+  const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
     ? row.workspace_prefs
     : {};
+  const { security: _hiddenSec, ...publicPrefs } = rawPrefs;
   return {
     id: row.id,
     email: row.email,
@@ -302,8 +387,9 @@ export function sanitizeProfile(row) {
     role: row.role,
     status: row.status,
     avatarKey: normalizeAvatarKey(row.avatar_key),
-    workspacePrefs: prefs,
-    timeout: extractActiveAdminTimeout(prefs),
+    workspacePrefs: publicPrefs,
+    timeout: extractActiveAdminTimeout(rawPrefs),
+    security: extractSecurityMeta(rawPrefs, row.role),
     inviteCodeId: row.invite_code_id ?? null,
     lastSignInAt: row.last_sign_in_at ?? null,
     createdAt: row.created_at ?? null,
@@ -390,6 +476,73 @@ export async function getSessionContext(req, res, { env = process.env, fetchImpl
   if (profile.status !== 'active') {
     clearSessionCookies(req, res, env);
     return { configured: true, authenticated: false, user: null, reason: 'suspended', config };
+  }
+
+  // Enforce Strict IP Lock & Single Active Session for non-admin accounts
+  const rawPrefs = profile.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
+    ? profile.workspace_prefs
+    : {};
+  const sec = getRawSecurityState(rawPrefs);
+  const net = extractClientNetworkInfo(req, env);
+  const cookieSid = cookies[SESSION_ID_COOKIE] || '';
+  const isNonAdmin = profile.role !== 'admin';
+
+  if (isNonAdmin) {
+    // 1) Strict IP Lock check
+    if (sec.ipLockEnabled && net.ipHash) {
+      if (sec.trustedIpHash && sec.trustedIpHash !== net.ipHash) {
+        const updatedSec = {
+          ...sec,
+          lastBlockedLocation: net.location || 'Unknown location',
+          lastBlockedAt: new Date().toISOString(),
+        };
+        try {
+          await supabaseRequest(config, `/rest/v1/profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+            method: 'PATCH',
+            keyType: 'secret',
+            body: { workspace_prefs: { ...rawPrefs, security: updatedSec } },
+          }, fetchImpl);
+        } catch { }
+        clearSessionCookies(req, res, env);
+        return { configured: true, authenticated: false, user: null, reason: 'ip_mismatch', config };
+      }
+      // Ongoing user seamlessly auto-binds to their current IP on first request
+      if (!sec.trustedIpHash) {
+        const newSid = sec.activeSessionId || cookieSid || generateSessionId();
+        const updatedSec = {
+          ...sec,
+          trustedIpHash: net.ipHash,
+          trustedLocation: net.location || 'Trusted Network',
+          boundAt: new Date().toISOString(),
+          activeSessionId: newSid,
+        };
+        profile.workspace_prefs = { ...rawPrefs, security: updatedSec };
+        try {
+          await supabaseRequest(config, `/rest/v1/profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+            method: 'PATCH',
+            keyType: 'secret',
+            body: { workspace_prefs: profile.workspace_prefs },
+          }, fetchImpl);
+        } catch { }
+        if (!cookieSid) {
+          setSessionCookies(req, res, { sessionId: newSid }, env);
+        }
+      }
+    }
+
+    // 2) Single Active Session check
+    const latestSec = getRawSecurityState(profile.workspace_prefs);
+    if (latestSec.activeSessionId) {
+      const effectiveSid = cookieSid || (!sec.trustedIpHash && net.ipHash ? latestSec.activeSessionId : '');
+      if (effectiveSid && effectiveSid !== latestSec.activeSessionId) {
+        clearSessionCookies(req, res, env);
+        return { configured: true, authenticated: false, user: null, reason: 'session_replaced', config };
+      }
+      if (!effectiveSid && net.ipHash) {
+        clearSessionCookies(req, res, env);
+        return { configured: true, authenticated: false, user: null, reason: 'session_replaced', config };
+      }
+    }
   }
 
   return {

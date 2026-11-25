@@ -3,7 +3,10 @@ import {
   ALLOWED_UPDATE_CATEGORIES,
   checkSameOrigin,
   extractActiveAdminTimeout,
+  extractSecurityMeta,
   formatSiteUpdateRow,
+  generateSessionId,
+  getRawSecurityState,
   getSessionContext,
   normalizeAvatarKey,
   parseAvatarKeyInput,
@@ -30,6 +33,9 @@ const ALLOWED_ADMIN_ACTIONS = new Set([
   'admin-edit-user',
   'admin-reset-password',
   'admin-set-timeout',
+  'admin-reset-trusted-ip',
+  'admin-toggle-ip-lock',
+  'admin-force-logout',
   'delete-user',
   'create-update',
   'edit-update',
@@ -251,6 +257,7 @@ export function buildAdminDashboardPayload({
         toolUses30d: uStat.toolUses,
         noteUses30d: uStat.noteUses,
         timeout: extractActiveAdminTimeout(p.workspace_prefs, nowMs),
+        security: extractSecurityMeta(p.workspace_prefs, p.role),
         lastActiveAt: uStat.lastEventAt || p.last_sign_in_at || null,
         lastSignInAt: p.last_sign_in_at || null,
         createdAt: p.created_at || null,
@@ -653,6 +660,73 @@ export function createAdminHandler({
         }
 
         return sendJson(res, 200, { ok: true, userId });
+      }
+
+      if (action === 'admin-reset-trusted-ip' || action === 'admin-toggle-ip-lock' || action === 'admin-force-logout') {
+        const userId = String(body.userId || '').trim();
+        if (!UUID_RE.test(userId)) {
+          return sendJson(res, 400, { error: 'Valid user ID is required.' });
+        }
+        if (action === 'admin-force-logout' && userId === session.user.id) {
+          return sendJson(res, 400, { error: 'Use Sign Out to end your own session.' });
+        }
+
+        const lookupRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&limit=1`,
+          { method: 'GET', keyType: 'secret' },
+          fetchImpl
+        );
+        const targetProfile = Array.isArray(lookupRes.data) ? lookupRes.data[0] : null;
+        if (!targetProfile) {
+          return sendJson(res, 404, { error: 'User not found.' });
+        }
+
+        const existingPrefs = targetProfile.workspace_prefs && typeof targetProfile.workspace_prefs === 'object' && !Array.isArray(targetProfile.workspace_prefs)
+          ? { ...targetProfile.workspace_prefs }
+          : {};
+        const sec = getRawSecurityState(existingPrefs);
+
+        if (action === 'admin-reset-trusted-ip') {
+          existingPrefs.security = {
+            ...sec,
+            trustedIpHash: '',
+            trustedLocation: '',
+            boundAt: null,
+            lastBlockedLocation: '',
+            lastBlockedAt: null,
+          };
+        } else if (action === 'admin-toggle-ip-lock') {
+          existingPrefs.security = {
+            ...sec,
+            ipLockEnabled: Boolean(body.enabled),
+          };
+        } else if (action === 'admin-force-logout') {
+          existingPrefs.security = {
+            ...sec,
+            activeSessionId: generateSessionId(),
+          };
+        }
+
+        const patchRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            headers: { Prefer: 'return=representation' },
+            body: { workspace_prefs: existingPrefs },
+          },
+          fetchImpl
+        );
+        if (!patchRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to update user security settings right now.' });
+        }
+        const updated = Array.isArray(patchRes.data) ? patchRes.data[0] : { ...targetProfile, workspace_prefs: existingPrefs };
+        return sendJson(res, 200, {
+          ok: true,
+          user: sanitizeProfile(updated),
+        });
       }
 
       if (action === 'admin-set-timeout') {

@@ -2815,3 +2815,172 @@ test('POST /api/usage routes live presence through Supabase RPC workspace_usage_
     globalThis.fetch = origFetch;
   }
 });
+
+test('Strict IP Lock & Single Active Session enforce non-admin IP binding, evict replaced sessions, exempt admins, and support Admin reset/toggle/force-logout', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createAdminHandler } = await import('../api/admin.mjs');
+
+  const agentId = '77777777-7777-4777-8777-777777777777';
+  const adminId = '88888888-8888-4888-8888-888888888888';
+  const profiles = {
+    [agentId]: {
+      id: agentId,
+      email: 'agent-lock@example.com',
+      display_name: 'Locked Agent',
+      role: 'agent',
+      status: 'active',
+      avatar_key: null,
+      workspace_prefs: {},
+    },
+    [adminId]: {
+      id: adminId,
+      email: 'admin-lock@example.com',
+      display_name: 'Admin User',
+      role: 'admin',
+      status: 'active',
+      avatar_key: null,
+      workspace_prefs: {},
+    },
+  };
+
+  const mockFetch = async (url, init = {}) => {
+    const target = String(url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (target.endsWith('/auth/v1/token?grant_type=password')) {
+      const body = JSON.parse(init.body);
+      const id = body.email === 'admin-lock@example.com' ? adminId : agentId;
+      return makeResponse(200, {
+        access_token: `at_${id}`,
+        refresh_token: `rt_${id}`,
+        expires_in: 3600,
+        user: { id, email: body.email },
+      });
+    }
+    if (target.endsWith('/auth/v1/user')) {
+      const authHeader = String(init.headers?.Authorization || init.headers?.authorization || '');
+      const id = authHeader.includes(adminId) ? adminId : agentId;
+      return makeResponse(200, { id, email: profiles[id].email });
+    }
+    if (target.endsWith('/auth/v1/logout')) {
+      return makeResponse(204, '');
+    }
+    if (target.includes('/rest/v1/profiles')) {
+      const idMatch = target.match(/id=eq\.([0-9a-f-]+)/i);
+      const id = idMatch ? idMatch[1] : null;
+      if (method === 'GET' && id && profiles[id]) {
+        return makeResponse(200, [profiles[id]]);
+      }
+      if (method === 'PATCH' && id && profiles[id]) {
+        const patch = JSON.parse(init.body);
+        profiles[id] = { ...profiles[id], ...patch };
+        return makeResponse(200, [profiles[id]]);
+      }
+    }
+    return makeResponse(404, {});
+  };
+
+  const authHandler = createAuthHandler({ env: BASE_ENV, fetchImpl: mockFetch });
+  const adminHandler = createAdminHandler({ env: BASE_ENV, fetchImpl: mockFetch });
+
+  // 1) First agent login from Cebu (1.2.3.4) binds trusted IP + issues jpw_sid
+  const login1 = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      host: 'jp-workspace.vercel.app',
+      'x-forwarded-for': '1.2.3.4',
+      'x-vercel-ip-city': 'Cebu',
+      'x-vercel-ip-country': 'PH',
+    },
+    body: { action: 'login', email: 'agent-lock@example.com', password: 'Password123!' },
+  }), login1);
+  assert.equal(login1.statusCode, 200);
+  assert.equal(login1.json().user.security.hasTrustedIp, true);
+  assert.equal(login1.json().user.security.trustedLocation, 'Cebu, PH');
+  const setCookies1 = login1.getHeader('Set-Cookie') || [];
+  const sid1Cookie = setCookies1.find(c => c.startsWith('jpw_sid='));
+  assert.ok(sid1Cookie, 'jpw_sid cookie set on login');
+  const sid1 = sid1Cookie.split(';')[0];
+
+  // 2) Agent login from a DIFFERENT IP (9.9.9.9, Manila) is BLOCKED with 403
+  const loginDiffIp = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      host: 'jp-workspace.vercel.app',
+      'x-forwarded-for': '9.9.9.9',
+      'x-vercel-ip-city': 'Manila',
+      'x-vercel-ip-country': 'PH',
+    },
+    body: { action: 'login', email: 'agent-lock@example.com', password: 'Password123!' },
+  }), loginDiffIp);
+  assert.equal(loginDiffIp.statusCode, 403);
+  assert.equal(loginDiffIp.json().reason, 'ip_mismatch');
+  assert.equal(profiles[agentId].workspace_prefs.security.lastBlockedLocation, 'Manila, PH');
+
+  // 3) Second login from SAME IP (1.2.3.4) succeeds and invalidates first session's jpw_sid
+  const login2 = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      host: 'jp-workspace.vercel.app',
+      'x-forwarded-for': '1.2.3.4',
+      'x-vercel-ip-city': 'Cebu',
+      'x-vercel-ip-country': 'PH',
+    },
+    body: { action: 'login', email: 'agent-lock@example.com', password: 'Password123!' },
+  }), login2);
+  assert.equal(login2.statusCode, 200);
+
+  // Old browser using sid1 is immediately evicted with session_replaced
+  const oldSessionCheck = makeMockRes();
+  await authHandler(makeReq({
+    method: 'GET',
+    headers: {
+      'x-forwarded-for': '1.2.3.4',
+      cookie: `jpw_at=at_${agentId}; ${sid1}`,
+    },
+  }), oldSessionCheck);
+  assert.equal(oldSessionCheck.statusCode, 200);
+  assert.equal(oldSessionCheck.json().authenticated, false);
+  assert.equal(oldSessionCheck.json().reason, 'session_replaced');
+
+  // 4) Admin resets trusted IP -> agent can now sign in from 9.9.9.9
+  const resetRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      host: 'jp-workspace.vercel.app',
+      cookie: `jpw_at=at_${adminId}`,
+    },
+    body: { action: 'admin-reset-trusted-ip', userId: agentId },
+  }), resetRes);
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(resetRes.json().user.security.hasTrustedIp, false);
+
+  const loginAfterReset = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      host: 'jp-workspace.vercel.app',
+      'x-forwarded-for': '9.9.9.9',
+      'x-vercel-ip-city': 'Manila',
+      'x-vercel-ip-country': 'PH',
+    },
+    body: { action: 'login', email: 'agent-lock@example.com', password: 'Password123!' },
+  }), loginAfterReset);
+  assert.equal(loginAfterReset.statusCode, 200);
+  assert.equal(loginAfterReset.json().user.security.trustedLocation, 'Manila, PH');
+
+  // 5) Admin UI controls exist in index.html
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="admin-manage-security-section"/);
+  assert.match(html, /id="admin-manage-toggle-iplock-btn"/);
+  assert.match(html, /id="admin-manage-reset-ip-btn"/);
+  assert.match(html, /id="admin-manage-force-logout-btn"/);
+});

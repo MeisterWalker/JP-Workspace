@@ -2,6 +2,9 @@ import {
   ACCESS_COOKIE,
   checkSameOrigin,
   clearSessionCookies,
+  extractClientNetworkInfo,
+  generateSessionId,
+  getRawSecurityState,
   getSessionContext,
   getSupabaseConfig,
   isValidEmail,
@@ -238,21 +241,66 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         }
 
         const nowIso = new Date().toISOString();
+        const existingPrefs = profile.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
+          ? profile.workspace_prefs
+          : {};
+        const sec = getRawSecurityState(existingPrefs);
+        const net = extractClientNetworkInfo(req, env);
+        const isNonAdmin = profile.role !== 'admin';
+
+        // Strict IP Lock enforcement on login for non-admin accounts
+        if (isNonAdmin && sec.ipLockEnabled && net.ipHash && sec.trustedIpHash && sec.trustedIpHash !== net.ipHash) {
+          const blockedSec = {
+            ...sec,
+            lastBlockedLocation: net.location || 'Unknown location',
+            lastBlockedAt: nowIso,
+          };
+          await supabaseRequest(config, `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
+            method: 'PATCH',
+            keyType: 'secret',
+            body: { workspace_prefs: { ...existingPrefs, security: blockedSec } },
+          }, fetchImpl);
+          await logoutAuthTokenBestEffort(config, tokenRes.data.access_token, fetchImpl);
+          clearSessionCookies(req, res, env);
+          return sendJson(res, 403, {
+            error: 'Login blocked: unrecognized IP address or location. Ask your workspace admin to reset your trusted IP.',
+            reason: 'ip_mismatch',
+          });
+        }
+
+        const newSessionId = generateSessionId();
+        const nextSec = {
+          ...sec,
+          activeSessionId: newSessionId,
+          ...(isNonAdmin && net.ipHash && !sec.trustedIpHash
+            ? {
+                trustedIpHash: net.ipHash,
+                trustedLocation: net.location || 'Trusted Network',
+                boundAt: nowIso,
+              }
+            : {}),
+        };
+        const nextPrefs = { ...existingPrefs, security: nextSec };
+
         await supabaseRequest(config, `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
           method: 'PATCH',
           keyType: 'secret',
-          body: { last_sign_in_at: nowIso },
+          body: {
+            last_sign_in_at: nowIso,
+            workspace_prefs: nextPrefs,
+          },
         }, fetchImpl);
 
         setSessionCookies(req, res, {
           accessToken: tokenRes.data.access_token,
           refreshToken: tokenRes.data.refresh_token,
+          sessionId: newSessionId,
           expiresIn: tokenRes.data.expires_in || 3600,
         }, env);
 
         return sendJson(res, 200, {
           authenticated: true,
-          user: sanitizeProfile({ ...profile, last_sign_in_at: nowIso }),
+          user: sanitizeProfile({ ...profile, last_sign_in_at: nowIso, workspace_prefs: nextPrefs }),
         });
       }
 
@@ -394,9 +442,30 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         }, fetchImpl);
 
         if (signInRes.ok && signInRes.data?.access_token) {
+          const regNet = extractClientNetworkInfo(req, env);
+          const regSessionId = generateSessionId();
+          const regPrefs = {
+            ...(createdProfile.workspace_prefs && typeof createdProfile.workspace_prefs === 'object' ? createdProfile.workspace_prefs : {}),
+            security: {
+              ipLockEnabled: true,
+              trustedIpHash: !isBootstrapAdmin && regNet.ipHash ? regNet.ipHash : '',
+              trustedLocation: !isBootstrapAdmin && regNet.ipHash ? (regNet.location || 'Trusted Network') : '',
+              boundAt: !isBootstrapAdmin && regNet.ipHash ? nowIso : null,
+              activeSessionId: regSessionId,
+              lastBlockedLocation: '',
+              lastBlockedAt: null,
+            },
+          };
+          await supabaseRequest(config, `/rest/v1/profiles?id=eq.${encodeURIComponent(createdUserId)}`, {
+            method: 'PATCH',
+            keyType: 'secret',
+            body: { workspace_prefs: regPrefs },
+          }, fetchImpl);
+          createdProfile.workspace_prefs = regPrefs;
           setSessionCookies(req, res, {
             accessToken: signInRes.data.access_token,
             refreshToken: signInRes.data.refresh_token,
+            sessionId: regSessionId,
             expiresIn: signInRes.data.expires_in || 3600,
           }, env);
         }

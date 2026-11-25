@@ -6888,6 +6888,20 @@
         </div>
       </form>
 
+      <div id="admin-manage-security-section" class="admin-manage-section">
+        <div class="admin-timeout-head">
+          <h3 class="admin-manage-section-title">IP Lock &amp; Single Session Security</h3>
+          <span id="admin-manage-ip-status" class="admin-timeout-status-pill">IP Lock: On</span>
+        </div>
+        <p id="admin-manage-ip-meta" class="field-hint-text" style="margin: 0 0 8px;">Non-admin accounts are locked to their trusted IP and limited to one active browser session.</p>
+        <p id="admin-manage-ip-blocked" class="field-hint-text" style="margin: 0 0 10px; color: var(--warning);" hidden></p>
+        <div class="admin-manage-row-end" style="flex-wrap: wrap; gap: 8px;">
+          <button id="admin-manage-toggle-iplock-btn" class="btn btn-sm btn-ghost" type="button">Disable IP Lock</button>
+          <button id="admin-manage-reset-ip-btn" class="btn btn-sm btn-ghost" type="button">Reset Trusted IP</button>
+          <button id="admin-manage-force-logout-btn" class="btn btn-sm btn-ghost admin-btn-warn" type="button">Force Sign Out</button>
+        </div>
+      </div>
+
       <div id="admin-manage-danger-zone" class="admin-manage-section admin-manage-danger">
         <h3 class="admin-manage-section-title">Account Removal</h3>
         <div class="admin-manage-danger-row">
