@@ -3191,11 +3191,25 @@ test('GET /api/auth returns activeAnnouncement and POST save-workspace-prefs san
       action: 'save-workspace-prefs',
       workspacePrefs: {
         chatScriptOrder: ['take-payment', 'payoff-pif', 'bad$$id', 'take-payment'],
+        chatScriptHotkeys: {
+          'take-payment': 'Alt+P',
+          rescind: 'F4',
+          'follow-up': 'F4',
+          'skip-payment': 'Alt+Q',
+          'payoff-pif': 'Ctrl+K',
+          'bad$$id': 'Alt+Z',
+        },
+        chatDockCompact: true,
       },
     },
   }), postRes);
   assert.equal(postRes.statusCode, 200);
   assert.deepEqual(patchedPrefs.chatScriptOrder, ['take-payment', 'payoff-pif']);
+  assert.deepEqual(patchedPrefs.chatScriptHotkeys, {
+    'take-payment': 'Alt+P',
+    rescind: 'F4',
+  });
+  assert.equal(patchedPrefs.chatDockCompact, true);
 });
 
 test('POST /api/admin supports short announcement banner summaries and admin-clear-banner', async () => {

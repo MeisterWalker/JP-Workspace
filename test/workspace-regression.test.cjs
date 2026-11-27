@@ -591,7 +591,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(html, /Script\/Canned Response &amp; Epic Notes/);
   const cannedSelect = payoffSection.match(/<select[^>]*id="chat-canned-select"[\s\S]*?<\/select>/);
   assert.ok(cannedSelect);
-  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 10, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, Take a Payment, and Reschedule Payment options');
+  assert.equal((cannedSelect[0].match(/<option\b/g) || []).length, 11, 'Unified Payoff / PIF Scripts, Pending Payment + PIF Disclosure, Loan Transfers, Loan Originations, Rescind, Top Up, Follow Up, Skip Payment, Take a Payment, Reschedule Payment, and ACH Reinstatement options');
   assert.match(cannedSelect[0], /<option value="payoff-pif" selected>Payoff Script \/ PIF Quote \+ Pending<\/option>/);
   assert.match(cannedSelect[0], /<option value="pending-pif">Pending Payment \+ Pay in Full Payment Disclosure<\/option>/);
   assert.match(cannedSelect[0], /<option value="loan-transfers">Loan Transfers - Terms &amp; Conditions &amp; Notation<\/option>/);
@@ -602,7 +602,9 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
   assert.match(cannedSelect[0], /<option value="skip-payment">Skip Payment - Courtesy Script &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="take-payment">Take a Payment - Authorization Script &amp; Notation<\/option>/);
   assert.match(cannedSelect[0], /<option value="reschedule-payment">Reschedule Payment - Script &amp; Notation<\/option>/);
-  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(10\)</);
+  assert.match(cannedSelect[0], /<option value="ach-reinstatement">ACH Reinstatement Disclosure - Script &amp; Notation<\/option>/);
+  assert.match(payoffSection, /data-chat-cat="all"[^>]*>All \(11\)</);
+  assert.match(payoffSection, /data-chat-cat="ach-reinstatement"[^>]*>ACH Reinstatement \(1\)</);
   assert.match(payoffSection, /data-chat-cat="payoff-pif"[^>]*>Payoff &amp; PIF \(2\)</);
   assert.match(payoffSection, /data-chat-cat="loan-transfers"[^>]*>Loan Transfers \(1\)</);
   assert.match(payoffSection, /data-chat-cat="loan-originations"[^>]*>Loan Originations \(1\)</);
@@ -1206,7 +1208,7 @@ test('Selecting a brand on Chat 2 immediately stamps its SVG logo, color border,
 
 test('Loan Transfers script & LOAN TRANSFER notation gate, format, and integrate with Chat Desk', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, />All \(10\)</);
+  assert.match(html, />All \(11\)</);
   assert.match(html, />Loan Transfers \(1\)</);
   for (const id of [
     'loan-transfer-view', 'lt-update-reason', 'lt-remaining-payments',
@@ -6948,4 +6950,328 @@ test('Interactive glassy sidebar renders 4 accordion groups, keeps all desk butt
 
   sidebarListeners.pointerleave?.forEach(fn => fn());
   assert.equal(sidebarStyleVars['--glass-active'], '0');
+});
+
+test('Chat Desk 1-click script dock renders slim pills, toggles Hide/Scripts(10), and supports custom hotkeys', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'chat-script-dock-shell',
+    'chat-script-group-tabs',
+    'chat-script-dock',
+    'chat-script-dock-toggle',
+    'chat-script-dock-toggle-label',
+    'chat-script-compact-bar',
+    'chat-script-compact-name',
+    'chat-script-compact-expand',
+    'chat-script-match-status',
+    'chat-script-hotkey-status',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+  for (const g of ['all', 'payments', 'loans', 'wrapup']) {
+    assert.match(html, new RegExp(`data-script-group="${g}"`));
+  }
+
+  const mkClasses = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach(c => c && set.add(c)),
+      remove: (...cs) => cs.forEach(c => c && set.delete(c)),
+      contains: c => set.has(c),
+      toggle: (c, f) => ((f === undefined ? !set.has(c) : f) ? (set.add(c), true) : (set.delete(c), false)),
+    };
+  };
+
+  const makeMockEl = (id, tagName = 'DIV') => {
+    const attrs = {};
+    const listeners = {};
+    const node = {
+      id,
+      tagName,
+      value: '',
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      children: [],
+      options: [],
+      _className: '',
+      classList: mkClasses(),
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
+      click() { (listeners.click || []).forEach(fn => fn()); },
+      appendChild(child) {
+        node.children.push(child);
+        if (tagName === 'SELECT') node.options.push(child);
+        return child;
+      },
+      replaceChildren(...next) {
+        node.children.length = 0;
+        if (tagName === 'SELECT') node.options.length = 0;
+        next.forEach(c => node.appendChild(c));
+      },
+      querySelectorAll(sel) {
+        if (sel === '[data-chat-script-id]') {
+          return node.children.filter(c => Boolean(c.dataset?.chatScriptId));
+        }
+        return [];
+      },
+      querySelector() { return null; },
+    };
+    Object.defineProperty(node, 'className', {
+      get() { return node._className; },
+      set(v) {
+        node._className = String(v || '');
+        node.classList = mkClasses();
+        node._className.split(/\s+/).filter(Boolean).forEach(c => node.classList.add(c));
+      },
+    });
+    return node;
+  };
+
+  const groupTabs = ['all', 'payments', 'loans', 'wrapup'].map(groupKey => {
+    const tab = makeMockEl('', 'BUTTON');
+    tab.dataset.scriptGroup = groupKey;
+    tab.setAttribute('data-script-group', groupKey);
+    if (groupKey === 'all') tab.classList.add('active');
+    return tab;
+  });
+
+  const customEls = {
+    'chat-script-dock-shell': makeMockEl('chat-script-dock-shell'),
+    'chat-script-dock': makeMockEl('chat-script-dock'),
+    'chat-script-dock-toggle': makeMockEl('chat-script-dock-toggle', 'BUTTON'),
+    'chat-script-dock-toggle-label': makeMockEl('chat-script-dock-toggle-label', 'SPAN'),
+    'chat-script-dock-meta': makeMockEl('chat-script-dock-meta', 'DIV'),
+    'chat-script-match-status': makeMockEl('chat-script-match-status', 'SPAN'),
+    'chat-script-compact-icon': makeMockEl('chat-script-compact-icon', 'SPAN'),
+    'chat-script-compact-name': makeMockEl('chat-script-compact-name', 'STRONG'),
+    'chat-script-compact-type': makeMockEl('chat-script-compact-type', 'SPAN'),
+    'chat-script-compact-hotkey': makeMockEl('chat-script-compact-hotkey', 'KBD'),
+    'chat-canned-select': makeMockEl('chat-canned-select', 'SELECT'),
+    'chat-canned-search': makeMockEl('chat-canned-search', 'INPUT'),
+    'chat-canned-search-clear': makeMockEl('chat-canned-search-clear', 'BUTTON'),
+    'chat-canned-empty': makeMockEl('chat-canned-empty'),
+    'quote-pending-tab': makeMockEl('quote-pending-tab', 'BUTTON'),
+    'quote-tab': makeMockEl('quote-tab', 'BUTTON'),
+    'pay-tab': makeMockEl('pay-tab', 'BUTTON'),
+  };
+
+  const { api, context, stored, events } = loadApp(customEls);
+  context.history = { replaceState() {}, pushState() {} };
+  context.document.createElement = tag => makeMockEl('', tag.toUpperCase());
+
+  const scripts = api.CHAT_CANNED_SCRIPTS;
+  assert.equal(scripts.length, 11);
+  const groupCounts = { payments: 0, loans: 0, wrapup: 0 };
+  for (const s of scripts) {
+    assert.ok(s.shortLabel && s.outputType && s.icon, `Missing UI metadata on ${s.id}`);
+    groupCounts[s.group] += 1;
+  }
+  assert.deepEqual(groupCounts, { payments: 6, loans: 3, wrapup: 2 });
+
+  api.renderChatScriptDock();
+  const tiles = customEls['chat-script-dock'].children;
+  assert.equal(tiles.length, 11, 'Dock must render all 11 slim pills');
+  assert.equal(tiles[0].children.length, 3, 'Each slim pill has icon, title, and hotkey badge only');
+
+  const getHotkeyText = tile => tile.children[2]?.textContent || '';
+  assert.deepEqual(
+    tiles.map(getHotkeyText),
+    ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5', 'Alt+6', 'Alt+7', 'Alt+8', 'Alt+9', 'Alt+0', '']
+  );
+
+  // Clicking Skip Payment tile updates active script and inline compact preview info
+  const skipTile = tiles.find(t => t.dataset.chatScriptId === 'skip-payment');
+  skipTile.click();
+  assert.equal(customEls['chat-canned-select'].value, 'skip-payment');
+  assert.equal(skipTile.getAttribute('aria-pressed'), 'true');
+  assert.equal(customEls['chat-script-compact-name'].textContent, 'Skip Payment');
+  assert.equal(customEls['chat-script-compact-type'].textContent, 'Courtesy + Note');
+  assert.equal(customEls['chat-script-compact-hotkey'].textContent, 'Alt+8');
+
+  // Filtering to Loans group renders 3 loan pills while preserving their true global Alt hotkeys
+  const loansFiltered = scripts.filter(s => s.group === 'loans');
+  api.renderChatScriptDock(loansFiltered);
+  const loanTiles = customEls['chat-script-dock'].children;
+  assert.deepEqual(
+    loanTiles.map(t => t.dataset.chatScriptId),
+    ['loan-transfers', 'loan-originations', 'top-up']
+  );
+  assert.deepEqual(loanTiles.map(getHotkeyText), ['Alt+3', 'Alt+4', 'Alt+6']);
+
+  // Collapsible toggle hides full grid, switches to compact inline pill, and persists
+  api.setChatDockCompact(true);
+  assert.equal(customEls['chat-script-dock-shell'].classList.contains('is-compact'), true);
+  assert.equal(customEls['chat-script-dock-toggle'].getAttribute('aria-expanded'), 'false');
+  assert.equal(customEls['chat-script-dock-toggle-label'].textContent, 'Scripts (11)');
+  assert.equal(stored['jp-workspace.chat-dock-compact.v1'], '1');
+
+  api.setChatDockCompact(false);
+  assert.equal(customEls['chat-script-dock-shell'].classList.contains('is-compact'), false);
+  assert.equal(customEls['chat-script-dock-toggle'].getAttribute('aria-expanded'), 'true');
+  assert.equal(customEls['chat-script-dock-toggle-label'].textContent, 'Hide');
+  assert.equal(stored['jp-workspace.chat-dock-compact.v1'], '0');
+  assert.equal(groupTabs.length, 4);
+
+  // Custom hotkey formatting, validation, conflict deduplication, and clearing
+  assert.equal(api.formatHotkeyFromEvent({ altKey: true, key: 'p', code: 'KeyP' }), 'Alt+P');
+  assert.equal(api.formatHotkeyFromEvent({ altKey: true, shiftKey: true, key: 'S', code: 'KeyS' }), 'Alt+Shift+S');
+  assert.equal(api.formatHotkeyFromEvent({ ctrlKey: true, shiftKey: true, key: 'm', code: 'KeyM' }), 'Ctrl+Shift+M');
+  assert.equal(api.formatHotkeyFromEvent({ key: 'F4', code: 'F4' }), 'F4');
+  assert.equal(api.formatHotkeyFromEvent({ altKey: true, key: 'q', code: 'KeyQ' }), '', 'Alt+Q reserved for Quick-Fill');
+  assert.equal(api.formatHotkeyFromEvent({ ctrlKey: true, key: 'k', code: 'KeyK' }), '', 'Ctrl+K reserved for Command Palette');
+  assert.equal(api.formatHotkeyFromEvent({ key: 'p', code: 'KeyP' }), '', 'Bare keys rejected');
+
+  assert.equal(api.setChatScriptCustomHotkey('take-payment', 'Alt+P'), 'Alt+P');
+  assert.equal(api.setChatScriptCustomHotkey('rescind', 'F4'), 'F4');
+  assert.deepEqual(JSON.parse(stored['jp-workspace.chat-script-hotkeys.v1']), {
+    'take-payment': 'Alt+P',
+    rescind: 'F4',
+  });
+
+  // Assigning F4 to follow-up deduplicates from rescind and reverts rescind to Alt+5
+  api.setChatScriptCustomHotkey('follow-up', 'F4');
+  assert.equal(api.getChatScriptHotkeyLabel('follow-up'), 'F4');
+  assert.equal(api.getChatScriptHotkeyLabel('rescind'), 'Alt+5');
+
+  // Claiming Alt+1 on loan-transfers suppresses duplicate Alt+1 badge on slot-1 payoff-pif
+  api.setChatScriptCustomHotkey('loan-transfers', 'Alt+1');
+  assert.equal(api.getChatScriptHotkeyLabel('loan-transfers'), 'Alt+1');
+  assert.equal(api.getChatScriptHotkeyLabel('payoff-pif'), '');
+  assert.equal(api.clearChatScriptCustomHotkey('loan-transfers'), true);
+  assert.equal(api.getChatScriptHotkeyLabel('payoff-pif'), 'Alt+1');
+  assert.equal(api.getChatScriptHotkeyLabel('loan-transfers'), 'Alt+3');
+
+  // Live keydown events trigger custom hotkeys inside Chat Desk
+  api.routeTo('chat', 'payoff');
+  let altPPrevented = false;
+  events.keydown({
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    key: 'p',
+    code: 'KeyP',
+    preventDefault() { altPPrevented = true; },
+  });
+  assert.equal(altPPrevented, true);
+  assert.equal(customEls['chat-canned-select'].value, 'take-payment');
+
+  let f4Prevented = false;
+  events.keydown({
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    key: 'F4',
+    code: 'F4',
+    preventDefault() { f4Prevented = true; },
+  });
+  assert.equal(f4Prevented, true);
+  assert.equal(customEls['chat-canned-select'].value, 'follow-up');
+});
+
+test('Chat Desk ACH Reinstatement Disclosure and updated Rescind Payment Disclosure generate exact scripts, notations, and 4-slot isolation', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'ach-reinstatement-view', 'ar-salutation', 'ar-name', 'ar-date', 'ar-dba',
+    'ar-supervisor', 'ar-disclosure-read', 'ar-script-text', 'ar-notation-output',
+    'copy-ar-script', 'copy-ar-notation', 'ar-notation-status'
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+
+  const els = {};
+  const makeEl = (id, value = '') => {
+    const classes = new Set();
+    els[id] = {
+      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      add() { },
+      focus() { },
+      setAttribute() { },
+      addEventListener() { },
+      options: [],
+      replaceChildren() { this.options.length = 0; },
+      appendChild(o) { this.options.push(o); }
+    };
+    return els[id];
+  };
+
+  for (const id of [
+    'pay-brand', 'pay-phone', 'quote-view', 'pay-view', 'pending-pif-view',
+    'loan-transfer-view', 'loan-origination-view', 'rescind-view', 'ach-reinstatement-view',
+    'top-up-view', 'follow-up-view', 'skip-payment-view', 'take-payment-view', 'reschedule-payment-view',
+    'payoff-mode-switcher', 'chat-canned-select',
+    'ar-salutation', 'ar-name', 'ar-date', 'ar-dba', 'ar-supervisor', 'ar-disclosure-read',
+    'ar-script-text', 'ar-notation-output', 'copy-ar-script', 'copy-ar-notation', 'ar-notation-status'
+  ]) {
+    makeEl(id);
+  }
+  els['pay-brand'].value = 'Minto Money';
+  els['ar-view'] = els['ach-reinstatement-view'];
+
+  const { api } = loadApp(els);
+
+  // 1. ACH Reinstatement generates exact script & ACH REINSTATEMENT notation with MM/DD/YYYY date
+  api.setChatActiveScript('ach-reinstatement');
+  assert.equal(els['ach-reinstatement-view'].hidden, false);
+  assert.equal(els['ar-dba'].value, 'Minto Money');
+  assert.equal(els['ar-disclosure-read'].value, 'Y');
+  assert.ok(els['ar-date'].value);
+  assert.equal(els['copy-ar-script'].disabled, true);
+  assert.equal(els['copy-ar-notation'].disabled, true);
+
+  els['ar-salutation'].value = 'Mr.';
+  els['ar-name'].value = 'John Doe';
+  els['ar-date'].value = '2026-10-30';
+  els['ar-supervisor'].value = 'Jane Supervisor';
+  api.updateAchReinstatement();
+
+  assert.equal(els['copy-ar-script'].disabled, false);
+  assert.equal(els['copy-ar-notation'].disabled, false);
+  assert.equal(
+    els['ar-script-text'].textContent,
+    'You Mr. John Doe are authorizing Minto Money to reinstate the ACH payment method for automatic payments effective as of 10/30/2026. Please note, your full repayment schedule, including your payment dates and amounts will be available in your consumer loan schedule. Please confirm you are agreeing to Reinstate the ACH payment method for the duration of the loan. (wait for yes.)'
+  );
+  assert.deepEqual(els['ar-notation-output'].value.split('\n'), [
+    'ACH REINSTATEMENT',
+    'Customer requested to reinstate ACH Authorization on 10/30/2026',
+    'Supervisor completed the reinstatement: Jane Supervisor',
+    'ACH REINSTATMENT DISCLOSURE READ: Y'
+  ]);
+
+  // 2. 4-slot isolation keeps Chat 1 ACH Reinstatement separate from Chat 2
+  api.switchChatSlot(1);
+  assert.equal(els['ar-name'].value, '');
+  assert.equal(els['ar-supervisor'].value, '');
+  api.switchChatSlot(0);
+  assert.equal(els['ar-name'].value, 'John Doe');
+  assert.equal(els['ar-supervisor'].value, 'Jane Supervisor');
+
+  // 3. Updated Rescind Payment Disclosure wording matches prompt verbatim
+  const rescindScript = api.makeRescindScript({
+    salutation: 'Mrs.',
+    customerName: 'Jane Doe',
+    amount: '$400.00',
+    debitDate: '2026-11-04',
+    authDate: '2026-10-30',
+    dbaName: 'Minto Money',
+    dbaPhone: '(844) 456-4686'
+  });
+  assert.equal(
+    rescindScript,
+    [
+      'Mrs. Jane Doe, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.',
+      'ACH Payment Disclosure: You Mrs. Jane Doe have agreed to make a payment to Minto Money in the amount of $400.00 on 11/04/2026 via ACH using the bank account on file. You are authorizing this transaction on 10/30/2026. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686.'
+    ].join('\n\n')
+  );
 });

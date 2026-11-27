@@ -98,9 +98,11 @@
     'loan-transfer': { label: 'Loan Transfer Script', desk: 'chat' },
     'loan-origination': { label: 'Loan Origination / New Terms', desk: 'chat' },
     'rescind': { label: 'Rescind Script', desk: 'chat' },
+    'ach-reinstatement': { label: 'ACH Reinstatement', desk: 'chat' },
     'top-up': { label: 'Top Up Script', desk: 'chat' },
     'follow-up': { label: 'Follow Up Script', desk: 'chat' },
     'take-payment': { label: 'Take a Payment', desk: 'chat' },
+    'reschedule-payment': { label: 'Reschedule Payment', desk: 'chat' },
     'payroll-deposits': { label: 'Payroll Deposit Finder', desk: 'phone' },
     'epic-notes': { label: 'EPIC Note Templates', desk: 'phone' },
     'five9-mini-note': { label: 'Five9 Worksheet Mini Pad', desk: 'phone' },
@@ -3661,6 +3663,7 @@
     'skip-payment': 'Skip Payment',
     'take-payment': 'Take a Payment',
     'reschedule-payment': 'Reschedule Payment',
+    'ach-reinstatement': 'ACH Reinstatement Disclosure',
   });
 
   function getSavedFavoriteNoteIds() {

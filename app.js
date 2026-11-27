@@ -1568,6 +1568,7 @@ function responseMode(mode) {
   if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
   if ($('take-payment-view')) $('take-payment-view').hidden = true;
   if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
+  if ($('ach-reinstatement-view')) $('ach-reinstatement-view').hidden = true;
   if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
   if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = false;
   if ($('quote-view')) $('quote-view').hidden = !isQuoteView;
@@ -1603,19 +1604,48 @@ if ($('quote-pending-tab')) $('quote-pending-tab').onclick = () => responseMode(
 if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
-  { id: 'payoff-pif', label: 'Payoff Script / PIF Quote + Pending', category: 'payoff-pif', keywords: 'pif quote pending payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
-  { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
-  { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
-  { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
-  { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
-  { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
-  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' },
-  { id: 'skip-payment', label: 'Skip Payment - Courtesy Script & Notation', category: 'skip-payment', keywords: 'skip payment courtesy deferment schedule final payment next scheduled payment skip payment email sent' },
-  { id: 'take-payment', label: 'Take a Payment - Authorization Script & Notation', category: 'take-payment', keywords: 'take a payment authorization ach debit card bank account ending in managed fee payment disclosure' },
-  { id: 'reschedule-payment', label: 'Reschedule Payment - Script & Notation', category: 'reschedule-payment', keywords: 'reschedule payment move due date change payment date authorization bank account debit card next regularly scheduled payment managed fee' }
+  { id: 'payoff-pif', label: 'Payoff Script / PIF Quote + Pending', shortLabel: 'Payoff / PIF Quote', group: 'payments', outputType: 'Script + Note', icon: 'receipt', category: 'payoff-pif', keywords: 'pif quote pending payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
+  { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', shortLabel: 'Pending + PIF', group: 'payments', outputType: 'Disclosure + Note', icon: 'layers', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
+  { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', shortLabel: 'Loan Transfers', group: 'loans', outputType: 'T&C + Note', icon: 'transfer', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
+  { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', shortLabel: 'Loan Originations', group: 'loans', outputType: 'T&C + Note', icon: 'origination', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
+  { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', shortLabel: 'Rescind Payment', group: 'wrapup', outputType: 'Disclosure + Note', icon: 'rescind', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
+  { id: 'top-up', label: "Top Up's - Terms & Conditions & Notation", shortLabel: "Top Up's", group: 'loans', outputType: 'T&C + Note', icon: 'topup', category: 'top-up', keywords: 'top up top-up topup additional funds principal transfer terms conditions apr financed installment follow up' },
+  { id: 'follow-up', label: 'Follow Up Times / Numbers - EpicLoan Notation', shortLabel: 'Follow Up Times', group: 'wrapup', outputType: 'Note Only', icon: 'followup', category: 'follow-up', keywords: 'follow up followup times numbers callback time complete loan 4 6 8 9 details' },
+  { id: 'skip-payment', label: 'Skip Payment - Courtesy Script & Notation', shortLabel: 'Skip Payment', group: 'payments', outputType: 'Courtesy + Note', icon: 'skip', category: 'skip-payment', keywords: 'skip payment courtesy deferment schedule final payment next scheduled payment skip payment email sent' },
+  { id: 'take-payment', label: 'Take a Payment - Authorization Script & Notation', shortLabel: 'Take a Payment', group: 'payments', outputType: 'Auth + Note', icon: 'card', category: 'take-payment', keywords: 'take a payment authorization ach debit card bank account ending in managed fee payment disclosure' },
+  { id: 'reschedule-payment', label: 'Reschedule Payment - Script & Notation', shortLabel: 'Reschedule Payment', group: 'payments', outputType: 'Script + Note', icon: 'calendar', category: 'reschedule-payment', keywords: 'reschedule payment move due date change payment date authorization bank account debit card next regularly scheduled payment managed fee' },
+  { id: 'ach-reinstatement', label: 'ACH Reinstatement Disclosure - Script & Notation', shortLabel: 'ACH Reinstatement', group: 'payments', outputType: 'Disclosure + Note', icon: 'reinstate', category: 'ach-reinstatement', keywords: 'ach reinstatement reinstate automatic payments authorization supervisor disclosure resume ach' }
 ];
 let activeChatCannedCat = 'all';
+let activeChatScriptGroup = 'all';
 let activeChatScriptId = 'payoff-pif';
+
+const CHAT_DOCK_COMPACT_STORAGE_KEY = 'jp-workspace.chat-dock-compact.v1';
+let chatDockCompact = false;
+try {
+  chatDockCompact = globalThis.localStorage?.getItem(CHAT_DOCK_COMPACT_STORAGE_KEY) === '1';
+} catch {
+  chatDockCompact = false;
+}
+
+const CHAT_SCRIPT_ICON_PATHS = {
+  receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  transfer: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  origination: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/>',
+  rescind: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="m10 10 4 4"/><path d="m14 10-4 4"/>',
+  topup: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  followup: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  card: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>',
+  calendar: '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  reinstate: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="m9 12 2 2 4-4"/>'
+};
+
+function getChatScriptIconSvg(iconKey) {
+  const inner = CHAT_SCRIPT_ICON_PATHS[iconKey] || CHAT_SCRIPT_ICON_PATHS.receipt;
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
 
 const CHAT_SCRIPT_ORDER_STORAGE_KEY = 'jp-workspace.chat-script-order.v1';
 
@@ -1676,6 +1706,130 @@ function saveChatScriptOrder(nextOrder, { syncCloud = true } = {}) {
   return [...chatScriptOrder];
 }
 
+const CHAT_SCRIPT_HOTKEYS_STORAGE_KEY = 'jp-workspace.chat-script-hotkeys.v1';
+const VALID_CUSTOM_HOTKEY_RE = /^(?:(?:Ctrl\+Alt|Ctrl\+Shift|Alt\+Shift|Alt)\+[A-Z0-9]|F(?:2|4|6|7|8|9|10))$/;
+const RESERVED_CHAT_HOTKEYS = new Set(['Alt+Q', 'Ctrl+K']);
+
+function readStoredChatScriptHotkeys() {
+  try {
+    const raw = globalThis.localStorage?.getItem(CHAT_SCRIPT_HOTKEYS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeChatScriptHotkeys(rawMap) {
+  const validIds = new Set(CHAT_CANNED_SCRIPTS.map(s => s.id));
+  const normalized = {};
+  const usedCombos = new Set();
+  if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+    for (const [rawId, rawCombo] of Object.entries(rawMap)) {
+      const id = String(rawId || '').trim();
+      const combo = typeof rawCombo === 'string' ? rawCombo.trim() : '';
+      if (!validIds.has(id) || !VALID_CUSTOM_HOTKEY_RE.test(combo) || RESERVED_CHAT_HOTKEYS.has(combo)) continue;
+      if (usedCombos.has(combo)) continue;
+      usedCombos.add(combo);
+      normalized[id] = combo;
+    }
+  }
+  return normalized;
+}
+
+let chatScriptHotkeys = normalizeChatScriptHotkeys(readStoredChatScriptHotkeys());
+
+function saveChatScriptHotkeys(nextMap, { syncCloud = true } = {}) {
+  chatScriptHotkeys = normalizeChatScriptHotkeys(nextMap);
+  try {
+    globalThis.localStorage?.setItem(CHAT_SCRIPT_HOTKEYS_STORAGE_KEY, JSON.stringify(chatScriptHotkeys));
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof filterChatCannedScripts === 'function') {
+    filterChatCannedScripts({ preserveActive: true });
+  }
+  if (typeof renderChatScriptOrderList === 'function') {
+    renderChatScriptOrderList();
+  }
+  if (syncCloud) {
+    globalThis.JPAuth?.saveWorkspacePrefs?.({ chatScriptHotkeys: { ...chatScriptHotkeys } });
+  }
+  return { ...chatScriptHotkeys };
+}
+
+function formatHotkeyFromEvent(e) {
+  if (!e || e.metaKey) return '';
+  const rawKey = String(e.key || '');
+  if (['Alt', 'AltGraph', 'Control', 'Shift', 'Meta', 'OS', 'Dead', 'Unidentified'].includes(rawKey)) {
+    return '';
+  }
+  let keyToken = '';
+  const code = String(e.code || '');
+  const codeAlpha = /^Key([A-Z])$/.exec(code);
+  const codeDigit = /^Digit([0-9])$/.exec(code);
+  const codeFn = /^F(2|4|6|7|8|9|10)$/.exec(code);
+  if (codeAlpha) {
+    keyToken = codeAlpha[1];
+  } else if (codeDigit) {
+    keyToken = codeDigit[1];
+  } else if (codeFn) {
+    keyToken = `F${codeFn[1]}`;
+  } else if (/^[a-zA-Z0-9]$/.test(rawKey)) {
+    keyToken = rawKey.toUpperCase();
+  } else if (/^F(?:2|4|6|7|8|9|10)$/i.test(rawKey)) {
+    keyToken = rawKey.toUpperCase();
+  }
+  if (!keyToken) return '';
+
+  const ctrl = Boolean(e.ctrlKey);
+  const alt = Boolean(e.altKey);
+  const shift = Boolean(e.shiftKey);
+
+  let combo = '';
+  if (/^F(?:2|4|6|7|8|9|10)$/.test(keyToken)) {
+    if (ctrl || alt || shift) return '';
+    combo = keyToken;
+  } else {
+    let prefix = '';
+    if (ctrl && alt && !shift) prefix = 'Ctrl+Alt';
+    else if (ctrl && shift && !alt) prefix = 'Ctrl+Shift';
+    else if (alt && shift && !ctrl) prefix = 'Alt+Shift';
+    else if (alt && !ctrl && !shift) prefix = 'Alt';
+    else return '';
+    combo = `${prefix}+${keyToken}`;
+  }
+
+  if (!VALID_CUSTOM_HOTKEY_RE.test(combo) || RESERVED_CHAT_HOTKEYS.has(combo)) {
+    return '';
+  }
+  return combo;
+}
+
+function setChatScriptCustomHotkey(scriptId, rawCombo) {
+  const validIds = new Set(CHAT_CANNED_SCRIPTS.map(s => s.id));
+  const combo = String(rawCombo || '').trim();
+  if (!validIds.has(scriptId) || !VALID_CUSTOM_HOTKEY_RE.test(combo) || RESERVED_CHAT_HOTKEYS.has(combo)) {
+    return '';
+  }
+  const next = { ...chatScriptHotkeys };
+  for (const [id, existing] of Object.entries(next)) {
+    if (existing === combo && id !== scriptId) {
+      delete next[id];
+    }
+  }
+  next[scriptId] = combo;
+  saveChatScriptHotkeys(next);
+  return combo;
+}
+
+function clearChatScriptCustomHotkey(scriptId) {
+  if (!Object.prototype.hasOwnProperty.call(chatScriptHotkeys, scriptId)) return false;
+  const next = { ...chatScriptHotkeys };
+  delete next[scriptId];
+  saveChatScriptHotkeys(next);
+  return true;
+}
+
 const CHAT_DUAL_PANES = [
   'quote-view',
   'pay-view',
@@ -1686,7 +1840,8 @@ const CHAT_DUAL_PANES = [
   'top-up-view',
   'skip-payment-view',
   'take-payment-view',
-  'reschedule-payment-view'
+  'reschedule-payment-view',
+  'ach-reinstatement-view'
 ];
 let chatOutputTabs = {};
 let chatCopiedStages = {};
@@ -1700,6 +1855,7 @@ function getActiveChatPaneId() {
   if (activeChatScriptId === 'loan-transfers') return 'loan-transfer-view';
   if (activeChatScriptId === 'loan-originations') return 'loan-origination-view';
   if (activeChatScriptId === 'rescind') return 'rescind-view';
+  if (activeChatScriptId === 'ach-reinstatement') return 'ach-reinstatement-view';
   if (activeChatScriptId === 'top-up') return 'top-up-view';
   if (activeChatScriptId === 'follow-up') return 'follow-up-view';
   if (activeChatScriptId === 'skip-payment') return 'skip-payment-view';
@@ -2101,7 +2257,7 @@ if ($('chat-wf-step-3')) {
 }
 
 function setChatActiveScript(scriptId) {
-  const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment' || scriptId === 'take-payment' || scriptId === 'reschedule-payment') ? scriptId : 'payoff-pif';
+  const target = (scriptId === 'pending-pif' || scriptId === 'loan-transfers' || scriptId === 'loan-originations' || scriptId === 'rescind' || scriptId === 'ach-reinstatement' || scriptId === 'top-up' || scriptId === 'follow-up' || scriptId === 'skip-payment' || scriptId === 'take-payment' || scriptId === 'reschedule-payment') ? scriptId : 'payoff-pif';
   activeChatScriptId = target;
   if ($('chat-canned-select')) {
     const hasOpt = Array.from($('chat-canned-select').options || []).some(o => o.value === target);
@@ -2110,6 +2266,7 @@ function setChatActiveScript(scriptId) {
   const hideTakePayment = () => {
     if ($('take-payment-view')) $('take-payment-view').hidden = true;
     if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
+    if ($('ach-reinstatement-view')) $('ach-reinstatement-view').hidden = true;
   };
   if (target === 'pending-pif') {
     if ($('quote-view')) $('quote-view').hidden = true;
@@ -2236,10 +2393,27 @@ function setChatActiveScript(scriptId) {
     if ($('follow-up-view')) $('follow-up-view').hidden = true;
     if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
     if ($('take-payment-view')) $('take-payment-view').hidden = true;
+    if ($('ach-reinstatement-view')) $('ach-reinstatement-view').hidden = true;
     if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
     if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = false;
     if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
     globalThis.JPUsage?.setTool('reschedule-payment');
+  } else if (target === 'ach-reinstatement') {
+    if ($('quote-view')) $('quote-view').hidden = true;
+    if ($('pay-view')) $('pay-view').hidden = true;
+    if ($('pending-pif-view')) $('pending-pif-view').hidden = true;
+    if ($('loan-transfer-view')) $('loan-transfer-view').hidden = true;
+    if ($('loan-origination-view')) $('loan-origination-view').hidden = true;
+    if ($('rescind-view')) $('rescind-view').hidden = true;
+    if ($('top-up-view')) $('top-up-view').hidden = true;
+    if ($('follow-up-view')) $('follow-up-view').hidden = true;
+    if ($('skip-payment-view')) $('skip-payment-view').hidden = true;
+    if ($('take-payment-view')) $('take-payment-view').hidden = true;
+    if ($('reschedule-payment-view')) $('reschedule-payment-view').hidden = true;
+    if ($('payoff-mode-switcher')) $('payoff-mode-switcher').hidden = true;
+    if ($('ach-reinstatement-view')) $('ach-reinstatement-view').hidden = false;
+    if (typeof updateAchReinstatement === 'function') updateAchReinstatement();
+    globalThis.JPUsage?.setTool('ach-reinstatement');
   } else {
     const activeMode = $('quote-pending-tab')?.classList?.contains('active')
       ? 'quote-pending'
@@ -2252,18 +2426,192 @@ function setChatActiveScript(scriptId) {
   syncChatStageCards();
   updateChatWorkflowStrip();
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+  if (typeof syncChatScriptDockActive === 'function') syncChatScriptDockActive();
 }
+
+function getChatScriptHotkeyLabel(scriptId) {
+  if (chatScriptHotkeys[scriptId]) return chatScriptHotkeys[scriptId];
+  const orderIdx = chatScriptOrder.indexOf(scriptId);
+  const defaultCombo = (orderIdx >= 0 && orderIdx < 9)
+    ? `Alt+${orderIdx + 1}`
+    : (orderIdx === 9 ? 'Alt+0' : '');
+  if (!defaultCombo) return '';
+  const claimed = new Set(Object.values(chatScriptHotkeys));
+  return claimed.has(defaultCombo) ? '' : defaultCombo;
+}
+
+function syncChatScriptDockActive() {
+  const dock = $('chat-script-dock');
+  if (dock && typeof dock.querySelectorAll === 'function') {
+    dock.querySelectorAll('[data-chat-script-id]').forEach(tile => {
+      const id = tile.dataset?.chatScriptId || tile.getAttribute?.('data-chat-script-id') || '';
+      const isMatch = id === activeChatScriptId;
+      tile.classList?.toggle?.('active', isMatch);
+      tile.setAttribute?.('aria-pressed', isMatch ? 'true' : 'false');
+    });
+  }
+  const activeItem = CHAT_CANNED_SCRIPTS.find(item => item.id === activeChatScriptId) || CHAT_CANNED_SCRIPTS[0];
+  if (!activeItem) return;
+  const hotkeyLabel = getChatScriptHotkeyLabel(activeItem.id);
+  const compactIcon = $('chat-script-compact-icon');
+  if (compactIcon) compactIcon.innerHTML = getChatScriptIconSvg(activeItem.icon);
+  const compactName = $('chat-script-compact-name');
+  if (compactName) compactName.textContent = activeItem.shortLabel || activeItem.label;
+  const compactType = $('chat-script-compact-type');
+  if (compactType) compactType.textContent = activeItem.outputType || '';
+  const compactHotkey = $('chat-script-compact-hotkey');
+  if (compactHotkey) {
+    compactHotkey.textContent = hotkeyLabel;
+    compactHotkey.hidden = !hotkeyLabel;
+    compactHotkey.classList?.toggle?.('is-custom', Boolean(chatScriptHotkeys[activeItem.id]));
+  }
+  const compactFull = $('chat-script-compact-full');
+  if (compactFull) compactFull.textContent = activeItem.label;
+}
+
+function setChatDockCompact(compact, { persist = true, syncCloud = true } = {}) {
+  chatDockCompact = Boolean(compact);
+  const shell = $('chat-script-dock-shell');
+  shell?.classList?.toggle?.('is-compact', chatDockCompact);
+  const toggleBtn = $('chat-script-dock-toggle');
+  if (toggleBtn) {
+    toggleBtn.setAttribute?.('aria-expanded', chatDockCompact ? 'false' : 'true');
+    toggleBtn.classList?.toggle?.('is-collapsed', chatDockCompact);
+  }
+  const toggleLabel = $('chat-script-dock-toggle-label');
+  if (toggleLabel) {
+    toggleLabel.textContent = chatDockCompact
+      ? `Scripts (${CHAT_CANNED_SCRIPTS.length})`
+      : 'Hide';
+  }
+  syncChatScriptDockActive();
+  if (persist) {
+    try {
+      globalThis.localStorage?.setItem(CHAT_DOCK_COMPACT_STORAGE_KEY, chatDockCompact ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    if (syncCloud) {
+      globalThis.JPAuth?.saveWorkspacePrefs?.({ chatDockCompact });
+    }
+  }
+}
+
+let lastDockRenderedScripts = null;
+
+function renderChatScriptDock(scripts = getOrderedChatScripts()) {
+  const list = Array.isArray(scripts) ? scripts : getOrderedChatScripts();
+  lastDockRenderedScripts = list;
+  const dock = $('chat-script-dock');
+  if (!dock || typeof dock.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    syncChatScriptDockActive();
+    return;
+  }
+
+  dock.replaceChildren();
+  list.forEach(item => {
+    const hotkeyLabel = getChatScriptHotkeyLabel(item.id);
+    const isCustomHotkey = Boolean(chatScriptHotkeys[item.id]);
+    const isMatch = item.id === activeChatScriptId;
+
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = isMatch ? 'chat-script-tile active' : 'chat-script-tile';
+    if (tile.dataset) tile.dataset.chatScriptId = item.id;
+    tile.setAttribute?.('data-chat-script-id', item.id);
+    tile.setAttribute?.('draggable', 'true');
+    tile.setAttribute?.('aria-pressed', isMatch ? 'true' : 'false');
+    tile.title = `${item.label} • ${item.outputType}${hotkeyLabel ? ` (${hotkeyLabel})` : ''}`;
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'chat-script-tile-icon';
+    iconWrap.setAttribute?.('aria-hidden', 'true');
+    iconWrap.innerHTML = getChatScriptIconSvg(item.icon);
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'chat-script-tile-title';
+    titleEl.textContent = item.shortLabel || item.label;
+
+    const hotkeyEl = document.createElement('span');
+    hotkeyEl.className = isCustomHotkey ? 'chat-script-tile-hotkey is-custom' : 'chat-script-tile-hotkey';
+    hotkeyEl.textContent = hotkeyLabel;
+    if (!hotkeyLabel) hotkeyEl.hidden = true;
+
+    tile.appendChild?.(iconWrap);
+    tile.appendChild?.(titleEl);
+    tile.appendChild?.(hotkeyEl);
+
+    tile.addEventListener?.('click', () => {
+      setChatActiveScript(item.id);
+      if (typeof focusFirstChatScriptInput === 'function') {
+        focusFirstChatScriptInput();
+      }
+    });
+
+    tile.addEventListener?.('dragstart', e => {
+      draggedChatScriptId = item.id;
+      tile.classList?.add?.('is-dragging');
+      if (e?.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData?.('text/plain', item.id);
+      }
+    });
+    tile.addEventListener?.('dragend', () => {
+      draggedChatScriptId = '';
+      tile.classList?.remove?.('is-dragging');
+      dock.querySelectorAll?.('.chat-script-tile.is-drag-over')?.forEach(el => el.classList?.remove?.('is-drag-over'));
+    });
+    tile.addEventListener?.('dragover', e => {
+      e?.preventDefault?.();
+      if (draggedChatScriptId && draggedChatScriptId !== item.id) {
+        tile.classList?.add?.('is-drag-over');
+      }
+    });
+    tile.addEventListener?.('dragleave', () => {
+      tile.classList?.remove?.('is-drag-over');
+    });
+    tile.addEventListener?.('drop', e => {
+      e?.preventDefault?.();
+      tile.classList?.remove?.('is-drag-over');
+      const sourceId = draggedChatScriptId || e?.dataTransfer?.getData?.('text/plain') || '';
+      const fromIdx = chatScriptOrder.indexOf(sourceId);
+      const toIdx = chatScriptOrder.indexOf(item.id);
+      if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+        moveChatScriptOrder(fromIdx, toIdx);
+      }
+    });
+
+    dock.appendChild(tile);
+  });
+
+  syncChatScriptDockActive();
+}
+
+const CHAT_SCRIPT_GROUP_LABELS = {
+  all: 'All',
+  payments: 'Payments',
+  loans: 'Loans',
+  wrapup: 'Wrap-Up',
+};
 
 function filterChatCannedScripts(options = {}) {
   const preserveActive = Boolean(options && options.preserveActive);
   const q = ($('chat-canned-search')?.value || '').toLowerCase().trim();
   if ($('chat-canned-search-clear')) $('chat-canned-search-clear').hidden = !q;
 
+  if (q && chatDockCompact) {
+    setChatDockCompact(false, { persist: false });
+  }
+
   const filtered = getOrderedChatScripts().filter(item => {
+    const groupOk = Boolean(q) || activeChatScriptGroup === 'all' || item.group === activeChatScriptGroup;
     const catOk = Boolean(q) || activeChatCannedCat === 'all' || item.category === activeChatCannedCat;
-    if (!catOk) return false;
+    if (!groupOk || !catOk) return false;
     if (!q) return true;
-    return item.label.toLowerCase().includes(q) || item.keywords.includes(q);
+    return item.label.toLowerCase().includes(q)
+      || (item.shortLabel || '').toLowerCase().includes(q)
+      || (item.outputType || '').toLowerCase().includes(q)
+      || item.keywords.includes(q);
   });
 
   const keepCurrent = preserveActive && filtered.some(item => item.id === activeChatScriptId);
@@ -2285,6 +2633,23 @@ function filterChatCannedScripts(options = {}) {
     if (selectedId) select.value = selectedId;
   }
 
+  renderChatScriptDock(filtered);
+
+  const metaEl = $('chat-script-dock-meta');
+  const statusEl = $('chat-script-match-status');
+  const isFiltered = Boolean(q) || activeChatScriptGroup !== 'all';
+  if (metaEl) metaEl.hidden = !isFiltered;
+  if (statusEl) {
+    if (q) {
+      statusEl.textContent = `Showing ${filtered.length} of ${CHAT_CANNED_SCRIPTS.length} scripts`;
+    } else if (activeChatScriptGroup !== 'all') {
+      const groupName = CHAT_SCRIPT_GROUP_LABELS[activeChatScriptGroup] || activeChatScriptGroup;
+      statusEl.textContent = `${filtered.length} scripts in ${groupName}`;
+    } else {
+      statusEl.textContent = `${filtered.length} scripts`;
+    }
+  }
+
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
   if (filtered.length > 0 && !keepCurrent) {
     if (q) {
@@ -2296,6 +2661,8 @@ function filterChatCannedScripts(options = {}) {
         setChatActiveScript('take-payment');
       } else if (filtered[0].id === 'reschedule-payment' || /\breschedule\b|\bmove\s*payment\b|\bchange\s*due\s*date\b/i.test(q)) {
         setChatActiveScript('reschedule-payment');
+      } else if (filtered[0].id === 'ach-reinstatement' || /\bach\s*reinstat|\breinstat/i.test(q)) {
+        setChatActiveScript('ach-reinstatement');
       } else if (filtered[0].id === 'follow-up' || /\bfollow[\s-]*up\b|\bfollowup\b|\bcallback\b/i.test(q)) {
         setChatActiveScript('follow-up');
       } else if (filtered[0].id === 'top-up' || /\btop[\s-]*up\b|\btopup\b|\badditional\s*funds\b/i.test(q)) {
@@ -2317,6 +2684,8 @@ function filterChatCannedScripts(options = {}) {
       setChatActiveScript('take-payment');
     } else if (activeChatCannedCat === 'reschedule-payment') {
       setChatActiveScript('reschedule-payment');
+    } else if (activeChatCannedCat === 'ach-reinstatement') {
+      setChatActiveScript('ach-reinstatement');
     } else if (activeChatCannedCat === 'follow-up') {
       setChatActiveScript('follow-up');
     } else if (activeChatCannedCat === 'top-up') {
@@ -2335,16 +2704,37 @@ function filterChatCannedScripts(options = {}) {
 
 function resetChatCannedSearch() {
   if ($('chat-canned-search')) $('chat-canned-search').value = '';
-  activeChatCannedCat = 'payoff-pif';
+  activeChatCannedCat = 'all';
+  activeChatScriptGroup = 'all';
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => {
-      c.classList.toggle('active', c.dataset.chatCat === 'payoff-pif');
+      c.classList.toggle('active', c.dataset.chatCat === 'all');
+    });
+    document.querySelectorAll('#chat-script-group-tabs [data-script-group]').forEach(tab => {
+      const isAll = (tab.dataset?.scriptGroup || tab.getAttribute?.('data-script-group')) === 'all';
+      tab.classList?.toggle?.('active', isAll);
+      tab.setAttribute?.('aria-selected', isAll ? 'true' : 'false');
     });
   }
-  filterChatCannedScripts();
+  filterChatCannedScripts({ preserveActive: true });
 }
 
-if ($('chat-canned-search')) $('chat-canned-search').addEventListener('input', filterChatCannedScripts);
+if ($('chat-canned-search')) {
+  $('chat-canned-search').addEventListener('input', () => filterChatCannedScripts());
+  $('chat-canned-search').addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      resetChatCannedSearch();
+    } else if (e.key === 'Enter') {
+      const firstTile = lastDockRenderedScripts?.[0];
+      if (firstTile) {
+        e.preventDefault();
+        setChatActiveScript(firstTile.id);
+        if (typeof focusFirstChatScriptInput === 'function') focusFirstChatScriptInput();
+      }
+    }
+  });
+}
 if ($('chat-canned-search-clear')) $('chat-canned-search-clear').onclick = resetChatCannedSearch;
 if ($('chat-canned-reset-btn')) $('chat-canned-reset-btn').onclick = resetChatCannedSearch;
 function wireCategoryFilterToggle(toggleId, drawerId) {
@@ -2366,6 +2756,23 @@ if ($('chat-canned-select')) {
   });
 }
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+  document.querySelectorAll('#chat-script-group-tabs [data-script-group]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const nextGroup = tab.dataset?.scriptGroup || tab.getAttribute?.('data-script-group') || 'all';
+      activeChatScriptGroup = nextGroup;
+      activeChatCannedCat = 'all';
+      document.querySelectorAll('#chat-script-group-tabs [data-script-group]').forEach(t => {
+        const isSelf = t === tab;
+        t.classList?.toggle?.('active', isSelf);
+        t.setAttribute?.('aria-selected', isSelf ? 'true' : 'false');
+      });
+      if (chatDockCompact) {
+        setChatDockCompact(false, { persist: false });
+      }
+      filterChatCannedScripts({ preserveActive: true });
+    });
+  });
+
   document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(chip => {
     chip.addEventListener('click', () => {
       document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => c.classList.remove('active'));
@@ -2376,8 +2783,29 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   });
 }
 
-// --- PERSONAL SCRIPT ORDER MODAL & KEYBOARD-FIRST FOCUS ---
+if ($('chat-script-dock-toggle')) {
+  $('chat-script-dock-toggle').addEventListener('click', () => {
+    setChatDockCompact(!chatDockCompact);
+  });
+}
+if ($('chat-script-compact-expand')) {
+  $('chat-script-compact-expand').addEventListener('click', () => {
+    setChatDockCompact(false);
+  });
+}
+
+// --- PERSONAL SCRIPT ORDER MODAL, CUSTOM HOTKEYS & KEYBOARD-FIRST FOCUS ---
 let draggedChatScriptId = '';
+let recordingHotkeyScriptId = '';
+
+function setChatHotkeyStatus(message = '', { isError = false } = {}) {
+  const statusEl = $('chat-script-hotkey-status');
+  if (!statusEl) return;
+  const text = String(message || '').trim();
+  statusEl.textContent = text;
+  statusEl.hidden = !text;
+  statusEl.classList?.toggle?.('is-error', Boolean(isError && text));
+}
 
 function moveChatScriptOrder(fromIndex, toIndex) {
   if (fromIndex < 0 || toIndex < 0 || fromIndex >= chatScriptOrder.length || toIndex >= chatScriptOrder.length || fromIndex === toIndex) {
@@ -2396,7 +2824,10 @@ function renderChatScriptOrderList() {
   listEl.replaceChildren();
 
   ordered.forEach((item, idx) => {
-    const hotkeyNum = idx < 9 ? String(idx + 1) : idx === 9 ? '0' : '';
+    const hotkeyLabel = getChatScriptHotkeyLabel(item.id);
+    const isCustom = Boolean(chatScriptHotkeys[item.id]);
+    const isRecording = recordingHotkeyScriptId === item.id;
+
     const row = document.createElement('div');
     row.className = 'chat-script-order-row';
     row.setAttribute('role', 'listitem');
@@ -2408,13 +2839,48 @@ function renderChatScriptOrderList() {
     handle.setAttribute('aria-hidden', 'true');
     handle.textContent = '::';
 
-    const badge = document.createElement('span');
-    badge.className = 'chat-hotkey-badge';
-    badge.textContent = hotkeyNum ? `Alt+${hotkeyNum}` : `#${idx + 1}`;
-
     const label = document.createElement('span');
     label.className = 'chat-script-order-label';
     label.textContent = item.label;
+
+    const hotkeyControls = document.createElement('span');
+    hotkeyControls.className = 'chat-hotkey-controls';
+
+    const keyBtn = document.createElement('button');
+    keyBtn.type = 'button';
+    keyBtn.className = `chat-hotkey-record-btn${isCustom ? ' is-custom' : ''}${isRecording ? ' is-recording' : ''}`;
+    keyBtn.textContent = isRecording ? 'Press keys...' : (hotkeyLabel || 'Set key');
+    keyBtn.title = isRecording
+      ? 'Press Alt+Key, Alt+Shift+Key, Ctrl+Shift+Key, or F2/F4/F6-F10 (Esc to cancel)'
+      : `Click to assign a custom hotkey for ${item.shortLabel || item.label}`;
+    keyBtn.setAttribute('aria-label', `Assign hotkey for ${item.label}`);
+    keyBtn.setAttribute('aria-pressed', isRecording ? 'true' : 'false');
+    keyBtn.addEventListener('click', () => {
+      if (recordingHotkeyScriptId === item.id) {
+        recordingHotkeyScriptId = '';
+        setChatHotkeyStatus('');
+      } else {
+        recordingHotkeyScriptId = item.id;
+        setChatHotkeyStatus('Press Alt+Key, Alt+Shift+Key, Ctrl+Shift+Key, or F2/F4/F6-F10 (Esc to cancel, Backspace to reset)');
+      }
+      renderChatScriptOrderList();
+    });
+    hotkeyControls.appendChild(keyBtn);
+
+    if (isCustom) {
+      const clearKeyBtn = document.createElement('button');
+      clearKeyBtn.type = 'button';
+      clearKeyBtn.className = 'chat-hotkey-clear-btn';
+      clearKeyBtn.textContent = '\u00d7';
+      clearKeyBtn.title = 'Reset to default slot hotkey';
+      clearKeyBtn.setAttribute('aria-label', `Reset custom hotkey for ${item.label}`);
+      clearKeyBtn.addEventListener('click', () => {
+        if (recordingHotkeyScriptId === item.id) recordingHotkeyScriptId = '';
+        clearChatScriptCustomHotkey(item.id);
+        setChatHotkeyStatus(`Reset hotkey for ${item.shortLabel || item.label} to default slot.`);
+      });
+      hotkeyControls.appendChild(clearKeyBtn);
+    }
 
     const moves = document.createElement('span');
     moves.className = 'chat-script-order-moves';
@@ -2439,7 +2905,7 @@ function renderChatScriptOrderList() {
     moves.appendChild(downBtn);
 
     row.appendChild(handle);
-    row.appendChild(badge);
+    row.appendChild(hotkeyControls);
     row.appendChild(label);
     row.appendChild(moves);
 
@@ -2483,6 +2949,8 @@ function renderChatScriptOrderList() {
 function openChatScriptOrderModal() {
   const modal = $('chat-script-order-modal');
   if (!modal) return;
+  recordingHotkeyScriptId = '';
+  setChatHotkeyStatus('');
   renderChatScriptOrderList();
   modal.hidden = false;
   $('chat-script-order-close')?.focus?.();
@@ -2490,6 +2958,8 @@ function openChatScriptOrderModal() {
 
 function closeChatScriptOrderModal() {
   const modal = $('chat-script-order-modal');
+  recordingHotkeyScriptId = '';
+  setChatHotkeyStatus('');
   if (modal) modal.hidden = true;
 }
 
@@ -2507,7 +2977,10 @@ if ($('chat-script-order-backdrop')) {
 }
 if ($('chat-script-order-reset')) {
   $('chat-script-order-reset').addEventListener('click', () => {
+    recordingHotkeyScriptId = '';
     saveChatScriptOrder(CHAT_CANNED_SCRIPTS.map(s => s.id));
+    saveChatScriptHotkeys({});
+    setChatHotkeyStatus('Restored default script order and Alt+1 to Alt+0 hotkeys.');
   });
 }
 
@@ -2524,12 +2997,12 @@ function focusFirstChatScriptInput() {
 }
 
 // --- CHAT DESK QUICK-FILL (CHAT DESK SCRIPTS ONLY + 1-CLICK CLEAR) ---
-const CHAT_QF_NAME_IDS = ['pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name'];
+const CHAT_QF_NAME_IDS = ['pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name', 'ar-name'];
 const CHAT_QF_LAST4_IDS = ['pay-lastfour', 'pp-lastfour', 'tp-last4', 'rp-last4'];
 const CHAT_QF_AMOUNT_IDS = ['pay-amount', 'quote-amount', 'pp-pif-amount', 'tp-amount', 'rp-amount', 'rescind-amount'];
 const CHAT_QF_PENDING_AMOUNT_IDS = ['pp-pending-amount', 'quote-pending-amount'];
 const CHAT_QF_PAY_DATE_IDS = ['pay-date', 'pp-debit-date', 'tp-payment-date', 'rp-new-date', 'rescind-debit-date', 'quote-date'];
-const CHAT_QF_AUTH_DATE_IDS = ['pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date'];
+const CHAT_QF_AUTH_DATE_IDS = ['pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date', 'ar-date'];
 
 let activeChatQuickFillState = null;
 
@@ -2578,6 +3051,7 @@ function runChatQuickFillUpdaters() {
   if (typeof updateTakePayment === 'function') updateTakePayment();
   if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
   if (typeof updateRescind === 'function') updateRescind();
+  if (typeof updateAchReinstatement === 'function') updateAchReinstatement();
   if (typeof saveActiveChatSlot === 'function') saveActiveChatSlot();
 }
 
@@ -3425,8 +3899,8 @@ function makeRescindScript({
   if (!fullCustomer || !money || !debitFormatted || !authFormatted) return '';
 
   return [
-    `${fullCustomer}, You are within the cancellation period of your loan; no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
-    `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at ${phone}.`
+    `${fullCustomer}, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
+    `ACH Payment Disclosure: You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at ${phone}.`
   ].join('\n\n');
 }
 
@@ -3553,6 +4027,128 @@ if ($('copy-rescind-script')) {
 }
 if ($('copy-rescind-notation')) {
   $('copy-rescind-notation').onclick = () => copyNotationOutput('rescind-notation-output', 'copy-rescind-notation', 'Copy Notation', 'rescind');
+}
+
+// ─── ACH Reinstatement Disclosure Script & EpicLoan Notation Controller ─────
+function makeAchReinstatementScript({
+  salutation = '',
+  customerName,
+  requestDate,
+  dbaName
+}) {
+  const fullCustomer = formatRescindCustomerName(salutation, customerName);
+  const dateFormatted = responseDate(requestDate) ? formatDateMMDDYYYY(requestDate) : '';
+  const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
+  if (!fullCustomer || !dateFormatted || !dba) return '';
+
+  return `You ${fullCustomer} are authorizing ${dba} to reinstate the ACH payment method for automatic payments effective as of ${dateFormatted}. Please note, your full repayment schedule, including your payment dates and amounts will be available in your consumer loan schedule. Please confirm you are agreeing to Reinstate the ACH payment method for the duration of the loan. (wait for yes.)`;
+}
+
+function makeAchReinstatementNotation({
+  requestDate,
+  supervisorName,
+  disclosureRead = 'Y'
+}) {
+  const dateFormatted = responseDate(requestDate) ? formatDateMMDDYYYY(requestDate) : '';
+  const cleanSupervisor = String(supervisorName || '').trim();
+  const disc = String(disclosureRead || '').trim();
+  if (!dateFormatted || !cleanSupervisor || !disc) return '';
+
+  const body = [
+    `Customer requested to reinstate ACH Authorization on ${dateFormatted}`,
+    `Supervisor completed the reinstatement: ${cleanSupervisor}`,
+    `ACH REINSTATMENT DISCLOSURE READ: ${disc}`
+  ].join('\n');
+
+  return formatNotationWithTitle('ACH REINSTATEMENT', body);
+}
+
+function initAchReinstatementDefaults() {
+  const usToday = getUsBusinessToday();
+  const activeBrand = $('pay-brand')?.value || payoffBrands[0];
+  if ($('ar-date') && !$('ar-date').value) setDateInputValue($('ar-date'), usToday);
+  if ($('ar-dba') && !$('ar-dba').value) $('ar-dba').value = activeBrand;
+  if ($('ar-disclosure-read') && !$('ar-disclosure-read').value) $('ar-disclosure-read').value = 'Y';
+}
+initAchReinstatementDefaults();
+
+function updateAchReinstatement() {
+  const script = makeAchReinstatementScript({
+    salutation: $('ar-salutation')?.value,
+    customerName: $('ar-name')?.value,
+    requestDate: $('ar-date')?.value,
+    dbaName: $('ar-dba')?.value
+  });
+
+  const notation = makeAchReinstatementNotation({
+    requestDate: $('ar-date')?.value,
+    supervisorName: $('ar-supervisor')?.value,
+    disclosureRead: $('ar-disclosure-read')?.value || 'Y'
+  });
+
+  if ($('ar-script-text')) {
+    $('ar-script-text').textContent = script || 'Complete Customer Name, Effective / Request Date, and DBA Name on the left to generate the ACH Reinstatement Disclosure.';
+  }
+  if ($('copy-ar-script')) $('copy-ar-script').disabled = !script;
+
+  if ($('ar-notation-output')) $('ar-notation-output').value = notation;
+  if ($('copy-ar-notation')) $('copy-ar-notation').disabled = !notation;
+  if ($('ar-notation-status')) {
+    $('ar-notation-status').textContent = notation
+      ? `Notation ready (${notation.split('\n').length} lines). Verify every value before pasting into EpicLoan.`
+      : 'Enter Supervisor Name on the left to unlock the notation.';
+  }
+
+  const scriptFields = [
+    { el: $('ar-name'), label: 'Customer Name', valid: Boolean($('ar-name')?.value?.trim()) },
+    { el: $('ar-date'), label: "Effective / Request Date (Today's Date)", valid: Boolean(responseDate($('ar-date')?.value)) },
+    { el: $('ar-dba'), label: 'DBA Name', valid: Boolean($('ar-dba')?.value?.trim()) }
+  ];
+  const notationFields = [
+    { el: $('ar-date'), label: "Effective / Request Date (Today's Date)", valid: Boolean(responseDate($('ar-date')?.value)) },
+    { el: $('ar-supervisor'), label: 'Supervisor completed the reinstatement', valid: Boolean($('ar-supervisor')?.value?.trim()) },
+    { el: $('ar-disclosure-read'), label: 'ACH REINSTATMENT DISCLOSURE READ', valid: Boolean($('ar-disclosure-read')?.value) }
+  ];
+
+  const allMissing = syncRequiredFieldHighlights($('ach-reinstatement-view'), [...scriptFields, ...notationFields]);
+  const scriptElSet = new Set(scriptFields.map(f => f.el));
+  const arNoteMissing = allMissing.filter(m => m.el === $('ar-supervisor') || m.el === $('ar-disclosure-read') || m.el === $('ar-date'));
+  renderBlockerBanner($('ar-script-blocker-banner'), allMissing.filter(m => scriptElSet.has(m.el)));
+  renderBlockerBanner($('ar-notation-blocker-banner'), arNoteMissing);
+  renderChatStructuredNotation('ar', notation, arNoteMissing);
+  setChatViewProgress('ach-reinstatement-view', {
+    detailsMissing: allMissing.length,
+    scriptReady: Boolean(script),
+    noteReady: Boolean(notation),
+    stageBtnIds: ['copy-ar-script']
+  });
+
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+
+for (const id of [
+  'ar-salutation', 'ar-name', 'ar-date', 'ar-dba',
+  'ar-supervisor', 'ar-disclosure-read'
+]) {
+  if ($(id)) {
+    $(id).addEventListener('input', updateAchReinstatement);
+    $(id).addEventListener('change', updateAchReinstatement);
+  }
+}
+
+if ($('copy-ar-script')) {
+  $('copy-ar-script').onclick = async () => {
+    const text = $('ar-script-text')?.textContent?.trim();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    markChatStageCopied('copy-ar-script');
+    globalThis.JPUsage?.trackCopy('ach-reinstatement');
+    $('copy-ar-script').textContent = 'Copied!';
+    setTimeout(() => { if ($('copy-ar-script')) $('copy-ar-script').textContent = 'Copy Disclosure'; }, 1600);
+  };
+}
+if ($('copy-ar-notation')) {
+  $('copy-ar-notation').onclick = () => copyNotationOutput('ar-notation-output', 'copy-ar-notation', 'Copy Notation', 'ach-reinstatement');
 }
 
 // ─── Top Up's Script & EpicLoan Notation Controller ──────────────────────────
@@ -5420,12 +6016,14 @@ function syncBrandQuickRefStrips(brand) {
   const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
+  if ($('ar-dba')) $('ar-dba').value = activeBrand;
   if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
   if ($('tp-phone')) $('tp-phone').value = activeBrandPhone;
   if ($('rp-phone')) $('rp-phone').value = activeBrandPhone;
   if ($('pp-dba')) $('pp-dba').value = activeBrand;
   if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
+  if (typeof updateAchReinstatement === 'function' && $('ach-reinstatement-view') && !$('ach-reinstatement-view').hidden) updateAchReinstatement();
   if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
   if (typeof updateTakePayment === 'function' && $('take-payment-view') && !$('take-payment-view').hidden) updateTakePayment();
   if (typeof updateReschedulePayment === 'function' && $('reschedule-payment-view') && !$('reschedule-payment-view').hidden) updateReschedulePayment();
@@ -5844,6 +6442,12 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppAppliedManagedFee: '',
     ppAdjManualState: null,
     prevPpDiffNonZero: false,
+    arSalutation: '',
+    arName: '',
+    arDate: today,
+    arDba: defaultBrand,
+    arSupervisor: '',
+    arDisclosureRead: 'Y',
     chatOutputTabs: {},
     copiedStages: {}
   };
@@ -5899,6 +6503,9 @@ function isChatSlotPopulated(slot) {
     String(slot.rescindName || '').trim() ||
     hasCurrencyDigits(slot.rescindAmount) ||
     String(slot.rescindReason || '').trim() ||
+    slot.activeScript === 'ach-reinstatement' ||
+    String(slot.arName || '').trim() ||
+    String(slot.arSupervisor || '').trim() ||
     slot.activeScript === 'top-up' ||
     hasCurrencyDigits(slot.tuOrigPrincipal) ||
     hasCurrencyDigits(slot.tuTopUpAmount) ||
@@ -5971,13 +6578,18 @@ function formatChatSlotSummary(slot) {
     hasCurrencyDigits(slot.ppPendingAmount) ||
     hasCurrencyDigits(slot.ppPayAmount) ||
     String(slot.ppDebitDate || '').trim() ||
-    String(slot.ppLastFour || '').trim()
+    String(slot.ppLastFour || '').trim() ||
+    slot.activeScript === 'ach-reinstatement' ||
+    String(slot.arName || '').trim() ||
+    String(slot.arSupervisor || '').trim()
   );
   if (!hasDetails && slot.brandTouched) {
     return slot.brand || payoffBrands[0];
   }
   const modeLabel = slot.activeScript === 'pending-pif'
     ? 'Pending + PIF'
+    : slot.activeScript === 'ach-reinstatement'
+      ? 'ACH Reinstatement'
     : slot.activeScript === 'reschedule-payment'
       ? 'Reschedule'
       : slot.activeScript === 'take-payment'
@@ -6098,6 +6710,12 @@ function snapshotActiveChatSlot() {
     rescindFundingReceived: $('rescind-funding-received') ? $('rescind-funding-received').value : (prev.rescindFundingReceived || 'Y'),
     rescindDisclosureRead: $('rescind-disclosure-read') ? $('rescind-disclosure-read').value : (prev.rescindDisclosureRead || 'Y'),
     rescindAuthEmail: $('rescind-auth-email') ? $('rescind-auth-email').value : (prev.rescindAuthEmail || 'Y'),
+    arSalutation: $('ar-salutation') ? $('ar-salutation').value : prev.arSalutation,
+    arName: $('ar-name') ? $('ar-name').value : prev.arName,
+    arDate: $('ar-date') ? $('ar-date').value : prev.arDate,
+    arDba: $('ar-dba') ? $('ar-dba').value : prev.arDba,
+    arSupervisor: $('ar-supervisor') ? $('ar-supervisor').value : prev.arSupervisor,
+    arDisclosureRead: $('ar-disclosure-read') ? $('ar-disclosure-read').value : (prev.arDisclosureRead || 'Y'),
     tuOrigPrincipal: $('tu-orig-principal') ? $('tu-orig-principal').value : prev.tuOrigPrincipal,
     tuTopUpAmount: $('tu-topup-amount') ? $('tu-topup-amount').value : prev.tuTopUpAmount,
     tuTotalNewLoan: $('tu-total-new-loan') ? $('tu-total-new-loan').value : prev.tuTotalNewLoan,
@@ -6271,6 +6889,13 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rescind-disclosure-read')) $('rescind-disclosure-read').value = slot.rescindDisclosureRead || 'Y';
     if ($('rescind-auth-email')) $('rescind-auth-email').value = slot.rescindAuthEmail || 'Y';
 
+    if ($('ar-salutation')) $('ar-salutation').value = slot.arSalutation ?? '';
+    if ($('ar-name')) $('ar-name').value = slot.arName ?? '';
+    if ($('ar-date')) setDateInputValue($('ar-date'), slot.arDate || getUsBusinessToday());
+    if ($('ar-dba')) $('ar-dba').value = slot.arDba || activeBrand;
+    if ($('ar-supervisor')) $('ar-supervisor').value = slot.arSupervisor ?? '';
+    if ($('ar-disclosure-read')) $('ar-disclosure-read').value = slot.arDisclosureRead || 'Y';
+
     tuTotalOverridden = Boolean(slot.tuTotalOverridden);
     if ($('tu-orig-principal')) $('tu-orig-principal').value = slot.tuOrigPrincipal || '$';
     if ($('tu-topup-amount')) $('tu-topup-amount').value = slot.tuTopUpAmount || '$';
@@ -6364,7 +6989,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
       const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
       showSection(targetSection);
     }
-    if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment' || slot.activeScript === 'reschedule-payment') && typeof setChatActiveScript === 'function') {
+    if ((slot.activeScript === 'pending-pif' || slot.activeScript === 'loan-transfers' || slot.activeScript === 'loan-originations' || slot.activeScript === 'rescind' || slot.activeScript === 'ach-reinstatement' || slot.activeScript === 'top-up' || slot.activeScript === 'follow-up' || slot.activeScript === 'skip-payment' || slot.activeScript === 'take-payment' || slot.activeScript === 'reschedule-payment') && typeof setChatActiveScript === 'function') {
       setChatActiveScript(slot.activeScript);
     } else if (typeof responseMode === 'function') {
       responseMode(slot.quotePendingMode ? 'quote-pending' : (slot.payoffMode ? 'pay' : 'quote'));
@@ -6378,6 +7003,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updateLoanTransfer === 'function') updateLoanTransfer();
     if (typeof updateLoanOrigination === 'function') updateLoanOrigination();
     if (typeof updateRescind === 'function') updateRescind();
+    if (typeof updateAchReinstatement === 'function') updateAchReinstatement();
     if (typeof updateTopUp === 'function') updateTopUp();
     if (typeof updateFollowUp === 'function') updateFollowUp();
     if (typeof updateSkipPayment === 'function') updateSkipPayment();
@@ -12640,7 +13266,7 @@ updatePayroll(true);
   }
 
   const CHAT_PAYOFF_PRESENCE_TOOLS = new Set([
-    'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'top-up', 'follow-up', 'skip-payment', 'take-payment', 'reschedule-payment',
+    'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'ach-reinstatement', 'top-up', 'follow-up', 'skip-payment', 'take-payment', 'reschedule-payment',
   ]);
 
   globalThis.JPUsage = {
@@ -16355,6 +16981,12 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       if (Array.isArray(cloudPrefs.chatScriptOrder) && cloudPrefs.chatScriptOrder.length && typeof saveChatScriptOrder === 'function') {
         saveChatScriptOrder(cloudPrefs.chatScriptOrder, { syncCloud: false });
       }
+      if (cloudPrefs.chatScriptHotkeys && typeof cloudPrefs.chatScriptHotkeys === 'object' && typeof saveChatScriptHotkeys === 'function') {
+        saveChatScriptHotkeys(cloudPrefs.chatScriptHotkeys, { syncCloud: false });
+      }
+      if (typeof cloudPrefs.chatDockCompact === 'boolean' && typeof setChatDockCompact === 'function') {
+        setChatDockCompact(cloudPrefs.chatDockCompact, { persist: true, syncCloud: false });
+      }
       globalThis.JPWorkspaceCustomNotes?.hydrateFromCloud?.(cloudPrefs);
       loadSharedNotes({ silent: true });
     },
@@ -16639,6 +17271,41 @@ if (commandList) {
 
 // Global Keyboard Shortcuts
 window.addEventListener('keydown', e => {
+  // Recording custom Chat Desk script hotkey inside Arrange & Hotkeys modal
+  if (recordingHotkeyScriptId && $('chat-script-order-modal') && !$('chat-script-order-modal').hidden) {
+    e.preventDefault();
+    e.stopPropagation?.();
+    const rawKey = String(e.key || '');
+    if (['Alt', 'AltGraph', 'Control', 'Shift', 'Meta', 'OS'].includes(rawKey)) {
+      return;
+    }
+    if (rawKey === 'Escape') {
+      recordingHotkeyScriptId = '';
+      setChatHotkeyStatus('');
+      renderChatScriptOrderList();
+      return;
+    }
+    if ((rawKey === 'Backspace' || rawKey === 'Delete') && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+      const targetId = recordingHotkeyScriptId;
+      recordingHotkeyScriptId = '';
+      const targetItem = CHAT_CANNED_SCRIPTS.find(s => s.id === targetId);
+      clearChatScriptCustomHotkey(targetId);
+      setChatHotkeyStatus(`Reset hotkey for ${targetItem?.shortLabel || targetId} to default slot.`);
+      return;
+    }
+    const combo = formatHotkeyFromEvent(e);
+    if (combo) {
+      const targetId = recordingHotkeyScriptId;
+      recordingHotkeyScriptId = '';
+      const targetItem = CHAT_CANNED_SCRIPTS.find(s => s.id === targetId);
+      setChatScriptCustomHotkey(targetId, combo);
+      setChatHotkeyStatus(`Assigned ${combo} to ${targetItem?.shortLabel || targetId}`);
+      return;
+    }
+    setChatHotkeyStatus('Use Alt+Key, Alt+Shift+Key, Ctrl+Shift+Key, Ctrl+Alt+Key, or F2/F4/F6-F10 (Alt+Q and Ctrl+K reserved).', { isError: true });
+    return;
+  }
+
   // Ctrl+K / Cmd+K opens Command Palette
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
@@ -16646,35 +17313,57 @@ window.addEventListener('keydown', e => {
     else closeCommandPalette();
     return;
   }
-  // Alt+Q toggles Chat Desk Quick-Fill, Alt+1..Alt+0 jumps to ordered Chat Desk script
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-    const keyLower = String(e.key || '').toLowerCase();
-    const inChatScripts = currentSection === 'payoff' || currentSection === 'quote';
-    if (inChatScripts && keyLower === 'q') {
+  const inChatScripts = currentSection === 'payoff' || currentSection === 'quote';
+  // Alt+Q toggles Chat Desk Quick-Fill
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && inChatScripts && String(e.key || '').toLowerCase() === 'q') {
+    e.preventDefault();
+    if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) closeChatQuickFillModal();
+    else openChatQuickFillModal();
+    return;
+  }
+  // Custom per-user Chat Desk hotkeys + default Alt+1..Alt+0 jumps
+  if (inChatScripts) {
+    const activateFromShortcut = targetId => {
       e.preventDefault();
-      if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) closeChatQuickFillModal();
-      else openChatQuickFillModal();
-      return;
-    }
-    const codeMatch = /^Digit([0-9])$/.exec(String(e.code || ''));
-    const digit = codeMatch ? codeMatch[1] : (/^[0-9]$/.test(keyLower) ? keyLower : '');
-    if (inChatScripts && digit !== '') {
-      const idx = digit === '0' ? 9 : Number(digit) - 1;
-      const ordered = getOrderedChatScripts();
-      const targetScript = ordered[idx];
-      if (targetScript) {
-        e.preventDefault();
-        activeChatCannedCat = 'all';
-        if ($('chat-canned-search')) $('chat-canned-search').value = '';
-        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-          document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => {
-            c.classList.toggle('active', c.dataset.chatCat === 'all');
-          });
-        }
-        filterChatCannedScripts({ preserveActive: true });
-        setChatActiveScript(targetScript.id);
-        focusFirstChatScriptInput();
+      activeChatCannedCat = 'all';
+      activeChatScriptGroup = 'all';
+      if ($('chat-canned-search')) $('chat-canned-search').value = '';
+      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.chatCat === 'all');
+        });
+        document.querySelectorAll('#chat-script-group-tabs [data-script-group]').forEach(tab => {
+          const isAll = (tab.dataset?.scriptGroup || tab.getAttribute?.('data-script-group')) === 'all';
+          tab.classList?.toggle?.('active', isAll);
+          tab.setAttribute?.('aria-selected', isAll ? 'true' : 'false');
+        });
+      }
+      filterChatCannedScripts({ preserveActive: true });
+      setChatActiveScript(targetId);
+      focusFirstChatScriptInput();
+    };
+
+    const pressedCombo = formatHotkeyFromEvent(e);
+    if (pressedCombo) {
+      const customOwner = Object.keys(chatScriptHotkeys).find(id => chatScriptHotkeys[id] === pressedCombo);
+      if (customOwner) {
+        activateFromShortcut(customOwner);
         return;
+      }
+    }
+
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const keyLower = String(e.key || '').toLowerCase();
+      const codeMatch = /^Digit([0-9])$/.exec(String(e.code || ''));
+      const digit = codeMatch ? codeMatch[1] : (/^[0-9]$/.test(keyLower) ? keyLower : '');
+      if (digit !== '') {
+        const idx = digit === '0' ? 9 : Number(digit) - 1;
+        const ordered = getOrderedChatScripts();
+        const targetScript = ordered[idx];
+        if (targetScript && !chatScriptHotkeys[targetScript.id]) {
+          activateFromShortcut(targetScript.id);
+          return;
+        }
       }
     }
   }
@@ -16732,6 +17421,7 @@ window.addEventListener('keydown', e => {
       const inFollowUp = $('follow-up-view') && !$('follow-up-view').hidden;
       const inTopUp = $('top-up-view') && !$('top-up-view').hidden;
       const inRescind = $('rescind-view') && !$('rescind-view').hidden;
+      const inAchReinstatement = $('ach-reinstatement-view') && !$('ach-reinstatement-view').hidden;
       const inLoanOrigination = $('loan-origination-view') && !$('loan-origination-view').hidden;
       const inLoanTransfer = $('loan-transfer-view') && !$('loan-transfer-view').hidden;
       const inQuote = $('quote-view') && !$('quote-view').hidden;
@@ -16747,6 +17437,9 @@ window.addEventListener('keydown', e => {
       } else if (inRescind) {
         if (!$('copy-rescind-notation')?.disabled) $('copy-rescind-notation')?.click();
         else if ($('rescind-notation-status')) $('rescind-notation-status').textContent = 'Complete required fields before copying notation.';
+      } else if (inAchReinstatement) {
+        if (!$('copy-ar-notation')?.disabled) $('copy-ar-notation')?.click();
+        else if ($('ar-notation-status')) $('ar-notation-status').textContent = 'Complete required fields before copying notation.';
       } else if (inLoanOrigination) {
         if (!$('copy-lo-notation')?.disabled) $('copy-lo-notation')?.click();
         else if ($('lo-notation-status')) $('lo-notation-status').textContent = 'Complete required fields before copying notation.';
@@ -18070,6 +18763,8 @@ globalThis.JPWorkspaceRouter = {
 restoreRoute();
 restoreChatSlots();
 initHomeExperience();
+filterChatCannedScripts({ preserveActive: true });
+setChatDockCompact(chatDockCompact, { persist: false });
 globalThis.JPAuth?.init?.();
 runWorkspaceBootSequence({ force: false });
 
@@ -18156,6 +18851,14 @@ if (typeof module !== 'undefined' && module.exports) {
     extractNoteBodyWithoutTitle,
     CHAT_CANNED_SCRIPTS,
     setChatActiveScript,
+    setChatDockCompact,
+    renderChatScriptDock,
+    filterChatCannedScripts,
+    saveChatScriptHotkeys,
+    setChatScriptCustomHotkey,
+    clearChatScriptCustomHotkey,
+    formatHotkeyFromEvent,
+    getChatScriptHotkeyLabel,
     setChatOutputTab,
     getChatOutputTab,
     setChatNotationPreviewMode,
@@ -18191,6 +18894,11 @@ if (typeof module !== 'undefined' && module.exports) {
     makeTakePaymentNotation,
     makeReschedulePaymentScript,
     makeReschedulePaymentNotation,
+    makeRescindScript,
+    makeRescindNotation,
+    makeAchReinstatementScript,
+    makeAchReinstatementNotation,
+    updateAchReinstatement,
     makeQuoteWithPending,
     updateTakePayment,
     makePendingPifStage1,

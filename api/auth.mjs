@@ -74,6 +74,24 @@ function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
     }
     base.chatScriptOrder = cleanOrder;
   }
+  if (raw.chatScriptHotkeys && typeof raw.chatScriptHotkeys === 'object' && !Array.isArray(raw.chatScriptHotkeys)) {
+    const VALID_HOTKEY_RE = /^(?:(?:Ctrl\+Alt|Ctrl\+Shift|Alt\+Shift|Alt)\+[A-Z0-9]|F(?:2|4|6|7|8|9|10))$/;
+    const cleanHotkeys = {};
+    const usedCombos = new Set();
+    for (const [rawId, rawCombo] of Object.entries(raw.chatScriptHotkeys).slice(0, 20)) {
+      const scriptId = String(rawId || '').trim();
+      const combo = typeof rawCombo === 'string' ? rawCombo.trim() : '';
+      if (!/^[a-z0-9-]{2,32}$/.test(scriptId)) continue;
+      if (!VALID_HOTKEY_RE.test(combo) || combo === 'Alt+Q') continue;
+      if (usedCombos.has(combo)) continue;
+      usedCombos.add(combo);
+      cleanHotkeys[scriptId] = combo;
+    }
+    base.chatScriptHotkeys = cleanHotkeys;
+  }
+  if (typeof raw.chatDockCompact === 'boolean') {
+    base.chatDockCompact = raw.chatDockCompact;
+  }
   return base;
 }
 const ALLOWED_EVENT_TYPES = new Set(['tool_use', 'note_use', 'desk_visit']);
