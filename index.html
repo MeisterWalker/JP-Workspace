@@ -351,6 +351,18 @@
     </div>
   </header>
 
+  <!-- Live Admin Announcement Banner -->
+  <div id="live-announcement-banner" class="live-announcement-banner" role="status" aria-live="polite" hidden>
+    <div class="live-announcement-inner">
+      <svg class="live-announcement-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+      <div class="live-announcement-copy">
+        <strong id="live-announcement-title">Announcement</strong>
+        <span id="live-announcement-text"></span>
+      </div>
+    </div>
+    <button id="live-announcement-dismiss-btn" class="btn btn-sm btn-ghost live-announcement-dismiss" type="button" aria-label="Dismiss announcement">Dismiss</button>
+  </div>
+
   <!-- Sub-Navigation per Workspace -->
   <nav class="subnav" id="subnav-container" aria-label="Desk Tools Navigation">
     <!-- Phone Desk Subnav: EPIC Notes, Customer FAQs, Scripts, Five9 Worksheet -->
@@ -2519,6 +2531,7 @@
                 <option value="take-payment">Take a Payment - Authorization Script &amp; Notation</option>
                 <option value="reschedule-payment">Reschedule Payment - Script &amp; Notation</option>
               </select>
+              <button id="chat-canned-reorder-btn" class="btn btn-sm btn-ghost chat-reorder-btn" type="button" title="Drag or move scripts to set your personal favorite order &amp; Alt+1..0 hotkeys">Reorder</button>
             </div>
             <div class="chat-canned-search-controls">
               <div class="notes-search-box">
@@ -2568,6 +2581,11 @@
             </div>
           </div>
           <div class="toolbar-action-group">
+            <button id="chat-quickfill-btn" class="btn btn-sm btn-ghost chat-quickfill-cta" type="button" title="Quick-Fill customer details across all Chat Desk scripts (Alt+Q)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-2 10h9l-8 10 2-10H5z"/></svg>
+              <span>Quick-Fill</span>
+            </button>
+            <button id="chat-quickfill-clear-inline" class="btn btn-sm btn-ghost chat-quickfill-clear-btn" type="button" title="Clear Quick-Fill values across Chat Desk" hidden>Clear Quick-Fill</button>
             <button id="chat-paste-epicloan" class="btn btn-sm btn-ghost chat-paste-cta" type="button" title="Paste &amp; parse summary from EpicLoan (Ctrl+V)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
               <span>Paste EpicLoan</span>
@@ -5989,9 +6007,15 @@
         </div>
         <div class="admin-header-actions">
           <span id="admin-last-updated" class="admin-last-updated">Not loaded yet</span>
+          <button id="admin-mobile-companion-btn" class="btn btn-sm btn-ghost" type="button" aria-pressed="false" title="Switch to compact read-only supervisor view for mobile">Mobile View</button>
           <button id="admin-refresh-btn" class="btn btn-sm btn-primary" type="button">Refresh Data</button>
         </div>
       </header>
+
+      <div id="admin-mobile-companion-banner" class="admin-mobile-companion-banner" hidden>
+        <span><strong>Mobile Companion (Read-Only):</strong> Monitoring live team floor &amp; daily stats. Switch to Desktop View to edit invites or settings.</span>
+        <button id="admin-mobile-companion-exit" class="btn btn-sm btn-ghost" type="button">Desktop View</button>
+      </div>
 
       <div class="admin-kpi-grid">
         <article class="admin-kpi-card">
@@ -6024,6 +6048,10 @@
       <div class="admin-subnav" role="tablist" aria-label="Admin sections">
         <button id="admin-tab-analytics" class="admin-subtab active" type="button" role="tab" aria-selected="true" aria-controls="admin-panel-analytics">
           <span>Tool Usage &amp; Statistics</span>
+        </button>
+        <button id="admin-tab-live" class="admin-subtab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-live">
+          <span>Live Floor</span>
+          <span id="admin-tab-live-count" class="admin-tab-count">0</span>
         </button>
         <button id="admin-tab-invites" class="admin-subtab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-invites">
           <span>Invite Codes</span>
@@ -6075,6 +6103,47 @@
               <span class="admin-card-sub">Latest 20 recorded tool actions</span>
             </div>
             <div id="admin-recent-events" class="admin-feed-list"></div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Admin Tab 1B: Supervisor Live Floor & Announcement Banner -->
+      <div id="admin-panel-live" role="tabpanel" aria-labelledby="admin-tab-live" hidden>
+        <div class="admin-stack">
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <div>
+                <h2>Supervisor Live Floor</h2>
+                <span class="admin-card-sub">Real-time team presence, active desk/tool, and idle duration</span>
+              </div>
+              <button id="admin-live-refresh-btn" class="btn btn-sm btn-ghost" type="button">Sync Live</button>
+            </div>
+            <div id="admin-live-summary" class="admin-live-summary"></div>
+            <div id="admin-live-board" class="admin-live-board">
+              <div class="admin-empty-state">Checking active agents on the floor...</div>
+            </div>
+          </article>
+
+          <article id="admin-banner-card" class="admin-card">
+            <div class="admin-card-head">
+              <div>
+                <h2>Broadcast Live Announcement Banner</h2>
+                <span class="admin-card-sub">Push an instant pinned banner across the workspace for every signed-in agent</span>
+              </div>
+              <button id="admin-banner-clear-btn" class="btn btn-sm btn-ghost" type="button" hidden>Clear Active Banner</button>
+            </div>
+            <div id="admin-banner-alert" class="auth-alert" role="alert" hidden></div>
+            <form id="admin-banner-form" class="admin-invite-form">
+              <div class="admin-invite-field">
+                <label for="admin-banner-title">Headline</label>
+                <input id="admin-banner-title" type="text" maxlength="100" required placeholder="e.g. ACH Cutoff Alert">
+              </div>
+              <div class="admin-invite-field" style="flex: 2 1 280px;">
+                <label for="admin-banner-message">Message for Team</label>
+                <input id="admin-banner-message" type="text" maxlength="240" required placeholder="e.g. ACH cutoff moved to 3:00 PM CT today.">
+              </div>
+              <button id="admin-banner-submit-btn" class="btn btn-primary admin-btn-tall" type="submit">Push Live Banner</button>
+            </form>
           </article>
         </div>
       </div>
@@ -6488,6 +6557,13 @@
             <span>PIF Quote Calculator</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Chat Desk</span>
+        </button>
+        <button class="command-item" data-action="open-chat-quickfill" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m13 2-2 10h9l-8 10 2-10H5z"/></svg>
+            <span>Chat Desk Quick-Fill (Customer Details)</span>
+          </div>
+          <kbd class="kbd">Alt+Q</kbd>
         </button>
         <button class="command-item" data-action="open-brands" role="option">
           <div class="command-item-left">
@@ -6988,6 +7064,81 @@
           <button id="share-note-submit-btn" class="btn btn-sm btn-primary" type="submit">Share Now</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Chat Desk Quick-Fill Modal (Chat Desk Scripts Only) -->
+  <div id="chat-quickfill-modal" class="creator-modal-overlay" hidden>
+    <div id="chat-quickfill-backdrop" class="update-popup-backdrop"></div>
+    <div class="creator-modal-dialog chat-quickfill-dialog" role="dialog" aria-modal="true" aria-labelledby="chat-quickfill-title">
+      <div class="creator-modal-head">
+        <div>
+          <p class="creator-kicker" style="margin-bottom: 2px;">Chat Desk Only</p>
+          <h2 id="chat-quickfill-title">Chat Desk Quick-Fill</h2>
+        </div>
+        <button id="chat-quickfill-close" class="creator-modal-close" type="button" aria-label="Close Quick-Fill">&times;</button>
+      </div>
+      <p class="field-hint-text" style="margin: 0 0 12px;">Enter customer details once to push into every Chat Desk script (Pay Off, PIF Quote, Pending + PIF, Take a Payment, Reschedule Payment, Rescind). Does not modify Phone Desk.</p>
+
+      <form id="chat-quickfill-form" class="chat-quickfill-form" novalidate>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="qf-name">Customer Full Name</label>
+            <input id="qf-name" type="text" placeholder="e.g. Jane Doe" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="qf-last4">Account / Card Last 4</label>
+            <input id="qf-last4" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 5160" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="qf-amount">Payment / Payoff Amount ($)</label>
+            <input id="qf-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="qf-pending-amount">Pending Payment Amount ($)</label>
+            <input id="qf-pending-amount" type="text" inputmode="decimal" value="$" placeholder="$0.00 (Optional)" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="qf-pay-date">Payment / Debited Date</label>
+            <input id="qf-pay-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+          </div>
+          <div class="form-group">
+            <label for="qf-auth-date">Authorization Date</label>
+            <input id="qf-auth-date" type="text" data-date-input="true" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY">
+          </div>
+        </div>
+        <div class="creator-modal-actions" style="justify-content: space-between; margin-top: 12px;">
+          <button id="qf-clear-btn" class="btn btn-sm btn-ghost admin-btn-warn" type="button">Clear Quick-Fill</button>
+          <div style="display: flex; gap: 8px;">
+            <button id="qf-cancel-btn" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+            <button id="qf-apply-btn" class="btn btn-sm btn-primary" type="submit">Apply to Chat Desk</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Personal Chat Script Favorites Order Modal -->
+  <div id="chat-script-order-modal" class="creator-modal-overlay" hidden>
+    <div id="chat-script-order-backdrop" class="update-popup-backdrop"></div>
+    <div class="creator-modal-dialog chat-script-order-dialog" role="dialog" aria-modal="true" aria-labelledby="chat-script-order-title">
+      <div class="creator-modal-head">
+        <div>
+          <p class="creator-kicker" style="margin-bottom: 2px;">Personalize Dropdown &amp; Hotkeys</p>
+          <h2 id="chat-script-order-title">Reorder Chat Desk Scripts</h2>
+        </div>
+        <button id="chat-script-order-close" class="creator-modal-close" type="button" aria-label="Close script reorder">&times;</button>
+      </div>
+      <p class="field-hint-text" style="margin: 0 0 10px;">Drag rows or use the arrows to arrange your Active Script dropdown. Slots 1 to 10 also map directly to Alt+1 through Alt+0.</p>
+      <div id="chat-script-order-list" class="chat-script-order-list" role="list"></div>
+      <div class="creator-modal-actions" style="justify-content: space-between; margin-top: 12px;">
+        <button id="chat-script-order-reset" class="btn btn-sm btn-ghost" type="button">Reset Default</button>
+        <button id="chat-script-order-done" class="btn btn-sm btn-primary" type="button">Done</button>
+      </div>
     </div>
   </div>
 

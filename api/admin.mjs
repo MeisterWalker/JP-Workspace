@@ -36,6 +36,7 @@ const ALLOWED_ADMIN_ACTIONS = new Set([
   'admin-reset-trusted-ip',
   'admin-toggle-ip-lock',
   'admin-force-logout',
+  'admin-clear-banner',
   'delete-user',
   'create-update',
   'edit-update',
@@ -895,8 +896,9 @@ export function createAdminHandler({
         if (title.length < 3 || title.length > 140) {
           return sendJson(res, 400, { error: 'Update title must be between 3 and 140 characters.' });
         }
-        if (summary.length < 10 || summary.length > 2000) {
-          return sendJson(res, 400, { error: 'Update summary must be between 10 and 2000 characters.' });
+        const minSummaryLen = category === 'announcement' ? 3 : 10;
+        if (summary.length < minSummaryLen || summary.length > 2000) {
+          return sendJson(res, 400, { error: `Update summary must be between ${minSummaryLen} and 2000 characters.` });
         }
         if (!ALLOWED_UPDATE_CATEGORIES.has(category)) {
           return sendJson(res, 400, { error: 'Invalid update category.' });
@@ -958,6 +960,23 @@ export function createAdminHandler({
         return sendJson(res, 201, {
           update: formatSiteUpdateRow(created, authorMap),
         });
+      }
+
+      if (action === 'admin-clear-banner') {
+        const clearRes = await supabaseRequest(
+          config,
+          '/rest/v1/site_updates?category=eq.announcement&is_pinned=eq.true',
+          {
+            method: 'PATCH',
+            keyType: 'secret',
+            body: { is_pinned: false },
+          },
+          fetchImpl
+        );
+        if (!clearRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to clear live announcement banner.' });
+        }
+        return sendJson(res, 200, { ok: true });
       }
 
       if (action === 'delete-update') {

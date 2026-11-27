@@ -62,6 +62,16 @@ function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
       .filter(id => typeof id === 'string' && /^note-[a-z0-9-]{2,64}$/.test(id))
       .slice(0, 64);
   }
+  if (Array.isArray(raw.chatScriptOrder)) {
+    const cleanOrder = [];
+    for (const id of raw.chatScriptOrder) {
+      if (typeof id === 'string' && /^[a-z0-9-]{2,32}$/.test(id) && !cleanOrder.includes(id)) {
+        cleanOrder.push(id);
+        if (cleanOrder.length >= 20) break;
+      }
+    }
+    base.chatScriptOrder = cleanOrder;
+  }
   return base;
 }
 const ALLOWED_EVENT_TYPES = new Set(['tool_use', 'note_use', 'desk_visit']);
@@ -137,6 +147,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
       try {
         const session = await getSessionContext(req, res, { env, fetchImpl });
         let needsAdminBootstrap = false;
+        let activeAnnouncement = null;
 
         if (!session.authenticated && config.bootstrapAdminEmail) {
           const adminRes = await supabaseRequest(
@@ -148,6 +159,27 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           if (adminRes.ok && Array.isArray(adminRes.data)) {
             needsAdminBootstrap = adminRes.data.length === 0;
           }
+        } else if (session.authenticated) {
+          try {
+            const annRes = await supabaseRequest(
+              config,
+              '/rest/v1/site_updates?category=eq.announcement&is_pinned=eq.true&select=id,title,summary,version_tag,created_at&order=created_at.desc&limit=1',
+              { method: 'GET', keyType: 'secret' },
+              fetchImpl
+            );
+            const row = annRes.ok && Array.isArray(annRes.data) ? annRes.data[0] : null;
+            if (row && row.id) {
+              activeAnnouncement = {
+                id: row.id,
+                title: row.title || '',
+                summary: row.summary || '',
+                versionTag: row.version_tag || '',
+                createdAt: row.created_at || null,
+              };
+            }
+          } catch {
+            activeAnnouncement = null;
+          }
         }
 
         return sendJson(res, 200, {
@@ -156,6 +188,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           needsAdminBootstrap,
           user: session.user,
           reason: session.reason,
+          activeAnnouncement,
         });
       } catch {
         return sendJson(res, 503, {

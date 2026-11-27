@@ -3056,3 +3056,326 @@ test('POST /api/usage action=visit filters bots, hashes real human visitors, and
     globalThis.fetch = origFetch;
   }
 });
+
+test('POST /api/usage encodes idleSec in heartbeat section and normalizeUsageStats decodes numeric idleSec', async () => {
+  const usageMod = await import('../api/usage.mjs');
+  const handler = usageMod.default;
+  const origSbUrl = process.env.SUPABASE_URL;
+  const origSbPub = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const origSbSec = process.env.SUPABASE_SECRET_KEY;
+  const origUpUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origUpTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origFetch = globalThis.fetch;
+
+  let capturedRpc = null;
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test';
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  globalThis.fetch = async (url, init = {}) => {
+    capturedRpc = JSON.parse(init.body || '{}');
+    return makeResponse(200, {
+      configured: true,
+      onlineNow: 2,
+      onlineUsers: [
+        { clientId: 'usr_1111111111111111', name: 'Agent Active', role: 'agent', section: 'payoff__idle_185', tool: 'pay-off' },
+        { clientId: 'usr_2222222222222222', name: 'Admin Fresh', role: 'admin', section: 'notes', tool: 'workspace' },
+      ],
+      totalUses: 5,
+      tools: {
+        'chat-formatter': { online: 0, uses: 1 },
+        'pif-quote': { online: 0, uses: 1 },
+        'pay-off': { online: 1, uses: 2 },
+        'payroll-deposits': { online: 0, uses: 1 },
+      },
+      windowSeconds: 90,
+      updatedAt: Date.now(),
+    });
+  };
+
+  try {
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+      body: {
+        action: 'heartbeat',
+        clientId: 'usr_1111111111111111',
+        tabId: 'tab_aaaaaaaaaaaaaaaa',
+        tool: 'pay-off',
+        userName: 'Agent Active',
+        userRole: 'agent',
+        section: 'payoff',
+        idleSec: 185,
+      },
+    }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(capturedRpc.p_section, 'payoff__idle_185');
+    const json = res.json();
+    assert.equal(json.onlineUsers[0].section, 'payoff');
+    assert.equal(json.onlineUsers[0].idleSec, 185);
+    assert.equal(json.onlineUsers[1].section, 'notes');
+    assert.equal(json.onlineUsers[1].idleSec, 0);
+  } finally {
+    if (origSbUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = origSbUrl;
+    if (origSbPub === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY; else process.env.SUPABASE_PUBLISHABLE_KEY = origSbPub;
+    if (origSbSec === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = origSbSec;
+    if (origUpUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL; else process.env.UPSTASH_REDIS_REST_URL = origUpUrl;
+    if (origUpTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = origUpTok;
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('GET /api/auth returns activeAnnouncement and POST save-workspace-prefs sanitizes chatScriptOrder', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  let patchedPrefs = null;
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-10', email: 'agent10@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-10') && (!init.method || init.method === 'GET')) {
+        return makeResponse(200, [{
+          id: 'agent-10',
+          email: 'agent10@example.com',
+          display_name: 'Agent Ten',
+          role: 'agent',
+          status: 'active',
+          workspace_prefs: { chatScriptOrder: ['take-payment', 'payoff-pif'] },
+        }]);
+      }
+      if (target.includes('/rest/v1/site_updates')) {
+        return makeResponse(200, [{
+          id: 99,
+          title: 'Cutoff Notice',
+          summary: 'ACH cutoff moved to 3 PM today',
+          category: 'announcement',
+          is_pinned: true,
+          created_at: '2026-11-27T12:00:00Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-10') && init.method === 'PATCH') {
+        patchedPrefs = JSON.parse(init.body).workspace_prefs;
+        return makeResponse(200, [{
+          id: 'agent-10',
+          email: 'agent10@example.com',
+          display_name: 'Agent Ten',
+          role: 'agent',
+          status: 'active',
+          workspace_prefs: patchedPrefs,
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const getRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    headers: { cookie: 'jpw_at=valid-agent' },
+  }), getRes);
+  assert.equal(getRes.statusCode, 200);
+  assert.equal(getRes.json().authenticated, true);
+  assert.equal(getRes.json().activeAnnouncement.id, 99);
+  assert.equal(getRes.json().activeAnnouncement.summary, 'ACH cutoff moved to 3 PM today');
+
+  const postRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      action: 'save-workspace-prefs',
+      workspacePrefs: {
+        chatScriptOrder: ['take-payment', 'payoff-pif', 'bad$$id', 'take-payment'],
+      },
+    },
+  }), postRes);
+  assert.equal(postRes.statusCode, 200);
+  assert.deepEqual(patchedPrefs.chatScriptOrder, ['take-payment', 'payoff-pif']);
+});
+
+test('POST /api/admin supports short announcement banner summaries and admin-clear-banner', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  let createdBody = null;
+  let clearPatch = null;
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.admin-1')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'Admin',
+          role: 'admin',
+          status: 'active',
+        }]);
+      }
+      if (target.endsWith('/rest/v1/site_updates') && init.method === 'POST') {
+        createdBody = JSON.parse(init.body);
+        return makeResponse(201, [{
+          id: 501,
+          ...createdBody,
+          created_at: '2026-11-27T12:00:00Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/site_updates?category=eq.announcement&is_pinned=eq.true') && init.method === 'PATCH') {
+        clearPatch = JSON.parse(init.body);
+        return makeResponse(200, [{ id: 501, is_pinned: false }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const createRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: {
+      action: 'create-update',
+      title: 'Cutoff',
+      category: 'announcement',
+      summary: '3 PM today',
+      isPinned: true,
+    },
+  }), createRes);
+  assert.equal(createRes.statusCode, 201);
+  assert.equal(createdBody.category, 'announcement');
+  assert.equal(createdBody.is_pinned, true);
+
+  const clearRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-clear-banner' },
+  }), clearRes);
+  assert.equal(clearRes.statusCode, 200);
+  assert.equal(clearPatch.is_pinned, false);
+});
+
+test('Frontend Live Announcement Banner, Admin Live Floor idle rendering, and Mobile Companion View', () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: id === 'live-announcement-banner' || id === 'admin-mobile-companion-banner' || id === 'admin-banner-clear-btn',
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => (force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      contains: () => false,
+    };
+  };
+
+  [
+    'live-announcement-banner', 'live-announcement-title', 'live-announcement-text', 'live-announcement-dismiss-btn',
+    'admin-banner-clear-btn', 'admin-tab-live-count', 'admin-live-summary', 'admin-live-board',
+    'adminview', 'admin-mobile-companion-btn', 'admin-mobile-companion-banner', 'admin-mobile-companion-exit',
+    'topbar-login-btn', 'topbar-account-wrap', 'auth-checking-shell', 'auth-split-shell',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {};
+  const sessionStored = {};
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    localStorage: {
+      getItem: k => localStored[k] ?? null,
+      setItem: (k, v) => { localStored[k] = String(v); },
+      removeItem: k => { delete localStored[k]; },
+    },
+    sessionStorage: {
+      getItem: k => sessionStored[k] ?? null,
+      setItem: (k, v) => { sessionStored[k] = String(v); },
+      removeItem: k => { delete sessionStored[k]; },
+    },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    fetch: async () => makeResponse(200, {}),
+    module: { exports: {} },
+  };
+  vm.createContext(context);
+  vm.runInContext(authJs, context);
+  const authApi = context.module.exports;
+
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'admin-1', displayName: 'JP Admin', email: 'admin@example.com', role: 'admin' },
+  });
+
+  // Live banner show, dismiss, re-render persistence, and new announcement reveal
+  authApi.renderLiveAnnouncementBanner({ id: 77, title: 'ACH Cutoff', summary: 'Moved to 3 PM today' });
+  assert.equal(els['live-announcement-banner'].hidden, false);
+  assert.equal(els['live-announcement-title'].textContent, 'ACH Cutoff');
+  assert.equal(els['live-announcement-text'].textContent, 'Moved to 3 PM today');
+  assert.equal(els['admin-banner-clear-btn'].hidden, false);
+
+  authApi.dismissLiveAnnouncement();
+  assert.equal(els['live-announcement-banner'].hidden, true);
+  assert.equal(localStored['jp-workspace.dismissed-banner-id.v1'], '77');
+
+  authApi.renderLiveAnnouncementBanner({ id: 77, title: 'ACH Cutoff', summary: 'Moved to 3 PM today' });
+  assert.equal(els['live-announcement-banner'].hidden, true);
+
+  authApi.renderLiveAnnouncementBanner({ id: 78, title: 'System Notice', summary: 'New announcement active' });
+  assert.equal(els['live-announcement-banner'].hidden, false);
+
+  // Live Floor card rendering with inferred desk + idle pill
+  authApi.renderAdminLiveFloor({
+    onlineUsers: [
+      { clientId: 'u1', name: 'Maya Lopez', role: 'agent', section: 'payoff', tool: 'pay-off', idleSec: 15 },
+      { clientId: 'u2', name: 'Ken Reyes', role: 'agent', section: 'notes', tool: 'workspace', idleSec: 245 },
+    ],
+  });
+  assert.equal(els['admin-tab-live-count'].textContent, '2');
+  assert.match(els['admin-live-board'].innerHTML, /Maya Lopez/);
+  assert.match(els['admin-live-board'].innerHTML, /Chat Desk - Chat Desk Scripts/);
+  assert.match(els['admin-live-board'].innerHTML, /Active now/);
+  assert.match(els['admin-live-board'].innerHTML, /Ken Reyes/);
+  assert.match(els['admin-live-board'].innerHTML, /Phone Desk - EPIC Notes/);
+  assert.match(els['admin-live-board'].innerHTML, /Idle 4m/);
+
+  // Mobile Companion View toggle
+  authApi.setAdminMobileCompanion(true);
+  assert.equal(els.adminview.classList.contains('is-mobile-companion'), true);
+  assert.equal(els['admin-mobile-companion-btn'].getAttribute('aria-pressed'), 'true');
+  assert.equal(els['admin-mobile-companion-banner'].hidden, false);
+  authApi.setAdminMobileCompanion(false);
+  assert.equal(els.adminview.classList.contains('is-mobile-companion'), false);
+  assert.equal(els['admin-mobile-companion-banner'].hidden, true);
+});

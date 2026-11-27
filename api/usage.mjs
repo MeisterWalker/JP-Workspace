@@ -18,6 +18,33 @@ const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
 const ID=/^[a-zA-Z0-9_-]{16,80}$/;
 const NOTE_ID=/^note-[a-z0-9-]{2,64}$/;
 const SHORT_KEY=/^[a-z0-9_-]{2,32}$/;
+
+function parseIdleSeconds(val){
+ const n=Number(val);
+ if(!Number.isFinite(n)||n<0)return 0;
+ return Math.min(86400,Math.floor(n));
+}
+
+function normalizeUsageStats(rawStats,deployVersion=''){
+ const stats={...rawStats};
+ if(Array.isArray(stats.noteCounts))stats.noteCounts={};
+ if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
+ stats.onlineUsers=stats.onlineUsers.map(u=>{
+  const item=u&&typeof u==='object'?{...u}:{};
+  const rawSec=String(item.section||item.tool||'workspace');
+  const m=rawSec.match(/^([a-z0-9_-]{2,32})__idle_(\d+)$/);
+  if(m){
+   item.section=m[1];
+   item.idleSec=parseIdleSeconds(m[2]);
+  }else{
+   item.section=rawSec;
+   item.idleSec=parseIdleSeconds(item.idleSec);
+  }
+  return item;
+ });
+ if(deployVersion)stats.deployVersion=deployVersion;
+ return stats;
+}
 const SCRIPT=`
 local action=ARGV[1]
 local browser=ARGV[2]
@@ -119,10 +146,10 @@ async function bodyOf(req){
   const origin=req.headers.origin,host=req.headers.host;
   if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
   let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
-  const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section','engaged','registered'];
+  const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section','idleSec','engaged','registered'];
   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
-  let userName='',userRole='',userAvatar='',section='',engaged=false,registered=false;
-  ({action,clientId,tabId,tool='',eventId='none',noteId='',userName='',userRole='',userAvatar='',section='',engaged=false,registered=false}=body);
+  let userName='',userRole='',userAvatar='',section='',idleSec=0,engaged=false,registered=false;
+  ({action,clientId,tabId,tool='',eventId='none',noteId='',userName='',userRole='',userAvatar='',section='',idleSec=0,engaged=false,registered=false}=body);
   if(action==='visit'){
    if(typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
    const ua=String(req.headers['user-agent']||'').trim();
@@ -165,7 +192,9 @@ async function bodyOf(req){
    cleanName=typeof userName==='string'?userName.trim().slice(0,48):'';
    cleanRole=userRole==='admin'?'admin':userRole==='agent'?'agent':'guest';
    cleanAvatar=typeof userAvatar==='string'&&SHORT_KEY.test(userAvatar)?userAvatar:'';
-   cleanSection=typeof section==='string'&&SHORT_KEY.test(section)?section:tool;
+   const baseSection=typeof section==='string'&&SHORT_KEY.test(section)?section:tool;
+   const safeIdleSec=parseIdleSeconds(idleSec);
+   cleanSection=safeIdleSec>0?`${baseSection}__idle_${safeIdleSec}`:baseSection;
    if(cleanName){
     userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});
    }
@@ -199,11 +228,7 @@ async function bodyOf(req){
     },
    });
    if(sbRes.ok&&sbRes.data&&typeof sbRes.data==='object'&&sbRes.data.configured){
-    const stats={...sbRes.data};
-    if(Array.isArray(stats.noteCounts))stats.noteCounts={};
-    if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
-    if(deployVersion)stats.deployVersion=deployVersion;
-    return send(res,200,stats);
+    return send(res,200,normalizeUsageStats(sbRes.data,deployVersion));
    }
   }catch{
    // Fall through to Upstash Redis if configured
@@ -219,9 +244,6 @@ async function bodyOf(req){
   const response=await fetch(parsed.href.replace(/\/$/,''),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('upstream');const result=await response.json();if(result.error||typeof result.result!=='string')throw Error('upstream');const stats=JSON.parse(result.result);
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
-  if(Array.isArray(stats.noteCounts))stats.noteCounts={};
-  if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
-  if(deployVersion)stats.deployVersion=deployVersion;
-  return send(res,200,stats);
+  return send(res,200,normalizeUsageStats(stats,deployVersion));
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
 }

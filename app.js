@@ -1614,8 +1614,67 @@ const CHAT_CANNED_SCRIPTS = [
   { id: 'take-payment', label: 'Take a Payment - Authorization Script & Notation', category: 'take-payment', keywords: 'take a payment authorization ach debit card bank account ending in managed fee payment disclosure' },
   { id: 'reschedule-payment', label: 'Reschedule Payment - Script & Notation', category: 'reschedule-payment', keywords: 'reschedule payment move due date change payment date authorization bank account debit card next regularly scheduled payment managed fee' }
 ];
-let activeChatCannedCat = 'payoff-pif';
+let activeChatCannedCat = 'all';
 let activeChatScriptId = 'payoff-pif';
+
+const CHAT_SCRIPT_ORDER_STORAGE_KEY = 'jp-workspace.chat-script-order.v1';
+
+function readStoredChatScriptOrder() {
+  try {
+    const raw = globalThis.localStorage?.getItem(CHAT_SCRIPT_ORDER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeChatScriptOrder(orderIds) {
+  const validIds = new Set(CHAT_CANNED_SCRIPTS.map(s => s.id));
+  const seen = new Set();
+  const normalized = [];
+  if (Array.isArray(orderIds)) {
+    for (const rawId of orderIds) {
+      const id = String(rawId || '').trim();
+      if (validIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        normalized.push(id);
+      }
+    }
+  }
+  for (const item of CHAT_CANNED_SCRIPTS) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      normalized.push(item.id);
+    }
+  }
+  return normalized;
+}
+
+let chatScriptOrder = normalizeChatScriptOrder(readStoredChatScriptOrder());
+
+function getOrderedChatScripts() {
+  const byId = new Map(CHAT_CANNED_SCRIPTS.map(item => [item.id, item]));
+  return chatScriptOrder.map(id => byId.get(id)).filter(Boolean);
+}
+
+function saveChatScriptOrder(nextOrder, { syncCloud = true } = {}) {
+  chatScriptOrder = normalizeChatScriptOrder(nextOrder);
+  try {
+    globalThis.localStorage?.setItem(CHAT_SCRIPT_ORDER_STORAGE_KEY, JSON.stringify(chatScriptOrder));
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof filterChatCannedScripts === 'function') {
+    filterChatCannedScripts({ preserveActive: true });
+  }
+  if (typeof renderChatScriptOrderList === 'function') {
+    renderChatScriptOrderList();
+  }
+  if (syncCloud) {
+    globalThis.JPAuth?.saveWorkspacePrefs?.({ chatScriptOrder: [...chatScriptOrder] });
+  }
+  return [...chatScriptOrder];
+}
 
 const CHAT_DUAL_PANES = [
   'quote-view',
@@ -2195,31 +2254,39 @@ function setChatActiveScript(scriptId) {
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
-function filterChatCannedScripts() {
+function filterChatCannedScripts(options = {}) {
+  const preserveActive = Boolean(options && options.preserveActive);
   const q = ($('chat-canned-search')?.value || '').toLowerCase().trim();
   if ($('chat-canned-search-clear')) $('chat-canned-search-clear').hidden = !q;
 
-  const filtered = CHAT_CANNED_SCRIPTS.filter(item => {
+  const filtered = getOrderedChatScripts().filter(item => {
     const catOk = Boolean(q) || activeChatCannedCat === 'all' || item.category === activeChatCannedCat;
     if (!catOk) return false;
     if (!q) return true;
     return item.label.toLowerCase().includes(q) || item.keywords.includes(q);
   });
 
+  const keepCurrent = preserveActive && filtered.some(item => item.id === activeChatScriptId);
+  const selectedId = keepCurrent ? activeChatScriptId : (filtered[0]?.id || '');
+
   const select = $('chat-canned-select');
-  if (select && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+  if (select && typeof select.replaceChildren === 'function' && typeof select.appendChild === 'function') {
     select.replaceChildren();
     filtered.forEach(item => {
-      const opt = document.createElement('option');
-      opt.value = item.id;
-      opt.textContent = item.label;
-      select.appendChild(opt);
+      const opt = (typeof document !== 'undefined' && typeof document.createElement === 'function')
+        ? document.createElement('option')
+        : (typeof Option === 'function' ? new Option(item.label, item.id) : null);
+      if (opt) {
+        opt.value = item.id;
+        opt.textContent = item.label;
+        select.appendChild(opt);
+      }
     });
-    if (filtered.length > 0) select.value = filtered[0].id;
+    if (selectedId) select.value = selectedId;
   }
 
   if ($('chat-canned-empty')) $('chat-canned-empty').hidden = filtered.length > 0;
-  if (filtered.length > 0) {
+  if (filtered.length > 0 && !keepCurrent) {
     if (q) {
       if (filtered[0].id === 'pending-pif' || /\bpending[\s+]*payment\b|\bpending\s*pif\b/i.test(q)) {
         setChatActiveScript('pending-pif');
@@ -2308,6 +2375,341 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   });
 }
+
+// --- PERSONAL SCRIPT ORDER MODAL & KEYBOARD-FIRST FOCUS ---
+let draggedChatScriptId = '';
+
+function moveChatScriptOrder(fromIndex, toIndex) {
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= chatScriptOrder.length || toIndex >= chatScriptOrder.length || fromIndex === toIndex) {
+    return;
+  }
+  const next = [...chatScriptOrder];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  saveChatScriptOrder(next);
+}
+
+function renderChatScriptOrderList() {
+  const listEl = $('chat-script-order-list');
+  if (!listEl || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  const ordered = getOrderedChatScripts();
+  listEl.replaceChildren();
+
+  ordered.forEach((item, idx) => {
+    const hotkeyNum = idx < 9 ? String(idx + 1) : idx === 9 ? '0' : '';
+    const row = document.createElement('div');
+    row.className = 'chat-script-order-row';
+    row.setAttribute('role', 'listitem');
+    row.setAttribute('draggable', 'true');
+    row.dataset.scriptId = item.id;
+
+    const handle = document.createElement('span');
+    handle.className = 'chat-script-order-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.textContent = '::';
+
+    const badge = document.createElement('span');
+    badge.className = 'chat-hotkey-badge';
+    badge.textContent = hotkeyNum ? `Alt+${hotkeyNum}` : `#${idx + 1}`;
+
+    const label = document.createElement('span');
+    label.className = 'chat-script-order-label';
+    label.textContent = item.label;
+
+    const moves = document.createElement('span');
+    moves.className = 'chat-script-order-moves';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'chat-order-move-btn';
+    upBtn.textContent = 'Up';
+    upBtn.setAttribute('aria-label', `Move ${item.label} up`);
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', () => moveChatScriptOrder(idx, idx - 1));
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'chat-order-move-btn';
+    downBtn.textContent = 'Dn';
+    downBtn.setAttribute('aria-label', `Move ${item.label} down`);
+    downBtn.disabled = idx === ordered.length - 1;
+    downBtn.addEventListener('click', () => moveChatScriptOrder(idx, idx + 1));
+
+    moves.appendChild(upBtn);
+    moves.appendChild(downBtn);
+
+    row.appendChild(handle);
+    row.appendChild(badge);
+    row.appendChild(label);
+    row.appendChild(moves);
+
+    row.addEventListener('dragstart', e => {
+      draggedChatScriptId = item.id;
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', item.id);
+      }
+    });
+    row.addEventListener('dragend', () => {
+      draggedChatScriptId = '';
+      row.classList.remove('is-dragging');
+      listEl.querySelectorAll('.chat-script-order-row.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
+    });
+    row.addEventListener('dragover', e => {
+      e.preventDefault();
+      if (draggedChatScriptId && draggedChatScriptId !== item.id) {
+        row.classList.add('is-drag-over');
+      }
+    });
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('is-drag-over');
+    });
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      row.classList.remove('is-drag-over');
+      const sourceId = draggedChatScriptId || e.dataTransfer?.getData?.('text/plain') || '';
+      const fromIdx = chatScriptOrder.indexOf(sourceId);
+      const toIdx = chatScriptOrder.indexOf(item.id);
+      if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+        moveChatScriptOrder(fromIdx, toIdx);
+      }
+    });
+
+    listEl.appendChild(row);
+  });
+}
+
+function openChatScriptOrderModal() {
+  const modal = $('chat-script-order-modal');
+  if (!modal) return;
+  renderChatScriptOrderList();
+  modal.hidden = false;
+  $('chat-script-order-close')?.focus?.();
+}
+
+function closeChatScriptOrderModal() {
+  const modal = $('chat-script-order-modal');
+  if (modal) modal.hidden = true;
+}
+
+if ($('chat-canned-reorder-btn')) {
+  $('chat-canned-reorder-btn').addEventListener('click', openChatScriptOrderModal);
+}
+if ($('chat-script-order-close')) {
+  $('chat-script-order-close').addEventListener('click', closeChatScriptOrderModal);
+}
+if ($('chat-script-order-done')) {
+  $('chat-script-order-done').addEventListener('click', closeChatScriptOrderModal);
+}
+if ($('chat-script-order-backdrop')) {
+  $('chat-script-order-backdrop').addEventListener('click', closeChatScriptOrderModal);
+}
+if ($('chat-script-order-reset')) {
+  $('chat-script-order-reset').addEventListener('click', () => {
+    saveChatScriptOrder(CHAT_CANNED_SCRIPTS.map(s => s.id));
+  });
+}
+
+function focusFirstChatScriptInput() {
+  if (typeof document === 'undefined') return false;
+  const pane = $(getActiveChatPaneId());
+  if (!pane) return false;
+  const firstField = pane.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+  if (firstField && typeof firstField.focus === 'function') {
+    firstField.focus();
+    return true;
+  }
+  return false;
+}
+
+// --- CHAT DESK QUICK-FILL (CHAT DESK SCRIPTS ONLY + 1-CLICK CLEAR) ---
+const CHAT_QF_NAME_IDS = ['pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name'];
+const CHAT_QF_LAST4_IDS = ['pay-lastfour', 'pp-lastfour', 'tp-last4', 'rp-last4'];
+const CHAT_QF_AMOUNT_IDS = ['pay-amount', 'quote-amount', 'pp-pif-amount', 'tp-amount', 'rp-amount', 'rescind-amount'];
+const CHAT_QF_PENDING_AMOUNT_IDS = ['pp-pending-amount', 'quote-pending-amount'];
+const CHAT_QF_PAY_DATE_IDS = ['pay-date', 'pp-debit-date', 'tp-payment-date', 'rp-new-date', 'rescind-debit-date', 'quote-date'];
+const CHAT_QF_AUTH_DATE_IDS = ['pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date'];
+
+let activeChatQuickFillState = null;
+
+function setChatQuickFillFieldValue(id, value, { isDate = false } = {}) {
+  const node = $(id);
+  if (!node) return;
+  if (isDate && typeof setDateInputValue === 'function') {
+    setDateInputValue(node, value, { preserveRaw: true });
+  } else {
+    node.value = value;
+  }
+  try {
+    if (typeof Event === 'function' && typeof node.dispatchEvent === 'function') {
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  } catch {
+    // Ignore mock DOM dispatch limitations
+  }
+}
+
+function normalizeQuickFillCurrency(raw) {
+  const cleaned = String(raw ?? '').replace(/[^0-9.]/g, '').trim();
+  return cleaned ? `$${cleaned}` : '';
+}
+
+function syncChatQuickFillUi() {
+  const hasAny = Boolean(
+    activeChatQuickFillState && (
+      activeChatQuickFillState.name ||
+      activeChatQuickFillState.last4 ||
+      activeChatQuickFillState.amount ||
+      activeChatQuickFillState.pendingAmount ||
+      activeChatQuickFillState.payDate ||
+      activeChatQuickFillState.authDate
+    )
+  );
+  const triggerBtn = $('chat-quickfill-btn');
+  if (triggerBtn) triggerBtn.classList?.toggle?.('is-populated', hasAny);
+  const clearInline = $('chat-quickfill-clear-inline');
+  if (clearInline) clearInline.hidden = !hasAny;
+}
+
+function runChatQuickFillUpdaters() {
+  if (typeof updateResponses === 'function') updateResponses();
+  if (typeof updatePendingPif === 'function') updatePendingPif();
+  if (typeof updateTakePayment === 'function') updateTakePayment();
+  if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
+  if (typeof updateRescind === 'function') updateRescind();
+  if (typeof saveActiveChatSlot === 'function') saveActiveChatSlot();
+}
+
+function openChatQuickFillModal() {
+  const modal = $('chat-quickfill-modal');
+  if (!modal) return;
+  if (activeChatQuickFillState) {
+    if ($('qf-name') && !$('qf-name').value) $('qf-name').value = activeChatQuickFillState.name || '';
+    if ($('qf-last4') && !$('qf-last4').value) $('qf-last4').value = activeChatQuickFillState.last4 || '';
+    if ($('qf-amount') && (!$('qf-amount').value || $('qf-amount').value === '$')) {
+      $('qf-amount').value = activeChatQuickFillState.amount || '$';
+    }
+    if ($('qf-pending-amount') && (!$('qf-pending-amount').value || $('qf-pending-amount').value === '$')) {
+      $('qf-pending-amount').value = activeChatQuickFillState.pendingAmount || '$';
+    }
+    if ($('qf-pay-date') && !$('qf-pay-date').value) $('qf-pay-date').value = activeChatQuickFillState.payDate || '';
+    if ($('qf-auth-date') && !$('qf-auth-date').value) $('qf-auth-date').value = activeChatQuickFillState.authDate || '';
+  }
+  modal.hidden = false;
+  $('qf-name')?.focus?.();
+}
+
+function closeChatQuickFillModal() {
+  const modal = $('chat-quickfill-modal');
+  if (modal) modal.hidden = true;
+}
+
+function applyChatQuickFill(explicitValues = null) {
+  const src = explicitValues && typeof explicitValues === 'object' ? explicitValues : {
+    name: $('qf-name')?.value || '',
+    last4: $('qf-last4')?.value || '',
+    amount: $('qf-amount')?.value || '',
+    pendingAmount: $('qf-pending-amount')?.value || '',
+    payDate: $('qf-pay-date')?.value || '',
+    authDate: $('qf-auth-date')?.value || '',
+  };
+
+  const name = String(src.name || '').trim();
+  const last4 = String(src.last4 || '').replace(/\D/g, '').slice(0, 4);
+  const amount = normalizeQuickFillCurrency(src.amount);
+  const pendingAmount = normalizeQuickFillCurrency(src.pendingAmount);
+  const payDate = String(src.payDate || '').trim();
+  const authDate = String(src.authDate || '').trim();
+
+  if (explicitValues) {
+    if ($('qf-name')) $('qf-name').value = name;
+    if ($('qf-last4')) $('qf-last4').value = last4;
+    if ($('qf-amount')) $('qf-amount').value = amount || '$';
+    if ($('qf-pending-amount')) $('qf-pending-amount').value = pendingAmount || '$';
+    if ($('qf-pay-date')) $('qf-pay-date').value = payDate;
+    if ($('qf-auth-date')) $('qf-auth-date').value = authDate;
+  }
+
+  if (name) {
+    for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, name);
+  }
+  if (last4) {
+    for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, last4);
+  }
+  if (amount) {
+    for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, amount);
+  }
+  if (pendingAmount) {
+    for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, pendingAmount);
+    if ($('quote-pending')) $('quote-pending').value = 'Y';
+  }
+  if (payDate) {
+    manualPayDateSelected = true;
+    for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, payDate, { isDate: true });
+  }
+  if (authDate) {
+    for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, authDate, { isDate: true });
+  }
+
+  activeChatQuickFillState = { name, last4, amount, pendingAmount, payDate, authDate };
+  syncChatQuickFillUi();
+  runChatQuickFillUpdaters();
+  closeChatQuickFillModal();
+  return activeChatQuickFillState;
+}
+
+function clearChatQuickFill() {
+  if ($('qf-name')) $('qf-name').value = '';
+  if ($('qf-last4')) $('qf-last4').value = '';
+  if ($('qf-amount')) $('qf-amount').value = '$';
+  if ($('qf-pending-amount')) $('qf-pending-amount').value = '$';
+  if ($('qf-pay-date')) $('qf-pay-date').value = '';
+  if ($('qf-auth-date')) $('qf-auth-date').value = '';
+
+  for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, '');
+  for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, '');
+  for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
+  for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
+  for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
+  for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
+  if ($('quote-pending')) $('quote-pending').value = 'NA';
+  manualPayDateSelected = false;
+
+  activeChatQuickFillState = null;
+  syncChatQuickFillUi();
+  runChatQuickFillUpdaters();
+}
+
+if ($('chat-quickfill-btn')) {
+  $('chat-quickfill-btn').addEventListener('click', openChatQuickFillModal);
+}
+if ($('chat-quickfill-clear-inline')) {
+  $('chat-quickfill-clear-inline').addEventListener('click', clearChatQuickFill);
+}
+if ($('chat-quickfill-close')) {
+  $('chat-quickfill-close').addEventListener('click', closeChatQuickFillModal);
+}
+if ($('qf-cancel-btn')) {
+  $('qf-cancel-btn').addEventListener('click', closeChatQuickFillModal);
+}
+if ($('chat-quickfill-backdrop')) {
+  $('chat-quickfill-backdrop').addEventListener('click', closeChatQuickFillModal);
+}
+if ($('qf-clear-btn')) {
+  $('qf-clear-btn').addEventListener('click', () => {
+    clearChatQuickFill();
+    $('qf-name')?.focus?.();
+  });
+}
+if ($('chat-quickfill-form')) {
+  $('chat-quickfill-form').addEventListener('submit', e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    applyChatQuickFill();
+  });
+}
+
+filterChatCannedScripts({ preserveActive: true });
 
 for (const id of ['quote-amount', 'quote-date', 'quote-pending-amount', 'quote-pending-date', 'quote-decision', 'quote-pending', 'pay-name', 'pay-amount', 'pay-date', 'pay-authdate', 'pay-lastfour']) {
   if ($(id)) {
@@ -11902,6 +12304,22 @@ updatePayroll(true);
   const tools = ['chat-formatter', 'pif-quote', 'pay-off', 'payroll-deposits'];
   let currentTool = null, busy = false, snapshot = null, queue = [], stopped = false, again = false;
   let initialDeployVersion = null, reloadScheduled = false;
+  let lastUserActivityAt = Date.now();
+  function recordUserActivity() {
+    const now = Date.now();
+    if (now - lastUserActivityAt > 1000) lastUserActivityAt = now;
+  }
+  function formatPresenceIdleLabel(idleSec) {
+    const sec = Math.max(0, Math.round(Number(idleSec) || 0));
+    if (sec < 90) return 'Active';
+    if (sec < 3600) return `Idle ${Math.floor(sec / 60)}m`;
+    return `Idle ${Math.floor(sec / 3600)}h`;
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    for (const evt of ['pointerdown', 'keydown', 'input', 'click', 'scroll']) {
+      window.addEventListener(evt, recordUserActivity, { passive: true });
+    }
+  }
   const seen = new Map();
   const uuid = () => globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
   let clientId; const tabId = uuid();
@@ -12001,6 +12419,9 @@ updatePayroll(true);
       const secKey = String(u.section || u.tool || 'workspace');
       const activityLabel = escapeHtml(PRESENCE_SECTION_LABELS[secKey] || PRESENCE_SECTION_LABELS[u.tool] || 'Active Workspace');
       const meBadge = isMe ? '<span class="online-user-you-tag">You</span>' : '';
+      const idleSec = isMe ? Math.max(0, Math.floor((Date.now() - lastUserActivityAt) / 1000)) : Math.max(0, Number(u.idleSec || 0));
+      const idleClass = idleSec >= 90 ? 'is-idle' : '';
+      const idleBadge = `<span class="online-user-idle-tag ${idleClass}">${escapeHtml(formatPresenceIdleLabel(idleSec))}</span>`;
       return `<div class="online-user-row" role="listitem">
         ${avatarHtml}
         <div class="online-user-info">
@@ -12008,6 +12429,7 @@ updatePayroll(true);
             <span class="online-user-name">${displayName}</span>
             ${meBadge}
             <span class="online-user-role ${roleClass}">${roleLabel}</span>
+            ${idleBadge}
           </div>
           <span class="online-user-location"><span class="online-user-live-dot" aria-hidden="true"></span>${activityLabel}</span>
         </div>
@@ -12056,6 +12478,7 @@ updatePayroll(true);
     if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
     renderOnlineUsersInto($('online-users-list'), data.onlineUsers);
     renderOnlineUsersInto($('usage-online-users-list'), data.onlineUsers);
+    globalThis.JPAuth?.onPresenceSnapshot?.(data);
     if (data && data.noteCounts && typeof applyTeamNoteCounts === 'function') {
       applyTeamNoteCounts(data.noteCounts);
     }
@@ -12122,6 +12545,7 @@ updatePayroll(true);
         ? currentSection
         : (tool || 'workspace');
       base.section = activeSec;
+      base.idleSec = Math.max(0, Math.floor((Date.now() - lastUserActivityAt) / 1000));
     }
     return base;
   }
@@ -12224,6 +12648,9 @@ updatePayroll(true);
     },
     refresh() {
       if (available) tick();
+    },
+    getSnapshot() {
+      return snapshot;
     },
     recordHumanVisit() {
       if (!available || typeof fetch !== 'function') return;
@@ -15804,6 +16231,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         renderNotesSmartStrips();
         renderWsMiniPersonalChips();
       }
+      if (Array.isArray(cloudPrefs.chatScriptOrder) && cloudPrefs.chatScriptOrder.length && typeof saveChatScriptOrder === 'function') {
+        saveChatScriptOrder(cloudPrefs.chatScriptOrder, { syncCloud: false });
+      }
       globalThis.JPWorkspaceCustomNotes?.hydrateFromCloud?.(cloudPrefs);
       loadSharedNotes({ silent: true });
     },
@@ -16068,6 +16498,7 @@ function executeCommand(action) {
     case 'open-formatter': routeTo('chat', 'formatter'); break;
     case 'open-payoff': routeTo('chat', 'payoff'); break;
     case 'open-quote': routeTo('chat', 'quote'); break;
+    case 'open-chat-quickfill': routeTo('chat', 'payoff'); openChatQuickFillModal(); break;
     case 'open-brands': routeTo('phone', 'brands'); break;
     case 'open-payroll': routeTo('phone', 'payroll'); break;
     case 'toggle-theme': $('theme-toggle')?.click(); break;
@@ -16093,8 +16524,50 @@ window.addEventListener('keydown', e => {
     else closeCommandPalette();
     return;
   }
+  // Alt+Q toggles Chat Desk Quick-Fill, Alt+1..Alt+0 jumps to ordered Chat Desk script
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const keyLower = String(e.key || '').toLowerCase();
+    const inChatScripts = currentSection === 'payoff' || currentSection === 'quote';
+    if (inChatScripts && keyLower === 'q') {
+      e.preventDefault();
+      if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) closeChatQuickFillModal();
+      else openChatQuickFillModal();
+      return;
+    }
+    const codeMatch = /^Digit([0-9])$/.exec(String(e.code || ''));
+    const digit = codeMatch ? codeMatch[1] : (/^[0-9]$/.test(keyLower) ? keyLower : '');
+    if (inChatScripts && digit !== '') {
+      const idx = digit === '0' ? 9 : Number(digit) - 1;
+      const ordered = getOrderedChatScripts();
+      const targetScript = ordered[idx];
+      if (targetScript) {
+        e.preventDefault();
+        activeChatCannedCat = 'all';
+        if ($('chat-canned-search')) $('chat-canned-search').value = '';
+        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+          document.querySelectorAll('#chat-canned-cats .notes-cat-chip').forEach(c => {
+            c.classList.toggle('active', c.dataset.chatCat === 'all');
+          });
+        }
+        filterChatCannedScripts({ preserveActive: true });
+        setChatActiveScript(targetScript.id);
+        focusFirstChatScriptInput();
+        return;
+      }
+    }
+  }
   // Escape closes overlays only (does NOT wipe user data)
   if (e.key === 'Escape') {
+    if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) {
+      e.preventDefault();
+      closeChatQuickFillModal();
+      return;
+    }
+    if ($('chat-script-order-modal') && !$('chat-script-order-modal').hidden) {
+      e.preventDefault();
+      closeChatScriptOrderModal();
+      return;
+    }
     if ($('workspace-sidebar')?.classList?.contains('is-mobile-open')) {
       e.preventDefault();
       closeMobileSidebar();
@@ -17659,6 +18132,12 @@ if (typeof module !== 'undefined' && module.exports) {
     getTopPopularNoteIds,
     renderNotesSmartStrips,
     renderWsMiniPersonalChips,
+    getOrderedChatScripts,
+    saveChatScriptOrder,
+    applyChatQuickFill,
+    clearChatQuickFill,
+    openChatQuickFillModal,
+    closeChatQuickFillModal,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

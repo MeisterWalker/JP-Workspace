@@ -18,6 +18,8 @@
   const DESK_CHOICE_SESSION_KEY = 'jp-workspace.desk-chosen.v1';
   const PHONE_TOUR_DISMISS_STORAGE_KEY = 'jp-workspace.phone-tour-dismissed.v1';
   const UPDATES_SEEN_STORAGE_KEY = 'jp-workspace.updates-seen.v1';
+  const BANNER_DISMISSED_STORAGE_KEY = 'jp-workspace.dismissed-banner-id.v1';
+  const ADMIN_MOBILE_COMPANION_STORAGE_KEY = 'jp-workspace.admin-mobile-companion.v1';
   const UPDATE_CATEGORY_LABELS = Object.freeze({
     feature: 'Feature',
     improvement: 'Improvement',
@@ -319,6 +321,14 @@
     }
   }
 
+  function readAdminMobileCompanionPref() {
+    try {
+      return globalThis.sessionStorage?.getItem(ADMIN_MOBILE_COMPANION_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
   const state = {
     configured: false,
     authenticated: false,
@@ -338,6 +348,9 @@
     updatesLoaded: false,
     updatesLoading: false,
     updateFilter: 'all',
+    activeAnnouncement: null,
+    adminMobileCompanion: readAdminMobileCompanionPref(),
+    adminLivePollTimer: null,
     testimonials: [],
     testimonialsStats: { total: 0, averageRating: 0, topFeature: '' },
     testimonialsHasSubmitted: false,
@@ -535,6 +548,9 @@
       if (!data.authenticated || !data.user) {
         state.authenticated = false;
         state.user = null;
+        state.activeAnnouncement = null;
+        renderLiveAnnouncementBanner(null);
+        stopAdminLiveFloorPoll();
         clearAuthHint();
         stopLiveAccessSync();
         syncLockAndTopbarUI();
@@ -550,6 +566,13 @@
       }
       state.user = { ...state.user, ...data.user };
       saveAuthHint(state.user);
+      if (Object.prototype.hasOwnProperty.call(data, 'activeAnnouncement')) {
+        renderLiveAnnouncementBanner(data.activeAnnouncement || null);
+      }
+      const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+      if (activeSection === 'admin' && state.user?.role === 'admin') {
+        renderAdminLiveFloor();
+      }
       return enforceActiveDeskTimeoutOnCurrentView({ openModal: true });
     } catch {
       return false;
@@ -1091,6 +1114,12 @@
 
     if (section === 'admin') {
       loadAdminDashboard();
+      renderAdminLiveFloor();
+      setAdminMobileCompanion(state.adminMobileCompanion, { persist: false });
+      startAdminLiveFloorPoll();
+      globalThis.JPUsage?.refresh?.();
+    } else {
+      stopAdminLiveFloorPoll();
     }
 
     if (
@@ -1357,6 +1386,7 @@
       state.authenticated = Boolean(data.authenticated && data.user);
       state.needsAdminBootstrap = Boolean(data.needsAdminBootstrap);
       state.user = data.user || null;
+      state.activeAnnouncement = state.authenticated ? (data.activeAnnouncement || null) : null;
       state.sessionResolved = true;
       if (state.authenticated && state.user) {
         saveAuthHint(state.user);
@@ -1373,6 +1403,7 @@
 
     syncLockAndTopbarUI();
     syncAuthViewShell();
+    renderLiveAnnouncementBanner(state.authenticated ? state.activeAnnouncement : null);
     globalThis.JPGrammarStudio?.syncAuthLock?.();
     globalThis.JPUsage?.refresh?.();
 
@@ -1607,11 +1638,14 @@
       // Clear local state regardless
     }
 
+    stopAdminLiveFloorPoll();
     state.authenticated = false;
     state.user = null;
     state.adminData = null;
     state.updates = [];
     state.updatesLoaded = false;
+    state.activeAnnouncement = null;
+    renderLiveAnnouncementBanner(null);
     clearAuthHint();
     clearPendingRoute();
     syncUpdatesUnreadDot();
@@ -1914,6 +1948,7 @@
       state.updates = data.updates;
       state.updatesLoaded = true;
       syncUpdatesUnreadDot();
+      renderLiveAnnouncementBanner(findPinnedAnnouncement(state.updates));
       const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
       if (!silent || activeSection === 'updates') {
         renderUpdatesFeed();
@@ -2243,16 +2278,364 @@
     }
   }
 
+  function getDismissedBannerId() {
+    try {
+      return globalThis.localStorage?.getItem(BANNER_DISMISSED_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function dismissLiveAnnouncement() {
+    const id = state.activeAnnouncement?.id ? String(state.activeAnnouncement.id) : '';
+    try {
+      if (id) {
+        globalThis.localStorage?.setItem(BANNER_DISMISSED_STORAGE_KEY, id);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const banner = el('live-announcement-banner');
+    if (banner) banner.hidden = true;
+  }
+
+  function findPinnedAnnouncement(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    const pinned = list.filter(
+      u => u && String(u.category || '').toLowerCase() === 'announcement' && Boolean(u.isPinned),
+    );
+    if (!pinned.length) return null;
+    pinned.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+    return pinned[0] || null;
+  }
+
+  function renderLiveAnnouncementBanner(announcement) {
+    state.activeAnnouncement = announcement && announcement.summary ? announcement : null;
+    const clearBtn = el('admin-banner-clear-btn');
+    if (clearBtn) {
+      clearBtn.hidden = !state.activeAnnouncement;
+    }
+
+    const banner = el('live-announcement-banner');
+    if (!banner) return;
+    if (!isAuthenticated() || !state.activeAnnouncement) {
+      banner.hidden = true;
+      if (banner.dataset) delete banner.dataset.bannerId;
+      if (el('live-announcement-title')) el('live-announcement-title').textContent = '';
+      if (el('live-announcement-text')) el('live-announcement-text').textContent = '';
+      return;
+    }
+
+    const bannerId = state.activeAnnouncement.id ? String(state.activeAnnouncement.id) : '';
+    const dismissedId = getDismissedBannerId();
+    if (bannerId && dismissedId && bannerId === dismissedId) {
+      banner.hidden = true;
+      return;
+    }
+
+    if (el('live-announcement-title')) {
+      el('live-announcement-title').textContent = String(state.activeAnnouncement.title || 'Live Announcement');
+    }
+    if (el('live-announcement-text')) {
+      el('live-announcement-text').textContent = String(state.activeAnnouncement.summary || '');
+    }
+    if (banner.dataset) {
+      banner.dataset.bannerId = bannerId;
+    }
+    banner.hidden = false;
+  }
+
+  function setBannerAdminAlert(msg = '', tone = 'error') {
+    const alertEl = el('admin-banner-alert');
+    if (!alertEl) return;
+    if (!msg) {
+      alertEl.hidden = true;
+      alertEl.textContent = '';
+      alertEl.classList.remove('is-success');
+      return;
+    }
+    alertEl.hidden = false;
+    alertEl.textContent = msg;
+    alertEl.classList.toggle('is-success', tone === 'success');
+  }
+
+  function formatIdleDuration(idleSec) {
+    const sec = Math.max(0, Math.round(Number(idleSec) || 0));
+    if (sec < 90) return 'Active now';
+    if (sec < 3600) return `Idle ${Math.floor(sec / 60)}m`;
+    return `Idle ${Math.floor(sec / 3600)}h`;
+  }
+
+  const FLOOR_SECTION_LABELS = Object.freeze({
+    payoff: 'Chat Desk Scripts',
+    formatter: 'Five9 Chat Formatter',
+    quote: 'PIF Quote',
+    notes: 'EPIC Notes',
+    faqs: 'Customer FAQs',
+    scripts: 'Quick-Read Scripts',
+    'custom-notes': 'Custom Notes',
+    worksheet: 'Five9 Worksheet',
+    payroll: 'Payroll Deposit Finder',
+    brands: 'Brand Directory',
+    bank: 'Bank Lookup',
+    'bank-directory': 'Bank Directory',
+    phonetics: 'Military Phonetics',
+    grammar: 'Grammar Checker',
+    admin: 'Admin Center',
+    updates: 'Updates',
+    home: 'Overview',
+    about: 'About JP',
+    testimonials: 'Testimonials',
+  });
+
+  function inferDeskFromSection(sec) {
+    const key = String(sec || '').trim().toLowerCase();
+    if (['chat-formatter', 'pif-quote', 'pay-off', 'formatter', 'payoff', 'quote'].includes(key)) return 'chat';
+    if (['notes', 'faqs', 'scripts', 'worksheet', 'payroll', 'payroll-deposits', 'custom-notes'].includes(key)) return 'phone';
+    if (['bank', 'bank-directory', 'brands', 'phonetics', 'grammar'].includes(key)) return 'bank';
+    return 'overview';
+  }
+
+  function getFloorSectionLabel(sec) {
+    const key = String(sec || '').trim().toLowerCase();
+    if (!key) return 'Workspace';
+    return FLOOR_SECTION_LABELS[key] || getToolLabel(key);
+  }
+
+  function renderAdminLiveFloor(snapshotOverride = null) {
+    const snapshot = snapshotOverride || globalThis.JPUsage?.getSnapshot?.() || null;
+    const users = Array.isArray(snapshot?.onlineUsers) ? snapshot.onlineUsers : [];
+
+    const tabCount = el('admin-tab-live-count');
+    if (tabCount) tabCount.textContent = String(users.length);
+
+    const summaryEl = el('admin-live-summary');
+    const boardEl = el('admin-live-board');
+    if (!summaryEl || !boardEl) return;
+
+    const clearBtn = el('admin-banner-clear-btn');
+    if (clearBtn) {
+      clearBtn.hidden = !state.activeAnnouncement;
+    }
+
+    let activeCount = 0;
+    let idleCount = 0;
+    let chatCount = 0;
+    let phoneCount = 0;
+    let refCount = 0;
+
+    for (const u of users) {
+      const idle = Math.max(0, Number(u?.idleSec || 0));
+      if (idle < 90) activeCount += 1;
+      else idleCount += 1;
+
+      const desk = String(u?.desk || inferDeskFromSection(u?.section || u?.tool));
+      if (desk === 'chat') chatCount += 1;
+      else if (desk === 'phone') phoneCount += 1;
+      else refCount += 1;
+    }
+
+    summaryEl.innerHTML = `
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Online Now</span><strong class="admin-live-stat-val">${users.length}</strong></div>
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Active (&lt;90s)</span><strong class="admin-live-stat-val is-ok">${activeCount}</strong></div>
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Idle (90s+)</span><strong class="admin-live-stat-val">${idleCount}</strong></div>
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Chat Desk</span><strong class="admin-live-stat-val">${chatCount}</strong></div>
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Phone Desk</span><strong class="admin-live-stat-val">${phoneCount}</strong></div>
+      <div class="admin-live-stat"><span class="admin-live-stat-label">Reference / Other</span><strong class="admin-live-stat-val">${refCount}</strong></div>
+    `;
+
+    if (!users.length) {
+      boardEl.innerHTML = '<div class="admin-empty-state">No signed-in team members active right now.</div>';
+      return;
+    }
+
+    boardEl.innerHTML = users.map(u => {
+      const displayName = String(u?.displayName || u?.name || 'Workspace Agent');
+      const role = u?.role === 'admin' ? 'Admin' : 'Agent';
+      const desk = String(u?.desk || inferDeskFromSection(u?.section || u?.tool));
+      const deskLabel = getDeskLabel(desk);
+      const sectionLabel = getFloorSectionLabel(u?.section || u?.tool);
+      const noteLabel = u?.noteId ? getNoteTitle(u.noteId) : '';
+      const idleSec = Math.max(0, Number(u?.idleSec || 0));
+      const idleLabel = formatIdleDuration(idleSec);
+      const idleClass = idleSec >= 90 ? 'is-idle' : 'is-active';
+      const initials = getInitials(displayName, '');
+      return `
+        <article class="admin-live-card">
+          <div class="admin-live-card-top">
+            ${renderAvatarMarkup(u?.avatarKey, initials, 'admin-live-avatar')}
+            <div class="admin-live-card-identity">
+              <div class="admin-live-card-name-row">
+                <strong>${escapeHtml(displayName)}</strong>
+                <span class="admin-role-pill ${u?.role === 'admin' ? 'is-admin' : ''}">${escapeHtml(role)}</span>
+              </div>
+              <div class="admin-live-card-desk">${escapeHtml(deskLabel)} - ${escapeHtml(sectionLabel)}</div>
+            </div>
+            <span class="admin-idle-pill ${idleClass}">${escapeHtml(idleLabel)}</span>
+          </div>
+          ${noteLabel ? `<div class="admin-live-card-note">Template: ${escapeHtml(noteLabel)}</div>` : ''}
+        </article>`;
+    }).join('');
+  }
+
+  function startAdminLiveFloorPoll() {
+    if (state.adminLivePollTimer || !isAdmin() || typeof setInterval !== 'function') return;
+    state.adminLivePollTimer = setInterval(() => {
+      const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+      if (activeSection !== 'admin' || !isAdmin()) {
+        stopAdminLiveFloorPoll();
+        return;
+      }
+      renderAdminLiveFloor();
+      globalThis.JPUsage?.refresh?.();
+    }, 15000);
+  }
+
+  function stopAdminLiveFloorPoll() {
+    if (state.adminLivePollTimer) {
+      clearInterval(state.adminLivePollTimer);
+      state.adminLivePollTimer = null;
+    }
+  }
+
+  function setAdminMobileCompanion(enabled, { persist = true } = {}) {
+    const on = Boolean(enabled);
+    state.adminMobileCompanion = on;
+    if (persist) {
+      try {
+        globalThis.sessionStorage?.setItem(ADMIN_MOBILE_COMPANION_STORAGE_KEY, on ? 'true' : 'false');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const adminView = el('adminview');
+    adminView?.classList?.toggle('is-mobile-companion', on);
+
+    const toggleBtn = el('admin-mobile-companion-btn');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toggleBtn.classList?.toggle('is-active', on);
+      toggleBtn.textContent = on ? 'Exit Mobile View' : 'Mobile View';
+    }
+
+    const banner = el('admin-mobile-companion-banner');
+    if (banner) {
+      banner.hidden = !on;
+    }
+
+    if (on) {
+      renderAdminLiveFloor();
+    }
+  }
+
+  async function handleCreateBannerSubmit(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    setBannerAdminAlert('');
+
+    const title = String(el('admin-banner-title')?.value || '').trim();
+    const message = String(el('admin-banner-message')?.value || '').trim();
+    const submitBtn = el('admin-banner-submit-btn');
+
+    if (title.length < 3 || title.length > 140) {
+      setBannerAdminAlert('Headline must be between 3 and 140 characters.');
+      el('admin-banner-title')?.focus?.();
+      return;
+    }
+    if (message.length < 3 || message.length > 600) {
+      setBannerAdminAlert('Announcement message must be between 3 and 600 characters.');
+      el('admin-banner-message')?.focus?.();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Pushing...';
+    }
+
+    try {
+      const res = await globalThis.fetch('/api/admin', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create-update',
+          title,
+          versionTag: '',
+          category: 'announcement',
+          summary: message,
+          isPinned: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.update) {
+        setBannerAdminAlert(data.error || 'Unable to push live banner.');
+        return;
+      }
+
+      if (el('admin-banner-title')) el('admin-banner-title').value = '';
+      if (el('admin-banner-message')) el('admin-banner-message').value = '';
+      renderLiveAnnouncementBanner(data.update);
+      setBannerAdminAlert('Live announcement banner pushed to all online agents.', 'success');
+      await Promise.all([loadAdminDashboard(), loadUpdates({ silent: false })]);
+    } catch {
+      setBannerAdminAlert('Network error while pushing live banner.');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Push Live Banner';
+      }
+    }
+  }
+
+  async function handleClearBannerClick() {
+    setBannerAdminAlert('');
+    const clearBtn = el('admin-banner-clear-btn');
+    if (clearBtn) {
+      clearBtn.disabled = true;
+      clearBtn.textContent = 'Clearing...';
+    }
+    try {
+      const res = await globalThis.fetch('/api/admin', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'admin-clear-banner' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerAdminAlert(data.error || 'Unable to clear live banner.');
+        return;
+      }
+      renderLiveAnnouncementBanner(null);
+      setBannerAdminAlert('Active announcement banner cleared.', 'success');
+      await Promise.all([loadAdminDashboard(), loadUpdates({ silent: true })]);
+    } catch {
+      setBannerAdminAlert('Network error while clearing banner.');
+    } finally {
+      if (clearBtn) {
+        clearBtn.disabled = false;
+        clearBtn.textContent = 'Clear Active Banner';
+      }
+    }
+  }
+
   function setAdminTab(tab) {
-    const next = ['analytics', 'invites', 'users', 'updates'].includes(tab) ? tab : 'analytics';
+    const next = ['analytics', 'live', 'invites', 'users', 'updates'].includes(tab) ? tab : 'analytics';
     state.activeAdminTab = next;
 
     const tabs = {
       analytics: { btn: 'admin-tab-analytics', panel: 'admin-panel-analytics' },
+      live: { btn: 'admin-tab-live', panel: 'admin-panel-live' },
       invites: { btn: 'admin-tab-invites', panel: 'admin-panel-invites' },
       users: { btn: 'admin-tab-users', panel: 'admin-panel-users' },
       updates: { btn: 'admin-tab-updates', panel: 'admin-panel-updates' },
     };
+
+    if (next === 'live') {
+      renderAdminLiveFloor();
+      globalThis.JPUsage?.refresh?.();
+    }
 
     for (const [key, cfg] of Object.entries(tabs)) {
       const btn = el(cfg.btn);
@@ -3239,10 +3622,24 @@
     }
 
     el('admin-tab-analytics')?.addEventListener('click', () => setAdminTab('analytics'));
+    el('admin-tab-live')?.addEventListener('click', () => setAdminTab('live'));
     el('admin-tab-invites')?.addEventListener('click', () => setAdminTab('invites'));
     el('admin-tab-users')?.addEventListener('click', () => setAdminTab('users'));
     el('admin-tab-updates')?.addEventListener('click', () => setAdminTab('updates'));
     el('admin-refresh-btn')?.addEventListener('click', loadAdminDashboard);
+    el('admin-live-refresh-btn')?.addEventListener('click', () => {
+      renderAdminLiveFloor();
+      globalThis.JPUsage?.refresh?.();
+    });
+    el('admin-banner-form')?.addEventListener('submit', handleCreateBannerSubmit);
+    el('admin-banner-clear-btn')?.addEventListener('click', handleClearBannerClick);
+    el('admin-mobile-companion-btn')?.addEventListener('click', () => {
+      setAdminMobileCompanion(!state.adminMobileCompanion);
+    });
+    el('admin-mobile-companion-exit')?.addEventListener('click', () => {
+      setAdminMobileCompanion(false);
+    });
+    el('live-announcement-dismiss-btn')?.addEventListener('click', dismissLiveAnnouncement);
     el('admin-create-invite-form')?.addEventListener('submit', handleCreateInviteSubmit);
     el('admin-create-update-form')?.addEventListener('submit', handleCreateUpdateSubmit);
 
@@ -3537,6 +3934,11 @@
     initSession,
     loadAdminDashboard,
     renderAdminDashboard,
+    renderAdminLiveFloor,
+    renderLiveAnnouncementBanner,
+    dismissLiveAnnouncement,
+    setAdminMobileCompanion,
+    onPresenceSnapshot: snapshot => renderAdminLiveFloor(snapshot),
     loadUpdates,
     renderUpdatesFeed,
     markUpdatesSeen,

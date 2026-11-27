@@ -6526,3 +6526,172 @@ test('Chat Desk PIF Quote + Pending generates exact script and exposes 3 mode sw
     'Your amount for payoff as of 11/12/2026 is $443.91, and please be advised that there is a regular payment that is currently pending in the amount of $133.90 on 11/12/2026. The payoff amount that I have provided is only good for the specific date that you requested, as interest accumulates daily. Would you like me to schedule that payment for you today?'
   );
 });
+
+test('Live banner, script reorder, Chat Quick-Fill, Live Floor, and Mobile Companion HTML hooks exist', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'live-announcement-banner',
+    'chat-canned-reorder-btn',
+    'chat-quickfill-btn',
+    'chat-quickfill-clear-inline',
+    'admin-mobile-companion-btn',
+    'admin-tab-live',
+    'admin-panel-live',
+    'admin-banner-form',
+    'chat-quickfill-modal',
+    'chat-script-order-modal',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+  assert.match(html, /data-action="open-chat-quickfill"/);
+});
+
+test('Personal Script Favorites Order persists and maps Alt+1..Alt+0 shortcuts in Chat Desk', () => {
+  const makeMockEl = id => {
+    const options = [];
+    const focused = { count: 0 };
+    return {
+      id,
+      value: '',
+      hidden: false,
+      options,
+      replaceChildren() { options.length = 0; },
+      appendChild(node) { options.push(node); },
+      addEventListener() {},
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      setAttribute() {},
+      querySelector: () => ({ focus() { focused.count += 1; }, disabled: false }),
+      _focused: focused,
+    };
+  };
+  const customEls = {
+    'chat-canned-select': makeMockEl('chat-canned-select'),
+    'chat-canned-search': makeMockEl('chat-canned-search'),
+    'chat-canned-search-clear': makeMockEl('chat-canned-search-clear'),
+    'chat-canned-empty': makeMockEl('chat-canned-empty'),
+    'take-payment-view': makeMockEl('take-payment-view'),
+    'reschedule-payment-view': makeMockEl('reschedule-payment-view'),
+  };
+
+  const { api, context, stored, events } = loadApp(customEls);
+  context.history = { replaceState() {}, pushState() {} };
+  const updatedOrder = api.saveChatScriptOrder(['take-payment', 'reschedule-payment']);
+  assert.equal(updatedOrder[0], 'take-payment');
+  assert.equal(updatedOrder[1], 'reschedule-payment');
+  assert.equal(updatedOrder.length, api.CHAT_CANNED_SCRIPTS.length);
+  assert.deepEqual(JSON.parse(stored['jp-workspace.chat-script-order.v1']), Array.from(updatedOrder));
+
+  const orderedScripts = api.getOrderedChatScripts();
+  assert.equal(orderedScripts[0].id, 'take-payment');
+  assert.equal(orderedScripts[1].id, 'reschedule-payment');
+  assert.equal(customEls['chat-canned-select'].options[0]?.value, 'take-payment');
+
+  // Switch to Chat Desk Payoff scripts view and jump with Alt+1 / Alt+2
+  api.routeTo('chat', 'payoff');
+  let prevented = false;
+  events.keydown({
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    key: '2',
+    code: 'Digit2',
+    preventDefault() { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(customEls['chat-canned-select'].value, 'reschedule-payment');
+});
+
+test('Chat Desk Quick-Fill populates all Chat Desk scripts without modifying Phone Desk and clears on demand', () => {
+  const mkInput = (initial = '') => ({
+    value: initial,
+    hidden: false,
+    disabled: false,
+    dataset: {},
+    classList: {
+      _set: new Set(),
+      toggle(c, f) { (f === undefined ? !this._set.has(c) : f) ? this._set.add(c) : this._set.delete(c); },
+      add(...cs) { cs.forEach(c => this._set.add(c)); },
+      remove(...cs) { cs.forEach(c => this._set.delete(c)); },
+      contains(c) { return this._set.has(c); },
+    },
+    addEventListener() {},
+    setAttribute() {},
+    focus() {},
+  });
+
+  const ids = [
+    'qf-name', 'qf-last4', 'qf-amount', 'qf-pending-amount', 'qf-pay-date', 'qf-auth-date',
+    'chat-quickfill-btn', 'chat-quickfill-clear-inline', 'chat-quickfill-modal',
+    'pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name',
+    'pay-lastfour', 'pp-lastfour', 'tp-last4', 'rp-last4',
+    'pay-amount', 'quote-amount', 'pp-pif-amount', 'tp-amount', 'rp-amount', 'rescind-amount',
+    'pp-pending-amount', 'quote-pending-amount', 'quote-pending',
+    'pay-date', 'pp-debit-date', 'tp-payment-date', 'rp-new-date', 'rescind-debit-date', 'quote-date',
+    'pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date',
+    'note-customer-name', 'note-last4', 'note-amount',
+  ];
+  const customEls = {};
+  for (const id of ids) customEls[id] = mkInput('');
+  customEls['quote-pending'].value = 'NA';
+  customEls['chat-quickfill-clear-inline'].hidden = true;
+  customEls['chat-quickfill-modal'].hidden = true;
+
+  // Pre-seed Phone Desk inputs to verify Chat Quick-Fill never modifies Phone Desk
+  customEls['note-customer-name'].value = 'Phone Only Customer';
+  customEls['note-last4'].value = '8888';
+  customEls['note-amount'].value = '$999.00';
+
+  const { api } = loadApp(customEls);
+
+  api.applyChatQuickFill({
+    name: 'Jamie Lee',
+    last4: '4321',
+    amount: '312.45',
+    pendingAmount: '95.00',
+    payDate: '12/04/2026',
+    authDate: '12/01/2026',
+  });
+
+  for (const id of ['pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name']) {
+    assert.equal(customEls[id].value, 'Jamie Lee');
+  }
+  for (const id of ['pay-lastfour', 'pp-lastfour', 'tp-last4', 'rp-last4']) {
+    assert.equal(customEls[id].value, '4321');
+  }
+  for (const id of ['pay-amount', 'quote-amount', 'pp-pif-amount', 'tp-amount', 'rp-amount', 'rescind-amount']) {
+    assert.equal(customEls[id].value, '$312.45');
+  }
+  for (const id of ['pp-pending-amount', 'quote-pending-amount']) {
+    assert.equal(customEls[id].value, '$95.00');
+  }
+  for (const id of ['pay-date', 'pp-debit-date', 'tp-payment-date', 'rp-new-date', 'rescind-debit-date', 'quote-date']) {
+    assert.equal(customEls[id].value, '12/04/2026');
+  }
+  for (const id of ['pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date']) {
+    assert.equal(customEls[id].value, '12/01/2026');
+  }
+  assert.equal(customEls['quote-pending'].value, 'Y');
+  assert.equal(customEls['chat-quickfill-clear-inline'].hidden, false);
+  assert.equal(customEls['chat-quickfill-btn'].classList.contains('is-populated'), true);
+
+  // Phone Desk MUST remain untouched
+  assert.equal(customEls['note-customer-name'].value, 'Phone Only Customer');
+  assert.equal(customEls['note-last4'].value, '8888');
+  assert.equal(customEls['note-amount'].value, '$999.00');
+
+  // Clear Quick-Fill resets Chat Desk fields while leaving Phone Desk untouched
+  api.clearChatQuickFill();
+  for (const id of ['pay-name', 'pp-name', 'tp-customer-name', 'rp-customer-name', 'rescind-name', 'pay-lastfour', 'pp-lastfour', 'tp-last4', 'rp-last4', 'pay-date', 'pay-authdate']) {
+    assert.equal(customEls[id].value, '');
+  }
+  for (const id of ['pay-amount', 'quote-amount', 'pp-pif-amount', 'tp-amount', 'rp-amount', 'rescind-amount', 'pp-pending-amount', 'quote-pending-amount']) {
+    assert.equal(customEls[id].value, '$');
+  }
+  assert.equal(customEls['quote-pending'].value, 'NA');
+  assert.equal(customEls['chat-quickfill-clear-inline'].hidden, true);
+  assert.equal(customEls['chat-quickfill-btn'].classList.contains('is-populated'), false);
+  assert.equal(customEls['note-customer-name'].value, 'Phone Only Customer');
+  assert.equal(customEls['note-last4'].value, '8888');
+  assert.equal(customEls['note-amount'].value, '$999.00');
+});
