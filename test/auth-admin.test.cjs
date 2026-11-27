@@ -3379,3 +3379,246 @@ test('Frontend Live Announcement Banner, Admin Live Floor idle rendering, and Mo
   assert.equal(els.adminview.classList.contains('is-mobile-companion'), false);
   assert.equal(els['admin-mobile-companion-banner'].hidden, true);
 });
+
+test('GET /api/auth?view=profile-stats requires authentication and returns tools, notations, streaks, heatmap, playstyle, and badges', async () => {
+  const { createAuthHandler, buildUserProfileStats } = await import('../api/auth.mjs');
+
+  const unauthHandler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async () => makeResponse(401, {}),
+  });
+  const unauthRes = makeMockRes();
+  await unauthHandler(makeReq({
+    method: 'GET',
+    url: '/api/auth?view=profile-stats',
+    headers: {},
+  }), unauthRes);
+  assert.equal(unauthRes.statusCode, 401);
+
+  const now = new Date();
+  const daysAgoIso = d => new Date(now.getTime() - d * 86400000).toISOString();
+  const mockEvents = [];
+  for (let i = 0; i < 7; i += 1) {
+    mockEvents.push({ event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off', note_id: null, created_at: daysAgoIso(0) });
+  }
+  for (let i = 0; i < 6; i += 1) {
+    mockEvents.push({ event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'note-pay-in-full', created_at: daysAgoIso(i) });
+  }
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-stat-1', email: 'stats@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-stat-1')) {
+        return makeResponse(200, [{
+          id: 'agent-stat-1',
+          email: 'stats@example.com',
+          display_name: 'Sam Stats',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'fox',
+          created_at: '2026-09-01T10:00:00Z',
+          last_sign_in_at: daysAgoIso(0),
+          workspace_prefs: { pinnedNoteIds: ['note-pay-in-full'] },
+        }]);
+      }
+      if (target.includes('/rest/v1/usage_events?user_id=eq.agent-stat-1')) {
+        return makeResponse(200, mockEvents);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const statsRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/auth?view=profile-stats',
+    headers: { cookie: 'jpw_at=valid-agent' },
+  }), statsRes);
+
+  assert.equal(statsRes.statusCode, 200);
+  const body = statsRes.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.profile.displayName, 'Sam Stats');
+  assert.equal(body.summary.totalAllTimeUses, 13);
+  assert.equal(body.summary.totalNoteCopies, 6);
+  assert.equal(body.summary.activeDays, 6);
+  assert.equal(body.summary.currentStreak, 6);
+  assert.equal(body.summary.bestStreak, 6);
+  assert.equal(body.windows.today.totalUses, 8);
+  assert.equal(body.windows.all.topTools[0].toolKey, 'pay-off');
+  assert.equal(body.windows.all.topNotations[0].noteId, 'note-pay-in-full');
+  assert.equal(body.heatmap.length, 30);
+  assert.equal(body.playstyle.title, 'PIF Strategist');
+
+  const unlockedMap = new Map(body.badges.map(b => [b.id, b.unlocked]));
+  assert.equal(unlockedMap.get('getting-started'), true);
+  assert.equal(unlockedMap.get('dual-desk-ace'), true);
+  assert.equal(unlockedMap.get('streak-5'), true);
+  assert.equal(unlockedMap.get('customizer'), true);
+  assert.equal(unlockedMap.get('power-agent'), false);
+
+  const dualBuilt = buildUserProfileStats(
+    { id: 'u2', displayName: 'Dual User' },
+    [
+      ...Array.from({ length: 10 }, () => ({ event_type: 'tool_use', desk: 'chat', tool_key: 'top-up', created_at: now.toISOString() })),
+      ...Array.from({ length: 10 }, () => ({ event_type: 'tool_use', desk: 'phone', tool_key: 'payroll-deposits', created_at: now.toISOString() })),
+    ],
+    now
+  );
+  assert.equal(dualBuilt.playstyle.title, 'Dual-Desk Ace');
+});
+
+test('Frontend My Profile rendering, timeframe switching, daily goal ring, and Cute Welcome-Back Toast', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    const listeners = {};
+    return {
+      id,
+      value: id === 'profile-daily-goal-input' ? '25' : '',
+      hidden: id === 'welcome-back-toast' || id === 'profileview',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => (force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(type, fn) { listeners[type] = fn; },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      contains: () => false,
+      _listeners: listeners,
+    };
+  };
+
+  [
+    'profileview', 'profile-hero-avatar', 'profile-hero-name', 'profile-hero-role',
+    'profile-playstyle-title', 'profile-playstyle-sub', 'profile-member-since',
+    'profile-active-days', 'profile-current-streak', 'profile-best-streak',
+    'profile-timeframe-tabs', 'profile-goal-ring-fill', 'profile-goal-pct',
+    'profile-today-actions', 'profile-session-timer', 'profile-daily-goal-input',
+    'profile-heatmap-grid', 'profile-heatmap-summary', 'profile-desk-split',
+    'profile-top-tools', 'profile-top-notations', 'profile-fav-notes', 'profile-fav-scripts',
+    'profile-badges-count', 'profile-badges-grid',
+    'welcome-back-toast', 'welcome-back-avatar', 'welcome-back-title', 'welcome-back-sub',
+    'desk-profile-btn', 'cmd-item-profile', 'topbar-login-btn', 'topbar-account-wrap',
+    'auth-checking-shell', 'auth-split-shell',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {
+    'jp-workspace.notes-pins.v1': JSON.stringify(['note-pay-in-full']),
+    'jp-workspace.chat-script-order.v1': JSON.stringify(['take-payment', 'payoff-pif']),
+  };
+  const sessionStored = {};
+  const profilePayload = {
+    ok: true,
+    profile: {
+      id: 'agent-ui-1',
+      displayName: 'Alex Morgan',
+      email: 'alex@example.com',
+      role: 'agent',
+      avatarKey: 'fox',
+      createdAt: '2026-10-01T12:00:00Z',
+    },
+    summary: { activeDays: 8, currentStreak: 3, bestStreak: 5, totalAllTimeUses: 45, totalNoteCopies: 18, memberSince: '2026-10-01T12:00:00Z' },
+    windows: {
+      today: { totalUses: 10, noteCopies: 4, chatUses: 6, phoneUses: 4, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 6 }], topNotations: [{ noteId: 'note-pay-in-full', count: 4 }] },
+      '7d': { totalUses: 20, noteCopies: 8, chatUses: 12, phoneUses: 8, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 12 }], topNotations: [{ noteId: 'note-pay-in-full', count: 8 }] },
+      '30d': { totalUses: 45, noteCopies: 18, chatUses: 25, phoneUses: 20, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 25 }], topNotations: [{ noteId: 'note-pay-in-full', count: 18 }] },
+      all: { totalUses: 45, noteCopies: 18, chatUses: 25, phoneUses: 20, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 25 }], topNotations: [{ noteId: 'note-pay-in-full', count: 18 }] },
+    },
+    heatmap: Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String((i % 27) + 1).padStart(2, '0')}`, count: i === 29 ? 10 : 1, level: i === 29 ? 3 : 1 })),
+    playstyle: { title: 'Dual-Desk Ace', subtitle: 'Equally sharp handling live Five9 chats and phone calls.' },
+    badges: [
+      { id: 'getting-started', title: 'Getting Started', description: 'Complete 10 actions', unlocked: true, progressText: '10 / 10' },
+      { id: 'streak-5', title: 'Streak x5', description: 'Stay active 5 days', unlocked: true, progressText: '5 / 5 days' },
+    ],
+  };
+
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    availableEpicNotes: [{ id: 'note-pay-in-full', title: 'PAY IN FULL' }],
+    localStorage: {
+      getItem: k => localStored[k] ?? null,
+      setItem: (k, v) => { localStored[k] = String(v); },
+      removeItem: k => { delete localStored[k]; },
+    },
+    sessionStorage: {
+      getItem: k => sessionStored[k] ?? null,
+      setItem: (k, v) => { sessionStored[k] = String(v); },
+      removeItem: k => { delete sessionStored[k]; },
+    },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    fetch: async url => {
+      if (String(url).includes('view=profile-stats')) {
+        return makeResponse(200, profilePayload);
+      }
+      return makeResponse(200, {});
+    },
+    module: { exports: {} },
+  };
+  vm.createContext(context);
+  vm.runInContext(authJs, context);
+  const authApi = context.module.exports;
+
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: profilePayload.profile,
+  });
+
+  assert.equal(els['desk-profile-btn'].hidden, false);
+  await authApi.loadProfileStats();
+
+  assert.equal(els['profile-hero-name'].textContent, 'Alex Morgan');
+  assert.equal(els['profile-playstyle-title'].textContent, 'Dual-Desk Ace');
+  assert.equal(els['profile-today-actions'].textContent, '10');
+  assert.equal(els['profile-goal-pct'].textContent, '40%');
+  assert.equal(els['profile-badges-count'].textContent, '2 / 2 unlocked');
+  assert.match(els['profile-top-tools'].innerHTML, /Pay Off Script &amp; Notation|Pay Off Script/);
+  assert.match(els['profile-top-notations'].innerHTML, /PAY IN FULL/);
+  assert.match(els['profile-fav-scripts'].innerHTML, /Take a Payment/);
+  assert.match(els['profile-heatmap-grid'].innerHTML, /level-3/);
+
+  // Timeframe switch updates rendered breakdown cleanly
+  authApi.setProfileTimeframe('today');
+  assert.match(els['profile-top-tools'].innerHTML, />6</);
+
+  // Cute Welcome-Back Toast shows on fresh login, avoids duplicate without force, and dismisses cleanly
+  authApi.showWelcomeBackToast(profilePayload.profile, { force: true });
+  assert.equal(els['welcome-back-toast'].hidden, false);
+  assert.match(els['welcome-back-title'].textContent, /Alex! Welcome back/);
+  assert.equal(sessionStored['jp-workspace.welcome-shown.v1'], '1');
+
+  authApi.hideWelcomeBackToast();
+  assert.equal(els['welcome-back-toast'].hidden, true);
+
+  // Non-forced call does not re-toast in same session
+  authApi.showWelcomeBackToast(profilePayload.profile, { force: false });
+  assert.equal(els['welcome-back-toast'].hidden, true);
+});

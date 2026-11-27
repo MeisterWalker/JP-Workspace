@@ -12362,6 +12362,7 @@ updatePayroll(true);
     'bank-directory': 'Bank Directory',
     phonetics: 'Military Phonetics',
     grammar: 'Grammar Checker',
+    profile: 'My Profile',
     updates: 'Workspace Updates',
     admin: 'Admin Center',
     about: 'About JP',
@@ -13708,6 +13709,7 @@ function showSection(section) {
   const isBank = section === 'bank';
   const isBankDir = section === 'bank-directory';
   const isLogin = section === 'login';
+  const isProfile = section === 'profile';
   const isUpdates = section === 'updates';
   const isTestimonials = section === 'testimonials';
   const isAdmin = section === 'admin';
@@ -13742,6 +13744,7 @@ function showSection(section) {
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('authview')) $('authview').hidden = !isLogin;
+  if ($('profileview')) $('profileview').hidden = !isProfile;
   if ($('updatesview')) $('updatesview').hidden = !isUpdates;
   if ($('testimonialsview')) $('testimonialsview').hidden = !isTestimonials;
   if ($('adminview')) $('adminview').hidden = !isAdmin;
@@ -13759,7 +13762,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isProfile || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -13979,6 +13982,10 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
   }
+  if ($('desk-profile-btn')) {
+    $('desk-profile-btn').classList.toggle('active', section === 'profile');
+    $('desk-profile-btn').setAttribute('aria-pressed', section === 'profile' ? 'true' : 'false');
+  }
   if ($('desk-updates-btn')) {
     $('desk-updates-btn').classList.toggle('active', section === 'updates');
     $('desk-updates-btn').setAttribute('aria-pressed', section === 'updates' ? 'true' : 'false');
@@ -13991,7 +13998,7 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
@@ -14000,6 +14007,7 @@ function routeTo(desk, section, pushHash = true) {
     const isPhonetics = section === 'phonetics';
     const isGrammar = section === 'grammar';
     const isLogin = section === 'login';
+    const isProfile = section === 'profile';
     const isUpdates = section === 'updates';
     const isTestimonials = section === 'testimonials';
     const isAdmin = section === 'admin';
@@ -14038,6 +14046,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Workspace \u2022 Restoring session...'
                 : isLogin
                   ? 'Access Gate \u2022 Sign In or Redeem Invite'
+                  : isProfile
+                    ? 'My Profile \u2022 Stats, Streaks & Badges'
                   : isUpdates
                     ? 'Updates \u2022 Feature Releases & Improvements'
                   : isTestimonials
@@ -14061,6 +14071,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Reference'
                 : isLogin
                   ? 'Account Access'
+                  : isProfile
+                    ? 'Profile'
                   : isUpdates
                     ? 'Updates'
                   : isTestimonials
@@ -14089,6 +14101,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Restoring session...'
                 : isLogin
                   ? 'Sign In & Invite Registration'
+                  : isProfile
+                    ? 'My Profile & Stats'
                   : isUpdates
                     ? 'Workspace Changelog'
                   : isTestimonials
@@ -14122,6 +14136,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? '#grammar-checker'
               : isLogin
                 ? '#login'
+                : isProfile
+                  ? '#profile'
                 : isUpdates
                   ? '#updates'
                 : isTestimonials
@@ -14178,6 +14194,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'grammar', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
     routeTo(currentDesk, 'login', false);
+  } else if (hash === '#profile' || hash === '#my-profile') {
+    routeTo(currentDesk, 'profile', false);
   } else if (hash === '#updates' || hash === '#whats-new' || hash === '#changelog') {
     routeTo(currentDesk, 'updates', false);
   } else if (hash === '#testimonials' || hash === '#reviews') {
@@ -14247,6 +14265,7 @@ if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(cur
 if ($('desk-grammar-btn')) $('desk-grammar-btn').onclick = () => routeTo(currentDesk, 'grammar');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
+if ($('desk-profile-btn')) $('desk-profile-btn').onclick = () => routeTo(currentDesk, 'profile');
 if ($('desk-updates-btn')) $('desk-updates-btn').onclick = () => routeTo(currentDesk, 'updates');
 if ($('desk-home-btn')) $('desk-home-btn').onclick = () => routeTo(currentDesk, 'home');
 if ($('desk-phone-btn')) $('desk-phone-btn').onclick = () => routeTo('phone', 'notes');
@@ -16484,6 +16503,7 @@ function executeCommand(action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
     case 'open-login': routeTo(currentDesk, 'login'); break;
+    case 'open-profile': routeTo(currentDesk, 'profile'); break;
     case 'open-updates': routeTo(currentDesk, 'updates'); break;
     case 'open-admin': routeTo(currentDesk, 'admin'); break;
     case 'open-home': routeTo(currentDesk, 'home'); break;

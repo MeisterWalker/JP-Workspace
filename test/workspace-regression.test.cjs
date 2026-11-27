@@ -6695,3 +6695,66 @@ test('Chat Desk Quick-Fill populates all Chat Desk scripts without modifying Pho
   assert.equal(customEls['note-last4'].value, '8888');
   assert.equal(customEls['note-amount'].value, '$999.00');
 });
+
+test('My Profile view, sidebar/popover triggers, welcome toast HTML hooks, and #profile hash route work cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'profileview',
+    'desk-profile-btn',
+    'topbar-profile-btn',
+    'cmd-item-profile',
+    'profile-heatmap-grid',
+    'profile-badges-grid',
+    'profile-goal-ring-fill',
+    'welcome-back-toast',
+    'welcome-back-profile-btn',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+  assert.match(html, /data-action="open-profile"/);
+
+  const mkNode = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      hidden: id === 'profileview',
+      textContent: '',
+      classList: {
+        toggle(c, f) { (f === undefined ? !classes.has(c) : f) ? classes.add(c) : classes.delete(c); },
+        add(...cs) { cs.forEach(c => classes.add(c)); },
+        remove(...cs) { cs.forEach(c => classes.delete(c)); },
+        contains(c) { return classes.has(c); },
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+    };
+  };
+
+  const customEls = {
+    profileview: mkNode('profileview'),
+    'desk-profile-btn': mkNode('desk-profile-btn'),
+    'desk-mode-label': mkNode('desk-mode-label'),
+    'status-current-desk': mkNode('status-current-desk'),
+    'status-current-tool': mkNode('status-current-tool'),
+  };
+
+  const { api, context } = loadApp(customEls);
+  let lastHash = '';
+  context.history = {
+    replaceState() {},
+    pushState(_s, _t, h) { lastHash = h; context.location.hash = h; },
+  };
+
+  api.routeTo('chat', 'profile', true);
+  assert.equal(customEls.profileview.hidden, false);
+  assert.equal(customEls['desk-profile-btn'].getAttribute('aria-pressed'), 'true');
+  assert.equal(lastHash, '#profile');
+  assert.equal(customEls['status-current-desk'].textContent, 'Profile');
+
+  customEls.profileview.hidden = true;
+  context.location.hash = '#profile';
+  api.restoreRoute();
+  assert.equal(customEls.profileview.hidden, false);
+});

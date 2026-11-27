@@ -124,6 +124,269 @@ async function logoutAuthTokenBestEffort(config, accessToken, fetchImpl) {
   }
 }
 
+export function buildUserProfileStats(user = {}, events = [], nowDate = new Date()) {
+  const nowMs = nowDate instanceof Date && Number.isFinite(nowDate.getTime()) ? nowDate.getTime() : Date.now();
+  const refDate = new Date(nowMs);
+  const utcYear = refDate.getUTCFullYear();
+  const utcMonth = refDate.getUTCMonth();
+  const utcDay = refDate.getUTCDate();
+  const todayMs = Date.UTC(utcYear, utcMonth, utcDay);
+  const todayStr = new Date(todayMs).toISOString().slice(0, 10);
+  const cutoff7dMs = Date.UTC(utcYear, utcMonth, utcDay - 6);
+  const cutoff30dMs = Date.UTC(utcYear, utcMonth, utcDay - 29);
+
+  const makeEmptyBucket = () => ({
+    totalUses: 0,
+    noteCopies: 0,
+    chatUses: 0,
+    phoneUses: 0,
+    referenceUses: 0,
+    toolCounts: Object.create(null),
+    noteCounts: Object.create(null),
+  });
+
+  const buckets = {
+    today: makeEmptyBucket(),
+    '7d': makeEmptyBucket(),
+    '30d': makeEmptyBucket(),
+    all: makeEmptyBucket(),
+  };
+
+  const dateCounts = Object.create(null);
+
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (!ev || typeof ev !== 'object') continue;
+    const eventType = String(ev.event_type || ev.eventType || '').trim();
+    if (eventType !== 'tool_use' && eventType !== 'note_use') continue;
+
+    const rawTs = ev.created_at || ev.createdAt;
+    const evMs = rawTs ? Date.parse(rawTs) : NaN;
+    const evDateStr = Number.isFinite(evMs) ? new Date(evMs).toISOString().slice(0, 10) : '';
+    const evDayMs = evDateStr ? Date.parse(`${evDateStr}T00:00:00Z`) : NaN;
+
+    if (evDateStr) {
+      dateCounts[evDateStr] = (dateCounts[evDateStr] || 0) + 1;
+    }
+
+    const targets = ['all'];
+    if (Number.isFinite(evDayMs)) {
+      if (evDateStr === todayStr) targets.push('today');
+      if (evDayMs >= cutoff7dMs) targets.push('7d');
+      if (evDayMs >= cutoff30dMs) targets.push('30d');
+    }
+
+    const desk = String(ev.desk || '').trim().toLowerCase();
+    const toolKey = String(ev.tool_key || ev.toolKey || '').trim();
+    const noteId = String(ev.note_id || ev.noteId || '').trim();
+
+    for (const key of targets) {
+      const b = buckets[key];
+      b.totalUses += 1;
+      if (desk === 'chat') b.chatUses += 1;
+      else if (desk === 'phone') b.phoneUses += 1;
+      else if (desk) b.referenceUses += 1;
+
+      if (toolKey) {
+        b.toolCounts[toolKey] = (b.toolCounts[toolKey] || 0) + 1;
+      }
+      if (eventType === 'note_use' && noteId) {
+        b.noteCopies += 1;
+        b.noteCounts[noteId] = (b.noteCounts[noteId] || 0) + 1;
+      }
+    }
+  }
+
+  const finalizeBucket = b => ({
+    totalUses: b.totalUses,
+    noteCopies: b.noteCopies,
+    chatUses: b.chatUses,
+    phoneUses: b.phoneUses,
+    referenceUses: b.referenceUses,
+    topTools: Object.entries(b.toolCounts)
+      .sort((a, z) => z[1] - a[1] || a[0].localeCompare(z[0]))
+      .slice(0, 8)
+      .map(([toolKey, count]) => ({ toolKey, count })),
+    topNotations: Object.entries(b.noteCounts)
+      .sort((a, z) => z[1] - a[1] || a[0].localeCompare(z[0]))
+      .slice(0, 8)
+      .map(([noteId, count]) => ({ noteId, count })),
+  });
+
+  const windows = {
+    today: finalizeBucket(buckets.today),
+    '7d': finalizeBucket(buckets['7d']),
+    '30d': finalizeBucket(buckets['30d']),
+    all: finalizeBucket(buckets.all),
+  };
+
+  const heatmap = [];
+  for (let offset = 29; offset >= 0; offset -= 1) {
+    const dStr = new Date(Date.UTC(utcYear, utcMonth, utcDay - offset)).toISOString().slice(0, 10);
+    const count = dateCounts[dStr] || 0;
+    const level = count <= 0 ? 0 : count <= 2 ? 1 : count <= 6 ? 2 : count <= 14 ? 3 : 4;
+    heatmap.push({ date: dStr, count, level });
+  }
+
+  const dayNumbers = Object.keys(dateCounts)
+    .map(d => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000))
+    .filter(n => Number.isFinite(n))
+    .sort((a, b) => a - b);
+
+  const daySet = new Set(dayNumbers);
+  const activeDays = dayNumbers.length;
+
+  let bestStreak = 0;
+  let running = 0;
+  let prevDay = null;
+  for (const dayNum of dayNumbers) {
+    if (prevDay !== null && dayNum === prevDay + 1) {
+      running += 1;
+    } else {
+      running = 1;
+    }
+    if (running > bestStreak) bestStreak = running;
+    prevDay = dayNum;
+  }
+
+  const todayDayNum = Math.floor(todayMs / 86400000);
+  let currentStreak = 0;
+  let probeDay = daySet.has(todayDayNum)
+    ? todayDayNum
+    : (daySet.has(todayDayNum - 1) ? todayDayNum - 1 : null);
+  while (probeDay !== null && daySet.has(probeDay)) {
+    currentStreak += 1;
+    probeDay -= 1;
+  }
+
+  const allStats = windows.all;
+  const topToolKey = allStats.topTools[0]?.toolKey || '';
+  let playstyle;
+  if (allStats.totalUses === 0) {
+    playstyle = {
+      title: 'Fresh Starter',
+      subtitle: 'Copy your first script or EPIC notation to unlock live desk insights.',
+    };
+  } else if (allStats.noteCopies >= 25 && allStats.phoneUses >= allStats.chatUses * 1.5) {
+    playstyle = {
+      title: 'EPIC Notation Master',
+      subtitle: 'Phone Desk documentation pro keeping loan records spotless.',
+    };
+  } else if (
+    allStats.chatUses >= 10 &&
+    allStats.phoneUses >= 10 &&
+    Math.min(allStats.chatUses, allStats.phoneUses) / Math.max(allStats.chatUses, allStats.phoneUses) >= 0.35
+  ) {
+    playstyle = {
+      title: 'Dual-Desk Ace',
+      subtitle: 'Equally sharp handling live Five9 chats and phone calls.',
+    };
+  } else if (topToolKey === 'pif-quote' || topToolKey === 'pending-pif' || topToolKey === 'pay-off') {
+    playstyle = {
+      title: 'PIF Strategist',
+      subtitle: 'Fast and accurate with payoff quotes and payment disclosures.',
+    };
+  } else if (topToolKey === 'chat-formatter') {
+    playstyle = {
+      title: 'Speed Formatter',
+      subtitle: 'Turning raw Five9 transcripts into clean summaries in seconds.',
+    };
+  } else if (allStats.chatUses >= allStats.phoneUses) {
+    playstyle = {
+      title: 'Chat Desk Specialist',
+      subtitle: 'Streamlining live chat scripts, disclosures, and follow-ups.',
+    };
+  } else {
+    playstyle = {
+      title: 'Phone Desk Specialist',
+      subtitle: 'Consistent accuracy across calls, worksheets, and EPIC notations.',
+    };
+  }
+
+  const prefs = user?.workspacePrefs && typeof user.workspacePrefs === 'object' ? user.workspacePrefs : {};
+  const hasCustomized = Boolean(
+    user?.avatarKey ||
+    (Array.isArray(prefs.pinnedNoteIds) && prefs.pinnedNoteIds.length > 0) ||
+    (Array.isArray(prefs.chatScriptOrder) && prefs.chatScriptOrder.length > 0)
+  );
+
+  const badges = [
+    {
+      id: 'getting-started',
+      title: 'Getting Started',
+      description: 'Complete 10 tool or notation actions',
+      unlocked: allStats.totalUses >= 10,
+      progressText: `${Math.min(allStats.totalUses, 10)} / 10`,
+    },
+    {
+      id: 'century-club',
+      title: 'Century Club',
+      description: 'Reach 100 total workspace actions',
+      unlocked: allStats.totalUses >= 100,
+      progressText: `${Math.min(allStats.totalUses, 100)} / 100`,
+    },
+    {
+      id: 'power-agent',
+      title: 'Power Agent',
+      description: 'Reach 500 total workspace actions',
+      unlocked: allStats.totalUses >= 500,
+      progressText: `${Math.min(allStats.totalUses, 500)} / 500`,
+    },
+    {
+      id: 'notation-pro',
+      title: 'Notation Pro',
+      description: 'Copy 50 EPIC note templates',
+      unlocked: allStats.noteCopies >= 50,
+      progressText: `${Math.min(allStats.noteCopies, 50)} / 50`,
+    },
+    {
+      id: 'dual-desk-ace',
+      title: 'Dual-Desk Ace',
+      description: 'Use tools on both Chat Desk and Phone Desk',
+      unlocked: allStats.chatUses > 0 && allStats.phoneUses > 0,
+      progressText: `${(allStats.chatUses > 0 ? 1 : 0) + (allStats.phoneUses > 0 ? 1 : 0)} / 2 desks`,
+    },
+    {
+      id: 'streak-5',
+      title: 'Streak x5',
+      description: 'Stay active for 5 consecutive workdays',
+      unlocked: bestStreak >= 5,
+      progressText: `${Math.min(bestStreak, 5)} / 5 days`,
+    },
+    {
+      id: 'customizer',
+      title: 'Customizer',
+      description: 'Pick an avatar, pin notes, or reorder Chat scripts',
+      unlocked: hasCustomized,
+      progressText: hasCustomized ? 'Configured' : 'Customize avatar or favorites',
+    },
+  ];
+
+  return {
+    ok: true,
+    profile: {
+      id: user?.id || null,
+      displayName: user?.displayName || 'Workspace User',
+      email: user?.email || '',
+      role: user?.role || 'agent',
+      avatarKey: user?.avatarKey || null,
+      createdAt: user?.createdAt || null,
+      lastSignInAt: user?.lastSignInAt || null,
+    },
+    summary: {
+      activeDays,
+      currentStreak,
+      bestStreak,
+      totalAllTimeUses: allStats.totalUses,
+      totalNoteCopies: allStats.noteCopies,
+      memberSince: user?.createdAt || null,
+    },
+    windows,
+    heatmap,
+    playstyle,
+    badges,
+  };
+}
+
 export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   return async function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'POST') {
@@ -134,7 +397,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
     const config = getSupabaseConfig(env);
 
     if (req.method === 'GET') {
+      let reqView = '';
+      try {
+        reqView = new URL(req.url || '/api/auth', 'http://localhost').searchParams.get('view') || '';
+      } catch {
+        reqView = '';
+      }
+
       if (!config.configured) {
+        if (reqView === 'profile-stats') {
+          return sendJson(res, 401, { error: 'Sign in required.' });
+        }
         return sendJson(res, 200, {
           configured: false,
           authenticated: false,
@@ -146,6 +419,27 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
       try {
         const session = await getSessionContext(req, res, { env, fetchImpl });
+
+        if (reqView === 'profile-stats') {
+          if (!session.authenticated || !session.user?.id) {
+            return sendJson(res, 401, { error: 'Sign in required.' });
+          }
+          const eventsRes = await supabaseRequest(
+            config,
+            `/rest/v1/usage_events?user_id=eq.${encodeURIComponent(session.user.id)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          if (!eventsRes.ok) {
+            return sendJson(res, 503, { error: 'Unable to load profile statistics right now.' });
+          }
+          return sendJson(
+            res,
+            200,
+            buildUserProfileStats(session.user, Array.isArray(eventsRes.data) ? eventsRes.data : [])
+          );
+        }
+
         let needsAdminBootstrap = false;
         let activeAnnouncement = null;
 

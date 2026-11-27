@@ -8,7 +8,7 @@
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
-    'brands', 'payroll', 'worksheet', 'usage', 'updates',
+    'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
@@ -20,6 +20,9 @@
   const UPDATES_SEEN_STORAGE_KEY = 'jp-workspace.updates-seen.v1';
   const BANNER_DISMISSED_STORAGE_KEY = 'jp-workspace.dismissed-banner-id.v1';
   const ADMIN_MOBILE_COMPANION_STORAGE_KEY = 'jp-workspace.admin-mobile-companion.v1';
+  const SESSION_STARTED_STORAGE_KEY = 'jp-workspace.session-started-at.v1';
+  const WELCOME_SHOWN_STORAGE_KEY = 'jp-workspace.welcome-shown.v1';
+  const DAILY_GOAL_STORAGE_KEY = 'jp-workspace.daily-goal.v1';
   const UPDATE_CATEGORY_LABELS = Object.freeze({
     feature: 'Feature',
     improvement: 'Improvement',
@@ -351,6 +354,11 @@
     activeAnnouncement: null,
     adminMobileCompanion: readAdminMobileCompanionPref(),
     adminLivePollTimer: null,
+    profileStats: null,
+    profileLoading: false,
+    profileWindow: 'all',
+    profileTimerId: null,
+    welcomeToastTimerId: null,
     testimonials: [],
     testimonialsStats: { total: 0, averageRating: 0, topFeature: '' },
     testimonialsHasSubmitted: false,
@@ -798,6 +806,16 @@
 
     globalThis.JPGrammarStudio?.syncAuthLock?.();
 
+    const profileNavBtn = el('desk-profile-btn');
+    if (profileNavBtn) {
+      profileNavBtn.hidden = !uiAuthed;
+    }
+
+    const cmdProfileItem = el('cmd-item-profile');
+    if (cmdProfileItem) {
+      cmdProfileItem.hidden = !uiAuthed;
+    }
+
     const updatesNavBtn = el('desk-updates-btn');
     if (updatesNavBtn) {
       updatesNavBtn.hidden = !uiAuthed;
@@ -1101,6 +1119,15 @@
         setAuthTab(state.activeAuthTab || 'login', { preserveAlert: true });
       }
       syncRedirectNotice();
+    }
+
+    if (section === 'profile') {
+      ensureSessionStartedAt();
+      renderProfileView();
+      loadProfileStats();
+      startProfileSessionTimer();
+    } else {
+      stopProfileSessionTimer();
     }
 
     if (section === 'updates') {
@@ -1411,6 +1438,8 @@
     const currentSection = router?.getCurrentSection?.() || '';
 
     if (state.authenticated) {
+      ensureSessionStartedAt();
+      showWelcomeBackToast(state.user, { force: false });
       loadUpdates({ silent: currentSection !== 'updates' });
       const pending = consumePendingRoute();
       if (pending) {
@@ -1494,6 +1523,8 @@
       syncAuthViewShell();
       globalThis.JPUsage?.refresh?.();
       loadUpdates({ silent: true });
+      ensureSessionStartedAt({ reset: true });
+      showWelcomeBackToast(state.user, { force: true });
 
       const pending = consumePendingRoute();
       const target = pending && canAccessSection(pending.section)
@@ -1639,9 +1670,13 @@
     }
 
     stopAdminLiveFloorPoll();
+    stopProfileSessionTimer();
+    hideWelcomeBackToast();
+    clearSessionStartedAt();
     state.authenticated = false;
     state.user = null;
     state.adminData = null;
+    state.profileStats = null;
     state.updates = [];
     state.updatesLoaded = false;
     state.activeAnnouncement = null;
@@ -2381,6 +2416,7 @@
     'bank-directory': 'Bank Directory',
     phonetics: 'Military Phonetics',
     grammar: 'Grammar Checker',
+    profile: 'My Profile',
     admin: 'Admin Center',
     updates: 'Updates',
     home: 'Overview',
@@ -3232,6 +3268,443 @@
     if (el('admin-manage-user-modal')) el('admin-manage-user-modal').hidden = true;
   }
 
+  let fallbackSessionStartedAt = null;
+
+  function ensureSessionStartedAt({ reset = false } = {}) {
+    const now = Date.now();
+    if (reset) {
+      fallbackSessionStartedAt = now;
+      try {
+        globalThis.sessionStorage?.setItem(SESSION_STARTED_STORAGE_KEY, String(now));
+      } catch { }
+      return now;
+    }
+    try {
+      const stored = Number(globalThis.sessionStorage?.getItem(SESSION_STARTED_STORAGE_KEY));
+      if (Number.isFinite(stored) && stored > 0 && stored <= now) {
+        fallbackSessionStartedAt = stored;
+        return stored;
+      }
+    } catch { }
+    if (!fallbackSessionStartedAt) fallbackSessionStartedAt = now;
+    try {
+      globalThis.sessionStorage?.setItem(SESSION_STARTED_STORAGE_KEY, String(fallbackSessionStartedAt));
+    } catch { }
+    return fallbackSessionStartedAt;
+  }
+
+  function clearSessionStartedAt() {
+    fallbackSessionStartedAt = null;
+    try {
+      globalThis.sessionStorage?.removeItem(SESSION_STARTED_STORAGE_KEY);
+      globalThis.sessionStorage?.removeItem(WELCOME_SHOWN_STORAGE_KEY);
+    } catch { }
+  }
+
+  function formatSessionDuration(ms) {
+    const sec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    if (sec < 60) return `${sec}s`;
+    const mins = Math.floor(sec / 60);
+    if (mins < 60) return `${mins}m ${sec % 60}s`;
+    const hrs = Math.floor(mins / 60);
+    return `${hrs}h ${mins % 60}m`;
+  }
+
+  function formatMemberTenure(iso) {
+    if (!iso) return '-';
+    const ts = new Date(iso).getTime();
+    if (!Number.isFinite(ts)) return '-';
+    const dateStr = new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const diffDays = Math.max(0, Math.floor((Date.now() - ts) / 86400000));
+    if (diffDays === 0) return `${dateStr} (Today)`;
+    if (diffDays === 1) return `${dateStr} (1 day)`;
+    if (diffDays < 30) return `${dateStr} (${diffDays} days)`;
+    const months = Math.floor(diffDays / 30);
+    return `${dateStr} (${months} mo)`;
+  }
+
+  function readDailyGoal() {
+    try {
+      const raw = Number(globalThis.localStorage?.getItem(DAILY_GOAL_STORAGE_KEY));
+      if (Number.isFinite(raw) && raw >= 5 && raw <= 500) return Math.round(raw);
+    } catch { }
+    return 25;
+  }
+
+  function saveDailyGoal(value) {
+    const num = Math.max(5, Math.min(500, Math.round(Number(value) || 25)));
+    try {
+      globalThis.localStorage?.setItem(DAILY_GOAL_STORAGE_KEY, String(num));
+    } catch { }
+    return num;
+  }
+
+  const WELCOME_NOTES = Object.freeze([
+    'Your desk, favorites, and scripts are warmed up for the shift!',
+    'Hope today brings smooth calls, quick chats, and easy PIFs!',
+    'Good to see you back. Ready to unlock another badge today?',
+    'Everything is ready to go. Have a calm and productive shift!',
+  ]);
+
+  function hideWelcomeBackToast() {
+    if (state.welcomeToastTimerId) {
+      clearTimeout(state.welcomeToastTimerId);
+      state.welcomeToastTimerId = null;
+    }
+    const toast = el('welcome-back-toast');
+    if (toast) {
+      toast.classList?.remove?.('is-visible');
+      toast.hidden = true;
+    }
+  }
+
+  function showWelcomeBackToast(user, { force = false } = {}) {
+    const targetUser = user || state.user;
+    if (!targetUser || (!isAuthenticated() && !force)) return;
+    if (!force) {
+      try {
+        if (globalThis.sessionStorage?.getItem(WELCOME_SHOWN_STORAGE_KEY) === '1') return;
+      } catch { }
+    }
+    try {
+      globalThis.sessionStorage?.setItem(WELCOME_SHOWN_STORAGE_KEY, '1');
+    } catch { }
+
+    const toast = el('welcome-back-toast');
+    if (!toast) return;
+
+    const hour = new Date().getHours();
+    const salutation = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const rawName = String(targetUser.displayName || targetUser.email?.split('@')[0] || 'there').trim();
+    const firstName = (rawName.split(/\s+/)[0] || 'there').slice(0, 32);
+    const noteIdx = (new Date().getDate() + firstName.length) % WELCOME_NOTES.length;
+
+    const avatarEl = el('welcome-back-avatar');
+    if (avatarEl) {
+      applyAvatarToElement(avatarEl, targetUser.avatarKey, getInitials(targetUser.displayName, targetUser.email));
+    }
+    if (el('welcome-back-title')) {
+      el('welcome-back-title').textContent = `${salutation}, ${firstName}! Welcome back`;
+    }
+    if (el('welcome-back-sub')) {
+      el('welcome-back-sub').textContent = WELCOME_NOTES[noteIdx];
+    }
+
+    toast.hidden = false;
+    toast.classList?.add?.('is-visible');
+
+    if (state.welcomeToastTimerId) {
+      clearTimeout(state.welcomeToastTimerId);
+      state.welcomeToastTimerId = null;
+    }
+    if (typeof setTimeout === 'function') {
+      const timer = setTimeout(() => {
+        state.welcomeToastTimerId = null;
+        hideWelcomeBackToast();
+      }, 7000);
+      timer?.unref?.();
+      state.welcomeToastTimerId = timer;
+    }
+  }
+
+  const PROFILE_SCRIPT_LABELS = Object.freeze({
+    'payoff-pif': 'Payoff Script / PIF Quote + Pending',
+    'pending-pif': 'Pending Payment + Pay in Full',
+    'loan-transfers': 'Loan Transfers',
+    'loan-originations': 'Loan Originations',
+    rescind: 'Rescind Payment Disclosure',
+    'top-up': "Top Up's",
+    'follow-up': 'Follow Up Times / Numbers',
+    'skip-payment': 'Skip Payment',
+    'take-payment': 'Take a Payment',
+    'reschedule-payment': 'Reschedule Payment',
+  });
+
+  function getSavedFavoriteNoteIds() {
+    const routerPins = globalThis.JPWorkspaceRouter?.getPinnedNoteIds?.();
+    if (Array.isArray(routerPins) && routerPins.length) return routerPins;
+    const prefPins = state.user?.workspacePrefs?.pinnedNoteIds;
+    if (Array.isArray(prefPins) && prefPins.length) return prefPins;
+    try {
+      const parsed = JSON.parse(globalThis.localStorage?.getItem('jp-workspace.notes-pins.v1') || '[]');
+      if (Array.isArray(parsed)) return parsed;
+    } catch { }
+    return [];
+  }
+
+  function getSavedChatScriptOrder() {
+    const orderedObjs = globalThis.JPWorkspaceRouter?.getOrderedChatScripts?.();
+    if (Array.isArray(orderedObjs) && orderedObjs.length) return orderedObjs.map(o => o.id);
+    const prefOrder = state.user?.workspacePrefs?.chatScriptOrder;
+    if (Array.isArray(prefOrder) && prefOrder.length) return prefOrder;
+    try {
+      const parsed = JSON.parse(globalThis.localStorage?.getItem('jp-workspace.chat-script-order.v1') || '[]');
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch { }
+    return Object.keys(PROFILE_SCRIPT_LABELS);
+  }
+
+  function setProfileTimeframe(win) {
+    const next = ['today', '7d', '30d', 'all'].includes(win) ? win : 'all';
+    state.profileWindow = next;
+    renderProfileView();
+  }
+
+  function updateProfileSessionTimerText() {
+    const timerEl = el('profile-session-timer');
+    if (!timerEl) return;
+    const started = ensureSessionStartedAt();
+    timerEl.textContent = formatSessionDuration(Date.now() - started);
+  }
+
+  function startProfileSessionTimer() {
+    updateProfileSessionTimerText();
+    if (state.profileTimerId || typeof setInterval !== 'function') return;
+    const t = setInterval(() => {
+      const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
+      if (activeSection !== 'profile' || !isAuthenticated()) {
+        stopProfileSessionTimer();
+        return;
+      }
+      updateProfileSessionTimerText();
+    }, 1000);
+    t?.unref?.();
+    state.profileTimerId = t;
+  }
+
+  function stopProfileSessionTimer() {
+    if (state.profileTimerId) {
+      clearInterval(state.profileTimerId);
+      state.profileTimerId = null;
+    }
+  }
+
+  function renderProfileView() {
+    const stats = state.profileStats;
+    const profile = stats?.profile || state.user || state.sessionHint || {};
+    const summary = stats?.summary || {};
+    const winKey = state.profileWindow || 'all';
+    const winData = stats?.windows?.[winKey] || stats?.windows?.all || {
+      totalUses: 0,
+      noteCopies: 0,
+      chatUses: 0,
+      phoneUses: 0,
+      referenceUses: 0,
+      topTools: [],
+      topNotations: [],
+    };
+
+    const displayName = String(profile.displayName || profile.email || 'Workspace User');
+    const heroAvatarEl = el('profile-hero-avatar');
+    if (heroAvatarEl) {
+      applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, profile.email));
+    }
+    if (el('profile-hero-name')) el('profile-hero-name').textContent = displayName;
+    const roleEl = el('profile-hero-role');
+    if (roleEl) {
+      const isAdminRole = profile.role === 'admin';
+      roleEl.textContent = isAdminRole ? 'Admin' : 'Agent';
+      roleEl.classList?.toggle?.('is-admin', isAdminRole);
+    }
+
+    if (el('profile-playstyle-title')) {
+      el('profile-playstyle-title').textContent = stats?.playstyle?.title || (state.profileLoading ? 'Calculating...' : 'Fresh Starter');
+    }
+    if (el('profile-playstyle-sub')) {
+      el('profile-playstyle-sub').textContent = stats?.playstyle?.subtitle || 'Your workspace insights appear automatically as you work.';
+    }
+
+    if (el('profile-member-since')) {
+      el('profile-member-since').textContent = formatMemberTenure(summary.memberSince || profile.createdAt);
+    }
+    if (el('profile-active-days')) {
+      el('profile-active-days').textContent = String(summary.activeDays ?? 0);
+    }
+    if (el('profile-current-streak')) {
+      el('profile-current-streak').textContent = `${summary.currentStreak ?? 0}d`;
+    }
+    if (el('profile-best-streak')) {
+      el('profile-best-streak').textContent = `${summary.bestStreak ?? 0}d`;
+    }
+
+    const tabsWrap = el('profile-timeframe-tabs');
+    if (tabsWrap && typeof tabsWrap.querySelectorAll === 'function') {
+      tabsWrap.querySelectorAll('[data-profile-window]').forEach(btn => {
+        const active = btn.dataset?.profileWindow === winKey;
+        btn.classList?.toggle?.('active', active);
+        btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+      });
+    }
+
+    const todayUses = stats?.windows?.today?.totalUses ?? 0;
+    const dailyGoal = readDailyGoal();
+    const goalInput = el('profile-daily-goal-input');
+    if (goalInput && String(goalInput.value) !== String(dailyGoal)) {
+      goalInput.value = String(dailyGoal);
+    }
+    if (el('profile-today-actions')) {
+      el('profile-today-actions').textContent = String(todayUses);
+    }
+    updateProfileSessionTimerText();
+
+    const pct = Math.min(100, Math.round((todayUses / dailyGoal) * 100));
+    const circumference = 263.89;
+    const dashOffset = (circumference * (1 - Math.min(1, todayUses / dailyGoal))).toFixed(2);
+    const ringFill = el('profile-goal-ring-fill');
+    if (ringFill) {
+      if (ringFill.style) ringFill.style.strokeDashoffset = dashOffset;
+      ringFill.setAttribute?.('stroke-dashoffset', dashOffset);
+    }
+    if (el('profile-goal-pct')) {
+      el('profile-goal-pct').textContent = `${pct}%`;
+    }
+
+    const heatmapEl = el('profile-heatmap-grid');
+    if (heatmapEl) {
+      const cells = Array.isArray(stats?.heatmap) ? stats.heatmap : [];
+      if (!cells.length) {
+        heatmapEl.innerHTML = Array.from({ length: 30 }, () => '<span class="profile-heat-cell level-0" role="listitem"></span>').join('');
+      } else {
+        heatmapEl.innerHTML = cells.map(c => {
+          const lvl = Math.max(0, Math.min(4, Number(c.level || 0)));
+          const label = `${c.date}: ${Number(c.count || 0)} action${Number(c.count || 0) === 1 ? '' : 's'}`;
+          return `<span class="profile-heat-cell level-${lvl}" role="listitem" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></span>`;
+        }).join('');
+      }
+    }
+    if (el('profile-heatmap-summary')) {
+      const count30 = stats?.windows?.['30d']?.totalUses ?? 0;
+      el('profile-heatmap-summary').textContent = `${count30} actions over the past 30 days (${summary.activeDays ?? 0} total active days).`;
+    }
+
+    const deskSplitEl = el('profile-desk-split');
+    if (deskSplitEl) {
+      const total = Math.max(0, Number(winData.totalUses || 0));
+      const chatPct = total > 0 ? Math.round((winData.chatUses / total) * 100) : 0;
+      const phonePct = total > 0 ? Math.round((winData.phoneUses / total) * 100) : 0;
+      const refPct = total > 0 ? Math.max(0, 100 - chatPct - phonePct) : 0;
+      deskSplitEl.innerHTML = `
+        <div class="profile-desk-bar" aria-hidden="true">
+          <span class="profile-desk-seg is-chat" style="width:${chatPct}%"></span>
+          <span class="profile-desk-seg is-phone" style="width:${phonePct}%"></span>
+          <span class="profile-desk-seg is-ref" style="width:${refPct}%"></span>
+        </div>
+        <div class="profile-desk-legend">
+          <span><i class="is-chat"></i> Chat Desk: <strong>${winData.chatUses || 0}</strong></span>
+          <span><i class="is-phone"></i> Phone Desk: <strong>${winData.phoneUses || 0}</strong></span>
+          <span><i class="is-ref"></i> Reference: <strong>${winData.referenceUses || 0}</strong></span>
+        </div>`;
+    }
+
+    const toolsEl = el('profile-top-tools');
+    if (toolsEl) {
+      const toolsList = Array.isArray(winData.topTools) ? winData.topTools : [];
+      if (!toolsList.length) {
+        toolsEl.innerHTML = `<div class="admin-empty-state">${state.profileLoading ? 'Loading your tool activity...' : 'No tool actions recorded in this window yet.'}</div>`;
+      } else {
+        const maxCount = Math.max(1, toolsList[0].count || 1);
+        toolsEl.innerHTML = toolsList.map(item => {
+          const pctW = Math.max(8, Math.round((item.count / maxCount) * 100));
+          return `
+            <div class="profile-bar-row">
+              <div class="profile-bar-meta">
+                <span>${escapeHtml(getToolLabel(item.toolKey))}</span>
+                <strong>${Number(item.count || 0)}</strong>
+              </div>
+              <div class="profile-bar-track"><span class="profile-bar-fill" style="width:${pctW}%"></span></div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    const notationsEl = el('profile-top-notations');
+    if (notationsEl) {
+      const notesList = Array.isArray(winData.topNotations) ? winData.topNotations : [];
+      if (!notesList.length) {
+        notationsEl.innerHTML = `<div class="admin-empty-state">${state.profileLoading ? 'Loading your notations...' : 'Copy an EPIC notation on Phone Desk to see your top templates here.'}</div>`;
+      } else {
+        const maxCount = Math.max(1, notesList[0].count || 1);
+        notationsEl.innerHTML = notesList.map(item => {
+          const pctW = Math.max(8, Math.round((item.count / maxCount) * 100));
+          return `
+            <div class="profile-bar-row">
+              <div class="profile-bar-meta">
+                <span>${escapeHtml(getNoteTitle(item.noteId))}</span>
+                <strong>${Number(item.count || 0)}</strong>
+              </div>
+              <div class="profile-bar-track"><span class="profile-bar-fill is-note" style="width:${pctW}%"></span></div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    const favNotesEl = el('profile-fav-notes');
+    if (favNotesEl) {
+      const favNotes = getSavedFavoriteNoteIds();
+      if (!favNotes.length) {
+        favNotesEl.innerHTML = '<span class="profile-fav-empty">Star any EPIC template on Phone Desk to pin it here.</span>';
+      } else {
+        favNotesEl.innerHTML = favNotes.slice(0, 8).map(noteId => (
+          `<button class="profile-fav-chip" type="button" data-profile-jump-note="${escapeHtml(noteId)}">${escapeHtml(getNoteTitle(noteId))}</button>`
+        )).join('');
+      }
+    }
+
+    const favScriptsEl = el('profile-fav-scripts');
+    if (favScriptsEl) {
+      const scriptIds = getSavedChatScriptOrder().slice(0, 5);
+      favScriptsEl.innerHTML = scriptIds.map((id, idx) => {
+        const label = PROFILE_SCRIPT_LABELS[id] || id;
+        return `<button class="profile-fav-chip" type="button" data-profile-jump-script="${escapeHtml(id)}"><span class="profile-chip-kbd">Alt+${idx + 1}</span> ${escapeHtml(label)}</button>`;
+      }).join('');
+    }
+
+    const badgesEl = el('profile-badges-grid');
+    const badgesCountEl = el('profile-badges-count');
+    const badges = Array.isArray(stats?.badges) ? stats.badges : [];
+    const unlockedCount = badges.filter(b => b.unlocked).length;
+    if (badgesCountEl) {
+      badgesCountEl.textContent = `${unlockedCount} / ${badges.length || 7} unlocked`;
+    }
+    if (badgesEl) {
+      if (!badges.length) {
+        badgesEl.innerHTML = '<div class="admin-empty-state">Milestone badges appear once stats finish loading.</div>';
+      } else {
+        badgesEl.innerHTML = badges.map(b => `
+          <div class="profile-badge-card ${b.unlocked ? 'is-unlocked' : 'is-locked'}">
+            <div class="profile-badge-top">
+              <strong>${escapeHtml(b.title)}</strong>
+              <span class="profile-badge-state">${b.unlocked ? 'Unlocked' : escapeHtml(b.progressText || 'Locked')}</span>
+            </div>
+            <p>${escapeHtml(b.description)}</p>
+          </div>`).join('');
+      }
+    }
+  }
+
+  async function loadProfileStats({ silent = false } = {}) {
+    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return null;
+    state.profileLoading = true;
+    if (!silent) renderProfileView();
+    try {
+      const res = await globalThis.fetch('/api/auth?view=profile-stats', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        state.profileStats = data;
+      }
+      return state.profileStats;
+    } catch {
+      return state.profileStats;
+    } finally {
+      state.profileLoading = false;
+      renderProfileView();
+    }
+  }
+
   function bindEvents() {
     if (state.initialized) return;
     state.initialized = true;
@@ -3251,6 +3724,52 @@
     el('topbar-login-btn')?.addEventListener('click', () => globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'login'));
     el('desk-admin-btn')?.addEventListener('click', () => globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'admin'));
     el('topbar-account-btn')?.addEventListener('click', toggleAccountPopover);
+    el('topbar-profile-btn')?.addEventListener('click', () => {
+      closeAccountPopover();
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+    });
+    el('profile-hero-avatar')?.addEventListener('click', () => {
+      openAvatarPickerModal(el('profile-hero-avatar'));
+    });
+    el('profile-change-avatar-btn')?.addEventListener('click', () => {
+      openAvatarPickerModal(el('profile-change-avatar-btn'));
+    });
+    el('profile-refresh-btn')?.addEventListener('click', () => {
+      loadProfileStats();
+    });
+    el('profile-timeframe-tabs')?.addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-profile-window]');
+      if (!btn) return;
+      setProfileTimeframe(btn.dataset?.profileWindow || btn.getAttribute?.('data-profile-window') || 'all');
+    });
+    el('profile-daily-goal-input')?.addEventListener('change', e => {
+      const saved = saveDailyGoal(e?.target?.value);
+      if (e?.target) e.target.value = String(saved);
+      renderProfileView();
+    });
+    el('profile-fav-notes')?.addEventListener('click', e => {
+      const chip = e.target?.closest?.('[data-profile-jump-note]');
+      const noteId = chip?.dataset?.profileJumpNote || chip?.getAttribute?.('data-profile-jump-note');
+      if (!noteId) return;
+      globalThis.JPWorkspaceRouter?.routeTo?.('phone', 'notes');
+      setTimeout(() => {
+        globalThis.JPWorkspaceRouter?.selectEpicNote?.(noteId);
+      }, 40);
+    });
+    el('profile-fav-scripts')?.addEventListener('click', e => {
+      const chip = e.target?.closest?.('[data-profile-jump-script]');
+      const scriptId = chip?.dataset?.profileJumpScript || chip?.getAttribute?.('data-profile-jump-script');
+      if (!scriptId) return;
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'payoff');
+      setTimeout(() => {
+        globalThis.JPWorkspaceRouter?.setChatActiveScript?.(scriptId);
+      }, 40);
+    });
+    el('welcome-back-profile-btn')?.addEventListener('click', () => {
+      hideWelcomeBackToast();
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+    });
+    el('welcome-back-close-btn')?.addEventListener('click', hideWelcomeBackToast);
     el('topbar-customize-avatar-btn')?.addEventListener('click', () => {
       openAvatarPickerModal(el('topbar-account-btn'));
     });
@@ -3932,6 +4451,11 @@
     clearAuthHint,
     onViewShown,
     initSession,
+    loadProfileStats,
+    renderProfileView,
+    setProfileTimeframe,
+    showWelcomeBackToast,
+    hideWelcomeBackToast,
     loadAdminDashboard,
     renderAdminDashboard,
     renderAdminLiveFloor,

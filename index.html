@@ -182,6 +182,10 @@
 
         <div class="sidebar-group" id="sidebar-account-group" hidden>
           <span class="sidebar-group-label" aria-hidden="true">Account</span>
+          <button id="desk-profile-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="My Profile and Stats" title="View your tools used, top notations, streaks, and milestone badges" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>My Profile</span>
+          </button>
           <button id="desk-updates-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Workspace Updates" title="View new workspace features and changelog" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
             <span>Updates</span>
@@ -339,6 +343,7 @@
               </div>
             </div>
             <div class="account-popover-actions">
+              <button id="topbar-profile-btn" class="btn btn-sm btn-ghost" type="button">My Profile &amp; Stats</button>
               <button id="topbar-choose-desk-btn" class="btn btn-sm btn-ghost" type="button">Switch Desk (Chat / Phone)</button>
               <button id="topbar-phone-tour-btn" class="btn btn-sm btn-ghost" type="button">Phone Desk Guided Tour</button>
               <button id="topbar-customize-avatar-btn" class="btn btn-sm btn-ghost" type="button">Customize Avatar</button>
@@ -5997,6 +6002,152 @@
     </section>
 
     <!-- ====================================================================
+         VIEW 7B: My Profile & Stats (#profileview - Signed-In Users)
+         ==================================================================== -->
+    <section id="profileview" class="workspace-panel profile-panel" aria-labelledby="profile-view-title" hidden>
+      <div class="profile-hero">
+        <div class="profile-hero-left">
+          <button id="profile-hero-avatar" class="profile-hero-avatar" type="button" aria-label="Customize your profile avatar" title="Customize Avatar">JP</button>
+          <div class="profile-hero-identity">
+            <div class="profile-hero-name-row">
+              <h1 id="profile-view-title"><span id="profile-hero-name">Workspace User</span></h1>
+              <span id="profile-hero-role" class="admin-role-pill">Agent</span>
+            </div>
+            <div class="profile-playstyle-wrap">
+              <span id="profile-playstyle-title" class="profile-playstyle-pill">Fresh Starter</span>
+              <span id="profile-playstyle-sub" class="profile-playstyle-sub">Loading your workspace activity and highlights...</span>
+            </div>
+            <div class="profile-meta-pills">
+              <span class="profile-meta-pill">Member since: <strong id="profile-member-since">-</strong></span>
+              <span class="profile-meta-pill">Active days: <strong id="profile-active-days">0</strong></span>
+              <span class="profile-meta-pill">Current streak: <strong id="profile-current-streak">0d</strong></span>
+              <span class="profile-meta-pill">Best streak: <strong id="profile-best-streak">0d</strong></span>
+            </div>
+          </div>
+        </div>
+        <div class="profile-hero-actions">
+          <button id="profile-change-avatar-btn" class="btn btn-sm btn-ghost" type="button">Customize Avatar</button>
+          <button id="profile-refresh-btn" class="btn btn-sm btn-primary" type="button">Refresh Stats</button>
+        </div>
+      </div>
+
+      <div class="profile-toolbar">
+        <span class="profile-toolbar-label">Activity Window</span>
+        <div id="profile-timeframe-tabs" class="profile-timeframe-tabs" role="tablist" aria-label="Profile statistics timeframe">
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-profile-window="today">Today</button>
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-profile-window="7d">7 Days</button>
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-profile-window="30d">30 Days</button>
+          <button class="profile-window-btn active" type="button" role="tab" aria-selected="true" data-profile-window="all">All-Time</button>
+        </div>
+      </div>
+
+      <div class="profile-grid">
+        <article class="admin-card profile-card profile-shift-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Today's Shift</h2>
+              <p class="admin-card-sub">Live session uptime and your personal daily target.</p>
+            </div>
+          </div>
+          <div class="profile-shift-body">
+            <div class="profile-shift-ring-wrap" aria-label="Daily target progress">
+              <svg class="profile-shift-ring" viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="profile-ring-track" cx="50" cy="50" r="42" />
+                <circle id="profile-goal-ring-fill" class="profile-ring-fill" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89" />
+              </svg>
+              <div class="profile-ring-center">
+                <strong id="profile-goal-pct">0%</strong>
+                <span>of goal</span>
+              </div>
+            </div>
+            <div class="profile-shift-metrics">
+              <div class="profile-shift-stat">
+                <span>Today's actions</span>
+                <strong id="profile-today-actions">0</strong>
+              </div>
+              <div class="profile-shift-stat">
+                <span>Online this session</span>
+                <strong id="profile-session-timer">0s</strong>
+              </div>
+              <label class="profile-goal-label" for="profile-daily-goal-input">
+                <span>Personal daily goal (private)</span>
+                <input id="profile-daily-goal-input" class="config-select profile-goal-input" type="number" min="5" max="500" step="5" value="25">
+              </label>
+            </div>
+          </div>
+        </article>
+
+        <article class="admin-card profile-card profile-heatmap-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>30-Day Activity Strip</h2>
+              <p id="profile-heatmap-summary" class="admin-card-sub">Daily tool and notation cadence over the past 30 days.</p>
+            </div>
+          </div>
+          <div id="profile-heatmap-grid" class="profile-heatmap-grid" role="list" aria-label="30-day activity heatmap"></div>
+          <div class="profile-heatmap-legend" aria-hidden="true">
+            <span>Less</span>
+            <span class="profile-heat-cell level-0"></span>
+            <span class="profile-heat-cell level-1"></span>
+            <span class="profile-heat-cell level-2"></span>
+            <span class="profile-heat-cell level-3"></span>
+            <span class="profile-heat-cell level-4"></span>
+            <span>More</span>
+          </div>
+        </article>
+
+        <article class="admin-card profile-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Tools &amp; Desk Breakdown</h2>
+              <p id="profile-tools-summary" class="admin-card-sub">Most frequently used workspace tools in the selected window.</p>
+            </div>
+          </div>
+          <div id="profile-desk-split" class="profile-desk-split"></div>
+          <div id="profile-top-tools" class="profile-bar-list"></div>
+        </article>
+
+        <article class="admin-card profile-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Top Notations Copied</h2>
+              <p id="profile-notations-summary" class="admin-card-sub">Your highest-volume EPIC notation templates.</p>
+            </div>
+          </div>
+          <div id="profile-top-notations" class="profile-bar-list"></div>
+        </article>
+
+        <article class="admin-card profile-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>My Favorites</h2>
+              <p class="admin-card-sub">Your pinned EPIC note templates and preferred Chat Desk script order.</p>
+            </div>
+          </div>
+          <div class="profile-fav-group">
+            <h3>Pinned EPIC Notes</h3>
+            <div id="profile-fav-notes" class="profile-fav-chips"></div>
+          </div>
+          <div class="profile-fav-group">
+            <h3>Chat Desk Script Order</h3>
+            <div id="profile-fav-scripts" class="profile-fav-chips"></div>
+          </div>
+        </article>
+
+        <article class="admin-card profile-card profile-badges-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Milestone Badges</h2>
+              <p class="admin-card-sub">Unlocked automatically as you use Chat Desk, Phone Desk, and references.</p>
+            </div>
+            <span id="profile-badges-count" class="admin-badge-pill">0 / 7 unlocked</span>
+          </div>
+          <div id="profile-badges-grid" class="profile-badges-grid"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ====================================================================
          VIEW 8: Admin Control Center (#adminview - Admin Role Only)
          ==================================================================== -->
     <section id="adminview" class="workspace-panel admin-panel" aria-labelledby="admin-title" hidden>
@@ -6502,6 +6653,9 @@
         <button class="command-item" data-action="open-login" type="button" role="option">
           <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg><span>Sign In / Register with Invite</span></div>
         </button>
+        <button id="cmd-item-profile" class="command-item" data-action="open-profile" type="button" role="option" hidden>
+          <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>My Profile &amp; Stats &middot; Activity, Streaks &amp; Badges</span></div>
+        </button>
         <button id="cmd-item-updates" class="command-item" data-action="open-updates" type="button" role="option" hidden>
           <div class="command-item-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>Updates &middot; Feature Releases &amp; Improvements</span></div>
         </button>
@@ -6630,6 +6784,19 @@
   </div>
   <!-- PIF Transfer Notification Toast -->
   <div id="pif-transfer-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
+
+  <!-- Welcome-Back Toast on Login / Fresh Session -->
+  <div id="welcome-back-toast" class="welcome-back-toast" role="status" aria-live="polite" hidden>
+    <div id="welcome-back-avatar" class="welcome-back-avatar" aria-hidden="true">JP</div>
+    <div class="welcome-back-copy">
+      <strong id="welcome-back-title">Welcome back!</strong>
+      <span id="welcome-back-sub">Your desk, favorites, and scripts are ready.</span>
+    </div>
+    <div class="welcome-back-actions">
+      <button id="welcome-back-profile-btn" class="btn btn-sm btn-primary" type="button">My Stats</button>
+      <button id="welcome-back-close-btn" class="welcome-back-close" type="button" aria-label="Dismiss welcome message">&times;</button>
+    </div>
+  </div>
 
   <!-- EpicLoan Extraction Toast -->
   <div id="epicloan-extract-toast" class="pif-transfer-toast" role="status" aria-live="polite"></div>
