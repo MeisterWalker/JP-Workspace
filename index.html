@@ -6023,6 +6023,15 @@
               <span class="profile-meta-pill">Current streak: <strong id="profile-current-streak">0d</strong></span>
               <span class="profile-meta-pill">Best streak: <strong id="profile-best-streak">0d</strong></span>
             </div>
+            <form id="profile-nickname-form" class="profile-nickname-form" novalidate>
+              <label class="profile-nickname-label" for="profile-nickname-input">Public Nickname (shown in Testimonials &amp; Who's Online):</label>
+              <div class="profile-nickname-controls">
+                <input id="profile-nickname-input" class="config-select profile-nickname-input" type="text" maxlength="32" placeholder="Set a public nickname (e.g. Ace)" autocomplete="off">
+                <button id="profile-nickname-save-btn" class="btn btn-sm btn-primary" type="submit">Save Nickname</button>
+                <button id="profile-nickname-clear-btn" class="btn btn-sm btn-ghost" type="button" hidden>Clear</button>
+                <span id="profile-nickname-status" class="profile-nickname-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
           </div>
         </div>
         <div class="profile-hero-actions">

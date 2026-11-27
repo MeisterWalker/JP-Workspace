@@ -7863,7 +7863,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "kbText": "https://operations.helpdocsonline.com/top-up-process-agent-portal",
     "instructions": "",
-    "body": "Verified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nCustomer was offered additional funds of: (Insert Top Up Qualification Amount $XXX.XX)\nCustomer declined the additional funds offer due to (if able to obtain): (Insert Reason Top Up was Declined)",
+    "body": "Verified not Military: (Y/N/NA)\nVerified not in Bankruptcy: (Y/N/NA)\nVerified not in Debt Consolidation: (Y/N/NA)\nCustomer was offered additional funds of: (Insert Top Up Qualification Amount $XXX.XX)\nCustomer declined the additional funds offer due to: (Insert Reason Top Up was Declined)",
     "aliases": [
       "declined top up",
       "customer declined funds",
@@ -12387,7 +12387,7 @@ updatePayroll(true);
     if (items.length === 0 && authUser) {
       items = [{
         clientId: myId,
-        name: authUser.displayName || authUser.email || 'You',
+        name: authUser.nickname || authUser.displayName || authUser.email || 'You',
         role: authUser.role || 'agent',
         avatarKey: authUser.avatarKey || '',
         section: typeof currentSection === 'string' ? currentSection : (currentTool || 'workspace'),
@@ -12535,8 +12535,8 @@ updatePayroll(true);
     const base = { action, tool: tool || 'workspace', clientId: getPresenceClientId(), tabId };
     if (action === 'heartbeat') {
       const authUser = globalThis.JPAuth?.getState?.()?.user || globalThis.JPAuth?.getState?.()?.sessionHint;
-      if (authUser && (authUser.displayName || authUser.email)) {
-        base.userName = String(authUser.displayName || authUser.email).trim().slice(0, 48);
+      if (authUser && (authUser.nickname || authUser.displayName || authUser.email)) {
+        base.userName = String(authUser.nickname || authUser.displayName || authUser.email).trim().slice(0, 48);
         base.userRole = authUser.role === 'admin' ? 'admin' : 'agent';
         if (authUser.avatarKey && /^[a-z0-9_-]{2,24}$/i.test(authUser.avatarKey)) {
           base.userAvatar = String(authUser.avatarKey).toLowerCase();

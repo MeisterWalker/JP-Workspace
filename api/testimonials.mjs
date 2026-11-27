@@ -22,7 +22,8 @@ export const ALLOWED_TESTIMONIAL_FEATURES = new Set([
 
 function mapTestimonialRow(row, profileById, currentUserId = null) {
   const profile = profileById.get(row.user_id) || null;
-  const authorName = String(profile?.display_name || 'Workspace Member').trim() || 'Workspace Member';
+  const nick = String(profile?.workspace_prefs?.nickname || profile?.nickname || '').trim();
+  const authorName = nick || String(profile?.display_name || 'Workspace Member').trim() || 'Workspace Member';
   return {
     id: row.id,
     rating: Number(row.rating || 5),
@@ -88,7 +89,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
           ),
           supabaseRequest(
             config,
-            '/rest/v1/profiles?select=id,display_name,avatar_key&limit=500',
+            '/rest/v1/profiles?select=id,display_name,avatar_key,workspace_prefs&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -195,7 +196,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
 
         const inserted = Array.isArray(insertRes.data) ? insertRes.data[0] : insertRes.data;
         const profileById = new Map([
-          [session.user.id, { display_name: session.user.displayName || session.user.email, avatar_key: session.user.avatarKey || null }],
+          [session.user.id, { display_name: session.user.displayName || session.user.email, nickname: session.user.nickname || null, avatar_key: session.user.avatarKey || null }],
         ]);
         const testimonial = mapTestimonialRow(inserted, profileById, session.user.id);
         return sendJson(res, 201, {
@@ -271,7 +272,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
         }
 
         const profileById = new Map([
-          [session.user.id, { display_name: session.user.displayName || session.user.email, avatar_key: session.user.avatarKey || null }],
+          [session.user.id, { display_name: session.user.displayName || session.user.email, nickname: session.user.nickname || null, avatar_key: session.user.avatarKey || null }],
         ]);
         const testimonial = mapTestimonialRow(updated, profileById, session.user.id);
         return sendJson(res, 200, {

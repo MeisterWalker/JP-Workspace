@@ -374,16 +374,43 @@ export function extractActiveAdminTimeout(workspacePrefs, nowMs = Date.now()) {
   };
 }
 
+export function normalizeNickname(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 2 || cleaned.length > 32) return null;
+  return cleaned;
+}
+
+export function parseNicknameInput(value) {
+  if (value === null || value === undefined || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string') {
+    return { valid: false, value: null };
+  }
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return { valid: true, value: null };
+  }
+  if (cleaned.length < 2 || cleaned.length > 32) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: cleaned };
+}
+
 export function sanitizeProfile(row) {
   if (!row) return null;
   const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
     ? row.workspace_prefs
     : {};
   const { security: _hiddenSec, ...publicPrefs } = rawPrefs;
+  const nickname = normalizeNickname(rawPrefs.nickname);
   return {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
+    nickname,
+    publicName: nickname || row.display_name,
     role: row.role,
     status: row.status,
     avatarKey: normalizeAvatarKey(row.avatar_key),

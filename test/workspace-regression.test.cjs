@@ -6758,3 +6758,95 @@ test('My Profile view, sidebar/popover triggers, welcome toast HTML hooks, and #
   api.restoreRoute();
   assert.equal(customEls.profileview.hidden, false);
 });
+
+test('Phone Desk TOP UP DENIAL (CUSTOMER) omits redundant if able to obtain field and profile nickname controls exist', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'profile-nickname-form',
+    'profile-nickname-input',
+    'profile-nickname-save-btn',
+    'profile-nickname-clear-btn',
+    'profile-nickname-status',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+
+  const createdNodes = [];
+  const els = {};
+  const listeners = {};
+  const fire = (el, type) => {
+    const fns = (listeners[el.id] && listeners[el.id][type]) || [];
+    for (const fn of fns) fn({ target: el });
+  };
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
+      dataset: {}, children: [], style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(name, fn) {
+        listeners[node.id] ||= {};
+        listeners[node.id][name] ||= [];
+        listeners[node.id][name].push(fn);
+      },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+      querySelector: () => null,
+      scrollTo() { },
+      add() { },
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+
+  for (const id of [
+    'notes-dynamic-form', 'notes-pif-form', 'notes-browse-view', 'notes-input-pane',
+    'notes-output-pane', 'note-output', 'copy-note', 'note-ready-status',
+    'note-output-subject', 'note-line-count', 'note-field-count', 'note-blocker-banner',
+  ]) {
+    makeNode(id, id === 'note-output' ? 'TEXTAREA' : id === 'copy-note' ? 'BUTTON' : 'DIV');
+  }
+
+  const h = loadApp(els);
+  h.context.document.getElementById = id => els[id] || createdNodes.find(n => n.id === id) || null;
+  h.context.document.createElement = tag => {
+    const n = makeNode('', tag.toUpperCase());
+    Object.defineProperty(n, 'id', {
+      get() { return this._id || ''; },
+      set(v) { this._id = v; if (v) els[v] = this; }
+    });
+    createdNodes.push(n);
+    return n;
+  };
+
+  h.api.selectEpicNote('note-top-up-denial-customer');
+  assert.ok(els['dyn-field-0'], 'Y/N/NA verification select exists');
+  assert.equal(els['dyn-field-0'].tagName, 'SELECT');
+  assert.ok(els['dyn-field-1'], 'Top Up Qualification Amount input exists');
+  assert.ok(els['dyn-field-2'], 'Reason Top Up was Declined input exists');
+  assert.equal(els['dyn-field-3'], undefined, 'Redundant extra input must not exist');
+  assert.equal(
+    createdNodes.some(n => /if able to obtain/i.test(String(n.placeholder || n.innerHTML || n.textContent || ''))),
+    false,
+    'No if able to obtain label or input should be rendered'
+  );
+
+  els['dyn-field-0'].value = 'Y';
+  fire(els['dyn-field-0'], 'change');
+  els['dyn-field-1'].value = '$500.00';
+  fire(els['dyn-field-1'], 'input');
+  els['dyn-field-2'].value = 'Rates too high';
+  fire(els['dyn-field-2'], 'input');
+
+  assert.doesNotMatch(els['note-output'].value, /if able to obtain/i);
+  assert.match(els['note-output'].value, /Customer was offered additional funds of: \$500\.00/);
+  assert.match(els['note-output'].value, /Customer declined the additional funds offer due to: Rates too high/);
+});

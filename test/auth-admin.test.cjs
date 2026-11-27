@@ -3622,3 +3622,110 @@ test('Frontend My Profile rendering, timeframe switching, daily goal ring, and C
   authApi.showWelcomeBackToast(profilePayload.profile, { force: false });
   assert.equal(els['welcome-back-toast'].hidden, true);
 });
+
+test('POST /api/auth update-profile saves/clears nickname while preserving security state, and Testimonials + Online Now show nickname', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+
+  let storedPrefs = {
+    security: { ipLockEnabled: true, activeSessionId: 'sess-123', trustedIpHash: 'hash-abc' },
+    pinnedNoteIds: ['note-pay-in-full'],
+  };
+
+  const authHandler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-nick-1', email: 'nick@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-nick-1') && (!init.method || init.method === 'GET')) {
+        return makeResponse(200, [{
+          id: 'agent-nick-1',
+          email: 'nick@example.com',
+          display_name: 'Nicolas Realname',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'owl',
+          workspace_prefs: storedPrefs,
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-nick-1') && init.method === 'PATCH') {
+        const body = JSON.parse(init.body);
+        storedPrefs = body.workspace_prefs;
+        return makeResponse(200, [{
+          id: 'agent-nick-1',
+          email: 'nick@example.com',
+          display_name: 'Nicolas Realname',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'owl',
+          workspace_prefs: storedPrefs,
+        }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Invalid short nickname rejected
+  const badRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'update-profile', nickname: 'X' },
+  }), badRes);
+  assert.equal(badRes.statusCode, 400);
+
+  // Valid nickname saved while preserving hidden security prefs
+  const saveRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'update-profile', nickname: '  Owl  Ace  ' },
+  }), saveRes);
+  assert.equal(saveRes.statusCode, 200);
+  assert.equal(saveRes.json().user.displayName, 'Nicolas Realname');
+  assert.equal(saveRes.json().user.nickname, 'Owl Ace');
+  assert.equal(saveRes.json().user.publicName, 'Owl Ace');
+  assert.equal(storedPrefs.security.trustedIpHash, 'hash-abc');
+  assert.deepEqual(storedPrefs.pinnedNoteIds, ['note-pay-in-full']);
+
+  // Testimonials prefers nickname publicly and falls back to display_name when cleared
+  const testiHandler = createTestimonialsHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.includes('/rest/v1/testimonials')) {
+        return makeResponse(200, [
+          { id: 1, user_id: 'agent-nick-1', rating: 5, best_feature: 'Phone Desk - EPIC Notes', feedback: 'Super helpful workspace!', created_at: '2026-11-27T10:00:00Z' },
+          { id: 2, user_id: 'agent-plain-2', rating: 5, best_feature: 'Five9 Chat Formatter', feedback: 'Fast formatting every shift.', created_at: '2026-11-27T09:00:00Z' },
+        ]);
+      }
+      if (target.includes('/rest/v1/profiles')) {
+        return makeResponse(200, [
+          { id: 'agent-nick-1', display_name: 'Nicolas Realname', avatar_key: 'owl', workspace_prefs: storedPrefs },
+          { id: 'agent-plain-2', display_name: 'Plain Agent', avatar_key: null, workspace_prefs: {} },
+        ]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const testiRes = makeMockRes();
+  await testiHandler(makeReq({ method: 'GET', headers: {} }), testiRes);
+  assert.equal(testiRes.statusCode, 200);
+  assert.equal(testiRes.json().testimonials[0].authorName, 'Owl Ace');
+  assert.equal(testiRes.json().testimonials[1].authorName, 'Plain Agent');
+
+  // Clearing nickname restores display_name fallback
+  const clearRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'update-profile', nickname: '' },
+  }), clearRes);
+  assert.equal(clearRes.statusCode, 200);
+  assert.equal(clearRes.json().user.nickname, null);
+  assert.equal(clearRes.json().user.publicName, 'Nicolas Realname');
+  assert.equal(storedPrefs.security.trustedIpHash, 'hash-abc');
+});

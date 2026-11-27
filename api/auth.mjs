@@ -11,6 +11,7 @@ import {
   normalizeEmail,
   parseAvatarKeyInput,
   parseCookies,
+  parseNicknameInput,
   readJsonBody,
   sanitizeProfile,
   sendJson,
@@ -366,6 +367,8 @@ export function buildUserProfileStats(user = {}, events = [], nowDate = new Date
     profile: {
       id: user?.id || null,
       displayName: user?.displayName || 'Workspace User',
+      nickname: user?.nickname || null,
+      publicName: user?.publicName || user?.nickname || user?.displayName || 'Workspace User',
       email: user?.email || '',
       role: user?.role || 'agent',
       avatarKey: user?.avatarKey || null,
@@ -867,6 +870,29 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
             return sendJson(res, 400, { error: 'Display name must be between 2 and 80 characters.' });
           }
           patch.display_name = cleanName;
+        }
+
+        if (Object.hasOwn(body, 'nickname')) {
+          const parsedNick = parseNicknameInput(body.nickname);
+          if (!parsedNick.valid) {
+            return sendJson(res, 400, { error: 'Nickname must be between 2 and 32 characters (or leave blank to clear).' });
+          }
+          const rawPrefRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          const rawPrefsRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+          const basePrefs = rawPrefsRow?.workspace_prefs && typeof rawPrefsRow.workspace_prefs === 'object' && !Array.isArray(rawPrefsRow.workspace_prefs)
+            ? { ...rawPrefsRow.workspace_prefs }
+            : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? { ...session.user.workspacePrefs } : {});
+          if (parsedNick.value) {
+            basePrefs.nickname = parsedNick.value;
+          } else {
+            delete basePrefs.nickname;
+          }
+          patch.workspace_prefs = basePrefs;
         }
 
         if (Object.keys(patch).length === 0) {

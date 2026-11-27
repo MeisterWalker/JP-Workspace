@@ -283,6 +283,7 @@
       if (!role) return null;
       return {
         displayName: String(parsed.displayName || ''),
+        nickname: parsed.nickname ? String(parsed.nickname) : null,
         email: String(parsed.email || ''),
         role,
         avatarKey: normalizeAvatarKey(parsed.avatarKey),
@@ -297,6 +298,7 @@
     browserClosedLogoutPending = false;
     const hint = {
       displayName: String(user.displayName || ''),
+      nickname: user.nickname ? String(user.nickname) : null,
       email: String(user.email || ''),
       role: user.role === 'admin' ? 'admin' : 'agent',
       avatarKey: normalizeAvatarKey(user.avatarKey),
@@ -3375,7 +3377,7 @@
 
     const hour = new Date().getHours();
     const salutation = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    const rawName = String(targetUser.displayName || targetUser.email?.split('@')[0] || 'there').trim();
+    const rawName = String(targetUser.nickname || targetUser.displayName || targetUser.email?.split('@')[0] || 'there').trim();
     const firstName = (rawName.split(/\s+/)[0] || 'there').slice(0, 32);
     const noteIdx = (new Date().getDate() + firstName.length) % WELCOME_NOTES.length;
 
@@ -3525,6 +3527,16 @@
     }
     if (el('profile-best-streak')) {
       el('profile-best-streak').textContent = `${summary.bestStreak ?? 0}d`;
+    }
+
+    const nick = String(profile.nickname || '').trim();
+    const nickInput = el('profile-nickname-input');
+    if (nickInput && typeof document !== 'undefined' && document.activeElement !== nickInput) {
+      nickInput.value = nick;
+    }
+    const nickClearBtn = el('profile-nickname-clear-btn');
+    if (nickClearBtn) {
+      nickClearBtn.hidden = !nick;
     }
 
     const tabsWrap = el('profile-timeframe-tabs');
@@ -3705,6 +3717,73 @@
     }
   }
 
+  function setProfileNicknameStatus(msg = '', tone = 'ok') {
+    const statusEl = el('profile-nickname-status');
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList?.toggle?.('is-error', tone === 'error');
+  }
+
+  async function saveNickname(rawValue) {
+    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return false;
+    const cleaned = String(rawValue ?? '').replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+    if (cleaned && (cleaned.length < 2 || cleaned.length > 32)) {
+      setProfileNicknameStatus('Nickname must be 2 to 32 characters.', 'error');
+      el('profile-nickname-input')?.focus?.();
+      return false;
+    }
+
+    const saveBtn = el('profile-nickname-save-btn');
+    const clearBtn = el('profile-nickname-clear-btn');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+    if (clearBtn) clearBtn.disabled = true;
+    setProfileNicknameStatus('');
+
+    try {
+      const res = await globalThis.fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-profile',
+          nickname: cleaned || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) {
+        setProfileNicknameStatus(data.error || 'Unable to save nickname right now.', 'error');
+        return false;
+      }
+
+      state.user = { ...state.user, ...data.user };
+      saveAuthHint(state.user);
+      if (state.profileStats?.profile) {
+        state.profileStats.profile = {
+          ...state.profileStats.profile,
+          nickname: state.user.nickname || null,
+          publicName: state.user.publicName || state.user.nickname || state.user.displayName,
+        };
+      }
+      renderProfileView();
+      setProfileNicknameStatus(
+        state.user.nickname
+          ? 'Nickname saved. Now shown on Testimonials & Online Now.'
+          : 'Nickname cleared. Showing full name publicly.'
+      );
+      globalThis.JPUsage?.refresh?.();
+      if (state.testimonialsLoaded) {
+        loadTestimonials();
+      }
+      return true;
+    } catch {
+      setProfileNicknameStatus('Network error while saving nickname.', 'error');
+      return false;
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Nickname'; }
+      if (clearBtn) clearBtn.disabled = false;
+    }
+  }
+
   function bindEvents() {
     if (state.initialized) return;
     state.initialized = true;
@@ -3736,6 +3815,14 @@
     });
     el('profile-refresh-btn')?.addEventListener('click', () => {
       loadProfileStats();
+    });
+    el('profile-nickname-form')?.addEventListener('submit', e => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      saveNickname(el('profile-nickname-input')?.value || '');
+    });
+    el('profile-nickname-clear-btn')?.addEventListener('click', () => {
+      if (el('profile-nickname-input')) el('profile-nickname-input').value = '';
+      saveNickname('');
     });
     el('profile-timeframe-tabs')?.addEventListener('click', e => {
       const btn = e.target?.closest?.('[data-profile-window]');
@@ -4454,6 +4541,7 @@
     loadProfileStats,
     renderProfileView,
     setProfileTimeframe,
+    saveNickname,
     showWelcomeBackToast,
     hideWelcomeBackToast,
     loadAdminDashboard,

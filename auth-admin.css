@@ -4273,3 +4273,42 @@
     transition: none !important;
   }
 }
+
+/* --- PROFILE NICKNAME EDITOR --- */
+.profile-nickname-form {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-nickname-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.profile-nickname-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-nickname-input {
+  width: 240px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 0.84rem;
+}
+
+.profile-nickname-status {
+  font-size: 0.76rem;
+  color: var(--success, #22c55e);
+  font-weight: 500;
+}
+
+.profile-nickname-status.is-error {
+  color: #ef4444;
+}
