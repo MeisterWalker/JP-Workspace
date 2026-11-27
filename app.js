@@ -12347,6 +12347,11 @@ updatePayroll(true);
     wave: 'assets/avatars/wave.png',
     astronaut: 'assets/avatars/astronaut.png',
     robot: 'assets/avatars/robot.png',
+    'cyber-shiba': 'assets/avatars/cyber-shiba.png',
+    'clay-panda': 'assets/avatars/clay-panda.png',
+    mecha: 'assets/avatars/mecha.png',
+    'anime-mage': 'assets/avatars/anime-mage.png',
+    'anime-kitsune': 'assets/avatars/anime-kitsune.png',
   };
   const PRESENCE_SECTION_LABELS = {
     'chat-formatter': 'Chat Formatter',

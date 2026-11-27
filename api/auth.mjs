@@ -400,11 +400,13 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
     const config = getSupabaseConfig(env);
 
     if (req.method === 'GET') {
-      let reqView = '';
-      try {
-        reqView = new URL(req.url || '/api/auth', 'http://localhost').searchParams.get('view') || '';
-      } catch {
-        reqView = '';
+      let reqView = typeof req.query?.view === 'string' ? req.query.view : '';
+      if (!reqView) {
+        try {
+          reqView = new URL(req.url || '/api/auth', 'http://localhost').searchParams.get('view') || '';
+        } catch {
+          reqView = '';
+        }
       }
 
       if (!config.configured) {
@@ -429,7 +431,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           }
           const eventsRes = await supabaseRequest(
             config,
-            `/rest/v1/usage_events?user_id=eq.${encodeURIComponent(session.user.id)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
+            `/rest/v1/tool_usage_events?user_id=eq.${encodeURIComponent(session.user.id)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );

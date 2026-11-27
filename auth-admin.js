@@ -78,7 +78,7 @@
       targetId: 'topbar-account-btn',
       tag: 'Profile & Avatar',
       title: 'Customize Your Profile Avatar',
-      description: 'Click your account pill to open Customize Avatar and choose from 10 illustrated badges or your initials, switch desks, or replay this tour anytime.',
+      description: 'Click your account pill to open Customize Avatar and choose from 15 illustrated badges or your initials, switch desks, or replay this tour anytime.',
     }),
     Object.freeze({
       step: 8,
@@ -123,6 +123,11 @@
     Object.freeze({ key: 'wave', label: 'Horizon Wave', category: 'Sign', src: 'assets/avatars/wave.png' }),
     Object.freeze({ key: 'astronaut', label: 'Cosmonaut', category: 'Character', src: 'assets/avatars/astronaut.png' }),
     Object.freeze({ key: 'robot', label: 'Tin Companion', category: 'Character', src: 'assets/avatars/robot.png' }),
+    Object.freeze({ key: 'cyber-shiba', label: 'Cyber Shiba', category: '3D Character', src: 'assets/avatars/cyber-shiba.png' }),
+    Object.freeze({ key: 'clay-panda', label: 'Boba Panda', category: '3D Character', src: 'assets/avatars/clay-panda.png' }),
+    Object.freeze({ key: 'mecha', label: 'Chibi Mecha', category: '3D Character', src: 'assets/avatars/mecha.png' }),
+    Object.freeze({ key: 'anime-mage', label: 'Starlight Mage', category: 'Anime', src: 'assets/avatars/anime-mage.png' }),
+    Object.freeze({ key: 'anime-kitsune', label: 'Kitsune Shrine', category: 'Anime', src: 'assets/avatars/anime-kitsune.png' }),
   ]);
   const AVATAR_BY_KEY = new Map(AVATAR_CATALOG.map(item => [item.key, item]));
 
@@ -1457,6 +1462,10 @@
             globalThis.history.replaceState(null, '', '#pay-off');
           }
         } catch { }
+      } else if (currentSection === 'profile') {
+        renderProfileView();
+        loadProfileStats();
+        startProfileSessionTimer();
       } else if (currentSection === 'updates') {
         markUpdatesSeen();
       } else if (currentSection === 'admin' && isAdmin()) {

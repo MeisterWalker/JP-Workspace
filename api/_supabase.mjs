@@ -14,6 +14,11 @@ export const ALLOWED_AVATAR_KEYS = new Set([
   'wave',
   'astronaut',
   'robot',
+  'cyber-shiba',
+  'clay-panda',
+  'mecha',
+  'anime-mage',
+  'anime-kitsune',
 ]);
 
 const VALID_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

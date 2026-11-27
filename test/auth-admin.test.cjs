@@ -732,14 +732,14 @@ test('Auth, Admin, API, and migration files contain zero em-dash characters', ()
   }
 });
 
-test('10 curated editorial PNG avatars exist at 192x192 and match frontend catalog', async () => {
+test('15 curated editorial PNG avatars exist at 192x192 and match frontend catalog', async () => {
   const repoRoot = path.resolve(__dirname, '..');
   const authMod = require('../auth-admin.js');
   const supaMod = await import('../api/_supabase.mjs');
 
   assert.equal(Array.isArray(authMod.AVATAR_CATALOG), true);
-  assert.equal(authMod.AVATAR_CATALOG.length, 10);
-  assert.equal(supaMod.ALLOWED_AVATAR_KEYS.size, 10);
+  assert.equal(authMod.AVATAR_CATALOG.length, 15);
+  assert.equal(supaMod.ALLOWED_AVATAR_KEYS.size, 15);
 
   for (const item of authMod.AVATAR_CATALOG) {
     assert.equal(supaMod.ALLOWED_AVATAR_KEYS.has(item.key), true, `Missing ${item.key} in server allowlist`);
@@ -3425,7 +3425,7 @@ test('GET /api/auth?view=profile-stats requires authentication and returns tools
           workspace_prefs: { pinnedNoteIds: ['note-pay-in-full'] },
         }]);
       }
-      if (target.includes('/rest/v1/usage_events?user_id=eq.agent-stat-1')) {
+      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.agent-stat-1')) {
         return makeResponse(200, mockEvents);
       }
       return makeResponse(404, {});
