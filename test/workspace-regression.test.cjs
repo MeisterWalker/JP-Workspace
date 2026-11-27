@@ -6850,3 +6850,102 @@ test('Phone Desk TOP UP DENIAL (CUSTOMER) omits redundant if able to obtain fiel
   assert.match(els['note-output'].value, /Customer was offered additional funds of: \$500\.00/);
   assert.match(els['note-output'].value, /Customer declined the additional funds offer due to: Rates too high/);
 });
+
+test('Interactive glassy sidebar renders 4 accordion groups, keeps all desk buttons, and toggles group state + pointer sheen', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../auth-admin.css'), 'utf8');
+  const sidebarHtml = html.slice(html.indexOf('id="workspace-sidebar"'), html.indexOf('id="sidebar-backdrop"'));
+
+  for (const groupKey of ['workspace', 'reference', 'creator', 'account']) {
+    assert.match(sidebarHtml, new RegExp(`data-sidebar-group="${groupKey}"`));
+    assert.match(sidebarHtml, new RegExp(`data-sidebar-group-toggle="${groupKey}"`));
+  }
+  assert.equal((sidebarHtml.match(/class="sidebar-group-items"/g) || []).length, 4);
+  for (const deskId of [
+    'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-brands-btn',
+    'desk-payroll-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-phonetics-btn',
+    'desk-grammar-btn', 'desk-about-btn', 'desk-testimonials-btn',
+    'desk-profile-btn', 'desk-updates-btn', 'desk-admin-btn'
+  ]) {
+    assert.ok(sidebarHtml.includes(`id="${deskId}"`), `Missing #${deskId} inside sidebar`);
+  }
+
+  assert.match(css, /backdrop-filter:\s*blur\(/);
+  assert.match(css, /--glass-x/);
+  assert.match(css, /--glass-y/);
+  assert.match(css, /\.sidebar-group\.is-collapsed\s+\.sidebar-group-items/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+
+  const mkClasses = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach(c => set.add(c)),
+      remove: (...cs) => cs.forEach(c => set.delete(c)),
+      contains: c => set.has(c),
+      toggle: (c, f) => ((f === undefined ? !set.has(c) : f) ? (set.add(c), true) : (set.delete(c), false)),
+    };
+  };
+
+  const makeGroup = key => {
+    const groupAttrs = { 'data-sidebar-group': key };
+    const btnAttrs = { 'data-sidebar-group-toggle': key, 'aria-expanded': 'true' };
+    const clickHandlers = [];
+    const group = {
+      dataset: { sidebarGroup: key },
+      classList: mkClasses(),
+      getAttribute: k => groupAttrs[k],
+    };
+    const btn = {
+      dataset: { sidebarGroupToggle: key },
+      getAttribute: k => btnAttrs[k],
+      setAttribute: (k, v) => { btnAttrs[k] = String(v); },
+      closest: sel => (sel === '.sidebar-group' ? group : null),
+      addEventListener: (name, fn) => { if (name === 'click') clickHandlers.push(fn); },
+      click: () => clickHandlers.forEach(fn => fn()),
+    };
+    return { key, group, btn };
+  };
+
+  const groups = ['workspace', 'reference', 'creator', 'account'].map(makeGroup);
+  const sidebarStyleVars = {};
+  const sidebarListeners = {};
+  const sidebarEl = {
+    id: 'workspace-sidebar',
+    dataset: {},
+    style: { setProperty: (k, v) => { sidebarStyleVars[k] = String(v); } },
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 232, height: 600 }),
+    addEventListener: (name, fn) => { (sidebarListeners[name] ||= []).push(fn); },
+  };
+
+  const h = loadApp({ 'workspace-sidebar': sidebarEl });
+  h.context.document.querySelectorAll = sel => (sel === '[data-sidebar-group-toggle]' ? groups.map(g => g.btn) : []);
+  h.context.document.querySelector = sel => {
+    const match = /data-sidebar-group="([^"]+)"/.exec(sel);
+    return match ? groups.find(g => g.key === match[1])?.group || null : null;
+  };
+  h.context.window.matchMedia = () => ({ matches: false });
+
+  h.api.initSidebarGlassAndAccordions();
+
+  const ref = groups[1];
+  assert.equal(ref.group.classList.contains('is-collapsed'), false);
+  assert.equal(ref.btn.getAttribute('aria-expanded'), 'true');
+
+  ref.btn.click();
+  assert.equal(ref.group.classList.contains('is-collapsed'), true);
+  assert.equal(ref.btn.getAttribute('aria-expanded'), 'false');
+  assert.equal(h.stored['jp-workspace.sidebar-groups.v1'], '["reference"]');
+
+  ref.btn.click();
+  assert.equal(ref.group.classList.contains('is-collapsed'), false);
+  assert.equal(ref.btn.getAttribute('aria-expanded'), 'true');
+  assert.equal(h.stored['jp-workspace.sidebar-groups.v1'], '[]');
+
+  sidebarListeners.pointermove?.forEach(fn => fn({ clientX: 84, clientY: 130 }));
+  assert.equal(sidebarStyleVars['--glass-x'], '74px');
+  assert.equal(sidebarStyleVars['--glass-y'], '120px');
+  assert.equal(sidebarStyleVars['--glass-active'], '1');
+
+  sidebarListeners.pointerleave?.forEach(fn => fn());
+  assert.equal(sidebarStyleVars['--glass-active'], '0');
+});

@@ -366,6 +366,10 @@
     profileWindow: 'all',
     profileTimerId: null,
     welcomeToastTimerId: null,
+    adminUserStats: null,
+    adminUserStatsWindow: 'all',
+    adminUserStatsLoading: false,
+    adminUserStatsError: '',
     testimonials: [],
     testimonialsStats: { total: 0, averageRating: 0, topFeature: '' },
     testimonialsHasSubmitted: false,
@@ -1077,8 +1081,16 @@
       globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
     }
 
-    syncLockAndTopbarUI();
+      syncLockAndTopbarUI();
       syncAdminCachedAvatars(state.user);
+      if (state.profileStats?.profile) {
+        state.profileStats.profile.avatarKey = state.user.avatarKey || null;
+      }
+      renderProfileView();
+      globalThis.JPUsage?.refresh?.();
+      if (state.testimonialsLoaded) {
+        loadTestimonials();
+      }
       closeAvatarPickerModal({ restoreFocus: true });
       return state.user;
     } catch {
@@ -1684,6 +1696,7 @@
     stopProfileSessionTimer();
     hideWelcomeBackToast();
     clearSessionStartedAt();
+    closeAdminUserStatsModal();
     state.authenticated = false;
     state.user = null;
     state.adminData = null;
@@ -2910,6 +2923,7 @@
           <td>${escapeHtml(formatRelativeOrDate(u.lastActiveAt))}</td>
           <td>
             <div class="admin-user-actions-cell">
+              <button class="btn btn-sm btn-ghost" type="button" data-admin-action="view-user-stats" data-user-id="${escapeHtml(u.id)}">Stats</button>
               <button class="btn btn-sm btn-ghost" type="button" data-admin-action="manage-user" data-user-id="${escapeHtml(u.id)}">Manage</button>
               ${isTargetAdmin
     ? '<span class="admin-muted-label">Protected</span>'
@@ -3072,6 +3086,12 @@
       } finally {
         target.disabled = false;
       }
+      return;
+    }
+
+    if (action === 'view-user-stats') {
+      const userId = target.dataset.userId || '';
+      if (userId) openAdminUserStatsModal(userId);
       return;
     }
 
@@ -3277,6 +3297,218 @@
     managedDeleteConfirmArmed = false;
     setAdminManageAlert('');
     if (el('admin-manage-user-modal')) el('admin-manage-user-modal').hidden = true;
+  }
+
+  function setAdminUserStatsWindow(win) {
+    const next = ['today', '7d', '30d', 'all'].includes(win) ? win : 'all';
+    state.adminUserStatsWindow = next;
+    renderAdminUserStatsModal();
+  }
+
+  function renderAdminUserStatsModal() {
+    const modal = el('admin-user-stats-modal');
+    if (!modal) return;
+    const stats = state.adminUserStats;
+    const profile = stats?.profile || {};
+    const summary = stats?.summary || {};
+    const winKey = state.adminUserStatsWindow || 'all';
+    const winData = stats?.windows?.[winKey] || stats?.windows?.all || {
+      totalUses: 0,
+      noteCopies: 0,
+      chatUses: 0,
+      phoneUses: 0,
+      referenceUses: 0,
+      topTools: [],
+      topNotations: [],
+    };
+
+    const displayName = String(profile.displayName || 'Team Member');
+    const nickTag = profile.nickname ? ` (Public: ${profile.nickname})` : '';
+    const avatarEl = el('admin-ustats-avatar');
+    if (avatarEl) {
+      applyAvatarToElement(avatarEl, profile.avatarKey, getInitials(displayName, profile.email));
+    }
+    if (el('admin-ustats-name')) {
+      el('admin-ustats-name').textContent = `${displayName} Statistics`;
+    }
+    if (el('admin-ustats-meta')) {
+      const joined = formatMemberTenure(summary.memberSince || profile.createdAt);
+      const lastSeen = profile.lastSignInAt ? formatRelativeOrDate(profile.lastSignInAt) : 'Never';
+      el('admin-ustats-meta').textContent = `${profile.email || ''}${nickTag} | Joined: ${joined} | Last active: ${lastSeen}`;
+    }
+
+    const playstyleEl = el('admin-ustats-playstyle');
+    if (playstyleEl) {
+      if (stats?.playstyle?.title) {
+        playstyleEl.textContent = stats.playstyle.title;
+        playstyleEl.hidden = false;
+      } else {
+        playstyleEl.hidden = true;
+      }
+    }
+
+    const statusEl = el('admin-ustats-status');
+    if (statusEl) {
+      statusEl.textContent = state.adminUserStatsLoading
+        ? 'Loading activity history...'
+        : (state.adminUserStatsError || '');
+    }
+
+    const tabsWrap = el('admin-ustats-tabs');
+    if (tabsWrap && typeof tabsWrap.querySelectorAll === 'function') {
+      tabsWrap.querySelectorAll('[data-ustats-window]').forEach(btn => {
+        const active = btn.dataset?.ustatsWindow === winKey;
+        btn.classList?.toggle?.('active', active);
+        btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+      });
+    }
+
+    const kpisEl = el('admin-ustats-kpis');
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="admin-live-stat"><span class="admin-live-stat-label">Window Actions</span><strong class="admin-live-stat-val">${Number(winData.totalUses || 0).toLocaleString()}</strong></div>
+        <div class="admin-live-stat"><span class="admin-live-stat-label">All-Time Total</span><strong class="admin-live-stat-val">${Number(summary.totalAllTimeUses || 0).toLocaleString()}</strong></div>
+        <div class="admin-live-stat"><span class="admin-live-stat-label">EPIC Notes</span><strong class="admin-live-stat-val">${Number(winData.noteCopies || 0).toLocaleString()}</strong></div>
+        <div class="admin-live-stat"><span class="admin-live-stat-label">Active Days</span><strong class="admin-live-stat-val">${Number(summary.activeDays || 0)}</strong></div>
+        <div class="admin-live-stat"><span class="admin-live-stat-label">Current Streak</span><strong class="admin-live-stat-val is-ok">${Number(summary.currentStreak || 0)}d</strong></div>
+        <div class="admin-live-stat"><span class="admin-live-stat-label">Best Streak</span><strong class="admin-live-stat-val">${Number(summary.bestStreak || 0)}d</strong></div>
+      `;
+    }
+
+    const heatmapEl = el('admin-ustats-heatmap');
+    if (heatmapEl) {
+      const cells = Array.isArray(stats?.heatmap) ? stats.heatmap : [];
+      heatmapEl.innerHTML = (cells.length ? cells : Array.from({ length: 30 }, () => ({ level: 0, date: '-', count: 0 }))).map(c => {
+        const lvl = Math.max(0, Math.min(4, Number(c.level || 0)));
+        const title = c.date && c.date !== '-' ? `${c.date}: ${Number(c.count || 0)} action${Number(c.count || 0) === 1 ? '' : 's'}` : '';
+        return `<span class="profile-heat-cell level-${lvl}" role="listitem" title="${escapeHtml(title)}"></span>`;
+      }).join('');
+    }
+
+    const splitEl = el('admin-ustats-desk-split');
+    if (splitEl) {
+      const total = Math.max(0, Number(winData.totalUses || 0));
+      const chatPct = total > 0 ? Math.round((winData.chatUses / total) * 100) : 0;
+      const phonePct = total > 0 ? Math.round((winData.phoneUses / total) * 100) : 0;
+      const refPct = total > 0 ? Math.max(0, 100 - chatPct - phonePct) : 0;
+      splitEl.innerHTML = `
+        <div class="profile-desk-bar" aria-hidden="true">
+          <span class="profile-desk-seg is-chat" style="width:${chatPct}%"></span>
+          <span class="profile-desk-seg is-phone" style="width:${phonePct}%"></span>
+          <span class="profile-desk-seg is-ref" style="width:${refPct}%"></span>
+        </div>
+        <div class="profile-desk-legend">
+          <span><i class="is-chat"></i> Chat: <strong>${winData.chatUses || 0}</strong></span>
+          <span><i class="is-phone"></i> Phone: <strong>${winData.phoneUses || 0}</strong></span>
+          <span><i class="is-ref"></i> Ref: <strong>${winData.referenceUses || 0}</strong></span>
+        </div>`;
+    }
+
+    const toolsEl = el('admin-ustats-tools');
+    if (toolsEl) {
+      const list = Array.isArray(winData.topTools) ? winData.topTools : [];
+      if (!list.length) {
+        toolsEl.innerHTML = `<div class="admin-empty-state">${state.adminUserStatsLoading ? 'Loading...' : 'No tool actions recorded in this window.'}</div>`;
+      } else {
+        const maxC = Math.max(1, list[0].count || 1);
+        toolsEl.innerHTML = list.map(item => `
+          <div class="profile-bar-row">
+            <div class="profile-bar-meta"><span>${escapeHtml(getToolLabel(item.toolKey))}</span><strong>${Number(item.count || 0)}</strong></div>
+            <div class="profile-bar-track"><span class="profile-bar-fill" style="width:${Math.max(8, Math.round((item.count / maxC) * 100))}%"></span></div>
+          </div>`).join('');
+      }
+    }
+
+    const notationsEl = el('admin-ustats-notations');
+    if (notationsEl) {
+      const list = Array.isArray(winData.topNotations) ? winData.topNotations : [];
+      if (!list.length) {
+        notationsEl.innerHTML = `<div class="admin-empty-state">${state.adminUserStatsLoading ? 'Loading...' : 'No EPIC note copies recorded in this window.'}</div>`;
+      } else {
+        const maxC = Math.max(1, list[0].count || 1);
+        notationsEl.innerHTML = list.map(item => `
+          <div class="profile-bar-row">
+            <div class="profile-bar-meta"><span>${escapeHtml(getNoteTitle(item.noteId))}</span><strong>${Number(item.count || 0)}</strong></div>
+            <div class="profile-bar-track"><span class="profile-bar-fill is-note" style="width:${Math.max(8, Math.round((item.count / maxC) * 100))}%"></span></div>
+          </div>`).join('');
+      }
+    }
+
+    const badges = Array.isArray(stats?.badges) ? stats.badges : [];
+    const unlockedCount = badges.filter(b => b.unlocked).length;
+    if (el('admin-ustats-badges-count')) {
+      el('admin-ustats-badges-count').textContent = `${unlockedCount} / ${badges.length || 7} unlocked`;
+    }
+    const badgesEl = el('admin-ustats-badges');
+    if (badgesEl) {
+      if (!badges.length) {
+        badgesEl.innerHTML = '<div class="admin-empty-state">Badges load with user activity data.</div>';
+      } else {
+        badgesEl.innerHTML = badges.map(b => `
+          <div class="profile-badge-card ${b.unlocked ? 'is-unlocked' : 'is-locked'}">
+            <div class="profile-badge-top">
+              <strong>${escapeHtml(b.title)}</strong>
+              <span class="profile-badge-state">${b.unlocked ? 'Unlocked' : escapeHtml(b.progressText || 'Locked')}</span>
+            </div>
+            <p>${escapeHtml(b.description)}</p>
+          </div>`).join('');
+      }
+    }
+  }
+
+  function closeAdminUserStatsModal() {
+    state.adminUserStatsLoading = false;
+    state.adminUserStatsError = '';
+    if (el('admin-user-stats-modal')) el('admin-user-stats-modal').hidden = true;
+  }
+
+  async function openAdminUserStatsModal(userId) {
+    if (!userId || !isAdmin() || typeof globalThis.fetch !== 'function') return null;
+    const modal = el('admin-user-stats-modal');
+    const cachedUser = (state.adminData?.users || []).find(u => u.id === userId) || {};
+
+    state.adminUserStatsWindow = 'all';
+    state.adminUserStatsLoading = true;
+    state.adminUserStatsError = '';
+    state.adminUserStats = {
+      profile: {
+        id: userId,
+        displayName: cachedUser.displayName || 'Loading...',
+        email: cachedUser.email || '',
+        avatarKey: cachedUser.avatarKey || null,
+        createdAt: cachedUser.createdAt || null,
+        lastSignInAt: cachedUser.lastSignInAt || null,
+      },
+      summary: { activeDays: 0, currentStreak: 0, bestStreak: 0, totalAllTimeUses: 0, memberSince: cachedUser.createdAt || null },
+      windows: {},
+      heatmap: [],
+      playstyle: null,
+      badges: [],
+    };
+    if (modal) modal.hidden = false;
+    renderAdminUserStatsModal();
+    el('admin-ustats-close')?.focus?.();
+
+    try {
+      const res = await globalThis.fetch(`/api/admin?view=user-stats&userId=${encodeURIComponent(userId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        state.adminUserStatsError = data.error || 'Could not load user statistics.';
+        return null;
+      }
+      state.adminUserStats = data;
+      return data;
+    } catch {
+      state.adminUserStatsError = 'Network error loading user statistics.';
+      return null;
+    } finally {
+      state.adminUserStatsLoading = false;
+      renderAdminUserStatsModal();
+    }
   }
 
   let fallbackSessionStartedAt = null;
@@ -3947,6 +4179,14 @@
     el('admin-manage-user-close')?.addEventListener('click', closeAdminManageUserModal);
     el('admin-manage-user-backdrop')?.addEventListener('click', closeAdminManageUserModal);
 
+    el('admin-ustats-close')?.addEventListener('click', closeAdminUserStatsModal);
+    el('admin-ustats-backdrop')?.addEventListener('click', closeAdminUserStatsModal);
+    el('admin-ustats-tabs')?.addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-ustats-window]');
+      if (!btn) return;
+      setAdminUserStatsWindow(btn.dataset?.ustatsWindow || btn.getAttribute?.('data-ustats-window') || 'all');
+    });
+
     el('admin-manage-avatar-grid')?.addEventListener('click', e => {
       const tile = e.target?.closest?.('[data-manage-avatar]');
       if (!tile) return;
@@ -4555,6 +4795,10 @@
     hideWelcomeBackToast,
     loadAdminDashboard,
     renderAdminDashboard,
+    openAdminUserStatsModal,
+    closeAdminUserStatsModal,
+    setAdminUserStatsWindow,
+    renderAdminUserStatsModal,
     renderAdminLiveFloor,
     renderLiveAnnouncementBanner,
     dismissLiveAnnouncement,

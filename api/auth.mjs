@@ -7,6 +7,7 @@ import {
   getRawSecurityState,
   getSessionContext,
   getSupabaseConfig,
+  isAvatarConstraintError,
   isValidEmail,
   normalizeEmail,
   parseAvatarKeyInput,
@@ -901,7 +902,16 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           return sendJson(res, 400, { error: 'No profile changes were submitted.' });
         }
 
-        const patchRes = await supabaseRequest(
+        // If user previously used the workspace_prefs avatarKey fallback, keep it synced when switching back
+        if (Object.hasOwn(patch, 'avatar_key') && session.user?.workspacePrefs && Object.hasOwn(session.user.workspacePrefs, 'avatarKey')) {
+          const basePrefs = patch.workspace_prefs
+            ? { ...patch.workspace_prefs }
+            : { ...session.user.workspacePrefs };
+          basePrefs.avatarKey = patch.avatar_key;
+          patch.workspace_prefs = basePrefs;
+        }
+
+        let patchRes = await supabaseRequest(
           config,
           `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
           {
@@ -912,6 +922,36 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           },
           fetchImpl
         );
+
+        // Fallback cleanly to workspace_prefs.avatarKey if Postgres CHECK constraint rejects newer avatar keys
+        if (!patchRes.ok && Object.hasOwn(patch, 'avatar_key') && isAvatarConstraintError(patchRes)) {
+          const desiredAvatar = patch.avatar_key;
+          const rawPrefRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+          const mergedPrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
+            ? { ...rawRow.workspace_prefs }
+            : (patch.workspace_prefs ? { ...patch.workspace_prefs } : { ...(session.user.workspacePrefs || {}) });
+          mergedPrefs.avatarKey = desiredAvatar;
+          const fallbackPatch = { ...patch, workspace_prefs: mergedPrefs };
+          delete fallbackPatch.avatar_key;
+
+          patchRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at`,
+            {
+              method: 'PATCH',
+              keyType: 'secret',
+              headers: { Prefer: 'return=representation' },
+              body: fallbackPatch,
+            },
+            fetchImpl
+          );
+        }
 
         const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
         if (!patchRes.ok || !updatedProfile) {

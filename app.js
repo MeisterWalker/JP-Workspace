@@ -13934,6 +13934,103 @@ if ($('sidebar-backdrop')) {
   $('sidebar-backdrop').onclick = () => closeMobileSidebar();
 }
 
+const SIDEBAR_GROUPS_STORAGE_KEY = 'jp-workspace.sidebar-groups.v1';
+
+/**
+ * Initialize collapsible sidebar accordion groups and subtle pointer-following glass sheen.
+ */
+function initSidebarGlassAndAccordions() {
+  if (typeof document === 'undefined') return;
+  let savedGroups = [];
+  try {
+    const raw = globalThis.localStorage?.getItem(SIDEBAR_GROUPS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) {
+      savedGroups = parsed.filter(item => typeof item === 'string' && item.trim());
+    }
+  } catch {
+    savedGroups = [];
+  }
+
+  const collapsedSet = new Set(savedGroups);
+  const toggles = Array.from(document.querySelectorAll?.('[data-sidebar-group-toggle]') || []);
+
+  const syncGroupButton = btn => {
+    const key = btn?.getAttribute?.('data-sidebar-group-toggle') || btn?.dataset?.sidebarGroupToggle || '';
+    if (!key) return;
+    const isCollapsed = collapsedSet.has(key);
+    const group = btn.closest?.('.sidebar-group')
+      || document.querySelector?.(`.sidebar-group[data-sidebar-group="${key}"]`)
+      || null;
+    group?.classList?.toggle?.('is-collapsed', isCollapsed);
+    btn.setAttribute?.('aria-expanded', isCollapsed ? 'false' : 'true');
+  };
+
+  for (const btn of toggles) {
+    syncGroupButton(btn);
+    if (btn.dataset?.accordionBound === '1') continue;
+    if (btn.dataset) btn.dataset.accordionBound = '1';
+    btn.addEventListener?.('click', () => {
+      const key = btn.getAttribute?.('data-sidebar-group-toggle') || btn.dataset?.sidebarGroupToggle || '';
+      if (!key) return;
+      if (collapsedSet.has(key)) {
+        collapsedSet.delete(key);
+      } else {
+        collapsedSet.add(key);
+      }
+      syncGroupButton(btn);
+      try {
+        globalThis.localStorage?.setItem(
+          SIDEBAR_GROUPS_STORAGE_KEY,
+          JSON.stringify(Array.from(collapsedSet))
+        );
+      } catch { }
+    });
+  }
+
+  const sidebar = $('workspace-sidebar');
+  const reduceMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const coarsePointer = Boolean(globalThis.matchMedia?.('(pointer: coarse)')?.matches);
+  if (
+    sidebar
+    && !reduceMotion
+    && !coarsePointer
+    && sidebar.dataset?.glassBound !== '1'
+    && typeof sidebar.addEventListener === 'function'
+  ) {
+    if (sidebar.dataset) sidebar.dataset.glassBound = '1';
+    let rafId = 0;
+    let lastX = 0;
+    let lastY = 0;
+    const flushSheen = () => {
+      rafId = 0;
+      sidebar.style?.setProperty?.('--glass-x', `${lastX}px`);
+      sidebar.style?.setProperty?.('--glass-y', `${lastY}px`);
+      sidebar.style?.setProperty?.('--glass-active', '1');
+    };
+    sidebar.addEventListener('pointermove', ev => {
+      const rect = sidebar.getBoundingClientRect?.();
+      if (!rect) return;
+      lastX = Math.round(ev.clientX - rect.left);
+      lastY = Math.round(ev.clientY - rect.top);
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        if (!rafId) rafId = globalThis.requestAnimationFrame(flushSheen);
+      } else {
+        flushSheen();
+      }
+    });
+    sidebar.addEventListener('pointerleave', () => {
+      if (rafId && typeof globalThis.cancelAnimationFrame === 'function') {
+        globalThis.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      sidebar.style?.setProperty?.('--glass-active', '0');
+    });
+  }
+}
+
+initSidebarGlassAndAccordions();
+
 function routeTo(desk, section, pushHash = true) {
   closeMobileSidebar();
   const auth = globalThis.JPAuth;
@@ -18063,6 +18160,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getChatOutputTab,
     setChatNotationPreviewMode,
     renderChatStructuredNotation,
+    initSidebarGlassAndAccordions,
     markChatStageCopied,
     updateChatWorkflowStrip,
     syncChatFormDrawers,

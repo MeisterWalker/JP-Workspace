@@ -3729,3 +3729,314 @@ test('POST /api/auth update-profile saves/clears nickname while preserving secur
   assert.equal(clearRes.json().user.publicName, 'Nicolas Realname');
   assert.equal(storedPrefs.security.trustedIpHash, 'hash-abc');
 });
+
+test('GET /api/admin?view=user-stats enforces admin role, validates userId, and returns full user statistics + HTML hooks', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+
+  const now = new Date().toISOString();
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-uid-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.admin-uid-1')) {
+        return makeResponse(200, [{
+          id: 'admin-uid-1',
+          email: 'admin@example.com',
+          display_name: 'Admin Lead',
+          role: 'admin',
+          status: 'active',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.missing-user-9')) {
+        return makeResponse(200, []);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.target-agent-1')) {
+        return makeResponse(200, [{
+          id: 'target-agent-1',
+          email: 'target@example.com',
+          display_name: 'Taylor Agent',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'anime-kitsune',
+          created_at: '2026-10-10T08:00:00Z',
+          last_sign_in_at: now,
+          workspace_prefs: { nickname: 'FoxAce', pinnedNoteIds: ['note-pay-in-full'] },
+        }]);
+      }
+      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.target-agent-1')) {
+        return makeResponse(200, [
+          { event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off', note_id: null, created_at: now },
+          { event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'note-pay-in-full', created_at: now },
+        ]);
+      }
+      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.missing-user-9')) {
+        return makeResponse(200, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Non-admin rejected (403)
+  const nonAdminHandler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1', email: 'a@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'a@example.com', display_name: 'Agent', role: 'agent', status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const forbiddenRes = makeMockRes();
+  await nonAdminHandler(makeReq({
+    method: 'GET',
+    url: '/api/admin?view=user-stats&userId=target-agent-1',
+    headers: { cookie: 'jpw_at=valid-agent' },
+  }), forbiddenRes);
+  assert.equal(forbiddenRes.statusCode, 403);
+
+  // Invalid userId returns 400
+  const badRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/admin?view=user-stats&userId=bad',
+    headers: { cookie: 'jpw_at=valid-admin' },
+  }), badRes);
+  assert.equal(badRes.statusCode, 400);
+
+  // Unknown userId returns 404
+  const missingRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/admin?view=user-stats&userId=missing-user-9',
+    headers: { cookie: 'jpw_at=valid-admin' },
+  }), missingRes);
+  assert.equal(missingRes.statusCode, 404);
+
+  // Valid admin request returns complete per-user breakdown
+  const okRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/admin?view=user-stats&userId=target-agent-1',
+    headers: { cookie: 'jpw_at=valid-admin' },
+  }), okRes);
+  assert.equal(okRes.statusCode, 200);
+  const body = okRes.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.profile.displayName, 'Taylor Agent');
+  assert.equal(body.profile.nickname, 'FoxAce');
+  assert.equal(body.summary.totalAllTimeUses, 2);
+  assert.equal(body.summary.totalNoteCopies, 1);
+  assert.equal(body.windows.all.chatUses, 1);
+  assert.equal(body.windows.all.phoneUses, 1);
+  assert.equal(body.windows.all.topNotations[0].noteId, 'note-pay-in-full');
+
+  // Verify Admin Stats modal markup exists in index.html
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const id of [
+    'admin-user-stats-modal',
+    'admin-ustats-avatar',
+    'admin-ustats-name',
+    'admin-ustats-kpis',
+    'admin-ustats-heatmap',
+    'admin-ustats-tools',
+    'admin-ustats-notations',
+    'admin-ustats-badges',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+});
+
+test('Frontend Admin User Stats modal opens, loads user stats, and switches timeframe windows', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const authJs = fs.readFileSync(path.join(repoRoot, 'auth-admin.js'), 'utf8');
+
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: id === 'admin-user-stats-modal' || id === 'admin-ustats-playstyle',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      contains: () => false,
+    };
+  };
+
+  [
+    'admin-user-stats-modal', 'admin-ustats-avatar', 'admin-ustats-name', 'admin-ustats-meta',
+    'admin-ustats-playstyle', 'admin-ustats-status', 'admin-ustats-tabs', 'admin-ustats-kpis',
+    'admin-ustats-heatmap', 'admin-ustats-desk-split', 'admin-ustats-tools',
+    'admin-ustats-notations', 'admin-ustats-badges-count', 'admin-ustats-badges',
+    'admin-ustats-close', 'topbar-login-btn', 'topbar-account-wrap', 'auth-checking-shell', 'auth-split-shell',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const mockPayload = {
+    ok: true,
+    profile: {
+      id: 'target-agent-1',
+      displayName: 'Taylor Agent',
+      nickname: 'FoxAce',
+      email: 'target@example.com',
+      avatarKey: 'anime-kitsune',
+      createdAt: '2026-10-10T08:00:00Z',
+    },
+    summary: { activeDays: 4, currentStreak: 2, bestStreak: 4, totalAllTimeUses: 28, totalNoteCopies: 11, memberSince: '2026-10-10T08:00:00Z' },
+    windows: {
+      today: { totalUses: 3, noteCopies: 1, chatUses: 2, phoneUses: 1, referenceUses: 0, topTools: [{ toolKey: 'pif-quote', count: 2 }], topNotations: [{ noteId: 'note-pay-in-full', count: 1 }] },
+      '7d': { totalUses: 10, noteCopies: 4, chatUses: 6, phoneUses: 4, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 6 }], topNotations: [{ noteId: 'note-pay-in-full', count: 4 }] },
+      '30d': { totalUses: 28, noteCopies: 11, chatUses: 17, phoneUses: 11, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 17 }], topNotations: [{ noteId: 'note-pay-in-full', count: 11 }] },
+      all: { totalUses: 28, noteCopies: 11, chatUses: 17, phoneUses: 11, referenceUses: 0, topTools: [{ toolKey: 'pay-off', count: 17 }], topNotations: [{ noteId: 'note-pay-in-full', count: 11 }] },
+    },
+    heatmap: Array.from({ length: 30 }, () => ({ date: '2026-11-27', count: 2, level: 1 })),
+    playstyle: { title: 'Dual-Desk Ace', subtitle: 'Equally sharp on Chat Desk and Phone Desk.' },
+    badges: [{ id: 'getting-started', title: 'Getting Started', description: '10 actions', unlocked: true, progressText: '10 / 10' }],
+  };
+
+  const context = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    availableEpicNotes: [{ id: 'note-pay-in-full', title: 'PAY IN FULL' }],
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    fetch: async url => {
+      if (String(url).includes('/api/admin?view=user-stats&userId=target-agent-1')) {
+        return makeResponse(200, mockPayload);
+      }
+      return makeResponse(200, {});
+    },
+    module: { exports: {} },
+  };
+  vm.createContext(context);
+  vm.runInContext(authJs, context);
+  const authApi = context.module.exports;
+
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'admin-1', displayName: 'Admin', email: 'admin@example.com', role: 'admin' },
+  });
+
+  await authApi.openAdminUserStatsModal('target-agent-1');
+  assert.equal(els['admin-user-stats-modal'].hidden, false);
+  assert.equal(els['admin-ustats-name'].textContent, 'Taylor Agent Statistics');
+  assert.match(els['admin-ustats-meta'].textContent, /Public: FoxAce/);
+  assert.equal(els['admin-ustats-playstyle'].textContent, 'Dual-Desk Ace');
+  assert.match(els['admin-ustats-tools'].innerHTML, />17</);
+  assert.match(els['admin-ustats-notations'].innerHTML, /PAY IN FULL/);
+
+  authApi.setAdminUserStatsWindow('today');
+  assert.match(els['admin-ustats-tools'].innerHTML, /PIF Quote Calculator/);
+  assert.match(els['admin-ustats-tools'].innerHTML, />2</);
+
+  authApi.closeAdminUserStatsModal();
+  assert.equal(els['admin-user-stats-modal'].hidden, true);
+});
+
+test('POST /api/auth update-profile falls back to workspace_prefs.avatarKey when Postgres check constraint rejects new avatars', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { resolveProfileAvatarKey } = await import('../api/_supabase.mjs');
+
+  let currentRow = {
+    id: 'agent-av-1',
+    email: 'av@example.com',
+    display_name: 'Riley Agent',
+    role: 'agent',
+    status: 'active',
+    avatar_key: 'fox',
+    workspace_prefs: {
+      security: { ipLockEnabled: true, activeSessionId: 'sess-av-1', trustedIpHash: 'hash-av' },
+    },
+  };
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-av-1', email: 'av@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-av-1') && (!init.method || init.method === 'GET')) {
+        return makeResponse(200, [currentRow]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-av-1') && init.method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        if (Object.hasOwn(body, 'avatar_key') && body.avatar_key === 'anime-kitsune') {
+          return makeResponse(400, {
+            code: '23514',
+            message: 'new row for relation "profiles" violates check constraint "profiles_avatar_key_check"',
+          });
+        }
+        currentRow = {
+          ...currentRow,
+          ...(Object.hasOwn(body, 'avatar_key') ? { avatar_key: body.avatar_key } : {}),
+          ...(Object.hasOwn(body, 'workspace_prefs') ? { workspace_prefs: body.workspace_prefs } : {}),
+        };
+        return makeResponse(200, [currentRow]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Save new avatar hits 23514 constraint -> falls back to workspace_prefs.avatarKey while preserving security
+  const saveRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'update-profile', avatarKey: 'anime-kitsune' },
+  }), saveRes);
+
+  assert.equal(saveRes.statusCode, 200);
+  assert.equal(saveRes.json().user.avatarKey, 'anime-kitsune');
+  assert.equal(currentRow.workspace_prefs.avatarKey, 'anime-kitsune');
+  assert.equal(currentRow.workspace_prefs.security.trustedIpHash, 'hash-av');
+  assert.equal(resolveProfileAvatarKey(currentRow), 'anime-kitsune');
+
+  // Resetting to initials clears workspace_prefs.avatarKey as well as avatar_key
+  const resetRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'update-profile', avatarKey: null },
+  }), resetRes);
+
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(resetRes.json().user.avatarKey, null);
+  assert.equal(currentRow.workspace_prefs.avatarKey, null);
+
+  // Migration file exists and expands profiles_avatar_key_check
+  const migPath = path.resolve(__dirname, '..', 'supabase', 'migrations', '20261127000001_expand_profile_avatars.sql');
+  const migSql = fs.readFileSync(migPath, 'utf8');
+  assert.match(migSql, /drop constraint if exists profiles_avatar_key_check/i);
+  assert.match(migSql, /add constraint profiles_avatar_key_check/i);
+});

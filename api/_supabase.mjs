@@ -403,6 +403,27 @@ export function parseNicknameInput(value) {
   return { valid: true, value: cleaned };
 }
 
+export function resolveProfileAvatarKey(row) {
+  if (!row || typeof row !== 'object') return null;
+  const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
+    ? row.workspace_prefs
+    : {};
+  if (Object.hasOwn(rawPrefs, 'avatarKey')) {
+    return normalizeAvatarKey(rawPrefs.avatarKey);
+  }
+  return normalizeAvatarKey(row.avatar_key);
+}
+
+export function isAvatarConstraintError(res) {
+  if (!res || res.ok) return false;
+  const msg = String(res.data?.message || res.data?.details || res.data?.hint || '');
+  return (
+    String(res.data?.code || '') === '23514' ||
+    /profiles_avatar_key_check/i.test(msg) ||
+    (res.status === 400 && /avatar_key|check constraint/i.test(msg))
+  );
+}
+
 export function sanitizeProfile(row) {
   if (!row) return null;
   const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
@@ -418,7 +439,7 @@ export function sanitizeProfile(row) {
     publicName: nickname || row.display_name,
     role: row.role,
     status: row.status,
-    avatarKey: normalizeAvatarKey(row.avatar_key),
+    avatarKey: resolveProfileAvatarKey(row),
     workspacePrefs: publicPrefs,
     timeout: extractActiveAdminTimeout(rawPrefs),
     security: extractSecurityMeta(rawPrefs, row.role),

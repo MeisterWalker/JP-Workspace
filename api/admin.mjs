@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { buildUserProfileStats } from './auth.mjs';
 import {
   ALLOWED_UPDATE_CATEGORIES,
   checkSameOrigin,
@@ -8,9 +9,11 @@ import {
   generateSessionId,
   getRawSecurityState,
   getSessionContext,
+  isAvatarConstraintError,
   normalizeAvatarKey,
   parseAvatarKeyInput,
   readJsonBody,
+  resolveProfileAvatarKey,
   sanitizeProfile,
   sendJson,
   sortAndMapSiteUpdates,
@@ -251,7 +254,7 @@ export function buildAdminDashboardPayload({
         displayName: p.display_name,
         role: p.role,
         status: p.status,
-        avatarKey: normalizeAvatarKey(p.avatar_key),
+        avatarKey: resolveProfileAvatarKey(p),
         inviteCode: inv?.code || null,
         inviteLabel: inv?.label || '',
         events30d: uStat.total,
@@ -274,7 +277,7 @@ export function buildAdminDashboardPayload({
         id: ev.id,
         userId: ev.user_id || null,
         displayName: prof?.display_name || prof?.email || 'Agent',
-        avatarKey: normalizeAvatarKey(prof?.avatar_key),
+        avatarKey: resolveProfileAvatarKey(prof),
         desk: ev.desk,
         toolKey: ev.tool_key,
         noteId: ev.note_id || null,
@@ -354,6 +357,54 @@ export function createAdminHandler({
 
     try {
       if (req.method === 'GET') {
+        let reqView = typeof req.query?.view === 'string' ? req.query.view : '';
+        let targetUserId = typeof req.query?.userId === 'string' ? req.query.userId : '';
+        if (!reqView || !targetUserId) {
+          try {
+            const url = new URL(req.url || '/api/admin', 'http://localhost');
+            if (!reqView) reqView = url.searchParams.get('view') || '';
+            if (!targetUserId) targetUserId = url.searchParams.get('userId') || '';
+          } catch {
+            // Keep query fallback values
+          }
+        }
+
+        if (reqView === 'user-stats') {
+          const cleanUserId = String(targetUserId || '').trim();
+          if (!/^[a-zA-Z0-9_-]{6,80}$/.test(cleanUserId)) {
+            return sendJson(res, 400, { error: 'Valid userId is required.' });
+          }
+
+          const [profileRes, eventsRes] = await Promise.all([
+            supabaseRequest(
+              config,
+              `/rest/v1/profiles?id=eq.${encodeURIComponent(cleanUserId)}&select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&limit=1`,
+              { method: 'GET', keyType: 'secret' },
+              fetchImpl
+            ),
+            supabaseRequest(
+              config,
+              `/rest/v1/tool_usage_events?user_id=eq.${encodeURIComponent(cleanUserId)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
+              { method: 'GET', keyType: 'secret' },
+              fetchImpl
+            ),
+          ]);
+
+          if (!profileRes.ok || !eventsRes.ok) {
+            return sendJson(res, 503, { error: 'Unable to load user statistics right now.' });
+          }
+          const profileRow = Array.isArray(profileRes.data) ? profileRes.data[0] : null;
+          if (!profileRow) {
+            return sendJson(res, 404, { error: 'User not found.' });
+          }
+
+          return sendJson(
+            res,
+            200,
+            buildUserProfileStats(sanitizeProfile(profileRow), Array.isArray(eventsRes.data) ? eventsRes.data : [])
+          );
+        }
+
         const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
 
         const [profilesRes, invitesRes, eventsRes, updatesRes, visitorsRes, redisTotals] = await Promise.all([
@@ -636,7 +687,7 @@ export function createAdminHandler({
           patchPayload.role = nextRole;
         }
 
-        const patchRes = await supabaseRequest(
+        let patchRes = await supabaseRequest(
           config,
           `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`,
           {
@@ -647,6 +698,33 @@ export function createAdminHandler({
           },
           fetchImpl
         );
+        if (!patchRes.ok && Object.prototype.hasOwnProperty.call(patchPayload, 'avatar_key') && isAvatarConstraintError(patchRes)) {
+          const rawPrefRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=workspace_prefs&limit=1`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+          const mergedPrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
+            ? { ...rawRow.workspace_prefs }
+            : {};
+          mergedPrefs.avatarKey = patchPayload.avatar_key;
+          const fallbackPayload = { ...patchPayload, workspace_prefs: mergedPrefs };
+          delete fallbackPayload.avatar_key;
+
+          patchRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`,
+            {
+              method: 'PATCH',
+              keyType: 'secret',
+              headers: { Prefer: 'return=representation' },
+              body: fallbackPayload,
+            },
+            fetchImpl
+          );
+        }
         const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
         if (!patchRes.ok || !updatedProfile) {
           return sendJson(res, patchRes.ok ? 404 : 503, { error: patchRes.ok ? 'User not found.' : 'Unable to update user profile.' });

@@ -3,6 +3,7 @@ import {
   getSessionContext,
   getSupabaseConfig,
   readJsonBody,
+  resolveProfileAvatarKey,
   sendJson,
   supabaseRequest,
 } from './_supabase.mjs';
@@ -30,7 +31,7 @@ function mapTestimonialRow(row, profileById, currentUserId = null) {
     bestFeature: String(row.best_feature || ''),
     feedback: String(row.feedback || ''),
     authorName,
-    authorAvatarKey: profile?.avatar_key || null,
+    authorAvatarKey: resolveProfileAvatarKey(profile),
     isOwn: Boolean(currentUserId && row.user_id === currentUserId),
     createdAt: row.created_at || null,
   };
