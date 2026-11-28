@@ -1,1 +1,25 @@
-﻿
+﻿# JP Workspace - Agent Engineering Guide
+
+Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
+
+## 1. Core Stack & Zero-Build Rule
+- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`), and JavaScript (`prepaint.js`, `app.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
+- **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
+- **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `usage.mjs`).
+
+## 2. Mandatory Guardrails
+- **Deployment Gate**: Never run `git add`, `git commit`, `git push`, or trigger Vercel deployments without explicit user approval.
+- **Zero Em Dashes**: Never use `U+2014` or the `mdash` HTML entity anywhere in code, markup, styles, SQL, tests, or docs (enforced by `test/auth-admin.test.cjs`).
+- **Desk Separation**: Never apply Chat Desk Stage 1-3 Pay Off script changes to Phone Desk EPIC Notes (`note-pay-in-full`, `note-pif-quote`), and keep 4-slot Chat Session state isolated.
+- **Data Privacy & Secrets**: Never hardcode API keys (`SUPABASE_*`, `SEVENAPI_*`, `RAUNAI_*`, `KV_REST_API_*`) or log/expose customer PII. Preserve both client-side (`redactPiiClientSide`) and server-side (`redactSensitivePii`) masking on all AI endpoints, and never expose private user emails on public endpoints (`GET /api/auth?view=profile-stats&userId=...`, `GET /api/auth?view=team-directory`, `/api/testimonials`).
+
+## 3. Key Routes & Environment Variables
+- **Hash Routes**: `#home`, `#about-jp`, `#bank-lookup`, `#bank-directory`, `#military-phonetics`, `#grammar-checker`, `#testimonials`, `#login`, `#register`, `#updates`, `#profile`, `#member/<userId>`, `#admin`, `#pay-off`, `#pif-quote`, `#chat-formatter`, `#custom-notes`, `#notes`, `#customer-faqs`, `#phone-scripts`, `#five9-worksheet`, `#brand-directory`, `#payroll-deposits`.
+- **AI Gateway (`api/ai-assist.mjs`)**: Defaults to `https://7api.st/v1` via `SEVENAPI_API_KEY` / `SEVENAPI_BASE_URL` (falls back to `RAUNAI_API_KEY` / `RAUNAI_BASE_URL`). Per-tool model routing is locked server-side (`MODE_MODEL_MAP`) with automatic retry fallback and `stripAiDashes()` filtering.
+
+## 4. Verification Before Finishing Any Task
+```powershell
+node --check JP-Workspace/app.js
+node --check JP-Workspace/auth-admin.js
+node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
+```

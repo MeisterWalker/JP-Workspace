@@ -256,6 +256,12 @@
 
     <!-- Topbar Right Controls -->
     <div class="topbar-right">
+      <button id="topbar-scratchpad-btn" class="customize-toggle-btn scratchpad-topbar-btn" type="button" aria-expanded="false" aria-controls="shift-scratchpad-drawer" title="Open Session-Only Shift Scratchpad &amp; Personal Tally (Alt+S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span class="customize-toggle-label">Shift Pad</span>
+        <span id="scratchpad-topbar-count" class="scratchpad-topbar-badge" hidden>0</span>
+      </button>
+
       <div class="online-presence-menu" id="online-presence-menu">
         <button class="activity-pill" id="activity-pill-btn" type="button" aria-expanded="false" aria-controls="online-users-popover" title="View who is online and live workspace activity">
           <span class="activity-dot"></span>
@@ -7681,6 +7687,52 @@
       </div>
     </div>
   </div>
+
+  <!-- Session-Only Shift Scratchpad & Personal Tally Drawer (Chat Desk + Phone Desk) -->
+  <aside id="shift-scratchpad-drawer" class="shift-scratchpad-drawer" role="complementary" aria-label="Session-only shift scratchpad and tally" hidden>
+    <div class="shift-pad-head">
+      <div class="shift-pad-title-wrap">
+        <div class="shift-pad-title-row">
+          <h2>Shift Scratchpad</h2>
+          <span class="shift-pad-privacy-pill" title="Kept strictly in browser memory. Never saved to disk or cloud; cleared automatically on logout or tab close.">Session-Only</span>
+        </div>
+        <p class="shift-pad-sub">Chat Desk &amp; Phone Desk &middot; Press <kbd class="kbd">Alt+S</kbd> anytime</p>
+      </div>
+      <button id="shift-scratchpad-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close Shift Scratchpad">&times;</button>
+    </div>
+
+    <div class="shift-pad-body">
+      <section class="shift-tally-card" aria-label="Personal shift tally">
+        <div class="shift-tally-head">
+          <div class="shift-tally-title-wrap">
+            <strong>Shift Tally</strong>
+            <span id="shift-tally-total" class="shift-tally-total-pill">0 handled</span>
+          </div>
+          <div class="shift-tally-actions">
+            <button id="shift-tally-copy-btn" class="btn btn-sm btn-ghost" type="button">Copy Recap</button>
+            <button id="shift-tally-reset-btn" class="btn btn-sm btn-ghost" type="button">Reset</button>
+          </div>
+        </div>
+        <p class="shift-tally-hint">Auto-counts when you copy scripts or EPIC notes on Chat Desk &amp; Phone Desk, or adjust manually.</p>
+        <div id="shift-tally-grid" class="shift-tally-grid" role="list"></div>
+      </section>
+
+      <section class="shift-notes-card" aria-label="Temporary customer scratchpad">
+        <div class="shift-notes-head">
+          <label for="shift-scratchpad-input"><strong>Quick Scratchpad</strong></label>
+          <span class="shift-notes-lock-note">In-memory only &middot; Zero PII saved</span>
+        </div>
+        <textarea id="shift-scratchpad-input" class="shift-scratchpad-input" rows="8" spellcheck="true" placeholder="Jot temporary call or chat details here (amounts, callback times, pending checks)...&#10;&#10;Cleared automatically on logout, refresh, or Next Customer wipe."></textarea>
+        <div class="shift-notes-foot">
+          <span id="shift-scratchpad-meta" class="shift-pad-meta">0 words &middot; 0 chars</span>
+          <div class="shift-notes-foot-actions">
+            <button id="shift-scratchpad-copy-btn" class="btn btn-sm btn-ghost" type="button" disabled>Copy Pad</button>
+            <button id="shift-scratchpad-wipe-btn" class="btn btn-sm btn-primary" type="button" disabled>Next Customer (Wipe)</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
 
   <script src="bank-lookup-service.js"></script>
   <script src="auth-admin.js"></script>

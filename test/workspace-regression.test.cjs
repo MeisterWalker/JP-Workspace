@@ -7275,3 +7275,127 @@ test('Chat Desk ACH Reinstatement Disclosure and updated Rescind Payment Disclos
     ].join('\n\n')
   );
 });
+
+
+test('Session-Only Shift Scratchpad & Personal Tally works across Chat Desk and Phone Desk with zero persistence', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="topbar-scratchpad-btn"/);
+  assert.match(html, /id="scratchpad-topbar-count"/);
+  assert.match(html, /id="shift-scratchpad-drawer"/);
+  assert.match(html, /id="shift-tally-grid"/);
+  assert.match(html, /id="shift-scratchpad-input"/);
+  assert.match(html, /id="shift-scratchpad-wipe-btn"/);
+
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /JPShiftScratchpad\?\.clearAll\?\.\(\)/, 'logout must wipe Shift Scratchpad');
+
+  const mkEl = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    const classes = new Set();
+    return {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      attrs,
+      classes,
+      listeners,
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c); else classes.add(c);
+          } else if (force) classes.add(c); else classes.delete(c);
+        },
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn(payload));
+      },
+      focus() { this.focused = true; },
+      ...extra,
+    };
+  };
+
+  const els = {
+    'topbar-scratchpad-btn': mkEl(),
+    'scratchpad-topbar-count': mkEl({ hidden: true }),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-scratchpad-close-btn': mkEl(),
+    'shift-tally-total': mkEl(),
+    'shift-tally-grid': mkEl(),
+    'shift-tally-copy-btn': mkEl(),
+    'shift-tally-reset-btn': mkEl(),
+    'shift-scratchpad-input': mkEl(),
+    'shift-scratchpad-meta': mkEl(),
+    'shift-scratchpad-copy-btn': mkEl({ disabled: true }),
+    'shift-scratchpad-wipe-btn': mkEl({ disabled: true }),
+  };
+
+  const { context, stored } = loadApp(els);
+  const pad = context.JPShiftScratchpad;
+  assert.ok(pad, 'JPShiftScratchpad should be exposed on globalThis');
+
+  const storageKeysBefore = Object.keys(stored);
+
+  // Open / close drawer state & ARIA
+  assert.equal(els['shift-scratchpad-drawer'].hidden, true);
+  pad.open();
+  assert.equal(els['shift-scratchpad-drawer'].hidden, false);
+  assert.equal(els['topbar-scratchpad-btn'].attrs['aria-expanded'], 'true');
+  assert.equal(els['topbar-scratchpad-btn'].classes.has('active'), true);
+
+  // Auto-tally from Chat Desk tools & Phone Desk EPIC notes
+  pad.recordToolAction('pay-off');
+  pad.recordToolAction('pay-off'); // deduped within 8s
+  pad.recordToolAction('pif-quote');
+  pad.recordToolAction('rescind');
+  pad.recordNoteAction('note-skip-payment');
+  pad.recordNoteAction('note-reschedule-payment');
+  pad.recordNoteAction('note-loan-transfer');
+  pad.recordNoteAction('note-general-inquiry');
+
+  const counts = pad.getCounts();
+  assert.equal(counts.payoff, 1);
+  assert.equal(counts['pif-quote'], 1);
+  assert.equal(counts.rescind, 1);
+  assert.equal(counts.skip, 1);
+  assert.equal(counts.reschedule, 1);
+  assert.equal(counts.transfer, 1);
+  assert.equal(counts.other, 1);
+  assert.equal(els['shift-tally-total'].textContent, '7 handled');
+  assert.equal(els['scratchpad-topbar-count'].textContent, '7');
+  assert.equal(els['scratchpad-topbar-count'].hidden, false);
+  assert.match(pad.buildRecapText(), /^Shift Recap: 7 handled \| Payoffs \/ PIF: 1/);
+
+  // Scratchpad input stays strictly in-memory
+  els['shift-scratchpad-input'].value = 'Caller wants Friday debit, confirm routing later';
+  els['shift-scratchpad-input'].dispatch('input');
+  assert.match(els['shift-scratchpad-meta'].textContent, /^7 words/);
+  assert.equal(els['shift-scratchpad-copy-btn'].disabled, false);
+  assert.equal(els['shift-scratchpad-wipe-btn'].disabled, false);
+  assert.deepEqual(Object.keys(stored), storageKeysBefore, 'Scratchpad must never write to localStorage');
+
+  // Next Customer (Wipe) clears pad without resetting tally
+  pad.wipeScratchpad();
+  assert.equal(els['shift-scratchpad-input'].value, '');
+  assert.equal(els['shift-scratchpad-copy-btn'].disabled, true);
+  assert.equal(els['shift-scratchpad-wipe-btn'].disabled, true);
+  assert.equal(pad.getCounts().payoff, 1);
+
+  // clearAll (used on logout) wipes pad, resets tallies, hides badge, and closes drawer
+  pad.clearAll();
+  assert.equal(els['shift-scratchpad-drawer'].hidden, true);
+  assert.equal(els['shift-tally-total'].textContent, '0 handled');
+  assert.equal(els['scratchpad-topbar-count'].hidden, true);
+  assert.equal(pad.buildRecapText(), 'Shift Recap: 0 handled');
+});

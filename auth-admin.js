@@ -1747,6 +1747,7 @@
     closeAvatarPickerModal({ restoreFocus: false });
     closeDeskChooserModal();
     closePhoneDeskTour({ dismissForever: false });
+    globalThis.JPShiftScratchpad?.clearAll?.();
     try {
       globalThis.sessionStorage?.removeItem(DESK_CHOICE_SESSION_KEY);
     } catch {

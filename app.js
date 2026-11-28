@@ -13407,6 +13407,7 @@ updatePayroll(true);
     },
     async trackCopy(tool, text) {
       forwardAuthUsageEvent('tool_use', tool, text || '');
+      globalThis.JPShiftScratchpad?.recordToolAction?.(tool);
       if (!available || !tools.includes(tool) || !text) return;
       let signature;
       try { signature = await fingerprint(text); } catch { return; }
@@ -13422,6 +13423,7 @@ updatePayroll(true);
     async trackNoteCopy(noteId, text) {
       if (!VALID_NOTE_ID_RE.test(String(noteId || '')) || !text) return;
       forwardAuthUsageEvent('note_use', 'epic-notes', text, noteId);
+      globalThis.JPShiftScratchpad?.recordNoteAction?.(noteId);
       if (!available) return;
       let signature;
       try { signature = await fingerprint(text); } catch { return; }
@@ -20259,4 +20261,224 @@ if (typeof module !== 'undefined' && module.exports) {
       syncFmtSummaryBtn();
     }
   });
+})();
+
+
+// --- SESSION-ONLY SHIFT SCRATCHPAD & PERSONAL TALLY (CHAT DESK + PHONE DESK) ---
+(() => {
+  const TALLY_BUCKETS = [
+    { key: 'payoff', label: 'Payoffs / PIF' },
+    { key: 'pif-quote', label: 'PIF Quotes' },
+    { key: 'skip', label: 'Skips' },
+    { key: 'reschedule', label: 'Reschedules' },
+    { key: 'transfer', label: 'Transfers / Top-Ups' },
+    { key: 'rescind', label: 'Rescinds / ACH' },
+    { key: 'other', label: 'Other Calls & Chats', wide: true },
+  ];
+
+  // Strictly in-memory: never written to localStorage, sessionStorage, cookies, or any API
+  const counts = Object.create(null);
+  for (const b of TALLY_BUCKETS) counts[b.key] = 0;
+  const recentAutoStamp = new Map();
+  let padText = '';
+  let drawerOpen = false;
+
+  const triggerBtn = $('topbar-scratchpad-btn');
+  const topbarBadge = $('scratchpad-topbar-count');
+  const drawerEl = $('shift-scratchpad-drawer');
+  const closeBtn = $('shift-scratchpad-close-btn');
+  const totalPill = $('shift-tally-total');
+  const tallyGrid = $('shift-tally-grid');
+  const copyRecapBtn = $('shift-tally-copy-btn');
+  const resetTallyBtn = $('shift-tally-reset-btn');
+  const padInput = $('shift-scratchpad-input');
+  const padMeta = $('shift-scratchpad-meta');
+  const padCopyBtn = $('shift-scratchpad-copy-btn');
+  const padWipeBtn = $('shift-scratchpad-wipe-btn');
+
+  function getTotalCount() {
+    let sum = 0;
+    for (const b of TALLY_BUCKETS) sum += Number(counts[b.key] || 0);
+    return sum;
+  }
+
+  function renderTally() {
+    const total = getTotalCount();
+    if (totalPill) totalPill.textContent = `${total} handled`;
+    if (topbarBadge) {
+      topbarBadge.textContent = String(total);
+      topbarBadge.hidden = total <= 0;
+    }
+    if (!tallyGrid) return;
+    tallyGrid.innerHTML = TALLY_BUCKETS.map(b => `
+      <div class="shift-tally-item${b.wide ? ' is-wide' : ''}" role="listitem">
+        <span class="shift-tally-label">${escapeHtml(b.label)}</span>
+        <div class="shift-tally-controls">
+          <button class="shift-tally-step" type="button" data-tally-key="${b.key}" data-tally-delta="-1" aria-label="Decrease ${escapeHtml(b.label)}">&minus;</button>
+          <span class="shift-tally-val">${Number(counts[b.key] || 0)}</span>
+          <button class="shift-tally-step" type="button" data-tally-key="${b.key}" data-tally-delta="1" aria-label="Increase ${escapeHtml(b.label)}">+</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function syncPadUI() {
+    const clean = String(padText || '');
+    const words = clean.trim() ? clean.trim().split(/\s+/).length : 0;
+    if (padMeta) padMeta.textContent = `${words} words \u00b7 ${clean.length} chars`;
+    const hasText = clean.length > 0;
+    if (padCopyBtn) padCopyBtn.disabled = !hasText;
+    if (padWipeBtn) padWipeBtn.disabled = !hasText;
+  }
+
+  function setDrawerOpen(open) {
+    drawerOpen = Boolean(open);
+    if (drawerEl) drawerEl.hidden = !drawerOpen;
+    if (triggerBtn) {
+      triggerBtn.setAttribute?.('aria-expanded', drawerOpen ? 'true' : 'false');
+      triggerBtn.classList?.toggle?.('active', drawerOpen);
+    }
+    if (drawerOpen) {
+      renderTally();
+      syncPadUI();
+      padInput?.focus?.();
+    }
+  }
+
+  function adjustCount(key, delta, { auto = false } = {}) {
+    if (!Object.prototype.hasOwnProperty.call(counts, key)) return;
+    if (auto) {
+      const now = Date.now();
+      const prev = recentAutoStamp.get(key) || 0;
+      if (now - prev < 8000) return;
+      recentAutoStamp.set(key, now);
+    }
+    counts[key] = Math.max(0, Number(counts[key] || 0) + Number(delta || 0));
+    renderTally();
+  }
+
+  function mapToolToBucket(toolKey) {
+    const k = String(toolKey || '').toLowerCase();
+    if (k === 'pay-off' || k === 'pending-pif') return 'payoff';
+    if (k === 'pif-quote') return 'pif-quote';
+    if (k === 'skip-payment') return 'skip';
+    if (k === 'reschedule-payment') return 'reschedule';
+    if (k === 'loan-transfer' || k === 'loan-origination' || k === 'top-up') return 'transfer';
+    if (k === 'rescind' || k === 'ach-reinstatement') return 'rescind';
+    if (k === 'chat-formatter' || k === 'take-payment' || k === 'follow-up' || k === 'five9-mini-note') return 'other';
+    return '';
+  }
+
+  function mapNoteToBucket(noteId) {
+    const id = String(noteId || '').toLowerCase();
+    if (!id) return '';
+    if (id.includes('pay-in-full')) return 'payoff';
+    if (id.includes('pif-quote')) return 'pif-quote';
+    if (id.includes('skip-payment')) return 'skip';
+    if (id.includes('reschedule')) return 'reschedule';
+    if (id.includes('transfer') || id.includes('origination') || id.includes('top-up')) return 'transfer';
+    if (id.includes('rescind') || id.includes('ach')) return 'rescind';
+    return 'other';
+  }
+
+  function buildRecapText() {
+    const total = getTotalCount();
+    const parts = TALLY_BUCKETS
+      .filter(b => Number(counts[b.key] || 0) > 0)
+      .map(b => `${b.label}: ${counts[b.key]}`);
+    if (!parts.length) return 'Shift Recap: 0 handled';
+    return `Shift Recap: ${total} handled | ${parts.join(', ')}`;
+  }
+
+  function wipeScratchpad() {
+    padText = '';
+    if (padInput) padInput.value = '';
+    syncPadUI();
+  }
+
+  function resetTally() {
+    for (const b of TALLY_BUCKETS) counts[b.key] = 0;
+    recentAutoStamp.clear();
+    renderTally();
+  }
+
+  function clearAll() {
+    wipeScratchpad();
+    resetTally();
+    setDrawerOpen(false);
+  }
+
+  triggerBtn?.addEventListener('click', () => setDrawerOpen(!drawerOpen));
+  closeBtn?.addEventListener('click', () => setDrawerOpen(false));
+
+  tallyGrid?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-tally-key]');
+    if (!btn) return;
+    const key = btn.dataset?.tallyKey || btn.getAttribute?.('data-tally-key') || '';
+    const delta = Number(btn.dataset?.tallyDelta || btn.getAttribute?.('data-tally-delta') || 0);
+    if (key && delta) adjustCount(key, delta);
+  });
+
+  copyRecapBtn?.addEventListener('click', async () => {
+    const recap = buildRecapText();
+    try { await navigator.clipboard.writeText(recap); } catch { }
+    copyRecapBtn.textContent = 'Copied!';
+    setTimeout(() => { if (copyRecapBtn) copyRecapBtn.textContent = 'Copy Recap'; }, 1300);
+  });
+
+  resetTallyBtn?.addEventListener('click', () => {
+    resetTally();
+  });
+
+  padInput?.addEventListener('input', () => {
+    padText = String(padInput.value || '');
+    syncPadUI();
+  });
+
+  padCopyBtn?.addEventListener('click', async () => {
+    const val = String(padText || '').trim();
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    padCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (padCopyBtn) padCopyBtn.textContent = 'Copy Pad'; }, 1300);
+  });
+
+  padWipeBtn?.addEventListener('click', () => {
+    wipeScratchpad();
+    padInput?.focus?.();
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 's') {
+        e.preventDefault();
+        setDrawerOpen(!drawerOpen);
+        return;
+      }
+      if (e.key === 'Escape' && drawerOpen) {
+        setDrawerOpen(false);
+      }
+    });
+  }
+
+  renderTally();
+  syncPadUI();
+
+  globalThis.JPShiftScratchpad = {
+    open: () => setDrawerOpen(true),
+    close: () => setDrawerOpen(false),
+    toggle: () => setDrawerOpen(!drawerOpen),
+    recordToolAction: toolKey => {
+      const bucket = mapToolToBucket(toolKey);
+      if (bucket) adjustCount(bucket, 1, { auto: true });
+    },
+    recordNoteAction: noteId => {
+      const bucket = mapNoteToBucket(noteId);
+      if (bucket) adjustCount(bucket, 1, { auto: true });
+    },
+    getCounts: () => ({ ...counts }),
+    buildRecapText,
+    wipeScratchpad,
+    resetTally,
+    clearAll,
+  };
 })();
