@@ -13062,8 +13062,8 @@ updatePayroll(true);
       const idleSec = isMe ? Math.max(0, Math.floor((Date.now() - lastUserActivityAt) / 1000)) : Math.max(0, Number(u.idleSec || 0));
       const idleClass = idleSec >= 90 ? 'is-idle' : '';
       const idleBadge = `<span class="online-user-idle-tag ${idleClass}">${escapeHtml(formatPresenceIdleLabel(idleSec))}</span>`;
-      const viewBtn = isProfileLinkable
-        ? `<button class="online-user-profile-btn" type="button" data-online-view-profile="${escapeHtml(targetUserId)}" data-online-is-me="${isMe ? '1' : '0'}">${isMe ? 'My Profile' : 'View Profile'}</button>`
+      const chevronHtml = isProfileLinkable
+        ? '<span class="online-user-chevron" aria-hidden="true">&#8250;</span>'
         : '';
       return `<div class="online-user-row${isProfileLinkable ? ' is-clickable' : ''}" role="listitem"${isProfileLinkable ? ` data-online-user-id="${escapeHtml(targetUserId)}" data-online-is-me="${isMe ? '1' : '0'}" data-online-user-name="${displayName}" title="Click or right-click to view profile"` : ''}>
         ${avatarHtml}
@@ -13076,7 +13076,7 @@ updatePayroll(true);
           </div>
           <span class="online-user-location"><span class="online-user-live-dot" aria-hidden="true"></span>${activityLabel}</span>
         </div>
-        ${viewBtn}
+        ${chevronHtml}
       </div>`;
     }).join('');
   }

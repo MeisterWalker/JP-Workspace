@@ -3058,7 +3058,7 @@
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: 300px;
+  width: 332px;
   max-width: calc(100vw - 24px);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -5966,27 +5966,20 @@
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-card));
 }
 
-.online-user-profile-btn {
-  margin-left: auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border-line);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
+.online-user-chevron {
+  margin-left: 2px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  opacity: 0.55;
   flex-shrink: 0;
-  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+  transition: transform var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast);
 }
 
-.online-user-profile-btn:hover,
-.online-user-profile-btn:focus-visible {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-card));
+.online-user-row.is-clickable:hover .online-user-chevron {
   color: var(--accent);
-  outline: none;
+  opacity: 1;
+  transform: translateX(2px);
 }
 
 .online-context-menu {
