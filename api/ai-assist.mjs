@@ -137,8 +137,12 @@ function buildGrammarSystemPrompt(mode) {
 
 function buildSummarySystemPrompt() {
   return [
-    'You summarize Five9 customer-service chat transcripts for EpicLoan agent wrap-up notes in 2 to 4 concise factual lines covering: (1) customer request, (2) key details (amounts, dates, payment method if present), and (3) resolution/outcome.',
-    'Never invent facts, names, amounts, or dates. Keep placeholders like [PHONE] or [ACCOUNT_NUM] as-is. Plain text only, no markdown.',
+    'You summarize Five9 customer-service chat transcripts into a thorough, well-structured EpicLoan agent wrap-up note (4 to 6 clear factual lines) covering:',
+    '(1) Customer Request / Reason for Contact,',
+    '(2) Key Details Mentioned (exact amounts, due/debit dates, payment method, disclosures or authorizations read if present),',
+    '(3) Agent Actions & Explanations Provided, and',
+    '(4) Final Outcome / Next Steps (including whether the customer agreed, declined, or disconnected).',
+    'Never invent facts, names, amounts, or dates. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] as-is. Plain text only, no markdown.',
   ].join(' ');
 }
 
@@ -399,24 +403,42 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeTranscript = redactSensitivePii(rawText);
-      const summaryPayload = {
-        model,
-        temperature: 0.1,
-        max_tokens: 240,
-        messages: [
-          { role: 'system', content: buildSummarySystemPrompt() },
-          { role: 'user', content: safeTranscript },
-        ],
+      const summaryFallbackModel = model === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
+      const makeSummaryPayload = targetModel => {
+        const p = {
+          model: targetModel,
+          temperature: 0.15,
+          max_tokens: 420,
+          messages: [
+            { role: 'system', content: buildSummarySystemPrompt() },
+            { role: 'user', content: safeTranscript },
+          ],
+        };
+        if (supportsReasoningEffort(targetModel)) {
+          p.reasoning_effort = reasoningEffort;
+        }
+        return p;
       };
-      if (supportsReasoningEffort(model)) {
-        summaryPayload.reasoning_effort = reasoningEffort;
-      }
       try {
-        const aiRes = await callUpstreamChat(fetchImpl, {
-          baseUrl,
-          apiKey,
-          payload: summaryPayload,
-        });
+        let activeSummaryModel = model;
+        let aiRes;
+        try {
+          aiRes = await callUpstreamChat(fetchImpl, {
+            baseUrl,
+            apiKey,
+            payload: makeSummaryPayload(activeSummaryModel),
+          });
+        } catch {
+          aiRes = { ok: false };
+        }
+        if (!aiRes?.ok && summaryFallbackModel !== activeSummaryModel) {
+          activeSummaryModel = summaryFallbackModel;
+          aiRes = await callUpstreamChat(fetchImpl, {
+            baseUrl,
+            apiKey,
+            payload: makeSummaryPayload(activeSummaryModel),
+          });
+        }
 
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {
@@ -430,7 +452,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         const summary = String(data?.choices?.[0]?.message?.content || '').trim();
         return sendJson(res, 200, {
           summary: summary || buildLocalFallbackSummary(rawText),
-          model: summary ? model : 'local-fallback',
+          model: summary ? activeSummaryModel : 'local-fallback',
           fallback: !summary,
         });
       } catch {
