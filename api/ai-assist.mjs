@@ -5,24 +5,30 @@ import {
   sendJson,
 } from './_supabase.mjs';
 
-const DEFAULT_BASE_URL = 'https://api.raunai.com/v1';
-const DEFAULT_MODEL = 'claude-haiku-5-5';
+const DEFAULT_BASE_URL = 'https://7api.st/v1';
+const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const DEFAULT_REASONING_EFFORT = 'none';
 const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic']);
 const ALLOWED_GRAMMAR_MODELS = new Set([
-  'claude-haiku-5-5',
-  'claude-haiku-4-5-20251001',
-  'gemini-3.8-flash',
-  'vertex-gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-4-hydrogen',
-  'gemini-4-carbon',
-  'gemini-4-argon',
-  'vertex-gemini-4-argon',
-  'gpt-6-luna',
-  'gpt-5.6-luna',
   'claude-sonnet-5-5',
-  'grok-4.6',
+  'claude-haiku-5-5',
+  'claude-sonnet-5',
+  'claude-opus-5-5',
+  'gpt-5.6-terra',
+  'gpt-5.6-sol',
+  'gpt-6-sol',
+  'gpt-6-luna',
+  'gpt-6-astra',
+  'gpt-6.1-sol',
+  'gpt-5.5',
+  'kimi-k3',
+  'deepseek-v4.1-flash',
+  'deepseek-v4.1-flash-1017-hq',
+  'deepseek-v4.1-flash-1017-abliterated-fast',
+  'glm-5.3',
+  'glm-5.3-flash',
+  'gemini-4-argon',
+  'gemini-4-carbon',
 ]);
 
 function supportsReasoningEffort(modelName) {
@@ -192,10 +198,10 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       return sendJson(res, 400, { error: 'Please enter text first.' });
     }
 
-    const apiKey = String(env.RAUNAI_API_KEY || '').trim();
-    const baseUrl = String(env.RAUNAI_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
-    const model = String(env.RAUNAI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
-    const reasoningEffort = String(env.RAUNAI_REASONING_EFFORT || DEFAULT_REASONING_EFFORT).trim().toLowerCase() || DEFAULT_REASONING_EFFORT;
+    const apiKey = String(env.SEVENAPI_API_KEY || env.RAUNAI_API_KEY || '').trim();
+    const baseUrl = String(env.SEVENAPI_BASE_URL || env.RAUNAI_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+    const model = String(env.SEVENAPI_MODEL || env.RAUNAI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+    const reasoningEffort = String(env.SEVENAPI_REASONING_EFFORT || env.RAUNAI_REASONING_EFFORT || DEFAULT_REASONING_EFFORT).trim().toLowerCase() || DEFAULT_REASONING_EFFORT;
 
     if (action === 'grammar') {
       const mode = ALLOWED_MODES.has(String(body?.mode || '').toLowerCase())
@@ -208,7 +214,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 400, { error: 'Message is too long (max 3,000 characters).' });
       }
       if (!apiKey) {
-        return sendJson(res, 503, { error: 'RAUNAI_API_KEY is not configured on the server yet.' });
+        return sendJson(res, 503, { error: 'AI API key (SEVENAPI_API_KEY or RAUNAI_API_KEY) is not configured on the server yet.' });
       }
 
       const safeText = redactSensitivePii(rawText);

@@ -4503,3 +4503,58 @@ test('Signed-in users can browse team directory and view another teammate profil
   assert.match(html, /id="online-user-context-menu"/);
   assert.match(html, /id="online-context-view-profile"/);
 });
+
+test('POST /api/ai-assist defaults to 7api.st with working green models and supports SEVENAPI_API_KEY', async () => {
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedModel = '';
+
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-7api-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{
+          id: 'agent-1',
+          email: 'agent@example.com',
+          display_name: 'Agent One',
+          role: 'agent',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        capturedUrl = target;
+        capturedAuth = init.headers?.Authorization || '';
+        const parsed = JSON.parse(init.body || '{}');
+        capturedModel = parsed.model;
+        return makeResponse(200, {
+          choices: [{ message: { content: 'Your payment has been scheduled.' } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'grammar', mode: 'grammar', text: 'your payment has been schedule' },
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(capturedUrl, 'https://7api.st/v1/chat/completions');
+  assert.equal(capturedAuth, 'Bearer test-7api-key');
+  assert.equal(capturedModel, 'claude-sonnet-5-5');
+  assert.equal(res.json().corrected, 'Your payment has been scheduled.');
+
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /<option value="claude-sonnet-5-5" selected>/);
+  assert.doesNotMatch(html, /value="grok-4\.6"/);
+  assert.doesNotMatch(html, /value="claude-fable-5-2"/);
+});
