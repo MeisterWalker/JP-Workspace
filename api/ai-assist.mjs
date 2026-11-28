@@ -149,19 +149,22 @@ function buildGrammarSystemPrompt(mode) {
     modeGuidance,
     'Keep the exact same point of view (first-person stays first-person, request stays a request). Never invent facts, amounts, dates, or policy promises.',
     'Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged.',
-    'NEVER use em dashes or en dashes. Use natural commas, periods, or simple punctuation instead.',
+    'Write like a real human: avoid AI buzzwords (delve, underscore, showcase, seamless, foster, leverage, landscape, pivotal, testament, elevate), avoid rigid "Not X, but Y" contrasts, avoid forced rule-of-three lists, avoid stiff chatbot filler, and NEVER use em dashes or en dashes (use natural commas or periods).',
     'Return ONLY the rewritten text as plain text. No quotes, no explanations, no markdown.',
   ].join(' ');
 }
 
 function buildSummarySystemPrompt() {
   return [
-    'You summarize Five9 customer-service chat transcripts into a thorough, well-structured EpicLoan agent wrap-up note (4 to 6 clear factual lines) covering:',
-    '(1) Customer Request / Reason for Contact,',
-    '(2) Key Details Mentioned (exact amounts, due/debit dates, payment method, disclosures or authorizations read if present),',
-    '(3) Agent Actions & Explanations Provided, and',
-    '(4) Final Outcome / Next Steps (including whether the customer agreed, declined, or disconnected).',
-    'Never invent facts, names, amounts, or dates. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] as-is. Plain text only, no markdown.',
+    'You summarize the entire customer-service chat into a clear, concise, and comprehensive summary of the customer\'s concerns, questions, requests, and the information, actions, or resolutions I provided.',
+    'Rules:',
+    '1. Summarize the entire conversation as ONE professional, well-structured plain-text paragraph combining related points coherently. Do not omit important details, disclosures, payment methods (such as ACH/checking or debit card), confirmations, follow-up steps, or whether the customer disconnected or stopped responding.',
+    '2. Refer to the customer strictly as "the customer" (never include the customer\'s name) and refer to the agent strictly in first person as "I" (e.g., "I advised", "I explained", "I confirmed"). Never include the name of the lending company or brand.',
+    '3. Exclude all identity verification procedures, security questions, authentication checks, and verification responses. Do not mention that verification was performed or excluded.',
+    '4. Be exact about finances and schedules: include every monetary amount mentioned, clearly distinguishing amounts stated by the customer from amounts I communicated. Include all exact payment dates, due dates, debit dates, transaction dates, and schedules whenever visible in the chat.',
+    '5. Date restrictions: do NOT include the date or time when the chat itself started. Only include dates relevant to payments, transactions, deadlines, or customer concerns.',
+    '6. Never invent amounts, dates, or facts, and never write that an amount, date, or detail was unavailable or not provided.',
+    '7. Write in clear, straightforward human language with no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
   ].join(' ');
 }
 
@@ -439,7 +442,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         const p = {
           model: targetModel,
           temperature: 0.15,
-          max_tokens: 420,
+          max_tokens: 500,
           messages: [
             { role: 'system', content: buildSummarySystemPrompt() },
             { role: 'user', content: safeTranscript },

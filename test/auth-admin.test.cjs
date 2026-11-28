@@ -4620,4 +4620,7 @@ test('POST /api/ai-assist routes each writing tool to its optimal 7api.st model 
   const aiAssistSrc = fs.readFileSync(path.resolve(__dirname, '..', 'api', 'ai-assist.mjs'), 'utf8');
   assert.match(aiAssistSrc, /function buildHumanizerSystemPrompt\(\)/);
   assert.match(aiAssistSrc, /removing signs of AI-generated writing/i);
+  assert.match(aiAssistSrc, /ONE professional, well-structured plain-text paragraph/i);
+  assert.match(aiAssistSrc, /refer to the agent strictly in first person as "I"/i);
+  assert.match(aiAssistSrc, /Exclude all identity verification procedures/i);
 });
