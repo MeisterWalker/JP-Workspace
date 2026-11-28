@@ -4504,11 +4504,10 @@ test('Signed-in users can browse team directory and view another teammate profil
   assert.match(html, /id="online-context-view-profile"/);
 });
 
-test('POST /api/ai-assist defaults to 7api.st with working green models and supports SEVENAPI_API_KEY', async () => {
-  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
-  let capturedUrl = '';
-  let capturedAuth = '';
-  let capturedModel = '';
+test('POST /api/ai-assist routes each writing tool to its optimal 7api.st model and masks banking, last-4 SSN, names, and phones', async () => {
+  const { createAiAssistHandler, redactSensitivePii, MODE_MODEL_MAP } = await import('../api/ai-assist.mjs');
+  const seenModels = [];
+  let lastSentUserMsg = '';
 
   const handler = createAiAssistHandler({
     env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-7api-key' },
@@ -4528,10 +4527,9 @@ test('POST /api/ai-assist defaults to 7api.st with working green models and supp
         }]);
       }
       if (target === 'https://7api.st/v1/chat/completions') {
-        capturedUrl = target;
-        capturedAuth = init.headers?.Authorization || '';
         const parsed = JSON.parse(init.body || '{}');
-        capturedModel = parsed.model;
+        seenModels.push(parsed.model);
+        lastSentUserMsg = parsed.messages?.[1]?.content || '';
         return makeResponse(200, {
           choices: [{ message: { content: 'Your payment has been scheduled.' } }],
         });
@@ -4540,21 +4538,72 @@ test('POST /api/ai-assist defaults to 7api.st with working green models and supp
     },
   });
 
-  const res = makeMockRes();
-  await handler(makeReq({
+  // Verify per-tool routing (grammar -> glm-5.3-flash, professional -> gpt-6-luna, humanize -> gpt-6-sol)
+  for (const mode of ['grammar', 'professional', 'paraphrase', 'humanize', 'tone']) {
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+      body: {
+        action: 'grammar',
+        mode,
+        model: 'auto',
+        text: 'Hi John Smith, your checking ending in 4321 and last 4 of social 6789 were verified on 555-234-5678.',
+      },
+    }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().model, MODE_MODEL_MAP[mode]);
+  }
+
+  assert.deepEqual(seenModels, ['glm-5.3-flash', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6-sol', 'glm-5.3-flash']);
+  assert.doesNotMatch(lastSentUserMsg, /John Smith/);
+  assert.doesNotMatch(lastSentUserMsg, /4321/);
+  assert.doesNotMatch(lastSentUserMsg, /6789/);
+  assert.doesNotMatch(lastSentUserMsg, /555-234-5678/);
+
+  // Direct PII redaction check
+  const redacted = redactSensitivePii('Customer: Jane Doe, SSN ending in 9876, routing 021000021, account ending in 5544, call 800-555-0199.');
+  assert.match(redacted, /\[NAME\]/);
+  assert.match(redacted, /\[SSN_LAST4\]/);
+  assert.match(redacted, /\[BANK_INFO\]/);
+  assert.match(redacted, /\[PHONE\]/);
+  assert.doesNotMatch(redacted, /Jane Doe|9876|021000021|5544|800-555-0199/);
+
+  // Verify UI has new tools, Auto-Check toggle, and NO user-facing model selector
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /data-grammar-mode="paraphrase"/);
+  assert.match(html, /data-grammar-mode="humanize"/);
+  assert.match(html, /data-grammar-mode="tone"/);
+  assert.match(html, /id="grammar-autocheck-toggle"/);
+  assert.doesNotMatch(html, /id="grammar-model-select"/);
+
+  // Verify client model override is ignored AND fallback triggers when primary model fails
+  const fallbackSeen = [];
+  const fbHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-7api-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'agent@example.com', display_name: 'Agent One', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        const parsed = JSON.parse(init.body || '{}');
+        fallbackSeen.push(parsed.model);
+        if (parsed.model === 'glm-5.3-flash') return makeResponse(502, { error: { message: 'upstream error' } });
+        return makeResponse(200, { choices: [{ message: { content: 'Recovered via fallback.' } }] });
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const fbRes = makeMockRes();
+  await fbHandler(makeReq({
     method: 'POST',
     headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
-    body: { action: 'grammar', mode: 'grammar', text: 'your payment has been schedule' },
-  }), res);
-
-  assert.equal(res.statusCode, 200);
-  assert.equal(capturedUrl, 'https://7api.st/v1/chat/completions');
-  assert.equal(capturedAuth, 'Bearer test-7api-key');
-  assert.equal(capturedModel, 'claude-sonnet-5-5');
-  assert.equal(res.json().corrected, 'Your payment has been scheduled.');
-
-  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(html, /<option value="claude-sonnet-5-5" selected>/);
-  assert.doesNotMatch(html, /value="grok-4\.6"/);
-  assert.doesNotMatch(html, /value="claude-fable-5-2"/);
+    body: { action: 'grammar', mode: 'grammar', model: 'gpt-5.6-sol', text: 'hello world test' },
+  }), fbRes);
+  assert.equal(fbRes.statusCode, 200);
+  assert.deepEqual(fallbackSeen, ['glm-5.3-flash', 'gpt-6-luna']);
+  assert.equal(fbRes.json().model, 'gpt-6-luna');
+  assert.equal(fbRes.json().fallback, true);
 });

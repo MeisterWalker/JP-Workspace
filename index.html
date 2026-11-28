@@ -5200,24 +5200,17 @@
         <div class="grammar-studio-topbar">
           <div class="grammar-mode-tabs" id="grammar-modes-bar" role="radiogroup" aria-label="Writing mode">
             <span class="grammar-mode-indicator" aria-hidden="true"></span>
-            <button class="grammar-mode-tab active" type="button" data-grammar-mode="grammar" aria-pressed="true">Fix Grammar</button>
-            <button class="grammar-mode-tab" type="button" data-grammar-mode="professional" aria-pressed="false">Polite &amp; Professional</button>
-            <button class="grammar-mode-tab" type="button" data-grammar-mode="concise" aria-pressed="false">Shorter &amp; Clearer</button>
-            <button class="grammar-mode-tab" type="button" data-grammar-mode="empathetic" aria-pressed="false">Warm &amp; Empathetic</button>
+            <button class="grammar-mode-tab active" type="button" data-grammar-mode="grammar" aria-pressed="true"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3 3 7-7"/></svg>Fix Grammar</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="professional" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="11" height="8" rx="1.5"/><path d="M6 5V3.8c0-.7.5-1.3 1.2-1.3h1.6c.7 0 1.2.6 1.2 1.3V5"/></svg>Polite &amp; Professional</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="concise" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 8h7M2.5 11.5h4"/></svg>Shorter &amp; Clearer</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="empathetic" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13.2S2.5 10 2.5 6.2A2.7 2.7 0 0 1 8 4.6a2.7 2.7 0 0 1 5.5 1.6C13.5 10 8 13.2 8 13.2z"/></svg>Warm &amp; Empathetic</button>
+            <span class="grammar-mode-sep" aria-hidden="true"></span>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="paraphrase" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 5.5h8.5l-2-2M13 10.5H4.5l2 2"/></svg>Paraphraser</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="humanize" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="5.2" r="2.4"/><path d="M3.2 13.5c.6-2.4 2.5-3.8 4.8-3.8s4.2 1.4 4.8 3.8"/></svg>Humanizer</button>
+            <button class="grammar-mode-tab" type="button" data-grammar-mode="tone" aria-pressed="false"><svg class="grammar-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h1.8l1.6-4 2.4 8 2-6 1.4 2H14"/></svg>Tone Checker</button>
           </div>
           <div class="grammar-topbar-right">
-            <select id="grammar-model-select" class="grammar-model-select" aria-label="AI model selector" title="Select AI model">
-              <option value="claude-sonnet-5-5" selected>Claude Sonnet 5.5 (Fastest)</option>
-              <option value="gpt-5.6-terra">GPT 5.6 Terra</option>
-              <option value="gpt-5.6-sol">GPT 5.6 Sol</option>
-              <option value="kimi-k3">Kimi K3</option>
-              <option value="gpt-6-sol">GPT 6 Sol</option>
-              <option value="claude-haiku-5-5">Claude Haiku 5.5 (Budget)</option>
-              <option value="claude-opus-5-5">Claude Opus 5.5</option>
-              <option value="deepseek-v4.1-flash">DeepSeek V4.1 Flash</option>
-              <option value="glm-5.3-flash">GLM 5.3 Flash</option>
-              <option value="gpt-6-luna">GPT 6 Luna</option>
-            </select>
+            <button id="grammar-autocheck-toggle" class="btn btn-sm btn-ghost grammar-diff-toggle" type="button" aria-pressed="false" title="Automatically check grammar after you pause typing (Check-as-You-Type)"><span class="grammar-switch" aria-hidden="true"></span>Auto-Check</button>
             <button id="grammar-diff-toggle" class="btn btn-sm btn-ghost grammar-diff-toggle active" type="button" aria-pressed="true" title="Show word-level changes in the polished result"><span class="grammar-switch" aria-hidden="true"></span>Highlight Changes</button>
           </div>
         </div>
@@ -5238,15 +5231,18 @@
             <div class="grammar-pane-top">
               <label class="grammar-pane-title" for="grammar-input"><span class="grammar-pane-dot" aria-hidden="true"></span>Your draft</label>
               <div class="grammar-pane-top-actions">
-                <span id="grammar-pii-pill" class="grammar-pii-pill" hidden>Sensitive info will be masked</span>
-                <button id="grammar-paste-btn" class="btn btn-sm btn-ghost" type="button">Paste</button>
-                <button id="grammar-clear-btn" class="btn btn-sm btn-ghost" type="button" disabled>Clear</button>
+                <span id="grammar-pii-pill" class="grammar-pii-pill" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 14s5-2.4 5-6.4V3.4L8 1.8 3 3.4v4.2C3 11.6 8 14 8 14z"/><path d="M5.8 7.8l1.6 1.6 2.9-3"/></svg>Sensitive info will be masked</span>
+                <button id="grammar-paste-btn" class="btn btn-sm btn-ghost grammar-pane-btn" type="button">Paste</button>
+                <button id="grammar-clear-btn" class="btn btn-sm btn-ghost grammar-pane-btn" type="button" disabled>Clear</button>
               </div>
             </div>
             <textarea id="grammar-input" class="grammar-studio-editor" rows="10" maxlength="3000" placeholder="Type or paste your customer reply here, then press Check &amp; Polish (or Ctrl+Enter)..."></textarea>
             <div class="grammar-pane-bottom">
               <span id="grammar-char-count" class="grammar-word-counter">0 words &middot; 0 / 3000 chars</span>
-              <button id="grammar-check-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button" disabled>Check &amp; Polish</button>
+              <div class="grammar-pane-bottom-actions">
+                <span class="grammar-kbd-hint" aria-hidden="true"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Enter</kbd></span>
+                <button id="grammar-check-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button" aria-keyshortcuts="Control+Enter" disabled>Check &amp; Polish</button>
+              </div>
             </div>
           </div>
 
@@ -5256,7 +5252,7 @@
               <label class="grammar-pane-title" for="grammar-output"><span class="grammar-pane-dot" aria-hidden="true"></span>Polished version</label>
               <div class="grammar-pane-top-actions">
                 <span id="grammar-latency-pill" class="grammar-latency-pill" hidden></span>
-                <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost" type="button" disabled>Apply to Draft</button>
+                <button id="grammar-use-draft-btn" class="btn btn-sm btn-ghost grammar-pane-btn" type="button" disabled>Apply to Draft</button>
               </div>
             </div>
             <div class="grammar-output-stage" id="grammar-output-stage">
@@ -5265,22 +5261,23 @@
             </div>
             <div class="grammar-pane-bottom">
               <span id="grammar-out-count" class="grammar-word-counter">0 words</span>
-              <button id="grammar-copy-btn" class="btn btn-sm btn-primary grammar-cta-btn" type="button" disabled>Copy Result</button>
+              <div class="grammar-pane-bottom-actions">
+                <button id="grammar-copy-btn" class="btn btn-sm grammar-cta-btn grammar-copy-cta" type="button" disabled>Copy Result</button>
+              </div>
             </div>
           </div>
         </div>
 
         <div id="grammar-changes-box" class="grammar-studio-fixes" hidden>
-          <span class="grammar-fixes-title">What changed</span>
+          <span class="grammar-fixes-title"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.8l1.5 3.6 3.7.4-2.8 2.5.8 3.7L8 10.1 4.8 12l.8-3.7-2.8-2.5 3.7-.4z"/></svg>What changed</span>
           <ul id="grammar-changes-list" class="grammar-changes-list"></ul>
         </div>
 
         <div class="grammar-disclaimer-bar" role="note" aria-label="Privacy and AI safety disclaimer">
-          <svg class="grammar-disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span class="grammar-disclaimer-badge"><svg class="grammar-disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>Browser Auto-Masking Active</span>
           <div class="grammar-disclaimer-copy">
             <p class="grammar-disclaimer-text"><strong class="grammar-disclaimer-title">Privacy &amp; AI safety reminder:</strong> Never paste SSNs, full bank or debit card numbers, routing numbers, dates of birth, or customer passwords. JP has already built automatic censoring into this system that masks sensitive details in your browser before anything is checked, but practicing data privacy yourself is an essential habit in the age of AI. Keep confidential customer information out of every AI tool.</p>
           </div>
-          <span class="grammar-disclaimer-badge">Browser Auto-Masking Active</span>
         </div>
       </div>
     </section>

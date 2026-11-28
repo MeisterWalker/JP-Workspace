@@ -19497,14 +19497,34 @@ if (typeof module !== 'undefined' && module.exports) {
     const bump = (re, token) => {
       clean = clean.replace(re, () => { maskedCount += 1; return token; });
     };
+    const bumpGroup = (re, token) => {
+      clean = clean.replace(re, (_m, prefix) => { maskedCount += 1; return `${prefix}${token}`; });
+    };
     bump(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]');
+    bump(/(?:x{3}|\*{3})[- ]?(?:x{2}|\*{2})[- ]?\d{4}\b/gi, '[SSN_LAST4]');
+    bumpGroup(
+      /\b((?:last\s*(?:4|four)(?:\s*digits?)?\s*(?:of\s*(?:your\s*|the\s*)?)?(?:ssn|social(?:\s*security)?)|(?:ssn|social(?:\s*security)?)\s*(?:ending\s*in|last\s*(?:4|four)(?:\s*digits?)?|#|number)?)\s*[:#-]?\s*)\d{4}\b/gi,
+      '[SSN_LAST4]'
+    );
     bump(/(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]');
     bump(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL]');
     bump(/\b\d(?:[ -]?\d){8,18}\b/g, '[ACCOUNT_NUM]');
+    bumpGroup(
+      /\b((?:routing|aba|account|acct|checking|savings|bank|debit(?:\s*card)?|credit(?:\s*card)?|card)\s*(?:number|num|no\.?|#|ending\s*in|last\s*(?:4|four)(?:\s*digits?)?)?\s*[:#-]?\s*)\d{4,8}\b/gi,
+      '[BANK_INFO]'
+    );
+    bumpGroup(
+      /\b((?:Customer|Client|Caller|Full\s*Name|Name|customer|client|caller|full\s*name|name)\s*:\s*)([A-Z][a-z]{1,24}(?:\s+[A-Z][a-z]{1,24}){1,2})\b/g,
+      '[NAME]'
+    );
+    bumpGroup(
+      /\b((?:Hi|Hello|Dear|Good\s+(?:morning|afternoon|evening)|hi|hello|dear|good\s+(?:morning|afternoon|evening))\s+(?:(?:Mr|Mrs|Ms|Miss|Dr|mr|mrs|ms|miss|dr)\.?\s+)?)([A-Z][a-z]{1,24}\s+[A-Z][a-z]{1,24})\b/g,
+      '[NAME]'
+    );
     const trimmedName = String(customerName || '').trim();
     if (trimmedName.length >= 3 && !/^customer$/i.test(trimmedName)) {
       const escaped = trimmedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      clean = clean.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), 'Customer');
+      clean = clean.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), () => { maskedCount += 1; return '[NAME]'; });
     }
     return { clean, maskedCount };
   }
@@ -19679,7 +19699,8 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function syncDiffDisplay() {
     const outVal = String(gOutput?.value || '').trim();
-    const canDiff = Boolean(showGrammarDiff && outVal && lastCheckedSource);
+    const isToneMode = activeGrammarMode === 'tone';
+    const canDiff = Boolean(showGrammarDiff && !isToneMode && outVal && lastCheckedSource);
     if (gDiffView) {
       gDiffView.hidden = !canDiff;
       if (canDiff) gDiffView.innerHTML = buildWordDiffHtml(lastCheckedSource, outVal);
@@ -19720,6 +19741,79 @@ if (typeof module !== 'undefined' && module.exports) {
     bar.classList?.add?.('has-indicator');
   }
 
+  const GRAMMAR_AUTOCHECK_KEY = 'jp-workspace.grammar-autocheck.v1';
+  const gAutoCheckToggle = $('grammar-autocheck-toggle');
+  let autoCheckEnabled = false;
+  try {
+    autoCheckEnabled = globalThis.localStorage?.getItem(GRAMMAR_AUTOCHECK_KEY) === '1';
+  } catch { }
+  let grammarAutoCheckTimer = null;
+  let grammarTypeTimer = null;
+  let pendingTypedTarget = null;
+
+  function getGrammarActionLabel(mode) {
+    if (mode === 'paraphrase') return 'Paraphrase';
+    if (mode === 'humanize') return 'Humanize';
+    if (mode === 'tone') return 'Analyze Tone';
+    return 'Check & Polish';
+  }
+
+  function syncAutoCheckToggleUI() {
+    if (!gAutoCheckToggle) return;
+    gAutoCheckToggle.classList?.toggle?.('active', autoCheckEnabled);
+    gAutoCheckToggle.setAttribute?.('aria-pressed', autoCheckEnabled ? 'true' : 'false');
+  }
+
+  function stopGrammarTypewriter({ flush = false } = {}) {
+    if (grammarTypeTimer) {
+      clearTimeout(grammarTypeTimer);
+      grammarTypeTimer = null;
+    }
+    gOutputStage?.classList?.remove?.('is-typing-output');
+    if (flush && pendingTypedTarget) {
+      const { safeText, corrected, changesList } = pendingTypedTarget;
+      pendingTypedTarget = null;
+      finalizeGrammarResult(safeText, corrected, changesList);
+      return;
+    }
+    pendingTypedTarget = null;
+  }
+
+  function scheduleGrammarAutoCheck() {
+    if (grammarAutoCheckTimer) {
+      clearTimeout(grammarAutoCheckTimer);
+      grammarAutoCheckTimer = null;
+    }
+    if (!autoCheckEnabled || !isGrammarUnlocked()) return;
+    const val = String(gInput?.value || '').trim();
+    if (val.length < 20 || countWords(val) < 4) return;
+    const endedSentence = /[.!?]$/.test(val);
+    const delayMs = endedSentence ? 650 : 1100;
+    grammarAutoCheckTimer = setTimeout(() => {
+      grammarAutoCheckTimer = null;
+      if (!autoCheckEnabled || !isGrammarUnlocked()) return;
+      if (String(gInput?.value || '').trim() === val && !gCheckBtn?.disabled) {
+        gCheckBtn?.click?.();
+      }
+    }, delayMs);
+    if (typeof grammarAutoCheckTimer?.unref === 'function') grammarAutoCheckTimer.unref();
+  }
+
+  gAutoCheckToggle?.addEventListener('click', () => {
+    autoCheckEnabled = !autoCheckEnabled;
+    try {
+      globalThis.localStorage?.setItem(GRAMMAR_AUTOCHECK_KEY, autoCheckEnabled ? '1' : '0');
+    } catch { }
+    syncAutoCheckToggleUI();
+    if (autoCheckEnabled) {
+      scheduleGrammarAutoCheck();
+    } else if (grammarAutoCheckTimer) {
+      clearTimeout(grammarAutoCheckTimer);
+      grammarAutoCheckTimer = null;
+    }
+  });
+  syncAutoCheckToggleUI();
+
   $('grammar-modes-bar')?.addEventListener('click', e => {
     const btn = e.target?.closest?.('[data-grammar-mode]');
     if (!btn) return;
@@ -19729,7 +19823,14 @@ if (typeof module !== 'undefined' && module.exports) {
       b.classList?.toggle?.('active', on);
       b.setAttribute?.('aria-pressed', on ? 'true' : 'false');
     });
+    if (gCheckBtn && !gCheckBtn.disabled) {
+      gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
+    }
     positionModeIndicator();
+    syncDiffDisplay();
+    if (autoCheckEnabled && String(gInput?.value || '').trim().length >= 20) {
+      scheduleGrammarAutoCheck();
+    }
   });
 
   if (typeof globalThis.ResizeObserver === 'function' && $('grammar-modes-bar')) {
@@ -19769,6 +19870,7 @@ if (typeof module !== 'undefined' && module.exports) {
       return;
     }
     syncGrammarButtons();
+    scheduleGrammarAutoCheck();
   });
   gInput?.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !gCheckBtn?.disabled) {
@@ -19841,7 +19943,11 @@ if (typeof module !== 'undefined' && module.exports) {
       professional: 'professional customer-service tone',
       concise: 'concise, direct phrasing',
       empathetic: 'warm, empathetic tone',
+      paraphrase: 'fresh paraphrased wording',
+      humanize: 'natural, human conversational flow',
+      tone: 'tone and communication coaching',
     }[mode] || 'grammar and phrasing';
+    if (mode === 'tone') return ['Tone analysis completed.'];
     const bullets = [`Refined for ${modeLabel}.`];
     if (diffCount > 0) {
       bullets.push(bWords.length < aWords.length
@@ -19851,7 +19957,7 @@ if (typeof module !== 'undefined' && module.exports) {
     return bullets;
   }
 
-  function applyGrammarResult(safeText, corrected, changesList) {
+  function finalizeGrammarResult(safeText, corrected, changesList) {
     lastCheckedSource = safeText;
     if (gOutput) gOutput.value = corrected || safeText;
     syncDiffDisplay();
@@ -19867,10 +19973,53 @@ if (typeof module !== 'undefined' && module.exports) {
       gChangesList.innerHTML = list.map(c => `<li>${escapeHtml(c)}</li>`).join('');
       gChangesBox.hidden = list.length === 0;
     }
+    syncGrammarButtons();
     globalThis.JPUsage?.trackCopy('grammar-checker', corrected || safeText);
   }
 
+  function applyGrammarResult(safeText, corrected, changesList, { animate = true } = {}) {
+    stopGrammarTypewriter({ flush: false });
+    const finalOut = corrected || safeText;
+    const prefersReduced = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    if (!animate || prefersReduced || !gOutput || typeof setTimeout !== 'function') {
+      finalizeGrammarResult(safeText, finalOut, changesList);
+      return;
+    }
+
+    pendingTypedTarget = { safeText, corrected: finalOut, changesList };
+    if (gDiffView) gDiffView.hidden = false;
+    gOutput.hidden = true;
+    gOutput.value = finalOut;
+    gOutputStage?.classList?.add?.('is-typing-output');
+
+    const totalLen = finalOut.length;
+    const stepSize = Math.max(2, Math.min(8, Math.ceil(totalLen / 38)));
+    let cursor = 0;
+
+    const tickType = () => {
+      cursor = Math.min(totalLen, cursor + stepSize);
+      const slice = finalOut.slice(0, cursor);
+      if (gDiffView) {
+        gDiffView.innerHTML = `${escapeHtml(slice).replace(/\n/g, '<br>')}<span class="grammar-typing-caret" aria-hidden="true"></span>`;
+      }
+      if (cursor < totalLen) {
+        grammarTypeTimer = setTimeout(tickType, 16);
+      } else {
+        grammarTypeTimer = null;
+        pendingTypedTarget = null;
+        gOutputStage?.classList?.remove?.('is-typing-output');
+        finalizeGrammarResult(safeText, finalOut, changesList);
+      }
+    };
+    tickType();
+  }
+
   gClearBtn?.addEventListener('click', () => {
+    stopGrammarTypewriter({ flush: false });
+    if (grammarAutoCheckTimer) {
+      clearTimeout(grammarAutoCheckTimer);
+      grammarAutoCheckTimer = null;
+    }
     if (grammarAbortCtrl) {
       try { grammarAbortCtrl.abort(); } catch { }
       grammarAbortCtrl = null;
@@ -19887,6 +20036,7 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   gReplaceBtn?.addEventListener('click', () => {
+    stopGrammarTypewriter({ flush: true });
     if (!gInput || !gOutput || !gOutput.value.trim()) return;
     gInput.value = gOutput.value;
     lastCheckedSource = '';
@@ -19896,6 +20046,7 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   gCopyBtn?.addEventListener('click', async () => {
+    stopGrammarTypewriter({ flush: true });
     const text = String(gOutput?.value || '').trim();
     if (!text) return;
     try { await navigator.clipboard.writeText(text); } catch { }
@@ -19912,8 +20063,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const text = String(gInput?.value || '').trim();
     if (!text) return;
     const { clean: safeText, maskedCount } = redactPiiClientSide(text);
-    const selectedModel = String(gModelSelect?.value || '').trim();
-    const cacheKey = `${selectedModel || 'default'}::${activeGrammarMode}::${safeText}`;
+    const cacheKey = `auto::${activeGrammarMode}::${safeText}`;
     setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before checking.` : '');
 
     if (grammarResultCache.has(cacheKey)) {
@@ -19946,7 +20096,6 @@ if (typeof module !== 'undefined' && module.exports) {
           mode: activeGrammarMode,
           text: safeText,
           stream: true,
-          ...(selectedModel ? { model: selectedModel } : {}),
         }),
       });
 
@@ -20012,7 +20161,7 @@ if (typeof module !== 'undefined' && module.exports) {
         if (oldestKey !== undefined) grammarResultCache.delete(oldestKey);
       }
       grammarResultCache.set(cacheKey, { corrected, changes });
-      applyGrammarResult(safeText, corrected, changes);
+      applyGrammarResult(safeText, corrected, changes, { animate: true });
       succeeded = true;
     } catch (err) {
       if (err?.name !== 'AbortError') {
@@ -20022,7 +20171,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
       stopGrammarTimer({ hide: !succeeded });
       gOutputStage?.classList?.remove?.('is-checking');
-      gCheckBtn.textContent = 'Check & Polish';
+      gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
       syncGrammarButtons();
     }
   });

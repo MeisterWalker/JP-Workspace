@@ -6,29 +6,32 @@ import {
 } from './_supabase.mjs';
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
-const DEFAULT_MODEL = 'claude-sonnet-5-5';
+const DEFAULT_MODEL = 'gpt-6-luna';
 const DEFAULT_REASONING_EFFORT = 'none';
-const ALLOWED_MODES = new Set(['grammar', 'professional', 'concise', 'empathetic']);
+const ALLOWED_MODES = new Set([
+  'grammar',
+  'professional',
+  'concise',
+  'empathetic',
+  'paraphrase',
+  'humanize',
+  'tone',
+]);
+export const MODE_MODEL_MAP = Object.freeze({
+  grammar: 'glm-5.3-flash',
+  tone: 'glm-5.3-flash',
+  empathetic: 'glm-5.3-flash',
+  professional: 'gpt-6-luna',
+  concise: 'gpt-6-luna',
+  paraphrase: 'gpt-6-sol',
+  humanize: 'gpt-6-sol',
+});
 const ALLOWED_GRAMMAR_MODELS = new Set([
-  'claude-sonnet-5-5',
-  'claude-haiku-5-5',
-  'claude-sonnet-5',
-  'claude-opus-5-5',
-  'gpt-5.6-terra',
-  'gpt-5.6-sol',
-  'gpt-6-sol',
   'gpt-6-luna',
-  'gpt-6-astra',
-  'gpt-6.1-sol',
-  'gpt-5.5',
-  'kimi-k3',
-  'deepseek-v4.1-flash',
-  'deepseek-v4.1-flash-1017-hq',
-  'deepseek-v4.1-flash-1017-abliterated-fast',
-  'glm-5.3',
   'glm-5.3-flash',
-  'gemini-4-argon',
-  'gemini-4-carbon',
+  'gpt-6-sol',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
 ]);
 
 function supportsReasoningEffort(modelName) {
@@ -37,14 +40,36 @@ function supportsReasoningEffort(modelName) {
 
 export function redactSensitivePii(text) {
   let clean = String(text || '');
-  // Mask SSN patterns (xxx-xx-xxxx)
+  // Mask full SSN patterns (xxx-xx-xxxx)
   clean = clean.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]');
+  // Mask partial/masked SSN patterns (xxx-xx-1234, ***-**-1234)
+  clean = clean.replace(/(?:x{3}|\*{3})[- ]?(?:x{2}|\*{2})[- ]?\d{4}\b/gi, '[SSN_LAST4]');
+  // Mask spoken/written last 4 of SSN/Social
+  clean = clean.replace(
+    /\b((?:last\s*(?:4|four)(?:\s*digits?)?\s*(?:of\s*(?:your\s*|the\s*)?)?(?:ssn|social(?:\s*security)?)|(?:ssn|social(?:\s*security)?)\s*(?:ending\s*in|last\s*(?:4|four)(?:\s*digits?)?|#|number)?)\s*[:#-]?\s*)\d{4}\b/gi,
+    '$1[SSN_LAST4]'
+  );
   // Mask U.S. phone numbers before generic long-digit account numbers
   clean = clean.replace(/(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]');
   // Mask email addresses
   clean = clean.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL]');
-  // Mask long account / card / routing-like numbers (9 to 19 digits, no trailing space capture)
+  // Mask long account / card / routing-like numbers (9 to 19 digits)
   clean = clean.replace(/\b\d(?:[ -]?\d){8,18}\b/g, '[ACCOUNT_NUM]');
+  // Mask shorter banking / card ending-in or labeled account/routing numbers (4 to 8 digits)
+  clean = clean.replace(
+    /\b((?:routing|aba|account|acct|checking|savings|bank|debit(?:\s*card)?|credit(?:\s*card)?|card)\s*(?:number|num|no\.?|#|ending\s*in|last\s*(?:4|four)(?:\s*digits?)?)?\s*[:#-]?\s*)\d{4,8}\b/gi,
+    '$1[BANK_INFO]'
+  );
+  // Mask explicit customer/name labels (e.g. "Customer: Jane Doe", "Full Name: John Smith")
+  clean = clean.replace(
+    /\b((?:Customer|Client|Caller|Full\s*Name|Name|customer|client|caller|full\s*name|name)\s*:\s*)([A-Z][a-z]{1,24}(?:\s+[A-Z][a-z]{1,24}){1,2})\b/g,
+    '$1[NAME]'
+  );
+  // Mask full names in direct greetings (e.g. "Hi John Smith,", "Dear Mrs. Jane Doe,")
+  clean = clean.replace(
+    /\b((?:Hi|Hello|Dear|Good\s+(?:morning|afternoon|evening)|hi|hello|dear|good\s+(?:morning|afternoon|evening))\s+(?:(?:Mr|Mrs|Ms|Miss|Dr|mr|mrs|ms|miss|dr)\.?\s+)?)([A-Z][a-z]{1,24}\s+[A-Z][a-z]{1,24})\b/g,
+    '$1[NAME]'
+  );
   return clean;
 }
 
@@ -82,17 +107,31 @@ export function buildLocalFallbackSummary(transcript) {
 }
 
 function buildGrammarSystemPrompt(mode) {
+  if (mode === 'tone') {
+    return [
+      'You are a customer-service tone coach. Analyze the tone of the agent message below.',
+      'Return a brief plain-text assessment in exactly this format:',
+      'Detected Tone: <1-3 words>',
+      'Readability & Feel: <1 short sentence>',
+      'Quick Suggestions:',
+      '- <short actionable tip 1>',
+      '- <short actionable tip 2>',
+      'Never invent facts, amounts, or dates. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged. Plain text only, no markdown.',
+    ].join('\n');
+  }
   const modeGuidance = {
     grammar: 'Fix ONLY grammar, spelling, punctuation, and capitalization. Keep original wording and tone.',
     professional: 'Fix grammar and rewrite into clear, polite, professional customer-service phrasing.',
     concise: 'Fix grammar and make the message shorter, clearer, and direct while staying polite.',
     empathetic: 'Fix grammar and soften the tone to be warm, calm, and empathetic for customer support.',
+    paraphrase: 'Paraphrase the message with fresh, natural sentence structure and wording while keeping the exact same meaning, amounts, dates, and policy details.',
+    humanize: 'Rewrite the message so it sounds genuinely human, warm, and conversational like a real support representative. Remove robotic, stiff, or overly scripted phrasing while staying polite and accurate.',
   }[mode] || 'Fix grammar, spelling, and punctuation.';
 
   return [
     modeGuidance,
-    'Never invent facts, amounts, dates, or policy promises. Keep placeholders like [PHONE] or [ACCOUNT_NUM] unchanged.',
-    'Return ONLY the corrected message as plain text. No quotes, no explanations, no markdown.',
+    'Never invent facts, amounts, dates, or policy promises. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged.',
+    'Return ONLY the rewritten message as plain text. No quotes, no explanations, no markdown.',
   ].join(' ');
 }
 
@@ -200,15 +239,17 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
 
     const apiKey = String(env.SEVENAPI_API_KEY || env.RAUNAI_API_KEY || '').trim();
     const baseUrl = String(env.SEVENAPI_BASE_URL || env.RAUNAI_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
-    const model = String(env.SEVENAPI_MODEL || env.RAUNAI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+    const explicitEnvModel = String(env.SEVENAPI_MODEL || env.RAUNAI_MODEL || '').trim();
+    const model = explicitEnvModel || DEFAULT_MODEL;
     const reasoningEffort = String(env.SEVENAPI_REASONING_EFFORT || env.RAUNAI_REASONING_EFFORT || DEFAULT_REASONING_EFFORT).trim().toLowerCase() || DEFAULT_REASONING_EFFORT;
 
     if (action === 'grammar') {
       const mode = ALLOWED_MODES.has(String(body?.mode || '').toLowerCase())
         ? String(body.mode).toLowerCase()
         : 'grammar';
-      const requestedModel = String(body?.model || '').trim();
-      const grammarModel = ALLOWED_GRAMMAR_MODELS.has(requestedModel) ? requestedModel : model;
+      // Strictly enforce server-side per-tool model routing (ignore any client model override)
+      const grammarModel = explicitEnvModel || MODE_MODEL_MAP[mode] || DEFAULT_MODEL;
+      const fallbackModel = grammarModel === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
       const wantStream = body?.stream === true;
       if (rawText.length > 3000) {
         return sendJson(res, 400, { error: 'Message is too long (max 3,000 characters).' });
@@ -218,24 +259,42 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeText = redactSensitivePii(rawText);
-      const maxTokens = Math.min(450, Math.max(80, Math.ceil(safeText.length / 2) + 40));
-      const payload = {
-        model: grammarModel,
-        temperature: 0.1,
-        max_tokens: maxTokens,
-        messages: [
-          { role: 'system', content: buildGrammarSystemPrompt(mode) },
-          { role: 'user', content: safeText },
-        ],
+      const maxTokens = mode === 'tone'
+        ? 300
+        : Math.min(520, Math.max(120, Math.ceil(safeText.length / 2) + 80));
+      const makePayload = targetModel => {
+        const p = {
+          model: targetModel,
+          temperature: mode === 'humanize' || mode === 'paraphrase' ? 0.35 : 0.1,
+          max_tokens: maxTokens,
+          messages: [
+            { role: 'system', content: buildGrammarSystemPrompt(mode) },
+            { role: 'user', content: safeText },
+          ],
+        };
+        if (supportsReasoningEffort(targetModel)) {
+          p.reasoning_effort = reasoningEffort;
+        }
+        return p;
       };
-      if (supportsReasoningEffort(grammarModel)) {
-        payload.reasoning_effort = reasoningEffort;
-      }
+      const payload = makePayload(grammarModel);
 
       if (wantStream) {
         payload.stream = true;
         try {
-          const aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
+          let activeModel = grammarModel;
+          let aiRes;
+          try {
+            aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
+          } catch {
+            aiRes = { ok: false };
+          }
+          if (!aiRes?.ok && fallbackModel !== activeModel) {
+            activeModel = fallbackModel;
+            const fbPayload = makePayload(activeModel);
+            fbPayload.stream = true;
+            aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload: fbPayload });
+          }
           if (!aiRes.ok) {
             const errData = await aiRes.json().catch(() => ({}));
             const msg = errData?.error?.message || 'AI grammar service returned an error.';
@@ -276,7 +335,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
                 }
               }
             }
-            res.write(`data: ${JSON.stringify({ done: true, model: grammarModel })}\n\n`);
+            res.write(`data: ${JSON.stringify({ done: true, model: activeModel })}\n\n`);
             return res.end();
           }
 
@@ -286,8 +345,8 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           return sendJson(res, 200, {
             corrected,
             changes,
-            model: grammarModel,
-            fallback: false,
+            model: activeModel,
+            fallback: activeModel !== grammarModel,
           });
         } catch {
           return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
@@ -295,7 +354,17 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       try {
-        const aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
+        let activeModel = grammarModel;
+        let aiRes;
+        try {
+          aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
+        } catch {
+          aiRes = { ok: false };
+        }
+        if (!aiRes?.ok && fallbackModel !== activeModel) {
+          activeModel = fallbackModel;
+          aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload: makePayload(activeModel) });
+        }
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {
           const msg = data?.error?.message || 'AI grammar service returned an error.';
@@ -308,8 +377,8 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 200, {
           corrected,
           changes,
-          model: grammarModel,
-          fallback: false,
+          model: activeModel,
+          fallback: activeModel !== grammarModel,
         });
       } catch {
         return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
