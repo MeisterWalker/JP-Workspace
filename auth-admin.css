@@ -5938,3 +5938,101 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Dedicated Teammate Profile Page & Online Now Context Menu / View Profile
+   ========================================================================== */
+
+.member-profile-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.member-hero-avatar-static {
+  cursor: default;
+  pointer-events: none;
+}
+
+.online-user-row.is-clickable {
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.online-user-row.is-clickable:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-card));
+}
+
+.online-user-profile-btn {
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.online-user-profile-btn:hover,
+.online-user-profile-btn:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-card));
+  color: var(--accent);
+  outline: none;
+}
+
+.online-context-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-line);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+}
+
+.online-context-menu-header {
+  padding: 6px 10px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-line);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-context-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.online-context-menu-item:hover,
+.online-context-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-input));
+  color: var(--accent);
+  outline: none;
+}

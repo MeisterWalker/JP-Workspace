@@ -8,7 +8,7 @@
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
-    'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile',
+    'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
@@ -394,14 +394,15 @@
     adminMobileCompanion: readAdminMobileCompanionPref(),
     adminLivePollTimer: null,
     profileStats: null,
-    profileViewingUserId: null,
     profileLoading: false,
     profileWindow: 'all',
     profileTimerId: null,
-    teamDirectory: [],
-    teamDirectoryLoaded: false,
-    teamDirectoryLoading: false,
-    teamDirectorySearch: '',
+    memberProfileUserId: null,
+    memberProfileStats: null,
+    memberProfileLoading: false,
+    memberProfileWindow: 'all',
+    memberProfileError: '',
+    memberProfileReturnRoute: null,
     welcomeToastTimerId: null,
     adminUserStats: null,
     adminUserStatsWindow: 'all',
@@ -1214,6 +1215,11 @@
       startProfileSessionTimer();
     } else {
       stopProfileSessionTimer();
+    }
+
+    if (section === 'member-profile') {
+      renderMemberProfileView();
+      loadMemberProfileStats();
     }
 
     if (section === 'updates') {
@@ -4019,25 +4025,10 @@
       topNotations: [],
     };
 
-    const isViewingOther = Boolean(
-      (state.profileViewingUserId && state.profileViewingUserId !== state.user?.id) ||
-      (stats && stats.isOwnProfile === false)
-    );
     const displayName = getPublicDisplayName(profile);
-
-    const viewingBanner = el('profile-viewing-banner');
-    if (viewingBanner) {
-      viewingBanner.hidden = !isViewingOther;
-    }
-    if (el('profile-viewing-label') && isViewingOther) {
-      el('profile-viewing-label').textContent = `Viewing ${displayName}'s public profile and workspace statistics`;
-    }
-
     const heroAvatarEl = el('profile-hero-avatar');
     if (heroAvatarEl) {
       applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, isSyntheticEmail(profile.email) ? '' : profile.email));
-      heroAvatarEl.disabled = isViewingOther;
-      heroAvatarEl.title = isViewingOther ? displayName : 'Customize Avatar';
     }
     if (el('profile-hero-name')) el('profile-hero-name').textContent = displayName;
     const roleEl = el('profile-hero-role');
@@ -4060,13 +4051,6 @@
         agentTypeEl.hidden = true;
       }
     }
-
-    const changeAvatarBtn = el('profile-change-avatar-btn');
-    if (changeAvatarBtn) changeAvatarBtn.hidden = isViewingOther;
-    const nickForm = el('profile-nickname-form');
-    if (nickForm) nickForm.hidden = isViewingOther;
-    const goalLabel = el('profile-daily-goal-input')?.closest?.('.profile-goal-label');
-    if (goalLabel) goalLabel.hidden = isViewingOther;
 
     if (el('profile-playstyle-title')) {
       el('profile-playstyle-title').textContent = stats?.playstyle?.title || (state.profileLoading ? 'Calculating...' : 'Fresh Starter');
@@ -4253,91 +4237,257 @@
     }
   }
 
-  function renderTeamDirectory() {
-    const listEl = el('profile-team-list');
-    if (!listEl) return;
-    const members = Array.isArray(state.teamDirectory) ? state.teamDirectory : [];
-    if (state.teamDirectoryLoading && !members.length) {
-      listEl.innerHTML = '<span class="profile-team-bar-sub">Loading teammates...</span>';
-      return;
-    }
-    const q = String(state.teamDirectorySearch || '').trim().toLowerCase();
-    const filtered = q
-      ? members.filter(m =>
-        String(m.publicName || '').toLowerCase().includes(q) ||
-        String(m.nickname || '').toLowerCase().includes(q) ||
-        formatAgentTypeLabel(m.agentType).toLowerCase().includes(q)
-      )
-      : members;
-
-    if (!filtered.length) {
-      listEl.innerHTML = '<span class="profile-team-bar-sub">No matching teammates found.</span>';
-      return;
-    }
-
-    const activeId = state.profileViewingUserId || state.user?.id || '';
-    listEl.innerHTML = filtered.map(m => {
-      const name = String(m.publicName || 'Workspace Member').trim() || 'Workspace Member';
-      const isActive = m.id === activeId;
-      const avatar = renderAvatarMarkup(m.avatarKey, getInitials(name, ''), 'profile-team-chip-avatar');
-      const badge = renderAgentTypeBadge(m.agentType);
-      return `
-        <button class="profile-team-chip${isActive ? ' is-active' : ''}" type="button" role="listitem" data-team-profile-id="${escapeHtml(m.id)}">
-          ${avatar}
-          <span>${escapeHtml(name)}${m.isSelf ? ' (You)' : ''}</span>
-          ${badge}
-        </button>`;
-    }).join('');
+  function setMemberProfileUserId(userId) {
+    state.memberProfileUserId = userId ? String(userId).trim() : null;
   }
 
-  async function loadTeamDirectory({ silent = false } = {}) {
-    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return [];
-    state.teamDirectoryLoading = true;
-    if (!silent) renderTeamDirectory();
+  function setMemberProfileTimeframe(win) {
+    if (!['today', '7d', '30d', 'all'].includes(win)) return;
+    state.memberProfileWindow = win;
+    renderMemberProfileView();
+  }
+
+  function renderMemberProfileView() {
+    const viewEl = el('memberprofileview');
+    if (!viewEl) return;
+
+    const stats = state.memberProfileStats;
+    const profile = stats?.profile || {
+      displayName: state.memberProfileLoading ? 'Loading...' : 'Workspace Member',
+      publicName: state.memberProfileLoading ? 'Loading...' : 'Workspace Member',
+      role: 'agent',
+      agentType: null,
+      avatarKey: null,
+      createdAt: null,
+    };
+    const summary = stats?.summary || {};
+    const winKey = state.memberProfileWindow || 'all';
+    const winData = stats?.windows?.[winKey] || stats?.windows?.all || {
+      totalUses: 0,
+      noteCopies: 0,
+      chatUses: 0,
+      phoneUses: 0,
+      referenceUses: 0,
+      topTools: [],
+      topNotations: [],
+    };
+
+    const errEl = el('member-profile-error');
+    if (errEl) {
+      errEl.textContent = state.memberProfileError || '';
+      errEl.hidden = !state.memberProfileError;
+    }
+
+    const displayName = getPublicDisplayName(profile);
+    const heroAvatarEl = el('member-hero-avatar');
+    if (heroAvatarEl) {
+      applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, ''));
+    }
+    if (el('member-hero-name')) el('member-hero-name').textContent = displayName;
+    const roleEl = el('member-hero-role');
+    if (roleEl) {
+      const isAdminRole = profile.role === 'admin';
+      roleEl.textContent = isAdminRole ? 'Admin' : 'Agent';
+      roleEl.classList?.toggle?.('is-admin', isAdminRole);
+    }
+    const agentTypeEl = el('member-hero-agent-type');
+    if (agentTypeEl) {
+      const aType = String(profile.agentType || '').trim().toLowerCase();
+      const aLabel = formatAgentTypeLabel(aType);
+      if (aLabel) {
+        agentTypeEl.textContent = aLabel;
+        if (agentTypeEl.dataset) agentTypeEl.dataset.agentType = aType;
+        agentTypeEl.setAttribute?.('data-agent-type', aType);
+        agentTypeEl.hidden = false;
+      } else {
+        agentTypeEl.textContent = '';
+        agentTypeEl.hidden = true;
+      }
+    }
+
+    if (el('member-playstyle-title')) {
+      el('member-playstyle-title').textContent = stats?.playstyle?.title || (state.memberProfileLoading ? 'Calculating...' : 'Fresh Starter');
+    }
+    if (el('member-playstyle-sub')) {
+      el('member-playstyle-sub').textContent = stats?.playstyle?.subtitle || 'Workspace highlights appear automatically as they work.';
+    }
+    if (el('member-member-since')) el('member-member-since').textContent = formatMemberTenure(summary.memberSince || profile.createdAt);
+    if (el('member-active-days')) el('member-active-days').textContent = String(summary.activeDays ?? 0);
+    if (el('member-current-streak')) el('member-current-streak').textContent = `${summary.currentStreak ?? 0}d`;
+    if (el('member-best-streak')) el('member-best-streak').textContent = `${summary.bestStreak ?? 0}d`;
+
+    const tabsWrap = el('member-timeframe-tabs');
+    if (tabsWrap && typeof tabsWrap.querySelectorAll === 'function') {
+      tabsWrap.querySelectorAll('[data-member-window]').forEach(btn => {
+        const active = btn.dataset?.memberWindow === winKey;
+        btn.classList?.toggle?.('active', active);
+        btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+      });
+    }
+
+    const heatmapEl = el('member-heatmap-grid');
+    if (heatmapEl) {
+      const cells = Array.isArray(stats?.heatmap) ? stats.heatmap : [];
+      if (!cells.length) {
+        heatmapEl.innerHTML = '<div class="admin-empty-state">No recent activity recorded yet.</div>';
+      } else {
+        const maxCount = Math.max(1, ...cells.map(c => Number(c.count || 0)));
+        const activeDays30 = cells.filter(c => Number(c.count || 0) > 0).length;
+        const total30 = cells.reduce((acc, c) => acc + Number(c.count || 0), 0);
+        if (el('member-heatmap-summary')) {
+          el('member-heatmap-summary').textContent = `${total30.toLocaleString()} actions across ${activeDays30} active day${activeDays30 === 1 ? '' : 's'} in the past 30 days.`;
+        }
+        heatmapEl.innerHTML = cells.map(c => {
+          const count = Number(c.count || 0);
+          const ratio = count / maxCount;
+          const level = count === 0 ? 0 : ratio <= 0.25 ? 1 : ratio <= 0.5 ? 2 : ratio <= 0.75 ? 3 : 4;
+          const tip = `${c.date}: ${count} action${count === 1 ? '' : 's'}`;
+          return `<span class="profile-heat-cell level-${level}" role="listitem" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}"></span>`;
+        }).join('');
+      }
+    }
+
+    const deskSplitEl = el('member-desk-split');
+    if (deskSplitEl) {
+      const total = Math.max(1, Number(winData.totalUses || 0));
+      const chatPct = Math.round(((winData.chatUses || 0) / total) * 100);
+      const phonePct = Math.round(((winData.phoneUses || 0) / total) * 100);
+      const refPct = Math.max(0, 100 - chatPct - phonePct);
+      deskSplitEl.innerHTML = `
+        <div class="profile-desk-pill"><span>Chat Desk</span><strong>${Number(winData.chatUses || 0).toLocaleString()}</strong><small>${winData.totalUses ? chatPct : 0}%</small></div>
+        <div class="profile-desk-pill"><span>Phone Desk</span><strong>${Number(winData.phoneUses || 0).toLocaleString()}</strong><small>${winData.totalUses ? phonePct : 0}%</small></div>
+        <div class="profile-desk-pill"><span>References</span><strong>${Number(winData.referenceUses || 0).toLocaleString()}</strong><small>${winData.totalUses ? refPct : 0}%</small></div>
+      `;
+    }
+
+    const toolsEl = el('member-top-tools');
+    if (toolsEl) {
+      const tools = Array.isArray(winData.topTools) ? winData.topTools : [];
+      if (el('member-tools-summary')) {
+        el('member-tools-summary').textContent = winData.totalUses
+          ? `${Number(winData.totalUses).toLocaleString()} total actions in this window.`
+          : 'No tool uses recorded in this window yet.';
+      }
+      if (!tools.length) {
+        toolsEl.innerHTML = '<div class="admin-empty-state">No tool uses recorded in this window yet.</div>';
+      } else {
+        const maxTool = Math.max(1, tools[0].count || 1);
+        toolsEl.innerHTML = tools.map(t => {
+          const pctW = Math.max(6, Math.round((t.count / maxTool) * 100));
+          return `
+            <div class="profile-bar-row">
+              <div class="profile-bar-meta">
+                <span class="profile-bar-label">${escapeHtml(getToolLabel(t.toolKey))}</span>
+                <span class="profile-bar-val">${Number(t.count).toLocaleString()}</span>
+              </div>
+              <div class="profile-bar-track"><span class="profile-bar-fill" style="width:${pctW}%"></span></div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    const notesEl = el('member-top-notations');
+    if (notesEl) {
+      const notes = Array.isArray(winData.topNotations) ? winData.topNotations : [];
+      if (el('member-notations-summary')) {
+        el('member-notations-summary').textContent = winData.noteCopies
+          ? `${Number(winData.noteCopies).toLocaleString()} EPIC note copies in this window.`
+          : 'No EPIC notation copies recorded in this window yet.';
+      }
+      if (!notes.length) {
+        notesEl.innerHTML = '<div class="admin-empty-state">No notation copies recorded in this window yet.</div>';
+      } else {
+        const maxNote = Math.max(1, notes[0].count || 1);
+        notesEl.innerHTML = notes.map(n => {
+          const pctW = Math.max(6, Math.round((n.count / maxNote) * 100));
+          return `
+            <div class="profile-bar-row">
+              <div class="profile-bar-meta">
+                <span class="profile-bar-label">${escapeHtml(getNoteTitle(n.noteId))}</span>
+                <span class="profile-bar-val">${Number(n.count).toLocaleString()}</span>
+              </div>
+              <div class="profile-bar-track"><span class="profile-bar-fill is-secondary" style="width:${pctW}%"></span></div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    const badgesEl = el('member-badges-grid');
+    if (badgesEl) {
+      const badges = Array.isArray(stats?.badges) ? stats.badges : [];
+      const unlockedCount = badges.filter(b => b.unlocked).length;
+      if (el('member-badges-count')) {
+        el('member-badges-count').textContent = `${unlockedCount} / ${badges.length || 7} unlocked`;
+      }
+      if (!badges.length) {
+        badgesEl.innerHTML = '<div class="admin-empty-state">Loading milestone badges...</div>';
+      } else {
+        badgesEl.innerHTML = badges.map(b => `
+          <div class="profile-badge-tile ${b.unlocked ? 'is-unlocked' : 'is-locked'}">
+            <div class="profile-badge-head">
+              <strong>${escapeHtml(b.title)}</strong>
+              <span class="profile-badge-state">${b.unlocked ? 'Unlocked' : 'Locked'}</span>
+            </div>
+            <p>${escapeHtml(b.description)}</p>
+            <span class="profile-badge-progress">${escapeHtml(b.progressText || '')}</span>
+          </div>`).join('');
+      }
+    }
+  }
+
+  async function loadMemberProfileStats({ silent = false } = {}) {
+    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return null;
+    const targetId = state.memberProfileUserId;
+    if (!targetId) return null;
+    state.memberProfileLoading = true;
+    state.memberProfileError = '';
+    if (!silent) renderMemberProfileView();
     try {
-      const res = await globalThis.fetch('/api/auth?view=team-directory', {
+      const res = await globalThis.fetch(`/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`, {
         method: 'GET',
         cache: 'no-store',
         credentials: 'same-origin',
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(data.members)) {
-        state.teamDirectory = data.members;
-        state.teamDirectoryLoaded = true;
+      if (res.ok && data?.ok) {
+        state.memberProfileStats = data;
+      } else {
+        state.memberProfileError = data.error || 'Unable to load this teammate profile right now.';
       }
-      return state.teamDirectory;
+      return state.memberProfileStats;
     } catch {
-      return state.teamDirectory;
+      state.memberProfileError = 'Network error while loading teammate profile.';
+      return state.memberProfileStats;
     } finally {
-      state.teamDirectoryLoading = false;
-      renderTeamDirectory();
+      state.memberProfileLoading = false;
+      renderMemberProfileView();
     }
   }
 
   function openTeammateProfile(userId) {
     if (!isAuthenticated()) return;
-    const targetId = userId && userId !== state.user?.id ? String(userId) : null;
-    state.profileViewingUserId = targetId;
-    globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
-    loadProfileStats({ userId: targetId });
+    const cleanId = String(userId || '').trim();
+    if (!cleanId || cleanId === state.user?.id) {
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+      return;
+    }
+    const curState = globalThis.JPWorkspaceRouter?.getState?.();
+    if (curState?.section && curState.section !== 'member-profile') {
+      state.memberProfileReturnRoute = { desk: curState.desk || 'chat', section: curState.section };
+    }
+    state.memberProfileUserId = cleanId;
+    state.memberProfileStats = null;
+    state.memberProfileError = '';
+    state.memberProfileWindow = 'all';
+    globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'member-profile', true);
   }
 
-  async function loadProfileStats({ silent = false, userId } = {}) {
+  async function loadProfileStats({ silent = false } = {}) {
     if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return null;
-    if (userId !== undefined) {
-      state.profileViewingUserId = userId && userId !== state.user?.id ? String(userId) : null;
-    }
-    const targetId = state.profileViewingUserId;
     state.profileLoading = true;
     if (!silent) renderProfileView();
-    if (!state.teamDirectoryLoaded && !state.teamDirectoryLoading) {
-      loadTeamDirectory({ silent: true });
-    }
     try {
-      const url = targetId
-        ? `/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`
-        : '/api/auth?view=profile-stats';
-      const res = await globalThis.fetch(url, {
+      const res = await globalThis.fetch('/api/auth?view=profile-stats', {
         method: 'GET',
         cache: 'no-store',
         credentials: 'same-origin',
@@ -4352,7 +4502,6 @@
     } finally {
       state.profileLoading = false;
       renderProfileView();
-      renderTeamDirectory();
     }
   }
 
@@ -4445,22 +4594,23 @@
     el('topbar-account-btn')?.addEventListener('click', toggleAccountPopover);
     el('topbar-profile-btn')?.addEventListener('click', () => {
       closeAccountPopover();
-      state.profileViewingUserId = null;
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
-      loadProfileStats({ userId: null });
     });
-    el('profile-back-own-btn')?.addEventListener('click', () => {
-      openTeammateProfile(null);
+    el('member-profile-back-btn')?.addEventListener('click', () => {
+      const ret = state.memberProfileReturnRoute;
+      if (ret && ret.section && ret.section !== 'member-profile') {
+        globalThis.JPWorkspaceRouter?.routeTo?.(ret.desk || 'chat', ret.section);
+      } else {
+        globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+      }
     });
-    el('profile-team-search')?.addEventListener('input', e => {
-      state.teamDirectorySearch = String(e?.target?.value || '');
-      renderTeamDirectory();
+    el('member-profile-refresh-btn')?.addEventListener('click', () => {
+      loadMemberProfileStats();
     });
-    el('profile-team-list')?.addEventListener('click', e => {
-      const chip = e.target?.closest?.('[data-team-profile-id]');
-      const targetId = chip?.dataset?.teamProfileId || chip?.getAttribute?.('data-team-profile-id') || '';
-      if (!targetId) return;
-      openTeammateProfile(targetId);
+    el('member-timeframe-tabs')?.addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-member-window]');
+      if (!btn) return;
+      setMemberProfileTimeframe(btn.dataset?.memberWindow || btn.getAttribute?.('data-member-window') || 'all');
     });
     el('testimonial-name-mode')?.addEventListener('change', updateTestimonialNamePreview);
     el('testimonial-nickname-input')?.addEventListener('input', e => {
@@ -4472,7 +4622,6 @@
       updateTestimonialNamePreview();
     });
     el('profile-hero-avatar')?.addEventListener('click', () => {
-      if (state.profileViewingUserId && state.profileViewingUserId !== state.user?.id) return;
       openAvatarPickerModal(el('profile-hero-avatar'));
     });
     el('profile-change-avatar-btn')?.addEventListener('click', () => {
@@ -5213,6 +5362,11 @@
     loadProfileStats,
     renderProfileView,
     setProfileTimeframe,
+    openTeammateProfile,
+    setMemberProfileUserId,
+    loadMemberProfileStats,
+    renderMemberProfileView,
+    setMemberProfileTimeframe,
     saveNickname,
     showWelcomeBackToast,
     hideWelcomeBackToast,

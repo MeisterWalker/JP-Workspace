@@ -4494,4 +4494,12 @@ test('Signed-in users can browse team directory and view another teammate profil
   assert.equal(statsBody.profile.email, '');
   assert.equal(statsBody.summary.totalAllTimeUses, 2);
   assert.equal(statsBody.summary.totalNoteCopies, 1);
+
+  // 3. Dedicated teammate profile page exists separately from My Profile (no Team Profiles bar in My Profile)
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /id="profile-team-directory"/);
+  assert.match(html, /id="memberprofileview"/);
+  assert.match(html, /id="member-hero-agent-type"/);
+  assert.match(html, /id="online-user-context-menu"/);
+  assert.match(html, /id="online-context-view-profile"/);
 });

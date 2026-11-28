@@ -13037,8 +13037,16 @@ updatePayroll(true);
       return;
     }
 
+    const canOpenProfiles = Boolean(authUser);
+    const UUID_PRESENCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     container.innerHTML = items.map(u => {
       const isMe = u.clientId === myId;
+      const rawCid = String(u.clientId || '');
+      const extractedUuid = rawCid.startsWith('usr_') ? rawCid.slice(4) : '';
+      const targetUserId = isMe
+        ? String(authUser?.id || extractedUuid || '')
+        : (UUID_PRESENCE_RE.test(extractedUuid) ? extractedUuid : '');
+      const isProfileLinkable = Boolean(canOpenProfiles && targetUserId);
       const displayName = escapeHtml(u.name || 'Workspace User');
       const roleLabel = u.role === 'admin' ? 'Admin' : u.role === 'guest' ? 'Guest' : 'Agent';
       const roleClass = u.role === 'admin' ? 'is-admin' : '';
@@ -13054,7 +13062,10 @@ updatePayroll(true);
       const idleSec = isMe ? Math.max(0, Math.floor((Date.now() - lastUserActivityAt) / 1000)) : Math.max(0, Number(u.idleSec || 0));
       const idleClass = idleSec >= 90 ? 'is-idle' : '';
       const idleBadge = `<span class="online-user-idle-tag ${idleClass}">${escapeHtml(formatPresenceIdleLabel(idleSec))}</span>`;
-      return `<div class="online-user-row" role="listitem">
+      const viewBtn = isProfileLinkable
+        ? `<button class="online-user-profile-btn" type="button" data-online-view-profile="${escapeHtml(targetUserId)}" data-online-is-me="${isMe ? '1' : '0'}">${isMe ? 'My Profile' : 'View Profile'}</button>`
+        : '';
+      return `<div class="online-user-row${isProfileLinkable ? ' is-clickable' : ''}" role="listitem"${isProfileLinkable ? ` data-online-user-id="${escapeHtml(targetUserId)}" data-online-is-me="${isMe ? '1' : '0'}" data-online-user-name="${displayName}" title="Click or right-click to view profile"` : ''}>
         ${avatarHtml}
         <div class="online-user-info">
           <div class="online-user-name-line">
@@ -13065,8 +13076,96 @@ updatePayroll(true);
           </div>
           <span class="online-user-location"><span class="online-user-live-dot" aria-hidden="true"></span>${activityLabel}</span>
         </div>
+        ${viewBtn}
       </div>`;
     }).join('');
+  }
+
+  let onlineCtxTarget = null;
+
+  function closeOnlineUserContextMenu() {
+    const menu = $('online-user-context-menu');
+    if (menu) menu.hidden = true;
+    onlineCtxTarget = null;
+  }
+
+  function closeOnlinePopoverIfOpen() {
+    const pop = $('online-popover');
+    if (pop && !pop.hidden) pop.hidden = true;
+    const btn = $('top-online-badge');
+    if (btn) btn.setAttribute?.('aria-expanded', 'false');
+  }
+
+  function openOnlineProfileTarget(userId, isMe) {
+    closeOnlineUserContextMenu();
+    closeOnlinePopoverIfOpen();
+    if (!userId) return;
+    if (isMe) {
+      globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+    } else {
+      globalThis.JPAuth?.openTeammateProfile?.(userId);
+    }
+  }
+
+  function bindOnlineUserProfileInteractions(listEl) {
+    if (!listEl || listEl.dataset?.profileWired === '1') return;
+    if (listEl.dataset) listEl.dataset.profileWired = '1';
+
+    listEl.addEventListener('click', e => {
+      const btn = e.target?.closest?.('[data-online-view-profile]');
+      if (btn) {
+        e.stopPropagation?.();
+        const uid = btn.dataset?.onlineViewProfile || btn.getAttribute?.('data-online-view-profile') || '';
+        const isMe = (btn.dataset?.onlineIsMe || btn.getAttribute?.('data-online-is-me')) === '1';
+        openOnlineProfileTarget(uid, isMe);
+        return;
+      }
+      const row = e.target?.closest?.('.online-user-row[data-online-user-id]');
+      if (row) {
+        const uid = row.dataset?.onlineUserId || row.getAttribute?.('data-online-user-id') || '';
+        const isMe = (row.dataset?.onlineIsMe || row.getAttribute?.('data-online-is-me')) === '1';
+        openOnlineProfileTarget(uid, isMe);
+      }
+    });
+
+    listEl.addEventListener('contextmenu', e => {
+      const row = e.target?.closest?.('.online-user-row[data-online-user-id]');
+      if (!row) return;
+      e.preventDefault();
+      const uid = row.dataset?.onlineUserId || row.getAttribute?.('data-online-user-id') || '';
+      const isMe = (row.dataset?.onlineIsMe || row.getAttribute?.('data-online-is-me')) === '1';
+      const name = row.dataset?.onlineUserName || row.getAttribute?.('data-online-user-name') || 'Teammate';
+      if (!uid) return;
+      const menu = $('online-user-context-menu');
+      if (!menu) return;
+      onlineCtxTarget = { uid, isMe };
+      if ($('online-context-menu-header')) $('online-context-menu-header').textContent = name;
+      if ($('online-context-view-profile')) {
+        $('online-context-view-profile').textContent = isMe ? 'Open My Profile & Stats' : 'View Profile & Stats';
+      }
+      menu.hidden = false;
+      const vw = globalThis.innerWidth || 1280;
+      const vh = globalThis.innerHeight || 720;
+      const x = Math.min(Math.max(8, Number(e.clientX || 0)), Math.max(8, vw - 220));
+      const y = Math.min(Math.max(8, Number(e.clientY || 0)), Math.max(8, vh - 100));
+      menu.style.left = `${x}px`;
+      menu.style.top = `${y}px`;
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    $('online-context-view-profile')?.addEventListener('click', () => {
+      if (onlineCtxTarget) openOnlineProfileTarget(onlineCtxTarget.uid, onlineCtxTarget.isMe);
+    });
+    document.addEventListener('click', e => {
+      const menu = $('online-user-context-menu');
+      if (menu && !menu.hidden && !menu.contains(e.target)) {
+        closeOnlineUserContextMenu();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeOnlineUserContextMenu();
+    });
   }
 
   function handleDeployVersion(data) {
@@ -13110,6 +13209,8 @@ updatePayroll(true);
     if ($('tool-uses')) $('tool-uses').textContent = currentTool ? number(data.tools?.[currentTool]?.uses) : '-';
     renderOnlineUsersInto($('online-users-list'), data.onlineUsers);
     renderOnlineUsersInto($('usage-online-users-list'), data.onlineUsers);
+    bindOnlineUserProfileInteractions($('online-users-list'));
+    bindOnlineUserProfileInteractions($('usage-online-users-list'));
     globalThis.JPAuth?.onPresenceSnapshot?.(data);
     if (data && data.noteCounts && typeof applyTeamNoteCounts === 'function') {
       applyTeamNoteCounts(data.noteCounts);
@@ -14341,6 +14442,7 @@ function showSection(section) {
   const isBankDir = section === 'bank-directory';
   const isLogin = section === 'login';
   const isProfile = section === 'profile';
+  const isMemberProfile = section === 'member-profile';
   const isUpdates = section === 'updates';
   const isTestimonials = section === 'testimonials';
   const isAdmin = section === 'admin';
@@ -14376,6 +14478,7 @@ function showSection(section) {
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('authview')) $('authview').hidden = !isLogin;
   if ($('profileview')) $('profileview').hidden = !isProfile;
+  if ($('memberprofileview')) $('memberprofileview').hidden = !isMemberProfile;
   if ($('updatesview')) $('updatesview').hidden = !isUpdates;
   if ($('testimonialsview')) $('testimonialsview').hidden = !isTestimonials;
   if ($('adminview')) $('adminview').hidden = !isAdmin;
@@ -14393,7 +14496,7 @@ function showSection(section) {
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isProfile || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isProfile || isMemberProfile || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -14446,6 +14549,8 @@ function showSection(section) {
     bank: 'Bank Lookup',
     'bank-directory': 'Bank Customer Service Directory',
     login: 'Sign In & Invite Registration',
+    profile: 'My Profile & Stats',
+    'member-profile': 'Teammate Profile & Stats',
     updates: 'Workspace Updates',
     testimonials: 'Team Testimonials',
     admin: 'Admin Control Center',
@@ -14472,6 +14577,8 @@ function showSection(section) {
     bank: 'Bank Lookup',
     'bank-directory': 'Bank Directory',
     login: 'Sign In',
+    profile: 'My Profile',
+    'member-profile': 'Teammate Profile',
     updates: 'Updates',
     testimonials: 'Testimonials',
     admin: 'Admin Control Center',
@@ -14726,7 +14833,7 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
@@ -14736,6 +14843,7 @@ function routeTo(desk, section, pushHash = true) {
     const isGrammar = section === 'grammar';
     const isLogin = section === 'login';
     const isProfile = section === 'profile';
+    const isMemberProfile = section === 'member-profile';
     const isUpdates = section === 'updates';
     const isTestimonials = section === 'testimonials';
     const isAdmin = section === 'admin';
@@ -14776,6 +14884,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Access Gate \u2022 Sign In or Redeem Invite'
                   : isProfile
                     ? 'My Profile \u2022 Stats, Streaks & Badges'
+                  : isMemberProfile
+                    ? 'Teammate Profile \u2022 Public Stats & Badges'
                   : isUpdates
                     ? 'Updates \u2022 Feature Releases & Improvements'
                   : isTestimonials
@@ -14801,6 +14911,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Account Access'
                   : isProfile
                     ? 'Profile'
+                  : isMemberProfile
+                    ? 'Teammate Profile'
                   : isUpdates
                     ? 'Updates'
                   : isTestimonials
@@ -14831,6 +14943,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Sign In & Invite Registration'
                   : isProfile
                     ? 'My Profile & Stats'
+                  : isMemberProfile
+                    ? 'Teammate Profile & Stats'
                   : isUpdates
                     ? 'Workspace Changelog'
                   : isTestimonials
@@ -14866,6 +14980,10 @@ function routeTo(desk, section, pushHash = true) {
                 ? '#login'
                 : isProfile
                   ? '#profile'
+                : isMemberProfile
+                  ? (globalThis.JPAuth?.getState?.()?.memberProfileUserId
+                    ? `#member/${encodeURIComponent(globalThis.JPAuth.getState().memberProfileUserId)}`
+                    : '#profile')
                 : isUpdates
                   ? '#updates'
                 : isTestimonials
@@ -14924,6 +15042,14 @@ function restoreRoute() {
     routeTo(currentDesk, 'login', false);
   } else if (hash === '#profile' || hash === '#my-profile') {
     routeTo(currentDesk, 'profile', false);
+  } else if (hash.startsWith('#member/')) {
+    const targetMemberId = decodeURIComponent(hash.slice('#member/'.length)).trim();
+    if (targetMemberId) {
+      globalThis.JPAuth?.setMemberProfileUserId?.(targetMemberId);
+      routeTo(currentDesk, 'member-profile', false);
+    } else {
+      routeTo(currentDesk, 'profile', false);
+    }
   } else if (hash === '#updates' || hash === '#whats-new' || hash === '#changelog') {
     routeTo(currentDesk, 'updates', false);
   } else if (hash === '#testimonials' || hash === '#reviews') {

@@ -6177,14 +6177,6 @@
          VIEW 7B: My Profile & Stats (#profileview - Signed-In Users)
          ==================================================================== -->
     <section id="profileview" class="workspace-panel profile-panel" aria-labelledby="profile-view-title" hidden>
-      <div id="profile-viewing-banner" class="profile-viewing-banner" hidden>
-        <div class="profile-viewing-copy">
-          <span class="profile-viewing-dot" aria-hidden="true"></span>
-          <span id="profile-viewing-label">Viewing teammate profile</span>
-        </div>
-        <button id="profile-back-own-btn" class="btn btn-sm btn-primary" type="button">Back to My Profile</button>
-      </div>
-
       <div class="profile-hero">
         <div class="profile-hero-left">
           <button id="profile-hero-avatar" class="profile-hero-avatar" type="button" aria-label="Customize your profile avatar" title="Customize Avatar">JP</button>
@@ -6230,17 +6222,6 @@
           <button class="profile-window-btn active" type="button" role="tab" aria-selected="true" data-profile-window="all">All-Time</button>
         </div>
       </div>
-
-      <section id="profile-team-directory" class="profile-team-bar" aria-label="Browse team profiles">
-        <div class="profile-team-bar-head">
-          <div>
-            <h2 class="profile-team-bar-title">Team Profiles</h2>
-            <p class="profile-team-bar-sub">Click any teammate to view their public profile and workspace statistics.</p>
-          </div>
-          <input id="profile-team-search" class="config-select profile-team-search" type="search" placeholder="Find teammate..." aria-label="Search teammates">
-        </div>
-        <div id="profile-team-list" class="profile-team-list" role="list"></div>
-      </section>
 
       <div class="profile-grid">
         <article class="admin-card profile-card profile-shift-card">
@@ -6347,6 +6328,111 @@
         </article>
       </div>
     </section>
+
+    <!-- ====================================================================
+         VIEW 7C: Teammate Public Profile & Stats (#memberprofileview)
+         ==================================================================== -->
+    <section id="memberprofileview" class="workspace-panel profile-panel member-profile-panel" aria-labelledby="member-view-title" hidden>
+      <div class="member-profile-topbar">
+        <button id="member-profile-back-btn" class="btn btn-sm btn-ghost" type="button">&larr; Back</button>
+        <div class="member-profile-topbar-actions">
+          <button id="member-profile-refresh-btn" class="btn btn-sm btn-primary" type="button">Refresh Stats</button>
+        </div>
+      </div>
+
+      <div id="member-profile-error" class="auth-alert" role="alert" hidden></div>
+
+      <div class="profile-hero">
+        <div class="profile-hero-left">
+          <div id="member-hero-avatar" class="profile-hero-avatar member-hero-avatar-static" aria-hidden="true">JP</div>
+          <div class="profile-hero-identity">
+            <div class="profile-hero-name-row">
+              <h1 id="member-view-title"><span id="member-hero-name">Workspace Member</span></h1>
+              <span id="member-hero-role" class="admin-role-pill">Agent</span>
+              <span id="member-hero-agent-type" class="agent-type-pill" hidden></span>
+            </div>
+            <div class="profile-playstyle-wrap">
+              <span id="member-playstyle-title" class="profile-playstyle-pill">Fresh Starter</span>
+              <span id="member-playstyle-sub" class="profile-playstyle-sub">Loading teammate workspace highlights...</span>
+            </div>
+            <div class="profile-meta-pills">
+              <span class="profile-meta-pill">Member since: <strong id="member-member-since">-</strong></span>
+              <span class="profile-meta-pill">Active days: <strong id="member-active-days">0</strong></span>
+              <span class="profile-meta-pill">Current streak: <strong id="member-current-streak">0d</strong></span>
+              <span class="profile-meta-pill">Best streak: <strong id="member-best-streak">0d</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-toolbar">
+        <span class="profile-toolbar-label">Activity Window</span>
+        <div id="member-timeframe-tabs" class="profile-timeframe-tabs" role="tablist" aria-label="Teammate statistics timeframe">
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-member-window="today">Today</button>
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-member-window="7d">7 Days</button>
+          <button class="profile-window-btn" type="button" role="tab" aria-selected="false" data-member-window="30d">30 Days</button>
+          <button class="profile-window-btn active" type="button" role="tab" aria-selected="true" data-member-window="all">All-Time</button>
+        </div>
+      </div>
+
+      <div class="profile-grid">
+        <article class="admin-card profile-card profile-heatmap-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>30-Day Activity Strip</h2>
+              <p id="member-heatmap-summary" class="admin-card-sub">Daily tool and notation cadence over the past 30 days.</p>
+            </div>
+          </div>
+          <div id="member-heatmap-grid" class="profile-heatmap-grid" role="list" aria-label="30-day teammate activity heatmap"></div>
+          <div class="profile-heatmap-legend" aria-hidden="true">
+            <span>Less</span>
+            <span class="profile-heat-cell level-0"></span>
+            <span class="profile-heat-cell level-1"></span>
+            <span class="profile-heat-cell level-2"></span>
+            <span class="profile-heat-cell level-3"></span>
+            <span class="profile-heat-cell level-4"></span>
+            <span>More</span>
+          </div>
+        </article>
+
+        <article class="admin-card profile-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Tools &amp; Desk Breakdown</h2>
+              <p id="member-tools-summary" class="admin-card-sub">Most frequently used workspace tools in the selected window.</p>
+            </div>
+          </div>
+          <div id="member-desk-split" class="profile-desk-split"></div>
+          <div id="member-top-tools" class="profile-bar-list"></div>
+        </article>
+
+        <article class="admin-card profile-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Top Notations Copied</h2>
+              <p id="member-notations-summary" class="admin-card-sub">Highest-volume EPIC notation templates.</p>
+            </div>
+          </div>
+          <div id="member-top-notations" class="profile-bar-list"></div>
+        </article>
+
+        <article class="admin-card profile-card profile-badges-card">
+          <div class="admin-card-head">
+            <div>
+              <h2>Milestone Badges</h2>
+              <p class="admin-card-sub">Unlocked automatically through Chat Desk, Phone Desk, and references.</p>
+            </div>
+            <span id="member-badges-count" class="admin-badge-pill">0 / 7 unlocked</span>
+          </div>
+          <div id="member-badges-grid" class="profile-badges-grid"></div>
+        </article>
+      </div>
+    </section>
+
+    <div id="online-user-context-menu" class="online-context-menu" role="menu" hidden>
+      <div id="online-context-menu-header" class="online-context-menu-header">Teammate</div>
+      <button id="online-context-view-profile" class="online-context-menu-item" type="button" role="menuitem">View Profile &amp; Stats</button>
+    </div>
 
     <!-- ====================================================================
          VIEW 8: Admin Control Center (#adminview - Admin Role Only)
