@@ -6031,7 +6031,7 @@
     </section>
 
     <!-- ====================================================================
-         VIEW 7: Split-Screen Login & Invite Registration (#authview)
+         VIEW 7: Sliding Overlay Login & Invite Registration (#authview)
          ==================================================================== -->
     <section id="authview" class="workspace-panel auth-panel" aria-labelledby="auth-hero-title" hidden>
       <div id="auth-checking-shell" class="auth-checking-shell" role="status" aria-live="polite" hidden>
@@ -6045,140 +6045,131 @@
       </div>
 
       <div id="auth-split-shell" class="auth-split-shell">
-        <div class="auth-showcase">
-          <div class="auth-showcase-top">
-            <div class="auth-brand-lockup">
-              <span class="auth-brand-mark" aria-hidden="true">
-                <svg class="auth-brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-auth)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
-                  <defs>
-                    <linearGradient id="jp-logo-grad-auth" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#ff6647"/>
-                      <stop offset="100%" stop-color="#d43518"/>
-                    </linearGradient>
-                  </defs>
-                </svg>
-              </span>
-              <div class="auth-brand-text">
-                <span class="auth-brand-title">JP Workspace</span>
-                <span class="auth-brand-sub">Support Operations Environment</span>
-              </div>
-            </div>
-            <span id="auth-access-badge" class="auth-access-badge">Invite-Only Access</span>
-          </div>
-
-          <div class="auth-hero-copy">
-            <h1 id="auth-hero-title">One organized desk for live support.</h1>
-            <p>Chat Desk and Phone Desk workflows are reserved for verified team members with an invitation from the workspace administrator. Public reference utilities remain open without signing in.</p>
-          </div>
-
-          <div class="auth-desk-grid">
-            <article class="auth-desk-tile">
-              <div class="auth-desk-tile-head">
-                <strong>Chat Desk</strong>
-                <span class="auth-lock-chip">Private Desk</span>
-              </div>
-              <p>Five9 chat transcript formatter, 4-slot concurrent session tabs, canned scripts, and Payoff / PIF Quote generators.</p>
-            </article>
-            <article class="auth-desk-tile">
-              <div class="auth-desk-tile-head">
-                <strong>Phone Desk</strong>
-                <span class="auth-lock-chip">Private Desk</span>
-              </div>
-              <p>62 EPIC required note templates, Customer FAQs, DecisionLogic Payroll Deposit Finder, and Five9 guided worksheet.</p>
-            </article>
-          </div>
-
-          <div class="auth-public-strip">
-            <span class="auth-public-label">Public tools available without an account:</span>
-            <div class="auth-public-links">
-              <button id="auth-public-home" class="auth-public-link" type="button">Overview</button>
-              <button id="auth-public-bank" class="auth-public-link" type="button">Bank Lookup</button>
-              <button id="auth-public-bankdir" class="auth-public-link" type="button">Bank Directory</button>
+        <header class="auth-stage-head">
+          <div class="auth-brand-lockup">
+            <span class="auth-brand-mark" aria-hidden="true">
+              <svg class="auth-brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-auth)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                <defs>
+                  <linearGradient id="jp-logo-grad-auth" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ff6647"/>
+                    <stop offset="100%" stop-color="#d43518"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+            <div class="auth-brand-text">
+              <h1 id="auth-hero-title" class="auth-brand-title">JP Workspace</h1>
+              <span class="auth-brand-sub">Support Operations Environment</span>
             </div>
           </div>
-        </div>
+          <span id="auth-access-badge" class="auth-access-badge">Invite-Only Access</span>
+        </header>
 
-        <div class="auth-card">
-          <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
-            <button id="auth-tab-login" class="auth-mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="auth-login-form">Sign In</button>
-            <button id="auth-tab-register" class="auth-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="auth-register-form">Register with Invite</button>
-          </div>
-
+        <div class="auth-stage-messages">
           <div id="auth-redirect-notice" class="auth-notice-banner" role="status" aria-live="polite" hidden></div>
           <div id="auth-alert" class="auth-alert-banner" role="alert" aria-live="assertive" hidden></div>
-
-          <form id="auth-login-form" class="auth-form" novalidate>
-            <div class="auth-form-head">
-              <h2>Sign in to your desk</h2>
-              <p>Enter your registered agent or administrator credentials to unlock Chat Desk and Phone Desk.</p>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-login-email">Nickname or Email</label>
-              <input id="auth-login-email" type="text" autocomplete="username" placeholder="Enter your nickname or email" required>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-login-password">Password</label>
-              <div class="auth-password-wrap">
-                <input id="auth-login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
-                <button id="auth-login-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide password">Show</button>
-              </div>
-            </div>
-
-            <button id="auth-login-submit" class="btn btn-primary auth-submit-btn" type="submit">Sign In to Workspace</button>
-          </form>
-
-          <form id="auth-register-form" class="auth-form" hidden novalidate>
-            <div class="auth-form-head">
-              <h2>Create an invited account</h2>
-              <p>Redeem a single-use invitation code from the workspace administrator for immediate desk access.</p>
-            </div>
-
-            <div id="auth-bootstrap-note" class="auth-bootstrap-note" hidden>
-              Initial setup detected: the configured administrator email can register directly without an invitation code to claim the single Admin account.
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-reg-invite">Invitation Code</label>
-              <input id="auth-reg-invite" class="auth-invite-input" type="text" autocomplete="off" spellcheck="false" placeholder="JPW-XXXX-XXXX-XXXX" aria-describedby="auth-reg-invite-hint">
-              <span id="auth-reg-invite-hint" class="auth-field-hint">Single-use code generated from the Admin Control Center.</span>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-reg-name">Full Name</label>
-              <input id="auth-reg-name" type="text" autocomplete="name" placeholder="e.g. Alex Morgan" required>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-reg-nickname">Nickname <span class="auth-label-note">(This will be shown publicly)</span></label>
-              <input id="auth-reg-nickname" type="text" autocomplete="username" maxlength="32" placeholder="e.g. AlexM" aria-describedby="auth-reg-nickname-hint" required>
-              <span id="auth-reg-nickname-hint" class="auth-field-hint">This will be shown publicly to everyone in the workspace and used to sign in.</span>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-reg-password">Password</label>
-              <div class="auth-password-wrap">
-                <input id="auth-reg-password" type="password" autocomplete="new-password" placeholder="Minimum 8 characters" aria-describedby="auth-reg-pw-hint" required>
-                <button id="auth-reg-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide registration password">Show</button>
-              </div>
-              <span id="auth-reg-pw-hint" class="auth-field-hint">Use 8 to 128 characters.</span>
-            </div>
-
-            <div class="auth-field">
-              <label for="auth-reg-confirm">Confirm Password</label>
-              <input id="auth-reg-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password" required>
-            </div>
-
-            <button id="auth-register-submit" class="btn btn-primary auth-submit-btn" type="submit">Redeem Invite &amp; Enter Workspace</button>
-          </form>
-
-          <p class="auth-card-footer">Every registered invite creates a standard Agent account. Admin Dashboard and user management remain strictly restricted to the workspace administrator.</p>
         </div>
+
+        <div id="auth-slider-card" class="auth-slider-card">
+          <div class="auth-form-pane auth-form-pane--login">
+            <form id="auth-login-form" class="auth-form" aria-labelledby="auth-login-title" novalidate>
+              <div class="auth-form-head">
+                <h2 id="auth-login-title">Sign in to your desk</h2>
+                <p>Use your agent or administrator credentials to open Chat Desk and Phone Desk.</p>
+              </div>
+
+              <div class="auth-field">
+                <label for="auth-login-email">Nickname or Email</label>
+                <input id="auth-login-email" type="text" autocomplete="username" placeholder="Enter your nickname or email" required>
+              </div>
+
+              <div class="auth-field">
+                <label for="auth-login-password">Password</label>
+                <div class="auth-password-wrap">
+                  <input id="auth-login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                  <button id="auth-login-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide password">Show</button>
+                </div>
+              </div>
+
+              <button id="auth-login-submit" class="btn btn-primary auth-submit-btn" type="submit">Sign In to Workspace</button>
+            </form>
+          </div>
+
+          <div class="auth-form-pane auth-form-pane--register">
+            <form id="auth-register-form" class="auth-form auth-form--compact" aria-labelledby="auth-register-title" inert aria-hidden="true" novalidate>
+              <div class="auth-form-head">
+                <h2 id="auth-register-title">Create an invited account</h2>
+                <p>Redeem your single-use code from the workspace administrator.</p>
+              </div>
+
+              <div id="auth-bootstrap-note" class="auth-bootstrap-note" hidden>
+                Initial setup detected: the configured administrator email can register directly without an invitation code to claim the single Admin account.
+              </div>
+
+              <div class="auth-field">
+                <label for="auth-reg-invite">Invitation Code</label>
+                <input id="auth-reg-invite" class="auth-invite-input" type="text" autocomplete="off" spellcheck="false" placeholder="JPW-XXXX-XXXX-XXXX" aria-describedby="auth-reg-invite-hint">
+                <span id="auth-reg-invite-hint" class="auth-field-hint">Single-use code generated from the Admin Control Center.</span>
+              </div>
+
+              <div class="auth-field">
+                <label for="auth-reg-name">Full Name</label>
+                <input id="auth-reg-name" type="text" autocomplete="name" placeholder="e.g. Alex Morgan" required>
+              </div>
+
+              <div class="auth-field">
+                <label for="auth-reg-nickname">Nickname <span class="auth-label-note">(This will be shown publicly)</span></label>
+                <input id="auth-reg-nickname" type="text" autocomplete="username" maxlength="32" placeholder="e.g. AlexM" aria-describedby="auth-reg-nickname-hint" required>
+                <span id="auth-reg-nickname-hint" class="auth-field-hint">Visible to everyone in the workspace and used to sign in.</span>
+              </div>
+
+              <div class="auth-field-row">
+                <div class="auth-field">
+                  <label for="auth-reg-password">Password</label>
+                  <div class="auth-password-wrap">
+                    <input id="auth-reg-password" type="password" autocomplete="new-password" placeholder="8+ characters" aria-describedby="auth-reg-pw-hint" required>
+                    <button id="auth-reg-pw-toggle" class="auth-pw-toggle" type="button" aria-pressed="false" aria-label="Show or hide registration password">Show</button>
+                  </div>
+                  <span id="auth-reg-pw-hint" class="auth-field-hint">Use 8 to 128 characters.</span>
+                </div>
+
+                <div class="auth-field">
+                  <label for="auth-reg-confirm">Confirm Password</label>
+                  <input id="auth-reg-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password" required>
+                </div>
+              </div>
+
+              <button id="auth-register-submit" class="btn btn-primary auth-submit-btn" type="submit">Redeem Invite &amp; Enter Workspace</button>
+            </form>
+          </div>
+
+          <div class="auth-overlay" aria-label="Choose how to continue" role="group">
+            <div class="auth-overlay-pane auth-overlay-pane--login">
+              <h2 class="auth-overlay-title">Already on the team?</h2>
+              <p class="auth-overlay-copy">Sign in with your nickname or email to pick up your desk where you left it.</p>
+              <p class="auth-overlay-fine">Every invite creates a standard Agent account. Admin tools stay with the workspace administrator.</p>
+              <button id="auth-tab-login" class="auth-mode-tab auth-overlay-btn active" type="button" aria-pressed="true" aria-controls="auth-login-form">Sign In</button>
+            </div>
+            <div class="auth-overlay-pane auth-overlay-pane--register">
+              <h2 class="auth-overlay-title">One organized desk for live support.</h2>
+              <p class="auth-overlay-copy">Chat Desk and Phone Desk are reserved for invited team members. Have a code from your administrator?</p>
+              <button id="auth-tab-register" class="auth-mode-tab auth-overlay-btn" type="button" aria-pressed="false" aria-controls="auth-register-form">Register with Invite</button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="auth-public-strip" aria-label="Public tools">
+          <span class="auth-public-label">Open without an account</span>
+          <div class="auth-public-links">
+            <button id="auth-public-home" class="auth-public-link" type="button">Overview</button>
+            <button id="auth-public-bank" class="auth-public-link" type="button">Bank Lookup</button>
+            <button id="auth-public-bankdir" class="auth-public-link" type="button">Bank Directory</button>
+          </div>
+        </nav>
       </div>
     </section>
 

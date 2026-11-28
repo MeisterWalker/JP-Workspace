@@ -753,21 +753,47 @@
     const regTab = el('auth-tab-register');
     const loginForm = el('auth-login-form');
     const regForm = el('auth-register-form');
+    const sliderCard = el('auth-slider-card');
+
+    // The sliding overlay animates via a single class; forms stay rendered
+    // (never `hidden`) so CSS transitions can run. The covered form is made
+    // inert + aria-hidden so keyboard and screen readers skip it.
+    sliderCard?.classList?.toggle('is-register-mode', nextTab === 'register');
 
     if (loginTab) {
       loginTab.classList.toggle('active', nextTab === 'login');
-      loginTab.setAttribute('aria-selected', nextTab === 'login' ? 'true' : 'false');
+      loginTab.setAttribute('aria-pressed', nextTab === 'login' ? 'true' : 'false');
     }
     if (regTab) {
       regTab.classList.toggle('active', nextTab === 'register');
-      regTab.setAttribute('aria-selected', nextTab === 'register' ? 'true' : 'false');
+      regTab.setAttribute('aria-pressed', nextTab === 'register' ? 'true' : 'false');
     }
-    if (loginForm) loginForm.hidden = nextTab !== 'login';
-    if (regForm) regForm.hidden = nextTab !== 'register';
+    setAuthFormActive(loginForm, nextTab === 'login');
+    setAuthFormActive(regForm, nextTab === 'register');
 
     if (!options.preserveAlert) {
       setAuthAlert('');
     }
+
+    // Desktop: the clicked overlay button slides out of view, so hand focus to
+    // the revealed form. Stacked layout keeps the switcher visible (no
+    // keyboard pop-up on phones), so focus stays on the button there.
+    const stacked = Boolean(globalThis.matchMedia?.('(max-width: 820px)')?.matches);
+    if (options.focus && !stacked) {
+      let target = el('auth-login-email');
+      if (nextTab === 'register') {
+        const invite = el('auth-reg-invite');
+        target = invite && !invite.value ? invite : el('auth-reg-name');
+      }
+      target?.focus?.({ preventScroll: true });
+    }
+  }
+
+  function setAuthFormActive(form, active) {
+    if (!form) return;
+    form.hidden = false;
+    form.inert = !active;
+    form.setAttribute?.('aria-hidden', active ? 'false' : 'true');
   }
 
   function syncAuthViewShell() {
@@ -2115,29 +2141,148 @@
       return;
     }
 
-    listEl.innerHTML = filtered.map(item => {
+    // Hanging lanyard badges: cord + clip stay still, .badge-hanger carries the
+    // resting tilt and pendulum sway, .badge-flipper performs the Y-axis flip.
+    // The back face holds the readable content; the front face is a visual
+    // summary (aria-hidden) so screen readers do not hear the name twice.
+    listEl.innerHTML = filtered.map((item, idx) => {
       const authorName = String(item.authorName || 'Workspace Member').trim() || 'Workspace Member';
-      const authorAvatar = renderAvatarMarkup(item.authorAvatarKey, getInitials(authorName, ''), 'updates-author-avatar');
+      const initials = getInitials(authorName, '');
+      const displayName = `${escapeHtml(authorName)}${item.isOwn ? ' (You)' : ''}`;
+      const ratingLabel = `${escapeHtml(String(item.rating))} out of 5 stars`;
+      const feature = escapeHtml(item.bestFeature);
+      const portrait = renderAvatarMarkup(item.authorAvatarKey, initials, 'badge-portrait-avatar');
+      const miniAvatar = renderAvatarMarkup(item.authorAvatarKey, initials, 'updates-author-avatar badge-mini-avatar');
       return `
-        <article class="testimonial-card ${item.isOwn ? 'testimonial-card-own' : ''}">
-          <div class="testimonial-card-top">
-            <span class="testimonial-stars-display" aria-label="${escapeHtml(String(item.rating))} out of 5 stars">${renderStarString(item.rating)}</span>
-            <span class="testimonial-feature-badge">${escapeHtml(item.bestFeature)}</span>
-          </div>
-          <p class="testimonial-quote">${escapeHtml(item.feedback)}</p>
-          <div class="testimonial-author-row">
-            <div class="testimonial-author-info">
-              ${authorAvatar}
-              <span class="testimonial-author-name">${escapeHtml(authorName)}${item.isOwn ? ' (You)' : ''}</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              ${item.isOwn ? '<button class="btn btn-sm btn-ghost" type="button" data-testimonial-action="edit-own">Edit</button>' : ''}
-              <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
+        <article class="testimonial-card testimonial-badge${item.isOwn ? ' testimonial-card-own' : ''}" style="--badge-i:${idx}">
+          <svg class="badge-wire" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8.5 C 22 8.5, 34 1.5, 50 1.5 C 66 1.5, 78 8.5, 100 8.5"/></svg>
+          <span class="badge-clip" aria-hidden="true"></span>
+          <span class="badge-cord" aria-hidden="true"></span>
+          <div class="badge-hanger">
+            <button class="badge-flip-toggle" type="button" aria-pressed="false" aria-label="Flip review card from ${escapeHtml(authorName)}"></button>
+            <div class="badge-flipper">
+              <div class="badge-face badge-front" aria-hidden="true">
+                <span class="badge-hole"></span>
+                <div class="badge-front-head">
+                  <span class="badge-eyebrow">Agent review</span>
+                  <span class="testimonial-feature-badge">${feature}</span>
+                </div>
+                <div class="badge-portrait">${portrait}</div>
+                <div class="badge-front-id">
+                  <span class="testimonial-author-name">${displayName}</span>
+                  <span class="testimonial-stars-display">${renderStarString(item.rating)}</span>
+                </div>
+                <div class="badge-front-foot">
+                  <span>View review</span>
+                  <span class="badge-dot"></span>
+                </div>
+              </div>
+              <div class="badge-face badge-back">
+                <span class="badge-hole" aria-hidden="true"></span>
+                <div class="badge-back-head">
+                  ${miniAvatar}
+                  <div class="badge-back-id">
+                    <span class="testimonial-author-name">${displayName}</span>
+                    <span class="testimonial-stars-display" role="img" aria-label="${ratingLabel}">${renderStarString(item.rating)}</span>
+                  </div>
+                </div>
+                <span class="testimonial-feature-badge badge-back-tag">${feature}</span>
+                <p class="testimonial-quote">${escapeHtml(item.feedback)}</p>
+                <div class="badge-back-foot">
+                  <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
+                  ${item.isOwn ? '<button class="btn btn-sm badge-edit-btn" type="button" data-testimonial-action="edit-own">Edit</button>' : ''}
+                  <span class="badge-stamp" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" focusable="false"><path d="M16 2.5l3.3 2.4 4-.3 1.3 3.8 3.4 2.2-1 3.9 1.6 3.7-2.9 2.8-.4 4-3.9 1-2.4 3.3-3.7-1.6-3.7 1.6-2.4-3.3-3.9-1-.4-4L2.9 18.2l1.6-3.7-1-3.9 3.4-2.2 1.3-3.8 4 .3z"/><path class="badge-stamp-check" d="M11 16.4l3.4 3.3 6.6-7"/></svg>
+                    <span>Verified agent</span>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </article>
       `;
     }).join('');
+  }
+
+  function setTestimonialFlip(card, flipped) {
+    if (!card) return;
+    const was = card.classList.contains('is-flipped');
+    card.classList.toggle('is-flipped', flipped);
+    card.querySelector?.('.badge-flip-toggle')?.setAttribute('aria-pressed', flipped ? 'true' : 'false');
+    if (was && !flipped) startTestimonialSway(card);
+  }
+
+  function startTestimonialSway(card) {
+    if (!card || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    card.classList.remove('is-swaying');
+    void card.offsetWidth; // restart the keyframes
+    card.classList.add('is-swaying');
+  }
+
+  function bindTestimonialBadgeEvents(listEl) {
+    if (!listEl) return;
+
+    listEl.addEventListener('click', e => {
+      const editBtn = e.target?.closest?.('[data-testimonial-action="edit-own"]');
+      if (editBtn) {
+        e.stopPropagation?.();
+        startEditingTestimonial();
+        el('testimonials-form')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const card = e.target?.closest?.('.testimonial-card');
+      if (card) setTestimonialFlip(card, !card.classList.contains('is-flipped'));
+    });
+
+    // Tabbing onto the back-face Edit button turns the card so it is visible
+    listEl.addEventListener('focusin', e => {
+      if (e.target?.matches?.('[data-testimonial-action="edit-own"]')) {
+        setTestimonialFlip(e.target.closest?.('.testimonial-card'), true);
+      }
+    });
+
+    listEl.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const card = e.target?.closest?.('.testimonial-card.is-flipped');
+      if (!card) return;
+      setTestimonialFlip(card, false);
+      card.querySelector?.('.badge-flip-toggle')?.focus?.();
+    });
+
+    // Cursor-reactive holographic sheen (rAF throttled)
+    let frame = 0;
+    let pending = null;
+    listEl.addEventListener('pointermove', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const card = e.target?.closest?.('.testimonial-card');
+      if (!card) return;
+      pending = { card, x: e.clientX, y: e.clientY };
+      if (frame) return;
+      frame = (globalThis.requestAnimationFrame || (fn => setTimeout(fn, 16)))(() => {
+        frame = 0;
+        if (!pending) return;
+        const rect = pending.card.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          const mx = Math.max(0, Math.min(100, ((pending.x - rect.left) / rect.width) * 100));
+          const my = Math.max(0, Math.min(100, ((pending.y - rect.top) / rect.height) * 100));
+          pending.card.style.setProperty('--mx', `${mx.toFixed(1)}%`);
+          pending.card.style.setProperty('--my', `${my.toFixed(1)}%`);
+        }
+        pending = null;
+      });
+    });
+
+    // Damped pendulum settle when the pointer leaves a hover-flipped badge
+    listEl.addEventListener('pointerout', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const card = e.target?.closest?.('.testimonial-card');
+      if (!card || card.contains(e.relatedTarget) || card.classList.contains('is-flipped')) return;
+      startTestimonialSway(card);
+    });
+
+    listEl.addEventListener('animationend', e => {
+      if (e.animationName === 'badge-sway') e.target?.closest?.('.testimonial-card')?.classList.remove('is-swaying');
+    });
   }
 
   async function loadTestimonials({ silent = false } = {}) {
@@ -4046,8 +4191,8 @@
     if (state.initialized) return;
     state.initialized = true;
 
-    el('auth-tab-login')?.addEventListener('click', () => setAuthTab('login'));
-    el('auth-tab-register')?.addEventListener('click', () => setAuthTab('register'));
+    el('auth-tab-login')?.addEventListener('click', () => setAuthTab('login', { focus: true }));
+    el('auth-tab-register')?.addEventListener('click', () => setAuthTab('register', { focus: true }));
 
     el('auth-login-form')?.addEventListener('submit', handleLoginSubmit);
     el('auth-register-form')?.addEventListener('submit', handleRegisterSubmit);
@@ -4629,10 +4774,7 @@
     el('testimonials-form')?.addEventListener('submit', handleTestimonialSubmit);
     el('testimonials-edit-btn')?.addEventListener('click', startEditingTestimonial);
     el('testimonial-cancel-edit-btn')?.addEventListener('click', cancelEditingTestimonial);
-    el('testimonials-list')?.addEventListener('click', e => {
-      const btn = e.target?.closest?.('[data-testimonial-action="edit-own"]');
-      if (btn) startEditingTestimonial();
-    });
+    bindTestimonialBadgeEvents(el('testimonials-list'));
 
     el('testimonial-feedback-input')?.addEventListener('input', e => {
       const len = String(e.target?.value || '').length;
