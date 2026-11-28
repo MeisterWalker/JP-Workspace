@@ -421,6 +421,49 @@ export function isSyntheticWorkspaceEmail(email) {
   return String(email || '').trim().toLowerCase().endsWith(`@${SYNTHETIC_EMAIL_DOMAIN}`);
 }
 
+export const ALLOWED_AGENT_TYPES = new Set(['chat', 'phone', 'both']);
+
+export function normalizeAgentType(value) {
+  if (typeof value !== 'string') return null;
+  const clean = value.trim().toLowerCase();
+  return ALLOWED_AGENT_TYPES.has(clean) ? clean : null;
+}
+
+export function parseAgentTypeInput(value) {
+  if (value === null || value === undefined || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string') {
+    return { valid: false, value: null };
+  }
+  const clean = value.trim().toLowerCase();
+  if (!clean || clean === 'none' || clean === 'unassigned') {
+    return { valid: true, value: null };
+  }
+  if (!ALLOWED_AGENT_TYPES.has(clean)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: clean };
+}
+
+export function normalizeReviewNameMode(value) {
+  return String(value || '').trim().toLowerCase() === 'full_name' ? 'full_name' : 'nickname';
+}
+
+export function resolveTestimonialAuthorName(profile) {
+  if (!profile || typeof profile !== 'object') return 'Workspace Member';
+  const rawPrefs = profile.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
+    ? profile.workspace_prefs
+    : {};
+  const mode = normalizeReviewNameMode(rawPrefs.reviewNameMode || profile.reviewNameMode);
+  const fullName = String(profile.display_name || profile.displayName || '').trim();
+  const nick = normalizeNickname(rawPrefs.nickname || profile.nickname);
+  if (mode === 'full_name') {
+    return fullName || nick || 'Workspace Member';
+  }
+  return nick || fullName || 'Workspace Member';
+}
+
 export function resolveProfileAvatarKey(row) {
   if (!row || typeof row !== 'object') return null;
   const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
@@ -449,12 +492,16 @@ export function sanitizeProfile(row) {
     : {};
   const { security: _hiddenSec, ...publicPrefs } = rawPrefs;
   const nickname = normalizeNickname(rawPrefs.nickname);
+  const agentType = normalizeAgentType(rawPrefs.agentType);
+  const reviewNameMode = normalizeReviewNameMode(rawPrefs.reviewNameMode);
   return {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
     nickname,
     publicName: nickname || row.display_name,
+    agentType,
+    reviewNameMode,
     role: row.role,
     status: row.status,
     avatarKey: resolveProfileAvatarKey(row),

@@ -10,7 +10,9 @@ import {
   getSupabaseConfig,
   isAvatarConstraintError,
   isValidEmail,
+  normalizeAgentType,
   normalizeEmail,
+  normalizeReviewNameMode,
   parseAvatarKeyInput,
   parseCookies,
   parseNicknameInput,
@@ -145,7 +147,7 @@ async function logoutAuthTokenBestEffort(config, accessToken, fetchImpl) {
   }
 }
 
-export function buildUserProfileStats(user = {}, events = [], nowDate = new Date()) {
+export function buildUserProfileStats(user = {}, events = [], nowDate = new Date(), options = {}) {
   const nowMs = nowDate instanceof Date && Number.isFinite(nowDate.getTime()) ? nowDate.getTime() : Date.now();
   const refDate = new Date(nowMs);
   const utcYear = refDate.getUTCFullYear();
@@ -382,18 +384,24 @@ export function buildUserProfileStats(user = {}, events = [], nowDate = new Date
     },
   ];
 
+  const isPublicView = Boolean(options && options.isPublicView);
+  const resolvedAgentType = user?.agentType || normalizeAgentType(prefs.agentType) || null;
+  const resolvedReviewNameMode = user?.reviewNameMode || normalizeReviewNameMode(prefs.reviewNameMode);
   return {
     ok: true,
+    isOwnProfile: !isPublicView,
     profile: {
       id: user?.id || null,
       displayName: user?.displayName || 'Workspace User',
       nickname: user?.nickname || null,
       publicName: user?.publicName || user?.nickname || user?.displayName || 'Workspace User',
-      email: user?.email || '',
+      agentType: resolvedAgentType,
+      reviewNameMode: resolvedReviewNameMode,
+      email: isPublicView ? '' : (user?.email || ''),
       role: user?.role || 'agent',
       avatarKey: user?.avatarKey || null,
       createdAt: user?.createdAt || null,
-      lastSignInAt: user?.lastSignInAt || null,
+      lastSignInAt: isPublicView ? null : (user?.lastSignInAt || null),
     },
     summary: {
       activeDays,
@@ -430,7 +438,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
       }
 
       if (!config.configured) {
-        if (reqView === 'profile-stats') {
+        if (reqView === 'profile-stats' || reqView === 'team-directory') {
           return sendJson(res, 401, { error: 'Sign in required.' });
         }
         return sendJson(res, 200, {
@@ -445,13 +453,64 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
       try {
         const session = await getSessionContext(req, res, { env, fetchImpl });
 
+        if (reqView === 'team-directory') {
+          if (!session.authenticated || !session.user?.id) {
+            return sendJson(res, 401, { error: 'Sign in required.' });
+          }
+          const dirRes = await supabaseRequest(
+            config,
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&order=created_at.asc&limit=200',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          if (!dirRes.ok || !Array.isArray(dirRes.data)) {
+            return sendJson(res, 503, { error: 'Unable to load team directory right now.' });
+          }
+          const members = dirRes.data.map(row => {
+            const clean = sanitizeProfile(row);
+            return {
+              id: clean.id,
+              publicName: clean.publicName,
+              nickname: clean.nickname,
+              avatarKey: clean.avatarKey,
+              role: clean.role,
+              agentType: clean.agentType,
+              createdAt: clean.createdAt,
+              isSelf: clean.id === session.user.id,
+            };
+          });
+          return sendJson(res, 200, { ok: true, members });
+        }
+
         if (reqView === 'profile-stats') {
           if (!session.authenticated || !session.user?.id) {
             return sendJson(res, 401, { error: 'Sign in required.' });
           }
+          const reqUrlObj = new URL(req.url || '/', 'https://jp-workspace.local');
+          const requestedUserId = String(reqUrlObj.searchParams.get('userId') || '').trim();
+          const isViewingOther = Boolean(requestedUserId && requestedUserId !== session.user.id);
+
+          let targetUser = session.user;
+          if (isViewingOther) {
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)) {
+              return sendJson(res, 400, { error: 'Valid user ID is required.' });
+            }
+            const targetRes = await supabaseRequest(
+              config,
+              `/rest/v1/profiles?id=eq.${encodeURIComponent(requestedUserId)}&status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&limit=1`,
+              { method: 'GET', keyType: 'secret' },
+              fetchImpl
+            );
+            const targetRow = targetRes.ok && Array.isArray(targetRes.data) ? targetRes.data[0] : null;
+            if (!targetRow) {
+              return sendJson(res, 404, { error: 'User profile not found.' });
+            }
+            targetUser = sanitizeProfile(targetRow);
+          }
+
           const eventsRes = await supabaseRequest(
             config,
-            `/rest/v1/tool_usage_events?user_id=eq.${encodeURIComponent(session.user.id)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
+            `/rest/v1/tool_usage_events?user_id=eq.${encodeURIComponent(targetUser.id)}&select=event_type,desk,tool_key,note_id,created_at&order=created_at.desc&limit=5000`,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );
@@ -461,7 +520,9 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           return sendJson(
             res,
             200,
-            buildUserProfileStats(session.user, Array.isArray(eventsRes.data) ? eventsRes.data : [])
+            buildUserProfileStats(targetUser, Array.isArray(eventsRes.data) ? eventsRes.data : [], new Date(), {
+              isPublicView: isViewingOther,
+            })
           );
         }
 
@@ -961,10 +1022,13 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           patch.display_name = cleanName;
         }
 
-        if (Object.hasOwn(body, 'nickname')) {
-          const parsedNick = parseNicknameInput(body.nickname);
-          if (!parsedNick.valid) {
-            return sendJson(res, 400, { error: 'Nickname must be between 2 and 32 characters (or leave blank to clear).' });
+        if (Object.hasOwn(body, 'nickname') || Object.hasOwn(body, 'reviewNameMode')) {
+          let parsedNick = null;
+          if (Object.hasOwn(body, 'nickname')) {
+            parsedNick = parseNicknameInput(body.nickname);
+            if (!parsedNick.valid) {
+              return sendJson(res, 400, { error: 'Nickname must be between 2 and 32 characters (or leave blank to clear).' });
+            }
           }
           const rawPrefRes = await supabaseRequest(
             config,
@@ -976,10 +1040,15 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           const basePrefs = rawPrefsRow?.workspace_prefs && typeof rawPrefsRow.workspace_prefs === 'object' && !Array.isArray(rawPrefsRow.workspace_prefs)
             ? { ...rawPrefsRow.workspace_prefs }
             : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? { ...session.user.workspacePrefs } : {});
-          if (parsedNick.value) {
-            basePrefs.nickname = parsedNick.value;
-          } else {
-            delete basePrefs.nickname;
+          if (parsedNick) {
+            if (parsedNick.value) {
+              basePrefs.nickname = parsedNick.value;
+            } else {
+              delete basePrefs.nickname;
+            }
+          }
+          if (Object.hasOwn(body, 'reviewNameMode')) {
+            basePrefs.reviewNameMode = normalizeReviewNameMode(body.reviewNameMode);
           }
           patch.workspace_prefs = basePrefs;
         }

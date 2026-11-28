@@ -247,6 +247,22 @@
     return String(raw || 'Workspace User').trim() || 'Workspace User';
   }
 
+  function formatAgentTypeLabel(agentType) {
+    const clean = String(agentType || '').trim().toLowerCase();
+    if (clean === 'chat') return 'Chat Agent';
+    if (clean === 'phone') return 'Phone Agent';
+    if (clean === 'both') return 'Chat & Phone';
+    return '';
+  }
+
+  function renderAgentTypeBadge(agentType, extraClass = '') {
+    const clean = String(agentType || '').trim().toLowerCase();
+    const label = formatAgentTypeLabel(clean);
+    if (!label) return '';
+    const cls = extraClass ? `agent-type-pill ${extraClass}` : 'agent-type-pill';
+    return `<span class="${cls}" data-agent-type="${escapeHtml(clean)}">${escapeHtml(label)}</span>`;
+  }
+
   async function copyTextToClipboard(text) {
     if (!text) return false;
     try {
@@ -301,6 +317,8 @@
       return {
         displayName: String(parsed.displayName || ''),
         nickname: parsed.nickname ? String(parsed.nickname) : null,
+        agentType: parsed.agentType ? String(parsed.agentType) : null,
+        reviewNameMode: parsed.reviewNameMode === 'full_name' ? 'full_name' : 'nickname',
         email: String(parsed.email || ''),
         role,
         avatarKey: normalizeAvatarKey(parsed.avatarKey),
@@ -316,6 +334,8 @@
     const hint = {
       displayName: String(user.displayName || ''),
       nickname: user.nickname ? String(user.nickname) : null,
+      agentType: user.agentType ? String(user.agentType) : null,
+      reviewNameMode: user.reviewNameMode === 'full_name' ? 'full_name' : 'nickname',
       email: String(user.email || ''),
       role: user.role === 'admin' ? 'admin' : 'agent',
       avatarKey: normalizeAvatarKey(user.avatarKey),
@@ -374,9 +394,14 @@
     adminMobileCompanion: readAdminMobileCompanionPref(),
     adminLivePollTimer: null,
     profileStats: null,
+    profileViewingUserId: null,
     profileLoading: false,
     profileWindow: 'all',
     profileTimerId: null,
+    teamDirectory: [],
+    teamDirectoryLoaded: false,
+    teamDirectoryLoading: false,
+    teamDirectorySearch: '',
     welcomeToastTimerId: null,
     adminUserStats: null,
     adminUserStatsWindow: 'all',
@@ -2087,6 +2112,37 @@
     }
   }
 
+  function updateTestimonialNamePreview() {
+    const previewEl = el('testimonial-name-preview');
+    if (!previewEl) return;
+    const mode = String(el('testimonial-name-mode')?.value || state.user?.reviewNameMode || 'nickname');
+    const nickVal = String(el('testimonial-nickname-input')?.value ?? state.user?.nickname ?? '').trim();
+    const fullVal = String(el('testimonial-fullname-input')?.value ?? state.user?.displayName ?? '').trim();
+    const shown = mode === 'full_name'
+      ? (fullVal || nickVal || 'Workspace Member')
+      : (nickVal || fullVal || 'Workspace Member');
+    previewEl.textContent = `Posting as: ${shown}`;
+  }
+
+  function syncTestimonialIdentityInputs({ force = false } = {}) {
+    if (!state.user) return;
+    const modeEl = el('testimonial-name-mode');
+    const nickEl = el('testimonial-nickname-input');
+    const fullEl = el('testimonial-fullname-input');
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const preferredMode = state.myTestimonial?.reviewNameMode || state.user.reviewNameMode || 'nickname';
+    if (modeEl && (force || active !== modeEl)) {
+      modeEl.value = preferredMode === 'full_name' ? 'full_name' : 'nickname';
+    }
+    if (nickEl && (force || active !== nickEl) && (force || !nickEl.dataset?.userDirty)) {
+      nickEl.value = String(state.user.nickname || '');
+    }
+    if (fullEl && (force || active !== fullEl) && (force || !fullEl.dataset?.userDirty)) {
+      fullEl.value = String(state.user.displayName || '');
+    }
+    updateTestimonialNamePreview();
+  }
+
   function renderTestimonials() {
     const avgEl = el('testimonials-avg-rating');
     const totalEl = el('testimonials-total-count');
@@ -2121,6 +2177,10 @@
         `You rated ${state.myTestimonial.rating}/5 and highlighted "${state.myTestimonial.bestFeature}".`;
     }
 
+    if (authed && (!state.testimonialsHasSubmitted || isEditingOwn)) {
+      syncTestimonialIdentityInputs();
+    }
+
     const listEl = el('testimonials-list');
     if (!listEl) return;
 
@@ -2153,6 +2213,8 @@
       const feature = escapeHtml(item.bestFeature);
       const portrait = renderAvatarMarkup(item.authorAvatarKey, initials, 'badge-portrait-avatar');
       const miniAvatar = renderAvatarMarkup(item.authorAvatarKey, initials, 'updates-author-avatar badge-mini-avatar');
+      const agentBadge = renderAgentTypeBadge(item.authorAgentType);
+      const canViewProfile = Boolean(authed && item.authorId);
       return `
         <article class="testimonial-card testimonial-badge${item.isOwn ? ' testimonial-card-own' : ''}" style="--badge-i:${idx}">
           <svg class="badge-wire" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8.5 C 22 8.5, 34 1.5, 50 1.5 C 66 1.5, 78 8.5, 100 8.5"/></svg>
@@ -2164,7 +2226,7 @@
               <div class="badge-face badge-front" aria-hidden="true">
                 <span class="badge-hole"></span>
                 <div class="badge-front-head">
-                  <span class="badge-eyebrow">Agent review</span>
+                  <span class="badge-eyebrow">${agentBadge || 'Agent review'}</span>
                   <span class="testimonial-feature-badge">${feature}</span>
                 </div>
                 <div class="badge-portrait">${portrait}</div>
@@ -2186,11 +2248,17 @@
                     <span class="testimonial-stars-display" role="img" aria-label="${ratingLabel}">${renderStarString(item.rating)}</span>
                   </div>
                 </div>
-                <span class="testimonial-feature-badge badge-back-tag">${feature}</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="testimonial-feature-badge badge-back-tag">${feature}</span>
+                  ${agentBadge}
+                </div>
                 <p class="testimonial-quote">${escapeHtml(item.feedback)}</p>
                 <div class="badge-back-foot">
                   <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
-                  ${item.isOwn ? '<button class="btn btn-sm badge-edit-btn" type="button" data-testimonial-action="edit-own">Edit</button>' : ''}
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    ${canViewProfile ? `<button class="btn btn-sm btn-ghost testimonial-view-profile-btn" type="button" data-testimonial-action="view-profile" data-user-id="${escapeHtml(item.authorId)}">Profile</button>` : ''}
+                    ${item.isOwn ? '<button class="btn btn-sm badge-edit-btn" type="button" data-testimonial-action="edit-own">Edit</button>' : ''}
+                  </div>
                   <span class="badge-stamp" aria-hidden="true">
                     <svg viewBox="0 0 32 32" focusable="false"><path d="M16 2.5l3.3 2.4 4-.3 1.3 3.8 3.4 2.2-1 3.9 1.6 3.7-2.9 2.8-.4 4-3.9 1-2.4 3.3-3.7-1.6-3.7 1.6-2.4-3.3-3.9-1-.4-4L2.9 18.2l1.6-3.7-1-3.9 3.4-2.2 1.3-3.8 4 .3z"/><path class="badge-stamp-check" d="M11 16.4l3.4 3.3 6.6-7"/></svg>
                     <span>Verified agent</span>
@@ -2230,13 +2298,20 @@
         el('testimonials-form')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         return;
       }
+      const viewProfileBtn = e.target?.closest?.('[data-testimonial-action="view-profile"]');
+      if (viewProfileBtn) {
+        e.stopPropagation?.();
+        const targetId = viewProfileBtn.dataset?.userId || viewProfileBtn.getAttribute?.('data-user-id') || '';
+        if (targetId) openTeammateProfile(targetId);
+        return;
+      }
       const card = e.target?.closest?.('.testimonial-card');
       if (card) setTestimonialFlip(card, !card.classList.contains('is-flipped'));
     });
 
-    // Tabbing onto the back-face Edit button turns the card so it is visible
+    // Tabbing onto back-face action buttons turns the card so they are visible
     listEl.addEventListener('focusin', e => {
-      if (e.target?.matches?.('[data-testimonial-action="edit-own"]')) {
+      if (e.target?.matches?.('[data-testimonial-action="edit-own"], [data-testimonial-action="view-profile"]')) {
         setTestimonialFlip(e.target.closest?.('.testimonial-card'), true);
       }
     });
@@ -2329,6 +2404,9 @@
       el('testimonial-form-error').textContent = '';
       el('testimonial-form-error').hidden = true;
     }
+    if (el('testimonial-nickname-input')?.dataset) delete el('testimonial-nickname-input').dataset.userDirty;
+    if (el('testimonial-fullname-input')?.dataset) delete el('testimonial-fullname-input').dataset.userDirty;
+    syncTestimonialIdentityInputs({ force: true });
     renderTestimonials();
     el('testimonial-feedback-input')?.focus?.();
   }
@@ -2356,6 +2434,12 @@
     const rating = Number(state.testimonialDraftRating || 0);
     const bestFeature = String(el('testimonial-feature-select')?.value || '').trim();
     const feedback = String(el('testimonial-feedback-input')?.value || '').trim();
+    const modeEl = el('testimonial-name-mode');
+    const nickEl = el('testimonial-nickname-input');
+    const fullEl = el('testimonial-fullname-input');
+    const reviewNameMode = modeEl ? (String(modeEl.value || 'nickname') === 'full_name' ? 'full_name' : 'nickname') : null;
+    const rawNickname = nickEl ? String(nickEl.value || '').trim() : null;
+    const rawFullName = fullEl ? String(fullEl.value || '').trim() : null;
 
     if (rating < 1 || rating > 5) {
       showErr('Please select a star rating from 1 to 5.');
@@ -2366,10 +2450,29 @@
       el('testimonial-feature-select')?.focus?.();
       return;
     }
+    if (rawFullName !== null && rawFullName !== '' && (rawFullName.length < 2 || rawFullName.length > 80)) {
+      showErr('Full name must be between 2 and 80 characters.');
+      fullEl?.focus?.();
+      return;
+    }
+    if (rawNickname !== null && rawNickname !== '' && (rawNickname.length < 2 || rawNickname.length > 32)) {
+      showErr('Nickname must be between 2 and 32 characters (or leave blank).');
+      nickEl?.focus?.();
+      return;
+    }
     if (feedback.length < 10) {
       showErr('Please write at least 10 characters of feedback.');
       el('testimonial-feedback-input')?.focus?.();
       return;
+    }
+
+    const payload = { rating, bestFeature, feedback };
+    if (reviewNameMode) payload.reviewNameMode = reviewNameMode;
+    if (rawNickname !== null && (rawNickname !== String(state.user?.nickname || '') || nickEl?.dataset?.userDirty)) {
+      payload.nickname = rawNickname || null;
+    }
+    if (rawFullName && rawFullName !== String(state.user?.displayName || '')) {
+      payload.displayName = rawFullName;
     }
 
     showErr('');
@@ -2382,7 +2485,7 @@
         method: isEditing ? 'PATCH' : 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating, bestFeature, feedback }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -2392,6 +2495,13 @@
         }
         return;
       }
+      if (data.user && state.user) {
+        state.user = { ...state.user, ...data.user };
+        saveAuthHint(state.user);
+        syncLockAndTopbarUI();
+      }
+      if (nickEl?.dataset) delete nickEl.dataset.userDirty;
+      if (fullEl?.dataset) delete fullEl.dataset.userDirty;
       state.testimonialEditing = false;
       if (el('testimonial-feedback-input')) el('testimonial-feedback-input').value = '';
       if (el('testimonial-feature-select')) el('testimonial-feature-select').value = '';
@@ -3046,8 +3156,10 @@
     const filtered = q
       ? users.filter(u =>
         String(u.displayName || '').toLowerCase().includes(q) ||
+        String(u.nickname || '').toLowerCase().includes(q) ||
         String(u.email || '').toLowerCase().includes(q) ||
-        String(u.inviteCode || '').toLowerCase().includes(q)
+        String(u.inviteCode || '').toLowerCase().includes(q) ||
+        formatAgentTypeLabel(u.agentType).toLowerCase().includes(q)
       )
       : users;
 
@@ -3077,7 +3189,12 @@
               </div>
             </div>
           </td>
-          <td><span class="admin-status-pill" data-status="${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
+          <td>
+            <div class="admin-user-role-stack">
+              <span class="admin-status-pill" data-status="${escapeHtml(u.role)}">${escapeHtml(u.role)}</span>
+              ${renderAgentTypeBadge(u.agentType)}
+            </div>
+          </td>
           <td><span class="admin-status-pill" data-status="${escapeHtml(u.status)}">${escapeHtml(u.status)}</span>${timeoutBadgeHtml}</td>
           <td class="admin-code-cell">${escapeHtml(u.inviteCode || (isTargetAdmin ? 'Admin Bootstrap' : '-'))}</td>
           <td>${Number(u.events30d || 0).toLocaleString()}</td>
@@ -3369,6 +3486,9 @@
     if (el('admin-manage-role')) {
       el('admin-manage-role').value = targetUser.role === 'admin' ? 'admin' : 'agent';
       el('admin-manage-role').disabled = targetUser.id === state.user?.id;
+    }
+    if (el('admin-manage-agent-type')) {
+      el('admin-manage-agent-type').value = targetUser.agentType || '';
     }
     if (el('admin-manage-new-password')) {
       el('admin-manage-new-password').value = '';
@@ -3899,10 +4019,25 @@
       topNotations: [],
     };
 
+    const isViewingOther = Boolean(
+      (state.profileViewingUserId && state.profileViewingUserId !== state.user?.id) ||
+      (stats && stats.isOwnProfile === false)
+    );
     const displayName = getPublicDisplayName(profile);
+
+    const viewingBanner = el('profile-viewing-banner');
+    if (viewingBanner) {
+      viewingBanner.hidden = !isViewingOther;
+    }
+    if (el('profile-viewing-label') && isViewingOther) {
+      el('profile-viewing-label').textContent = `Viewing ${displayName}'s public profile and workspace statistics`;
+    }
+
     const heroAvatarEl = el('profile-hero-avatar');
     if (heroAvatarEl) {
       applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, isSyntheticEmail(profile.email) ? '' : profile.email));
+      heroAvatarEl.disabled = isViewingOther;
+      heroAvatarEl.title = isViewingOther ? displayName : 'Customize Avatar';
     }
     if (el('profile-hero-name')) el('profile-hero-name').textContent = displayName;
     const roleEl = el('profile-hero-role');
@@ -3911,6 +4046,27 @@
       roleEl.textContent = isAdminRole ? 'Admin' : 'Agent';
       roleEl.classList?.toggle?.('is-admin', isAdminRole);
     }
+    const agentTypeEl = el('profile-hero-agent-type');
+    if (agentTypeEl) {
+      const aType = String(profile.agentType || '').trim().toLowerCase();
+      const aLabel = formatAgentTypeLabel(aType);
+      if (aLabel) {
+        agentTypeEl.textContent = aLabel;
+        if (agentTypeEl.dataset) agentTypeEl.dataset.agentType = aType;
+        agentTypeEl.setAttribute?.('data-agent-type', aType);
+        agentTypeEl.hidden = false;
+      } else {
+        agentTypeEl.textContent = '';
+        agentTypeEl.hidden = true;
+      }
+    }
+
+    const changeAvatarBtn = el('profile-change-avatar-btn');
+    if (changeAvatarBtn) changeAvatarBtn.hidden = isViewingOther;
+    const nickForm = el('profile-nickname-form');
+    if (nickForm) nickForm.hidden = isViewingOther;
+    const goalLabel = el('profile-daily-goal-input')?.closest?.('.profile-goal-label');
+    if (goalLabel) goalLabel.hidden = isViewingOther;
 
     if (el('profile-playstyle-title')) {
       el('profile-playstyle-title').textContent = stats?.playstyle?.title || (state.profileLoading ? 'Calculating...' : 'Fresh Starter');
@@ -4097,12 +4253,91 @@
     }
   }
 
-  async function loadProfileStats({ silent = false } = {}) {
+  function renderTeamDirectory() {
+    const listEl = el('profile-team-list');
+    if (!listEl) return;
+    const members = Array.isArray(state.teamDirectory) ? state.teamDirectory : [];
+    if (state.teamDirectoryLoading && !members.length) {
+      listEl.innerHTML = '<span class="profile-team-bar-sub">Loading teammates...</span>';
+      return;
+    }
+    const q = String(state.teamDirectorySearch || '').trim().toLowerCase();
+    const filtered = q
+      ? members.filter(m =>
+        String(m.publicName || '').toLowerCase().includes(q) ||
+        String(m.nickname || '').toLowerCase().includes(q) ||
+        formatAgentTypeLabel(m.agentType).toLowerCase().includes(q)
+      )
+      : members;
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<span class="profile-team-bar-sub">No matching teammates found.</span>';
+      return;
+    }
+
+    const activeId = state.profileViewingUserId || state.user?.id || '';
+    listEl.innerHTML = filtered.map(m => {
+      const name = String(m.publicName || 'Workspace Member').trim() || 'Workspace Member';
+      const isActive = m.id === activeId;
+      const avatar = renderAvatarMarkup(m.avatarKey, getInitials(name, ''), 'profile-team-chip-avatar');
+      const badge = renderAgentTypeBadge(m.agentType);
+      return `
+        <button class="profile-team-chip${isActive ? ' is-active' : ''}" type="button" role="listitem" data-team-profile-id="${escapeHtml(m.id)}">
+          ${avatar}
+          <span>${escapeHtml(name)}${m.isSelf ? ' (You)' : ''}</span>
+          ${badge}
+        </button>`;
+    }).join('');
+  }
+
+  async function loadTeamDirectory({ silent = false } = {}) {
+    if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return [];
+    state.teamDirectoryLoading = true;
+    if (!silent) renderTeamDirectory();
+    try {
+      const res = await globalThis.fetch('/api/auth?view=team-directory', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.members)) {
+        state.teamDirectory = data.members;
+        state.teamDirectoryLoaded = true;
+      }
+      return state.teamDirectory;
+    } catch {
+      return state.teamDirectory;
+    } finally {
+      state.teamDirectoryLoading = false;
+      renderTeamDirectory();
+    }
+  }
+
+  function openTeammateProfile(userId) {
+    if (!isAuthenticated()) return;
+    const targetId = userId && userId !== state.user?.id ? String(userId) : null;
+    state.profileViewingUserId = targetId;
+    globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+    loadProfileStats({ userId: targetId });
+  }
+
+  async function loadProfileStats({ silent = false, userId } = {}) {
     if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return null;
+    if (userId !== undefined) {
+      state.profileViewingUserId = userId && userId !== state.user?.id ? String(userId) : null;
+    }
+    const targetId = state.profileViewingUserId;
     state.profileLoading = true;
     if (!silent) renderProfileView();
+    if (!state.teamDirectoryLoaded && !state.teamDirectoryLoading) {
+      loadTeamDirectory({ silent: true });
+    }
     try {
-      const res = await globalThis.fetch('/api/auth?view=profile-stats', {
+      const url = targetId
+        ? `/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`
+        : '/api/auth?view=profile-stats';
+      const res = await globalThis.fetch(url, {
         method: 'GET',
         cache: 'no-store',
         credentials: 'same-origin',
@@ -4117,6 +4352,7 @@
     } finally {
       state.profileLoading = false;
       renderProfileView();
+      renderTeamDirectory();
     }
   }
 
@@ -4160,6 +4396,7 @@
 
       state.user = { ...state.user, ...data.user };
       saveAuthHint(state.user);
+      syncLockAndTopbarUI();
       if (state.profileStats?.profile) {
         state.profileStats.profile = {
           ...state.profileStats.profile,
@@ -4208,9 +4445,34 @@
     el('topbar-account-btn')?.addEventListener('click', toggleAccountPopover);
     el('topbar-profile-btn')?.addEventListener('click', () => {
       closeAccountPopover();
+      state.profileViewingUserId = null;
       globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'profile');
+      loadProfileStats({ userId: null });
+    });
+    el('profile-back-own-btn')?.addEventListener('click', () => {
+      openTeammateProfile(null);
+    });
+    el('profile-team-search')?.addEventListener('input', e => {
+      state.teamDirectorySearch = String(e?.target?.value || '');
+      renderTeamDirectory();
+    });
+    el('profile-team-list')?.addEventListener('click', e => {
+      const chip = e.target?.closest?.('[data-team-profile-id]');
+      const targetId = chip?.dataset?.teamProfileId || chip?.getAttribute?.('data-team-profile-id') || '';
+      if (!targetId) return;
+      openTeammateProfile(targetId);
+    });
+    el('testimonial-name-mode')?.addEventListener('change', updateTestimonialNamePreview);
+    el('testimonial-nickname-input')?.addEventListener('input', e => {
+      if (e?.target?.dataset) e.target.dataset.userDirty = '1';
+      updateTestimonialNamePreview();
+    });
+    el('testimonial-fullname-input')?.addEventListener('input', e => {
+      if (e?.target?.dataset) e.target.dataset.userDirty = '1';
+      updateTestimonialNamePreview();
     });
     el('profile-hero-avatar')?.addEventListener('click', () => {
+      if (state.profileViewingUserId && state.profileViewingUserId !== state.user?.id) return;
       openAvatarPickerModal(el('profile-hero-avatar'));
     });
     el('profile-change-avatar-btn')?.addEventListener('click', () => {
@@ -4369,6 +4631,7 @@
       if (!managedAdminUserId) return;
       const displayName = String(el('admin-manage-name')?.value || '').trim();
       const role = String(el('admin-manage-role')?.value || 'agent');
+      const agentType = el('admin-manage-agent-type') ? String(el('admin-manage-agent-type').value || '').trim() : undefined;
       const saveBtn = el('admin-manage-save-profile-btn');
       if (displayName.length < 2 || displayName.length > 60) {
         setAdminManageAlert('Display name must be between 2 and 60 characters.', 'error');
@@ -4387,6 +4650,7 @@
             displayName,
             role,
             avatarKey: managedAdminAvatarKey,
+            ...(agentType !== undefined ? { agentType: agentType || null } : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));

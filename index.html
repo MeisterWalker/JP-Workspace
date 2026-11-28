@@ -6177,6 +6177,14 @@
          VIEW 7B: My Profile & Stats (#profileview - Signed-In Users)
          ==================================================================== -->
     <section id="profileview" class="workspace-panel profile-panel" aria-labelledby="profile-view-title" hidden>
+      <div id="profile-viewing-banner" class="profile-viewing-banner" hidden>
+        <div class="profile-viewing-copy">
+          <span class="profile-viewing-dot" aria-hidden="true"></span>
+          <span id="profile-viewing-label">Viewing teammate profile</span>
+        </div>
+        <button id="profile-back-own-btn" class="btn btn-sm btn-primary" type="button">Back to My Profile</button>
+      </div>
+
       <div class="profile-hero">
         <div class="profile-hero-left">
           <button id="profile-hero-avatar" class="profile-hero-avatar" type="button" aria-label="Customize your profile avatar" title="Customize Avatar">JP</button>
@@ -6184,6 +6192,7 @@
             <div class="profile-hero-name-row">
               <h1 id="profile-view-title"><span id="profile-hero-name">Workspace User</span></h1>
               <span id="profile-hero-role" class="admin-role-pill">Agent</span>
+              <span id="profile-hero-agent-type" class="agent-type-pill" hidden></span>
             </div>
             <div class="profile-playstyle-wrap">
               <span id="profile-playstyle-title" class="profile-playstyle-pill">Fresh Starter</span>
@@ -6221,6 +6230,17 @@
           <button class="profile-window-btn active" type="button" role="tab" aria-selected="true" data-profile-window="all">All-Time</button>
         </div>
       </div>
+
+      <section id="profile-team-directory" class="profile-team-bar" aria-label="Browse team profiles">
+        <div class="profile-team-bar-head">
+          <div>
+            <h2 class="profile-team-bar-title">Team Profiles</h2>
+            <p class="profile-team-bar-sub">Click any teammate to view their public profile and workspace statistics.</p>
+          </div>
+          <input id="profile-team-search" class="config-select profile-team-search" type="search" placeholder="Find teammate..." aria-label="Search teammates">
+        </div>
+        <div id="profile-team-list" class="profile-team-list" role="list"></div>
+      </section>
 
       <div class="profile-grid">
         <article class="admin-card profile-card profile-shift-card">
@@ -6748,6 +6768,30 @@
                 <option value="Overall Workspace">Overall Workspace</option>
               </select>
             </label>
+          </div>
+
+          <div class="testimonial-identity-box">
+            <div class="testimonial-identity-head">
+              <span class="testimonials-label">Name Shown on Your Review</span>
+              <span id="testimonial-name-preview" class="testimonial-name-preview">Posting as: Workspace Member</span>
+            </div>
+            <div class="testimonial-identity-grid">
+              <label class="testimonials-field" for="testimonial-name-mode">
+                <span class="testimonials-sub-label">Display Preference</span>
+                <select id="testimonial-name-mode" class="config-select">
+                  <option value="nickname">Show Nickname</option>
+                  <option value="full_name">Show Full Name</option>
+                </select>
+              </label>
+              <label class="testimonials-field" for="testimonial-nickname-input">
+                <span class="testimonials-sub-label">Public Nickname (optional)</span>
+                <input id="testimonial-nickname-input" class="config-select" type="text" maxlength="32" placeholder="Set your nickname (2-32 chars)" autocomplete="off">
+              </label>
+              <label class="testimonials-field" for="testimonial-fullname-input">
+                <span class="testimonials-sub-label">Full Name</span>
+                <input id="testimonial-fullname-input" class="config-select" type="text" maxlength="80" placeholder="Your full name" autocomplete="name">
+              </label>
+            </div>
           </div>
 
           <label class="testimonials-field" for="testimonial-feedback-input">
@@ -7315,6 +7359,15 @@
               <option value="admin">Admin</option>
             </select>
           </label>
+        </div>
+        <div class="updates-inline-field">
+          <span>Agent Desk Category</span>
+          <select id="admin-manage-agent-type" class="config-select">
+            <option value="">Unassigned</option>
+            <option value="chat">Chat Agent</option>
+            <option value="phone">Phone Agent</option>
+            <option value="both">Chat &amp; Phone Agent</option>
+          </select>
         </div>
         <div class="updates-inline-field">
           <span>Profile Avatar</span>

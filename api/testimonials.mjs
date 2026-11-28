@@ -2,8 +2,12 @@ import {
   checkSameOrigin,
   getSessionContext,
   getSupabaseConfig,
+  normalizeAgentType,
+  normalizeReviewNameMode,
+  parseNicknameInput,
   readJsonBody,
   resolveProfileAvatarKey,
+  resolveTestimonialAuthorName,
   sendJson,
   supabaseRequest,
 } from './_supabase.mjs';
@@ -23,17 +27,116 @@ export const ALLOWED_TESTIMONIAL_FEATURES = new Set([
 
 function mapTestimonialRow(row, profileById, currentUserId = null) {
   const profile = profileById.get(row.user_id) || null;
-  const nick = String(profile?.workspace_prefs?.nickname || profile?.nickname || '').trim();
-  const authorName = nick || String(profile?.display_name || 'Workspace Member').trim() || 'Workspace Member';
+  const authorName = resolveTestimonialAuthorName(profile);
+  const rawPrefs = profile?.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
+    ? profile.workspace_prefs
+    : {};
   return {
     id: row.id,
+    authorId: row.user_id || null,
     rating: Number(row.rating || 5),
     bestFeature: String(row.best_feature || ''),
     feedback: String(row.feedback || ''),
     authorName,
     authorAvatarKey: resolveProfileAvatarKey(profile),
+    authorAgentType: normalizeAgentType(rawPrefs.agentType || profile?.agentType),
+    reviewNameMode: normalizeReviewNameMode(rawPrefs.reviewNameMode || profile?.reviewNameMode),
     isOwn: Boolean(currentUserId && row.user_id === currentUserId),
     createdAt: row.created_at || null,
+  };
+}
+
+async function applyReviewIdentityUpdates(config, session, body, fetchImpl) {
+  const hasMode = Object.prototype.hasOwnProperty.call(body || {}, 'reviewNameMode');
+  const hasDisplayName = Object.prototype.hasOwnProperty.call(body || {}, 'displayName');
+  const hasNickname = Object.prototype.hasOwnProperty.call(body || {}, 'nickname');
+
+  const fallbackProfile = {
+    display_name: session.user.displayName || session.user.email,
+    nickname: session.user.nickname || null,
+    agentType: session.user.agentType || null,
+    reviewNameMode: session.user.reviewNameMode || 'nickname',
+    avatar_key: session.user.avatarKey || null,
+    workspace_prefs: session.user.workspacePrefs || {},
+  };
+
+  if (!hasMode && !hasDisplayName && !hasNickname) {
+    return { ok: true, profile: fallbackProfile, updatedUser: null };
+  }
+
+  const patch = {};
+  if (hasDisplayName) {
+    const cleanName = String(body.displayName || '').replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return { ok: false, status: 400, error: 'Full name must be between 2 and 80 characters.' };
+    }
+    patch.display_name = cleanName;
+  }
+
+  let parsedNick = null;
+  if (hasNickname) {
+    parsedNick = parseNicknameInput(body.nickname);
+    if (!parsedNick.valid) {
+      return { ok: false, status: 400, error: 'Nickname must be between 2 and 32 characters (or leave blank to clear).' };
+    }
+  }
+
+  const nextMode = hasMode ? normalizeReviewNameMode(body.reviewNameMode) : null;
+  if (hasMode || hasNickname) {
+    const rawPrefRes = await supabaseRequest(
+      config,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
+      { method: 'GET', keyType: 'secret' },
+      fetchImpl
+    );
+    const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+    const basePrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
+      ? { ...rawRow.workspace_prefs }
+      : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? { ...session.user.workspacePrefs } : {});
+    if (hasNickname) {
+      if (parsedNick.value) {
+        basePrefs.nickname = parsedNick.value;
+      } else {
+        delete basePrefs.nickname;
+      }
+    }
+    if (hasMode) {
+      basePrefs.reviewNameMode = nextMode;
+    }
+    patch.workspace_prefs = basePrefs;
+  }
+
+  const patchRes = await supabaseRequest(
+    config,
+    `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=id,display_name,avatar_key,workspace_prefs`,
+    {
+      method: 'PATCH',
+      keyType: 'secret',
+      headers: { Prefer: 'return=representation' },
+      body: patch,
+    },
+    fetchImpl
+  );
+  if (!patchRes.ok) {
+    return { ok: false, status: 503, error: 'Could not update your review display name right now.' };
+  }
+  const updatedRow = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
+  const mergedRow = updatedRow || {
+    ...fallbackProfile,
+    display_name: patch.display_name || fallbackProfile.display_name,
+    workspace_prefs: patch.workspace_prefs || fallbackProfile.workspace_prefs,
+  };
+  const nextPrefs = mergedRow.workspace_prefs && typeof mergedRow.workspace_prefs === 'object' ? mergedRow.workspace_prefs : {};
+  const nextNick = nextPrefs.nickname || null;
+  return {
+    ok: true,
+    profile: mergedRow,
+    updatedUser: {
+      displayName: mergedRow.display_name || session.user.displayName,
+      nickname: nextNick,
+      publicName: nextNick || mergedRow.display_name || session.user.displayName,
+      reviewNameMode: normalizeReviewNameMode(nextPrefs.reviewNameMode),
+    },
   };
 }
 
@@ -171,6 +274,11 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
           return sendJson(res, 409, { error: 'You have already submitted your one-time review.' });
         }
 
+        const identityResult = await applyReviewIdentityUpdates(config, session, body, fetchImpl);
+        if (!identityResult.ok) {
+          return sendJson(res, identityResult.status || 400, { error: identityResult.error });
+        }
+
         const insertRes = await supabaseRequest(
           config,
           '/rest/v1/testimonials',
@@ -197,12 +305,13 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
 
         const inserted = Array.isArray(insertRes.data) ? insertRes.data[0] : insertRes.data;
         const profileById = new Map([
-          [session.user.id, { display_name: session.user.displayName || session.user.email, nickname: session.user.nickname || null, avatar_key: session.user.avatarKey || null }],
+          [session.user.id, identityResult.profile],
         ]);
         const testimonial = mapTestimonialRow(inserted, profileById, session.user.id);
         return sendJson(res, 201, {
           testimonial,
           hasSubmitted: true,
+          ...(identityResult.updatedUser ? { user: identityResult.updatedUser } : {}),
         });
       } catch {
         return sendJson(res, 503, { error: 'Could not save your review right now.' });
@@ -247,6 +356,11 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
       }
 
       try {
+        const identityResult = await applyReviewIdentityUpdates(config, session, body, fetchImpl);
+        if (!identityResult.ok) {
+          return sendJson(res, identityResult.status || 400, { error: identityResult.error });
+        }
+
         const patchRes = await supabaseRequest(
           config,
           `/rest/v1/testimonials?user_id=eq.${encodeURIComponent(session.user.id)}&select=id,user_id,rating,best_feature,feedback,created_at`,
@@ -273,12 +387,13 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
         }
 
         const profileById = new Map([
-          [session.user.id, { display_name: session.user.displayName || session.user.email, nickname: session.user.nickname || null, avatar_key: session.user.avatarKey || null }],
+          [session.user.id, identityResult.profile],
         ]);
         const testimonial = mapTestimonialRow(updated, profileById, session.user.id);
         return sendJson(res, 200, {
           testimonial,
           hasSubmitted: true,
+          ...(identityResult.updatedUser ? { user: identityResult.updatedUser } : {}),
         });
       } catch {
         return sendJson(res, 503, { error: 'Could not update your review right now.' });

@@ -4221,3 +4221,277 @@ test('POST /api/auth supports nickname-only registration, duplicate check, and n
   assert.equal(loginBody.user.publicName, 'AlexM');
   assert.equal(lastAuthTokenEmail, expectedEmail);
 });
+
+test('Admin can categorize users as Chat Agent or Phone Agent and highlight it on profiles', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const { sanitizeProfile } = await import('../api/_supabase.mjs');
+
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  let agentRow = {
+    id: agentId,
+    email: 'agent@example.com',
+    display_name: 'Jordan Agent',
+    role: 'agent',
+    status: 'active',
+    avatar_key: 'fox',
+    workspace_prefs: { nickname: 'Jordy' },
+    created_at: '2026-11-20T00:00:00.000Z',
+  };
+
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'admin-1', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.admin-1')) {
+        return makeResponse(200, [{
+          id: 'admin-1',
+          email: 'admin@example.com',
+          display_name: 'JP Admin',
+          role: 'admin',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && method === 'GET') {
+        return makeResponse(200, [agentRow]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${agentId}`) && method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        agentRow = {
+          ...agentRow,
+          ...(body.display_name ? { display_name: body.display_name } : {}),
+          ...(body.role ? { role: body.role } : {}),
+          ...(body.workspace_prefs ? { workspace_prefs: body.workspace_prefs } : {}),
+        };
+        return makeResponse(200, [agentRow]);
+      }
+      if (target.includes(`/auth/v1/admin/users/${agentId}`)) {
+        return makeResponse(200, { id: agentId });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Categorize as Chat Agent
+  const chatRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-edit-user', userId: agentId, displayName: 'Jordan Agent', role: 'agent', agentType: 'chat' },
+  }), chatRes);
+
+  assert.equal(chatRes.statusCode, 200);
+  assert.equal(chatRes.json().user.agentType, 'chat');
+  assert.equal(agentRow.workspace_prefs.agentType, 'chat');
+  assert.equal(agentRow.workspace_prefs.nickname, 'Jordy');
+
+  // Switch to Phone Agent
+  const phoneRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-admin' },
+    body: { action: 'admin-edit-user', userId: agentId, displayName: 'Jordan Agent', role: 'agent', agentType: 'phone' },
+  }), phoneRes);
+
+  assert.equal(phoneRes.statusCode, 200);
+  assert.equal(phoneRes.json().user.agentType, 'phone');
+  assert.equal(sanitizeProfile(agentRow).agentType, 'phone');
+
+  // Verify HTML controls exist
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="admin-manage-agent-type"/);
+  assert.match(html, /id="profile-hero-agent-type"/);
+});
+
+test('Testimonials allow toggling Nickname vs Full Name and inline Full Name/Nickname edits', async () => {
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+
+  let userProfile = {
+    id: 'agent-rev-1',
+    email: 'rev@example.com',
+    display_name: 'Sam Rivera',
+    role: 'agent',
+    status: 'active',
+    avatar_key: 'owl',
+    workspace_prefs: { agentType: 'chat' },
+  };
+  let savedRow = {
+    id: 42,
+    user_id: 'agent-rev-1',
+    rating: 5,
+    best_feature: 'Five9 Chat Formatter',
+    feedback: 'Super clean workflow for daily Five9 chats.',
+    created_at: '2026-11-27T10:00:00.000Z',
+  };
+
+  const handler = createTestimonialsHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: 'agent-rev-1', email: 'rev@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-rev-1') && method === 'GET') {
+        return makeResponse(200, [userProfile]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-rev-1') && method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        userProfile = {
+          ...userProfile,
+          ...(body.display_name ? { display_name: body.display_name } : {}),
+          ...(body.workspace_prefs ? { workspace_prefs: body.workspace_prefs } : {}),
+        };
+        return makeResponse(200, [userProfile]);
+      }
+      if (target.includes('/rest/v1/testimonials?user_id=eq.agent-rev-1') && method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        savedRow = { ...savedRow, ...body };
+        return makeResponse(200, [savedRow]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1. User sets a nickname for the first time & chooses nickname mode
+  const nickRes = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      rating: 5,
+      bestFeature: 'Five9 Chat Formatter',
+      feedback: 'Updated review with my new nickname!',
+      reviewNameMode: 'nickname',
+      nickname: 'SammyR',
+    },
+  }), nickRes);
+
+  assert.equal(nickRes.statusCode, 200);
+  assert.equal(nickRes.json().testimonial.authorName, 'SammyR');
+  assert.equal(nickRes.json().testimonial.authorAgentType, 'chat');
+  assert.equal(nickRes.json().user.nickname, 'SammyR');
+
+  // 2. User edits their full name and switches to Show Full Name on review
+  const fullRes = makeMockRes();
+  await handler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      rating: 5,
+      bestFeature: 'Five9 Chat Formatter',
+      feedback: 'Now showing my updated full name on my review.',
+      reviewNameMode: 'full_name',
+      displayName: 'Samuel Rivera',
+    },
+  }), fullRes);
+
+  assert.equal(fullRes.statusCode, 200);
+  assert.equal(fullRes.json().testimonial.authorName, 'Samuel Rivera');
+  assert.equal(fullRes.json().testimonial.reviewNameMode, 'full_name');
+  assert.equal(fullRes.json().user.displayName, 'Samuel Rivera');
+});
+
+test('Signed-in users can browse team directory and view another teammate profile stats without leaking email', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+
+  const selfId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const teammateId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: selfId, email: 'self@example.com' });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${selfId}`)) {
+        return makeResponse(200, [{
+          id: selfId,
+          email: 'self@example.com',
+          display_name: 'Self Agent',
+          role: 'agent',
+          status: 'active',
+          workspace_prefs: { nickname: 'Selfie', agentType: 'chat' },
+          created_at: '2026-11-10T00:00:00.000Z',
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${teammateId}`)) {
+        return makeResponse(200, [{
+          id: teammateId,
+          email: 'private.teammate@example.com',
+          display_name: 'Taylor Phone',
+          role: 'agent',
+          status: 'active',
+          avatar_key: 'cat',
+          workspace_prefs: { nickname: 'TayP', agentType: 'phone' },
+          created_at: '2026-11-05T00:00:00.000Z',
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?status=eq.active')) {
+        return makeResponse(200, [
+          {
+            id: selfId,
+            display_name: 'Self Agent',
+            role: 'agent',
+            status: 'active',
+            workspace_prefs: { nickname: 'Selfie', agentType: 'chat' },
+            created_at: '2026-11-10T00:00:00.000Z',
+          },
+          {
+            id: teammateId,
+            display_name: 'Taylor Phone',
+            role: 'agent',
+            status: 'active',
+            avatar_key: 'cat',
+            workspace_prefs: { nickname: 'TayP', agentType: 'phone' },
+            created_at: '2026-11-05T00:00:00.000Z',
+          },
+        ]);
+      }
+      if (target.includes(`/rest/v1/tool_usage_events?user_id=eq.${teammateId}`)) {
+        return makeResponse(200, [
+          { event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'pay-in-full', created_at: '2026-11-27T12:00:00.000Z' },
+          { event_type: 'tool_use', desk: 'phone', tool_key: 'payroll-deposits', note_id: null, created_at: '2026-11-27T11:00:00.000Z' },
+        ]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1. Team directory returns active members without email
+  const dirRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/auth?view=team-directory',
+    headers: { cookie: 'jpw_at=valid-self' },
+  }), dirRes);
+
+  assert.equal(dirRes.statusCode, 200);
+  const dirBody = dirRes.json();
+  assert.equal(dirBody.members.length, 2);
+  assert.equal(dirBody.members[1].publicName, 'TayP');
+  assert.equal(dirBody.members[1].agentType, 'phone');
+  assert.equal(dirBody.members[1].email, undefined);
+
+  // 2. Teammate profile stats returns Phone Agent badge + stats, hides private email
+  const statsRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: `/api/auth?view=profile-stats&userId=${teammateId}`,
+    headers: { cookie: 'jpw_at=valid-self' },
+  }), statsRes);
+
+  assert.equal(statsRes.statusCode, 200);
+  const statsBody = statsRes.json();
+  assert.equal(statsBody.isOwnProfile, false);
+  assert.equal(statsBody.profile.publicName, 'TayP');
+  assert.equal(statsBody.profile.agentType, 'phone');
+  assert.equal(statsBody.profile.email, '');
+  assert.equal(statsBody.summary.totalAllTimeUses, 2);
+  assert.equal(statsBody.summary.totalNoteCopies, 1);
+});

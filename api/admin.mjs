@@ -10,7 +10,10 @@ import {
   getRawSecurityState,
   getSessionContext,
   isAvatarConstraintError,
+  normalizeAgentType,
   normalizeAvatarKey,
+  normalizeNickname,
+  parseAgentTypeInput,
   parseAvatarKeyInput,
   readJsonBody,
   resolveProfileAvatarKey,
@@ -252,6 +255,8 @@ export function buildAdminDashboardPayload({
         id: p.id,
         email: p.email,
         displayName: p.display_name,
+        nickname: normalizeNickname(p.workspace_prefs?.nickname),
+        agentType: normalizeAgentType(p.workspace_prefs?.agentType),
         role: p.role,
         status: p.status,
         avatarKey: resolveProfileAvatarKey(p),
@@ -686,6 +691,28 @@ export function createAdminHandler({
           }
           patchPayload.role = nextRole;
         }
+        if (Object.prototype.hasOwnProperty.call(body, 'agentType')) {
+          const parsedType = parseAgentTypeInput(body.agentType);
+          if (!parsedType.valid) {
+            return sendJson(res, 400, { error: 'Agent category must be Chat Agent, Phone Agent, Both, or Unassigned.' });
+          }
+          const rawPrefRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=workspace_prefs&limit=1`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+          const mergedPrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
+            ? { ...rawRow.workspace_prefs }
+            : {};
+          if (parsedType.value) {
+            mergedPrefs.agentType = parsedType.value;
+          } else {
+            delete mergedPrefs.agentType;
+          }
+          patchPayload.workspace_prefs = mergedPrefs;
+        }
 
         let patchRes = await supabaseRequest(
           config,
@@ -706,9 +733,11 @@ export function createAdminHandler({
             fetchImpl
           );
           const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
-          const mergedPrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
-            ? { ...rawRow.workspace_prefs }
-            : {};
+          const mergedPrefs = patchPayload.workspace_prefs
+            ? { ...patchPayload.workspace_prefs }
+            : (rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
+              ? { ...rawRow.workspace_prefs }
+              : {});
           mergedPrefs.avatarKey = patchPayload.avatar_key;
           const fallbackPayload = { ...patchPayload, workspace_prefs: mergedPrefs };
           delete fallbackPayload.avatar_key;
