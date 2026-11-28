@@ -2,6 +2,7 @@ import {
   ACCESS_COOKIE,
   checkSameOrigin,
   clearSessionCookies,
+  deriveSyntheticEmailFromNickname,
   extractClientNetworkInfo,
   generateSessionId,
   getRawSecurityState,
@@ -555,11 +556,38 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
     try {
       if (action === 'login') {
-        const email = normalizeEmail(body.email);
+        const rawIdentifier = String(body.identifier || body.email || body.nickname || '').trim();
         const password = typeof body.password === 'string' ? body.password : '';
 
-        if (!isValidEmail(email) || !password || password.length > 256) {
-          return sendJson(res, 400, { error: 'Enter a valid email address and password.' });
+        if (!rawIdentifier || rawIdentifier.length > 254 || !password || password.length > 256) {
+          return sendJson(res, 400, { error: 'Enter your nickname or email and password.' });
+        }
+
+        let email = '';
+        if (rawIdentifier.includes('@')) {
+          email = normalizeEmail(rawIdentifier);
+          if (!isValidEmail(email)) {
+            return sendJson(res, 400, { error: 'Enter a valid email address and password.' });
+          }
+        } else {
+          if (rawIdentifier.length < 2 || /[%*,()]/.test(rawIdentifier)) {
+            return sendJson(res, 401, { error: 'Invalid nickname/email or password.' });
+          }
+          const derivedEmail = deriveSyntheticEmailFromNickname(rawIdentifier);
+          const lookupQuery = derivedEmail
+            ? `/rest/v1/profiles?select=id,email,workspace_prefs&or=(email.eq.${encodeURIComponent(derivedEmail)},workspace_prefs->>nickname.ilike.${encodeURIComponent(rawIdentifier)})&limit=1`
+            : `/rest/v1/profiles?select=id,email,workspace_prefs&workspace_prefs->>nickname=ilike.${encodeURIComponent(rawIdentifier)}&limit=1`;
+          const lookupRes = await supabaseRequest(
+            config,
+            lookupQuery,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          const matchedRow = lookupRes.ok && Array.isArray(lookupRes.data) ? lookupRes.data[0] : null;
+          email = matchedRow?.email ? normalizeEmail(matchedRow.email) : '';
+          if (!isValidEmail(email)) {
+            return sendJson(res, 401, { error: 'Invalid nickname/email or password.' });
+          }
         }
 
         const tokenRes = await supabaseRequest(config, '/auth/v1/token?grant_type=password', {
@@ -573,7 +601,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           if (/banned|suspended/i.test(msg)) {
             return sendJson(res, 403, { error: 'This account has been suspended. Contact the administrator.' });
           }
-          return sendJson(res, 401, { error: 'Invalid email or password.' });
+          return sendJson(res, 401, { error: 'Invalid nickname/email or password.' });
         }
 
         const userId = tokenRes.data.user.id;
@@ -657,15 +685,33 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
       if (action === 'register') {
         const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ');
-        const email = normalizeEmail(body.email);
+        const rawEmail = String(body.email || '').trim();
+        const parsedNickname = parseNicknameInput(body.nickname);
+        const nickname = parsedNickname.valid ? parsedNickname.value : null;
         const password = typeof body.password === 'string' ? body.password : '';
         const inviteCode = String(body.inviteCode || '').trim().toUpperCase();
 
         if (displayName.length < 2 || displayName.length > 80) {
           return sendJson(res, 400, { error: 'Display name must be between 2 and 80 characters.' });
         }
-        if (!isValidEmail(email)) {
-          return sendJson(res, 400, { error: 'Enter a valid email address.' });
+        if (body.nickname !== undefined && body.nickname !== null && String(body.nickname).trim() !== '' && !parsedNickname.valid) {
+          return sendJson(res, 400, { error: 'Nickname must be between 2 and 32 characters.' });
+        }
+
+        let email = '';
+        if (rawEmail) {
+          email = normalizeEmail(rawEmail);
+          if (!isValidEmail(email)) {
+            return sendJson(res, 400, { error: 'Enter a valid email address.' });
+          }
+        } else {
+          if (!nickname) {
+            return sendJson(res, 400, { error: 'Enter a nickname (2 to 32 characters).' });
+          }
+          email = deriveSyntheticEmailFromNickname(nickname);
+          if (!isValidEmail(email)) {
+            return sendJson(res, 400, { error: 'Nickname must include at least 2 letters or numbers.' });
+          }
         }
         if (password.length < 8 || password.length > 128) {
           return sendJson(res, 400, { error: 'Password must be between 8 and 128 characters.' });
@@ -702,7 +748,23 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           fetchImpl
         );
         if (existingEmailRes.ok && Array.isArray(existingEmailRes.data) && existingEmailRes.data.length > 0) {
-          return sendJson(res, 409, { error: 'An account with this email already exists.' });
+          return sendJson(res, 409, {
+            error: rawEmail
+              ? 'An account with this email already exists.'
+              : 'This nickname is already taken. Please choose another one.',
+          });
+        }
+
+        if (nickname && !/[%*,()]/.test(nickname)) {
+          const existingNickRes = await supabaseRequest(
+            config,
+            `/rest/v1/profiles?workspace_prefs->>nickname=ilike.${encodeURIComponent(nickname)}&select=id&limit=1`,
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          if (existingNickRes.ok && Array.isArray(existingNickRes.data) && existingNickRes.data.length > 0) {
+            return sendJson(res, 409, { error: 'This nickname is already taken. Please choose another one.' });
+          }
         }
 
         const nowIso = new Date().toISOString();
@@ -742,7 +804,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
             password,
             email_confirm: true,
             app_metadata: { role: targetRole },
-            user_metadata: { display_name: displayName },
+            user_metadata: { display_name: displayName, ...(nickname ? { nickname } : {}) },
           },
         }, fetchImpl);
 
@@ -750,12 +812,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           await rollbackClaimedInvite(config, claimedInvite?.id, fetchImpl);
           const msg = String(createUserRes.data?.msg || createUserRes.data?.message || '');
           if (createUserRes.status === 422 || createUserRes.status === 409 || /already|exists|registered/i.test(msg)) {
-            return sendJson(res, 409, { error: 'An account with this email already exists.' });
+            return sendJson(res, 409, {
+              error: rawEmail
+                ? 'An account with this email already exists.'
+                : 'This nickname is already taken. Please choose another one.',
+            });
           }
           return sendJson(res, 400, { error: msg || 'Unable to create account.' });
         }
 
         const createdUserId = createUserRes.data.id;
+        const initialPrefs = nickname ? { nickname } : {};
         const insertProfileRes = await supabaseRequest(config, '/rest/v1/profiles', {
           method: 'POST',
           keyType: 'secret',
@@ -766,6 +833,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
             display_name: displayName,
             role: targetRole,
             status: 'active',
+            workspace_prefs: initialPrefs,
             invite_code_id: claimedInvite ? claimedInvite.id : null,
             last_sign_in_at: nowIso,
           },

@@ -6118,8 +6118,8 @@
             </div>
 
             <div class="auth-field">
-              <label for="auth-login-email">Email Address</label>
-              <input id="auth-login-email" type="email" autocomplete="email" placeholder="agent@example.com" required>
+              <label for="auth-login-email">Nickname or Email</label>
+              <input id="auth-login-email" type="text" autocomplete="username" placeholder="Enter your nickname or email" required>
             </div>
 
             <div class="auth-field">
@@ -6155,8 +6155,9 @@
             </div>
 
             <div class="auth-field">
-              <label for="auth-reg-email">Email Address</label>
-              <input id="auth-reg-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+              <label for="auth-reg-nickname">Nickname <span class="auth-label-note">(This will be shown publicly)</span></label>
+              <input id="auth-reg-nickname" type="text" autocomplete="username" maxlength="32" placeholder="e.g. AlexM" aria-describedby="auth-reg-nickname-hint" required>
+              <span id="auth-reg-nickname-hint" class="auth-field-hint">This will be shown publicly to everyone in the workspace and used to sign in.</span>
             </div>
 
             <div class="auth-field">

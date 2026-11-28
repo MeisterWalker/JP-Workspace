@@ -403,6 +403,24 @@ export function parseNicknameInput(value) {
   return { valid: true, value: cleaned };
 }
 
+export const SYNTHETIC_EMAIL_DOMAIN = 'users.jpworkspace.app';
+
+export function deriveSyntheticEmailFromNickname(nickname) {
+  const clean = normalizeNickname(nickname);
+  if (!clean) return '';
+  const slug = clean
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 40);
+  if (slug.length < 2) return '';
+  return `${slug}@${SYNTHETIC_EMAIL_DOMAIN}`;
+}
+
+export function isSyntheticWorkspaceEmail(email) {
+  return String(email || '').trim().toLowerCase().endsWith(`@${SYNTHETIC_EMAIL_DOMAIN}`);
+}
+
 export function resolveProfileAvatarKey(row) {
   if (!row || typeof row !== 'object') return null;
   const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)

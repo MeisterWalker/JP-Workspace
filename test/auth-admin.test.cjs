@@ -4054,3 +4054,170 @@ test('POST /api/auth update-profile falls back to workspace_prefs.avatarKey when
   assert.match(migSql, /drop constraint if exists profiles_avatar_key_check/i);
   assert.match(migSql, /add constraint profiles_avatar_key_check/i);
 });
+
+test('Registration UI removes email box and uses public nickname field', () => {
+  const htmlPath = path.resolve(__dirname, '..', 'index.html');
+  const html = fs.readFileSync(htmlPath, 'utf8');
+
+  assert.doesNotMatch(html, /id="auth-reg-email"/);
+  assert.match(html, /id="auth-reg-nickname"/);
+  assert.match(html, /Nickname\s*<span class="auth-label-note">\(This will be shown publicly\)<\/span>/);
+  assert.match(html, /<label for="auth-login-email">Nickname or Email<\/label>/);
+});
+
+test('POST /api/auth supports nickname-only registration, duplicate check, and nickname sign-in', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { deriveSyntheticEmailFromNickname, SYNTHETIC_EMAIL_DOMAIN } = await import('../api/_supabase.mjs');
+
+  const expectedEmail = deriveSyntheticEmailFromNickname('AlexM');
+  assert.equal(expectedEmail, `alexm@${SYNTHETIC_EMAIL_DOMAIN}`);
+
+  const profiles = [
+    {
+      id: 'admin-1',
+      email: 'admin@example.com',
+      display_name: 'JP Admin',
+      role: 'admin',
+      status: 'active',
+      workspace_prefs: {},
+    },
+  ];
+  let inviteRedeemed = false;
+  let lastAuthTokenEmail = null;
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+
+      if (target.includes('/rest/v1/profiles?role=eq.admin')) {
+        return makeResponse(200, [{ id: 'admin-1' }]);
+      }
+      if (target.includes('/rest/v1/profiles?email=eq.')) {
+        const match = profiles.find(p => target.includes(`email=eq.${encodeURIComponent(p.email)}`));
+        return makeResponse(200, match ? [{ id: match.id }] : []);
+      }
+      if (target.includes('/rest/v1/profiles?workspace_prefs->>nickname=ilike.')) {
+        const match = profiles.find(p =>
+          p.workspace_prefs?.nickname
+          && target.toLowerCase().includes(encodeURIComponent(p.workspace_prefs.nickname).toLowerCase())
+        );
+        return makeResponse(200, match ? [{ id: match.id }] : []);
+      }
+      if (target.includes('/rest/v1/profiles?') && target.includes('or=')) {
+        const match = profiles.find(p =>
+          p.email === expectedEmail
+          || String(p.workspace_prefs?.nickname || '').toLowerCase() === 'alexm'
+        );
+        return makeResponse(200, match ? [{ email: match.email }] : []);
+      }
+      if (target.includes('/rest/v1/invite_codes?code=eq.') && method === 'PATCH') {
+        if (inviteRedeemed) return makeResponse(200, []);
+        inviteRedeemed = true;
+        return makeResponse(200, [{ id: 91, code: 'JPW-NICK-TEST-2345', status: 'used' }]);
+      }
+      if (target.includes('/rest/v1/invite_codes?id=eq.91') && method === 'PATCH') {
+        return makeResponse(200, [{ id: 91, status: 'used' }]);
+      }
+      if (target.endsWith('/auth/v1/admin/users') && method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        return makeResponse(200, { id: 'agent-nick-1', email: body.email });
+      }
+      if (target.endsWith('/rest/v1/profiles') && method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        const created = {
+          ...body,
+          created_at: '2026-11-27T12:00:00.000Z',
+        };
+        profiles.push(created);
+        return makeResponse(201, [created]);
+      }
+      if (target.includes('/rest/v1/invite_codes?id=eq.inv-1') && method === 'PATCH') {
+        inviteRedeemed = true;
+        return makeResponse(200, [{ id: 'inv-1', status: 'used' }]);
+      }
+      if (target.includes('/auth/v1/token?grant_type=password') && method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        lastAuthTokenEmail = body.email;
+        return makeResponse(200, {
+          access_token: 'tok-nick-1',
+          refresh_token: 'ref-nick-1',
+          expires_in: 3600,
+          user: { id: 'agent-nick-1', email: body.email },
+        });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-nick-1') && method === 'GET') {
+        const found = profiles.find(p => p.id === 'agent-nick-1');
+        return makeResponse(200, found ? [found] : []);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.agent-nick-1') && method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        const idx = profiles.findIndex(p => p.id === 'agent-nick-1');
+        if (idx >= 0) {
+          profiles[idx] = { ...profiles[idx], ...body };
+          return makeResponse(200, [profiles[idx]]);
+        }
+        return makeResponse(200, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1. Register with nickname and no email
+  const regRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: {
+      action: 'register',
+      inviteCode: 'JPW-NICK-TEST-2345',
+      displayName: 'Alex Morgan',
+      nickname: 'AlexM',
+      password: 'Password123!',
+    },
+  }), regRes);
+
+  assert.equal(regRes.statusCode, 201);
+  const regBody = regRes.json();
+  assert.equal(regBody.authenticated, true);
+  assert.equal(regBody.user.nickname, 'AlexM');
+  assert.equal(regBody.user.publicName, 'AlexM');
+  assert.equal(regBody.user.email, expectedEmail);
+  assert.equal(lastAuthTokenEmail, expectedEmail);
+
+  // 2. Duplicate nickname is rejected with 409
+  const dupRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: {
+      action: 'register',
+      inviteCode: 'JPW-NICK-TEST-6789',
+      displayName: 'Another Alex',
+      nickname: 'AlexM',
+      password: 'Password123!',
+    },
+  }), dupRes);
+  assert.equal(dupRes.statusCode, 409);
+
+  // 3. Sign in using nickname as identifier
+  lastAuthTokenEmail = null;
+  const loginRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: {
+      action: 'login',
+      identifier: 'AlexM',
+      password: 'Password123!',
+    },
+  }), loginRes);
+
+  assert.equal(loginRes.statusCode, 200);
+  const loginBody = loginRes.json();
+  assert.equal(loginBody.authenticated, true);
+  assert.equal(loginBody.user.nickname, 'AlexM');
+  assert.equal(loginBody.user.publicName, 'AlexM');
+  assert.equal(lastAuthTokenEmail, expectedEmail);
+});

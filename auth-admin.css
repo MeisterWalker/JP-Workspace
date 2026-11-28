@@ -974,6 +974,13 @@
   color: var(--text-primary);
 }
 
+.auth-label-note {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
 .auth-field input {
   width: 100%;
   min-height: 42px;

@@ -237,6 +237,16 @@
     return clean.slice(0, 2).toUpperCase();
   }
 
+  function isSyntheticEmail(email) {
+    return /@users\.jpworkspace\.app$/i.test(String(email || '').trim());
+  }
+
+  function getPublicDisplayName(user) {
+    if (!user || typeof user !== 'object') return 'Workspace User';
+    const raw = user.nickname || user.publicName || user.displayName || (!isSyntheticEmail(user.email) ? user.email : '');
+    return String(raw || 'Workspace User').trim() || 'Workspace User';
+  }
+
   async function copyTextToClipboard(text) {
     if (!text) return false;
     try {
@@ -874,14 +884,18 @@
     }
 
     if (uiAuthed && uiUser) {
-      const initials = getInitials(uiUser.displayName, uiUser.email);
+      const publicName = getPublicDisplayName(uiUser);
+      const initials = getInitials(publicName, isSyntheticEmail(uiUser.email) ? '' : uiUser.email);
       const avatarKey = normalizeAvatarKey(uiUser.avatarKey);
+      const popoverSub = isSyntheticEmail(uiUser.email)
+        ? (uiUser.displayName || (uiUser.nickname ? `@${uiUser.nickname}` : ''))
+        : (uiUser.email || '');
       if (el('topbar-avatar')) applyAvatarToElement(el('topbar-avatar'), avatarKey, initials);
       if (el('account-popover-avatar')) applyAvatarToElement(el('account-popover-avatar'), avatarKey, initials);
-      if (el('topbar-account-name')) el('topbar-account-name').textContent = uiUser.displayName || uiUser.email;
+      if (el('topbar-account-name')) el('topbar-account-name').textContent = publicName;
       if (el('topbar-role-tag')) el('topbar-role-tag').textContent = uiAdmin ? 'Admin' : 'Agent';
-      if (el('account-popover-name')) el('account-popover-name').textContent = uiUser.displayName || 'Workspace User';
-      if (el('account-popover-email')) el('account-popover-email').textContent = uiUser.email || '';
+      if (el('account-popover-name')) el('account-popover-name').textContent = publicName;
+      if (el('account-popover-email')) el('account-popover-email').textContent = popoverSub;
       if (el('account-popover-role')) el('account-popover-role').textContent = uiAdmin ? 'Administrator' : 'Operations Agent';
     } else {
       if (el('topbar-avatar')) applyAvatarToElement(el('topbar-avatar'), null, 'JP');
@@ -1506,12 +1520,12 @@
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     setAuthAlert('');
 
-    const email = String(el('auth-login-email')?.value || '').trim().toLowerCase();
+    const identifier = String(el('auth-login-email')?.value || '').trim();
     const password = String(el('auth-login-password')?.value || '');
     const submitBtn = el('auth-login-submit');
 
-    if (!email || !password) {
-      setAuthAlert('Enter both your email address and password.');
+    if (!identifier || !password) {
+      setAuthAlert('Enter both your nickname (or email) and password.');
       return;
     }
 
@@ -1525,7 +1539,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', email, password }),
+        body: JSON.stringify({ action: 'login', identifier, email: identifier, password }),
       });
       const data = await res.json();
       if (!res.ok || !data.authenticated || !data.user) {
@@ -1574,7 +1588,7 @@
 
     const inviteCode = String(el('auth-reg-invite')?.value || '').trim().toUpperCase();
     const displayName = String(el('auth-reg-name')?.value || '').trim();
-    const email = String(el('auth-reg-email')?.value || '').trim().toLowerCase();
+    const nickname = String(el('auth-reg-nickname')?.value || '').trim();
     const password = String(el('auth-reg-password')?.value || '');
     const confirm = String(el('auth-reg-confirm')?.value || '');
     const submitBtn = el('auth-register-submit');
@@ -1589,9 +1603,9 @@
       el('auth-reg-name')?.focus();
       return;
     }
-    if (!email || !email.includes('@')) {
-      setAuthAlert('Enter a valid email address.');
-      el('auth-reg-email')?.focus();
+    if (nickname.length < 2 || nickname.length > 32) {
+      setAuthAlert('Enter a nickname (2 to 32 characters). This will be shown publicly.');
+      el('auth-reg-nickname')?.focus();
       return;
     }
     if (password.length < 8) {
@@ -1619,7 +1633,7 @@
           action: 'register',
           inviteCode,
           displayName,
-          email,
+          nickname,
           password,
         }),
       });
@@ -1657,7 +1671,7 @@
         }
       } else {
         setAuthTab('login', { preserveAlert: true });
-        setAuthAlert('Account created. Sign in with your email and password.', 'success');
+        setAuthAlert('Account created. Sign in with your nickname and password.', 'success');
       }
     } catch {
       setAuthAlert('Network error while creating account. Please try again.');
@@ -3740,10 +3754,10 @@
       topNotations: [],
     };
 
-    const displayName = String(profile.displayName || profile.email || 'Workspace User');
+    const displayName = getPublicDisplayName(profile);
     const heroAvatarEl = el('profile-hero-avatar');
     if (heroAvatarEl) {
-      applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, profile.email));
+      applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, isSyntheticEmail(profile.email) ? '' : profile.email));
     }
     if (el('profile-hero-name')) el('profile-hero-name').textContent = displayName;
     const roleEl = el('profile-hero-role');
