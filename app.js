@@ -428,7 +428,7 @@ function parseTranscript(raw) {
       entries.push({ name: 'System', time: '', system: true, text: 'The customer may have been disconnected' + notice[2] });
       continue;
     }
-    if (/^Chat terminated by (?:the )?(?:agent|customer)\.?$/i.test(line)) {
+    if (/^Chat (?:terminated|closed|ended) (?:by (?:the )?(?:agent|customer|system)|due to [^.]+)\.?$/i.test(line)) {
       entries.push({ name: 'System', time: current?.time || '', system: true, text: line });
       continue;
     }
@@ -466,7 +466,8 @@ function detectTranscriptRoles(parsed) {
 function formatTranscript(parsed, options) {
   const opening = parsed.hasCampaignHeader ? parsed.entries.find(e => !e.system) : null;
   const concern = opening?.name === options.customer && (!parsed.subject || opening.text.toLowerCase() === parsed.subject.toLowerCase()) ? opening : null;
-  const lines = parsed.entries.filter(e => !e.system || (options.system && /^Chat terminated by (?:the )?(?:agent|customer)\.?$/i.test(e.text))).map(e => {
+  const CHAT_TERM_RE = /^Chat (?:terminated|closed|ended) (?:by (?:the )?(?:agent|customer|system)|due to [^.]+)\.?$/i;
+  const lines = parsed.entries.filter(e => !e.system || (options.system && CHAT_TERM_RE.test(e.text))).map(e => {
     const speaker = e.unattributed ? (options.openingSpeaker || '') : e.name;
     const role = e.system ? 'System' : e === concern ? 'Customer Concern' : speaker && speaker === options.customer ? 'Customer' : speaker && speaker === options.agent ? (options.label || 'Advice') : speaker || 'Unassigned';
     return `${options.timestamps && e.time ? '[' + e.time + '] ' : ''}${role}: ${e.text}`;
@@ -20199,7 +20200,17 @@ if (typeof module !== 'undefined' && module.exports) {
     setTimeout(syncFmtSummaryBtn, 0);
   });
   $('sample')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
+  // The demo button's real id is #example; keep AI Summary in sync after Load Demo Chat
+  $('example')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
   syncFmtSummaryBtn();
+
+  // Grow the summary box to fit its text (CSS clamps it between 118px and 220px)
+  function autosizeFmtSummary() {
+    if (!fmtSummaryOutput?.style || typeof fmtSummaryOutput.scrollHeight !== 'number') return;
+    fmtSummaryOutput.style.height = 'auto';
+    fmtSummaryOutput.style.height = `${fmtSummaryOutput.scrollHeight + 2}px`;
+  }
+  fmtSummaryOutput?.addEventListener('input', autosizeFmtSummary);
 
   fmtSummaryCloseBtn?.addEventListener('click', () => {
     if (fmtSummaryBox) fmtSummaryBox.hidden = true;
@@ -20221,6 +20232,8 @@ if (typeof module !== 'undefined' && module.exports) {
     const { clean: safeTranscript } = redactPiiClientSide(transcript, customerName);
     fmtSummaryBtn.disabled = true;
     fmtSummaryBtn.textContent = 'Summarizing...';
+    fmtSummaryBtn.classList?.add?.('is-loading');
+    fmtSummaryBtn.setAttribute?.('aria-busy', 'true');
     try {
       const res = await globalThis.fetch('/api/ai-assist', {
         method: 'POST',
@@ -20232,6 +20245,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (res.ok && data.summary) {
         if (fmtSummaryOutput) fmtSummaryOutput.value = data.summary;
         if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+        autosizeFmtSummary();
         globalThis.JPUsage?.trackCopy('chat-ai-summary', data.summary);
       } else if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(data.error || 'Could not generate summary right now.');
@@ -20239,7 +20253,9 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch {
       if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Network error while generating summary.');
     } finally {
-      fmtSummaryBtn.textContent = 'AI Summary';
+      fmtSummaryBtn.innerHTML = '<svg class="fmt-ai-sparkle" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4z"/><path d="M12.6 10.4l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg><span>AI Summary</span>';
+      fmtSummaryBtn.classList?.remove?.('is-loading');
+      fmtSummaryBtn.removeAttribute?.('aria-busy');
       syncFmtSummaryBtn();
     }
   });

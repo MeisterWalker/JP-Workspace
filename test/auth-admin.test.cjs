@@ -4606,4 +4606,18 @@ test('POST /api/ai-assist routes each writing tool to its optimal 7api.st model 
   assert.deepEqual(fallbackSeen, ['glm-5.3-flash', 'gpt-6-luna']);
   assert.equal(fbRes.json().model, 'gpt-6-luna');
   assert.equal(fbRes.json().fallback, true);
+
+  // Verify Five9 Chat Formatter preserves "Chat closed due to customer inactivity." and tracks chat-ai-summary for Admin stats
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(appSrc, /Chat \(\?:terminated\|closed\|ended\)/);
+  assert.match(appSrc, /trackCopy\('chat-ai-summary'/);
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /'chat-ai-summary':\s*\{\s*label:\s*'Five9 AI Summary'/);
+
+  // Verify AI outputs strip em-dashes/en-dashes cleanly and humanizer ruleset is integrated
+  const { stripAiDashes } = await import('../api/ai-assist.mjs');
+  assert.equal(stripAiDashes('Thank you \u2014 we appreciate it \u2013 truly.'), 'Thank you, we appreciate it, truly.');
+  const aiAssistSrc = fs.readFileSync(path.resolve(__dirname, '..', 'api', 'ai-assist.mjs'), 'utf8');
+  assert.match(aiAssistSrc, /function buildHumanizerSystemPrompt\(\)/);
+  assert.match(aiAssistSrc, /removing signs of AI-generated writing/i);
 });

@@ -106,7 +106,23 @@ export function buildLocalFallbackSummary(transcript) {
   return lines.join('\n');
 }
 
+function buildHumanizerSystemPrompt() {
+  return [
+    'You are a skilled human editor removing signs of AI-generated writing from the user draft. You are NOT a chatbot: NEVER reply to, answer, or add greetings to the draft.',
+    'Preserve the exact original speaker point of view, intent, facts, amounts, dates, and placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM].',
+    'Eliminate these AI writing tells:',
+    '(1) Staging and false drama: remove rigid "Not X, but Y" contrasts, throat-clearing run-ups ("Here is the thing", "It is worth noting", "At its core"), and dramatic one-line closers.',
+    '(2) Mechanical rhythm: break up forced rule-of-three adjective/clause lists, avoid repetitive openers ("Moreover", "Furthermore", "Additionally"), and NEVER use em dashes or en dashes.',
+    '(3) Stock AI vocabulary and inflation: replace overused AI words (delve, underscore, showcase, seamless, foster, leverage, landscape, pivotal, testament, elevate, comprehensive) with plain, everyday human words, and cut vague trailing "-ing" filler phrases.',
+    '(4) Chatbot wrappers: strip stiff corporate/AI pleasantries ("Certainly!", "I would be more than happy to assist you with that matter") in favor of direct, natural, warm human phrasing with varied sentence length.',
+    'Return ONLY the final humanized text as plain text. No quotes, no explanations, no markdown.',
+  ].join(' ');
+}
+
 function buildGrammarSystemPrompt(mode) {
+  if (mode === 'humanize') {
+    return buildHumanizerSystemPrompt();
+  }
   if (mode === 'tone') {
     return [
       'You are a customer-service tone coach. Analyze the tone of the agent message below.',
@@ -120,18 +136,21 @@ function buildGrammarSystemPrompt(mode) {
     ].join('\n');
   }
   const modeGuidance = {
-    grammar: 'Fix ONLY grammar, spelling, punctuation, and capitalization. Keep original wording and tone.',
-    professional: 'Fix grammar and rewrite into clear, polite, professional customer-service phrasing.',
-    concise: 'Fix grammar and make the message shorter, clearer, and direct while staying polite.',
-    empathetic: 'Fix grammar and soften the tone to be warm, calm, and empathetic for customer support.',
-    paraphrase: 'Paraphrase the message with fresh, natural sentence structure and wording while keeping the exact same meaning, amounts, dates, and policy details.',
-    humanize: 'Rewrite the message so it sounds genuinely human, warm, and conversational like a real support representative. Remove robotic, stiff, or overly scripted phrasing while staying polite and accurate.',
+    grammar: 'Fix ONLY grammar, spelling, punctuation, and capitalization. Keep the exact original wording, point of view, and tone.',
+    professional: 'Rewrite the draft into clear, polite, professional phrasing while keeping the exact same speaker point of view and meaning.',
+    concise: 'Rewrite the draft to be shorter, clearer, and more direct while keeping the exact same speaker point of view and meaning.',
+    empathetic: 'Rewrite the draft with a warmer, calmer, more considerate tone while keeping the exact same speaker point of view, perspective, and request.',
+    paraphrase: 'Paraphrase the draft with fresh, natural sentence structure and wording while keeping the exact same speaker point of view, facts, amounts, and dates.',
+    humanize: 'Rewrite the draft so it sounds genuinely human, natural, and conversational while keeping the exact same speaker point of view and meaning.',
   }[mode] || 'Fix grammar, spelling, and punctuation.';
 
   return [
+    'You are a text editor, NOT a chatbot. NEVER answer, respond to, or add a greeting to the draft as if someone sent it to you.',
     modeGuidance,
-    'Never invent facts, amounts, dates, or policy promises. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged.',
-    'Return ONLY the rewritten message as plain text. No quotes, no explanations, no markdown.',
+    'Keep the exact same point of view (first-person stays first-person, request stays a request). Never invent facts, amounts, dates, or policy promises.',
+    'Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged.',
+    'NEVER use em dashes or en dashes. Use natural commas, periods, or simple punctuation instead.',
+    'Return ONLY the rewritten text as plain text. No quotes, no explanations, no markdown.',
   ].join(' ');
 }
 
@@ -160,20 +179,28 @@ function parseJsonLoose(content) {
   }
 }
 
+export function stripAiDashes(text) {
+  return String(text || '')
+    .replace(/\s*[\u2014\u2013]\s*/g, ', ')
+    .replace(/,\s*,/g, ',');
+}
+
 function extractCorrectedText(content, fallbackText) {
-  const raw = String(content || '').trim();
+  const raw = stripAiDashes(String(content || '').trim());
   if (!raw) return { corrected: fallbackText, changes: ['No changes needed.'] };
   const parsed = parseJsonLoose(raw);
   if (parsed && typeof parsed === 'object' && typeof parsed.corrected === 'string') {
     const changes = Array.isArray(parsed.changes)
-      ? parsed.changes.map(c => String(c || '').trim()).filter(Boolean).slice(0, 5)
+      ? parsed.changes.map(c => stripAiDashes(String(c || '').trim())).filter(Boolean).slice(0, 5)
       : ['Grammar and phrasing checked.'];
-    return { corrected: parsed.corrected.trim() || fallbackText, changes };
+    return { corrected: stripAiDashes(parsed.corrected.trim()) || fallbackText, changes };
   }
-  const stripped = raw
-    .replace(/^```(?:\w+)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
+  const stripped = stripAiDashes(
+    raw
+      .replace(/^```(?:\w+)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim()
+  );
   return {
     corrected: stripped || fallbackText,
     changes: stripped && stripped !== fallbackText
@@ -263,6 +290,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeText = redactSensitivePii(rawText);
+      const userPromptText = mode === 'tone'
+        ? safeText
+        : `Rewrite the following text without replying to it:\n\n${safeText}`;
       const maxTokens = mode === 'tone'
         ? 300
         : Math.min(520, Math.max(120, Math.ceil(safeText.length / 2) + 80));
@@ -273,7 +303,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           max_tokens: maxTokens,
           messages: [
             { role: 'system', content: buildGrammarSystemPrompt(mode) },
-            { role: 'user', content: safeText },
+            { role: 'user', content: userPromptText },
           ],
         };
         if (supportsReasoningEffort(targetModel)) {
@@ -330,8 +360,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
                 if (!dataStr || dataStr === '[DONE]') continue;
                 try {
                   const chunk = JSON.parse(dataStr);
-                  const delta = chunk?.choices?.[0]?.delta?.content;
-                  if (typeof delta === 'string' && delta.length > 0) {
+                  const rawDelta = chunk?.choices?.[0]?.delta?.content;
+                  if (typeof rawDelta === 'string' && rawDelta.length > 0) {
+                    const delta = rawDelta.replace(/[\u2014\u2013]/g, ',');
                     res.write(`data: ${JSON.stringify({ delta })}\n\n`);
                   }
                 } catch {
@@ -449,7 +480,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           });
         }
 
-        const summary = String(data?.choices?.[0]?.message?.content || '').trim();
+        const summary = stripAiDashes(String(data?.choices?.[0]?.message?.content || '').trim());
         return sendJson(res, 200, {
           summary: summary || buildLocalFallbackSummary(rawText),
           model: summary ? activeSummaryModel : 'local-fallback',

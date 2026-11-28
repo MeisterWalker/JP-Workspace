@@ -14863,18 +14863,487 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 
-.fmt-summary-box {
+/* ==========================================================================
+   Five9 Chat Formatter (#formatview)
+   Scoped polish: aligned config strip, speaker status pill, balanced split
+   workbench that fills the viewport, readable transcript type, and a docked
+   accent-tinted AI wrap-up summary card. Shared .workbench-* / .pane-* rules
+   used by other views are only overridden inside #formatview.
+   ========================================================================== */
+#formatview {
+  --fmt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fmt-hair: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  --fmt-rim: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  --fmt-wash: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  --fmt-ink-3: var(--text-muted);
+  --fmt-cta: color-mix(in srgb, var(--accent), #000000 12%);
+  --fmt-cta-hover: color-mix(in srgb, var(--accent), #000000 22%);
+  --fmt-accent-ink: color-mix(in srgb, var(--accent), var(--text-primary) 30%);
+  --fmt-scroll: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  --fmt-scroll-hover: color-mix(in srgb, var(--text-primary) 30%, transparent);
+}
+
+:root[data-theme="dark"] #formatview {
+  --fmt-ink-3: #8b93a1;
+  --fmt-cta: color-mix(in srgb, var(--accent), #000000 20%);
+  --fmt-cta-hover: color-mix(in srgb, var(--accent), #000000 30%);
+  --fmt-accent-ink: color-mix(in srgb, var(--accent), #ffffff 28%);
+}
+
+/* Config strip */
+#formatview .workbench-header {
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--fmt-hair);
+}
+
+#formatview .config-strip {
+  gap: 8px;
+  align-items: center;
+}
+
+#formatview .format-speaker-pickers {
+  gap: 8px;
+}
+
+#formatview .config-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 32px;
+  padding: 0 2px 0 10px;
+  border-radius: 9px;
+  background: var(--fmt-wash);
+  box-shadow: inset 0 0 0 1px var(--fmt-rim);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: box-shadow 160ms ease;
+}
+
+#formatview .config-item:focus-within {
+  box-shadow: inset 0 0 0 1px var(--border-focus), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#formatview .config-item .config-select {
+  height: 28px;
+  min-width: 0;
+  max-width: 190px;
+  padding: 0 24px 0 6px;
+  border: 0;
+  background-color: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+#formatview .config-item .config-select:focus,
+#formatview .config-item .config-select:focus-visible {
+  outline: none;
+  border: 0;
+}
+
+#formatview .config-toggles {
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--fmt-hair);
+}
+
+#formatview .toggle-label {
+  gap: 8px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+#formatview .toggle-label:hover {
+  background: var(--fmt-wash);
+  color: var(--text-primary);
+}
+
+#formatview .toggle-label:has(input:checked) {
+  color: var(--text-primary);
+}
+
+/* Native checkbox restyled as a mini switch (stays a real, keyboard-focusable checkbox) */
+#formatview .toggle-label input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 26px;
+  height: 15px;
+  margin: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  transition: background-color 220ms var(--fmt-ease);
+}
+
+#formatview .toggle-label input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.3);
+  transition: transform 260ms var(--fmt-ease);
+}
+
+#formatview .toggle-label input[type="checkbox"]:checked {
+  background: var(--fmt-cta);
+}
+
+#formatview .toggle-label input[type="checkbox"]:checked::after {
+  transform: translateX(11px);
+}
+
+#formatview .toggle-label input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+#formatview .workbench-header > .pane-actions .btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+/* Speaker detection status pill */
+#formatview .speaker-checks {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--fmt-hair);
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-surface));
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  animation: fmt-slide-in 320ms var(--fmt-ease);
+}
+
+#formatview .fmt-status-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent);
+}
+
+#formatview:not(.has-speakers) .fmt-status-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 22%, transparent);
+}
+
+#formatview #role-status {
+  min-width: 0;
+  font-weight: 550;
+}
+
+#formatview #role-status:empty {
+  display: none;
+}
+
+#formatview .speaker-checks .config-item {
+  margin-left: auto;
+}
+
+/* Split workbench: fills the viewport so neither pane leaves dead gaps */
+#formatview .workbench-body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: clamp(460px, calc(100vh - 292px), 860px);
+  height: clamp(460px, calc(100dvh - 292px), 860px);
+  min-height: 0;
+}
+
+#formatview .workbench-pane {
+  min-height: 0;
+}
+
+#formatview .workbench-pane + .workbench-pane {
+  border-left: 1px solid var(--fmt-hair);
+}
+
+#formatview .output-pane {
+  background: color-mix(in srgb, var(--text-primary) 2%, var(--bg-surface));
+}
+
+#formatview .pane-toolbar {
+  height: 50px;
+  padding: 0 12px 0 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--fmt-hair);
+}
+
+#formatview .pane-title {
+  gap: 9px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+#formatview .pane-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--fmt-accent-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+#formatview .pane-toolbar .pane-actions {
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#formatview .pane-toolbar .btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+/* Primary buttons darkened slightly so white text clears WCAG AA on every palette */
+#formatview #paste,
+#formatview #copy {
+  background: var(--fmt-cta);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: background-color 160ms ease, transform 140ms var(--fmt-ease), box-shadow 200ms ease;
+}
+
+#formatview #paste:hover:not(:disabled),
+#formatview #copy:hover:not(:disabled) {
+  background: var(--fmt-cta-hover);
+  color: #ffffff;
+}
+
+#formatview #paste:active:not(:disabled),
+#formatview #copy:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* AI Summary: tinted secondary pill with a CSS sparkle (survives textContent swaps) */
+#formatview .fmt-ai-btn {
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
+  color: var(--fmt-accent-ink);
+  font-weight: 650;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--fmt-ease), opacity 160ms ease;
+}
+
+#formatview .fmt-ai-btn::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l1.6 4.2L14 7l-4.4 1.6L8 13 6.4 8.6 2 7l4.4-1.8z'/%3E%3Cpath d='M13 10.5l.7 1.6 1.6.7-1.6.7L13 15l-.7-1.5-1.6-.7 1.6-.7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l1.6 4.2L14 7l-4.4 1.6L8 13 6.4 8.6 2 7l4.4-1.8z'/%3E%3Cpath d='M13 10.5l.7 1.6 1.6.7-1.6.7L13 15l-.7-1.5-1.6-.7 1.6-.7z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#formatview .fmt-ai-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  color: var(--fmt-accent-ink);
+}
+
+#formatview .fmt-ai-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+#formatview .fmt-ai-btn:disabled:not(.is-loading) {
+  opacity: 0.45;
+}
+
+#formatview .fmt-ai-btn.is-loading {
+  opacity: 1;
+  cursor: progress;
+}
+
+#formatview .fmt-ai-btn.is-loading::before {
+  animation: fmt-sparkle 1s ease-in-out infinite;
+}
+
+@keyframes fmt-sparkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(0.72) rotate(45deg); opacity: 0.55; }
+}
+
+#formatview .btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Editors: readable mono transcript type, thin scrollbars, fill the pane */
+#formatview .pane-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#formatview .pane-editor textarea {
+  min-height: 0;
+  height: 100%;
+  padding: 18px 20px;
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--text-primary);
+  scrollbar-width: thin;
+  scrollbar-color: var(--fmt-scroll) transparent;
+}
+
+#formatview .pane-editor textarea::placeholder {
+  color: var(--fmt-ink-3);
+}
+
+#formatview .pane-editor textarea:focus-visible {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+#formatview textarea::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+#formatview textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#formatview textarea::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--fmt-scroll) padding-box;
+}
+
+#formatview textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--fmt-scroll-hover) padding-box;
+}
+
+#formatview .input-hint {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fmt-wash);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* Empty state */
+#formatview .empty-state {
+  padding: 24px 22px;
+  gap: 14px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#formatview .empty-state p {
+  margin: 0;
+  max-width: 42ch;
+  color: var(--text-secondary);
+}
+
+#formatview .empty-state code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--fmt-hair);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--fmt-ink-3);
+}
+
+/* Footer + status */
+#formatview .pane-footer {
+  height: 38px;
+  padding: 0 14px 0 16px;
+  border-top: 1px solid var(--fmt-hair);
+  font-size: 11px;
+  color: var(--fmt-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+#formatview .status-badge {
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--fmt-wash);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--fmt-ink-3);
+}
+
+#formatview .status-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+#formatview .status-badge.ready {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: color-mix(in srgb, var(--success), var(--text-primary) 35%);
+}
+
+#formatview .output-blocker-banner {
+  margin: 12px 14px 0;
+}
+
+/* Auto Wrap-Up Summary: docked accent callout */
+#formatview .fmt-summary-box {
+  position: relative;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 10px 12px 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(59, 130, 246, 0.34);
-  background: rgba(59, 130, 246, 0.06);
+  margin: 12px 14px 0;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--fmt-hair));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-surface));
+  box-shadow:
+    inset 3px 0 0 var(--accent),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 24px -16px color-mix(in srgb, var(--accent) 45%, transparent);
+  overflow: hidden;
+  animation: fmt-card-in 360ms var(--fmt-ease);
 }
 
-.fmt-summary-head {
+#formatview .fmt-summary-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -14882,35 +15351,289 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   flex-wrap: wrap;
 }
 
-.fmt-summary-title-wrap {
+#formatview .fmt-summary-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.84rem;
+  min-width: 0;
+  font-size: 12.5px;
   color: var(--text-primary);
 }
 
-.fmt-summary-badge {
+#formatview .fmt-summary-title-wrap strong {
+  font-weight: 700;
+}
+
+#formatview .fmt-summary-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
   border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  background: rgba(59, 130, 246, 0.16);
-  color: #60a5fa;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--fmt-accent-ink);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
 }
 
-.fmt-summary-output {
-  width: 100%;
-  resize: vertical;
-  padding: 8px 10px;
+#formatview .fmt-summary-badge svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+#formatview .fmt-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#formatview .fmt-summary-copy {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
   border-radius: 8px;
-  border: 1px solid var(--border-line);
-  background: var(--bg-input);
+  background: var(--fmt-cta);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+  transition: background-color 160ms ease, transform 140ms var(--fmt-ease);
+}
+
+#formatview .fmt-summary-copy:hover {
+  background: var(--fmt-cta-hover);
+  color: #ffffff;
+}
+
+#formatview .fmt-summary-copy:active {
+  transform: scale(0.98);
+}
+
+#formatview .fmt-summary-close {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+#formatview .fmt-summary-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+#formatview .fmt-summary-close:hover {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
   color: var(--text-primary);
-  font-size: 0.86rem;
-  line-height: 1.45;
+}
+
+#formatview .fmt-summary-output {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  max-height: 300px;
+  margin: 0;
+  padding: 4px 10px 6px 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.64;
+  overflow-y: auto;
+  field-sizing: content;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fmt-scroll) transparent;
+}
+
+#formatview .fmt-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--accent) 82%, var(--text-primary));
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 6px 16px -10px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: transform 150ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+}
+
+:root[data-theme="dark"] #formatview .fmt-ai-btn {
+  color: color-mix(in srgb, var(--accent-hover) 78%, #ffffff);
+  background: color-mix(in srgb, var(--accent) 22%, rgba(15, 23, 42, 0.72));
+  border-color: color-mix(in srgb, var(--accent-hover) 52%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+#formatview .fmt-ai-btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg-surface));
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+#formatview .fmt-ai-btn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+#formatview .fmt-ai-sparkle {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+#formatview .output-pane .pane-editor {
+  min-height: 380px;
+}
+
+#formatview .fmt-summary-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--fmt-hair));
+}
+
+#formatview .fmt-summary-output:focus-visible {
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Inline warning below the card */
+#formatview .warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 35%, transparent);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+#formatview .warning::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+@keyframes fmt-card-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes fmt-slide-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Tablet / mobile: single column, natural height */
+@media (max-width: 960px) {
+  #formatview .workbench-body {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  #formatview .workbench-pane + .workbench-pane {
+    border-left: 0;
+    border-top: 1px solid var(--fmt-hair);
+  }
+
+  #formatview .pane-editor textarea {
+    min-height: 300px;
+  }
+
+  #formatview .pane-editor:has(.empty-state:not([hidden])) {
+    min-height: 220px;
+  }
+
+  #formatview .pane-toolbar {
+    height: auto;
+    min-height: 50px;
+    padding: 8px 12px;
+  }
+
+  #formatview .config-toggles {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  #formatview .speaker-checks .config-item {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  #formatview .workbench-header {
+    align-items: stretch;
+  }
+
+  #formatview .config-strip,
+  #formatview .format-speaker-pickers {
+    width: 100%;
+  }
+
+  #formatview .format-speaker-pickers .config-item {
+    flex: 1 1 140px;
+  }
+
+  #formatview .config-item .config-select {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  #formatview .pane-toolbar .pane-actions {
+    width: 100%;
+  }
+
+  #formatview .pane-toolbar .pane-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  #formatview .fmt-summary-box {
+    margin: 10px 10px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #formatview .speaker-checks,
+  #formatview .fmt-summary-box,
+  #formatview .fmt-ai-btn.is-loading::before {
+    animation: none !important;
+  }
+
+  #formatview .toggle-label input[type="checkbox"],
+  #formatview .toggle-label input[type="checkbox"]::after,
+  #formatview .config-item,
+  #formatview .fmt-ai-btn,
+  #formatview #paste,
+  #formatview #copy,
+  #formatview .fmt-summary-copy {
+    transition: none !important;
+  }
 }
 
 
