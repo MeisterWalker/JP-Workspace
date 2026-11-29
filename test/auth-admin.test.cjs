@@ -4624,3 +4624,66 @@ test('POST /api/ai-assist routes each writing tool to its optimal 7api.st model 
   assert.match(aiAssistSrc, /refer to the agent strictly in first person as "I"/i);
   assert.match(aiAssistSrc, /Exclude all identity verification procedures/i);
 });
+
+
+test('POST /api/ai-assist scratchpad-note masks PII, routes to gpt-6-luna, strips dashes, and supports local fallback', async () => {
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+  let sentPayload = null;
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-7api-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'agent@example.com', display_name: 'Agent One', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        sentPayload = JSON.parse(init.body || '{}');
+        return makeResponse(200, {
+          choices: [{ message: { content: 'The customer called about the Friday payment of $145 \u2014 I confirmed the new skip date of 12/06.' } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: {
+      action: 'scratchpad-note',
+      text: 'Customer: Jane Doe, SSN ending in 4321, called abt fri pmt $145, wants skip, confirmed new date 12/06',
+    },
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(sentPayload.model, 'gpt-6-luna');
+  assert.doesNotMatch(sentPayload.messages[1].content, /Jane Doe|4321/);
+  assert.match(res.json().note, /\$145/);
+  assert.match(res.json().note, /12\/06/);
+  assert.doesNotMatch(res.json().note, /[\u2014\u2013]/);
+
+  // Local fallback when API key is not configured
+  const fbHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: '', RAUNAI_API_KEY: '' },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'agent@example.com', display_name: 'Agent One', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const fbRes = makeMockRes();
+  await fbHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'scratchpad-note', text: 'skip payment $145 on 12/06/2026' },
+  }), fbRes);
+  assert.equal(fbRes.statusCode, 200);
+  assert.equal(fbRes.json().fallback, true);
+  assert.match(fbRes.json().note, /Skip Payment/);
+  assert.match(fbRes.json().note, /\$145/);
+});

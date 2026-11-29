@@ -168,6 +168,19 @@ function buildSummarySystemPrompt() {
   ].join(' ');
 }
 
+function buildScratchpadNoteSystemPrompt() {
+  return [
+    'You turn rough customer-service call or chat scratchpad jottings into one clean, professional, ready-to-paste EPIC or Five9 wrap-up note.',
+    'Rules:',
+    '1. Write ONE concise, clear plain-text paragraph capturing every concern, request, action taken, confirmation, and follow-up detail present in the agent\'s rough notes.',
+    '2. Refer to the customer strictly as "the customer" (never include any customer name) and refer to the agent strictly in first person as "I" (e.g., "I advised", "I processed", "I confirmed"). Never include the lending company or brand name.',
+    '3. Exclude identity verification steps and do not mention that verification was performed or excluded.',
+    '4. Preserve every exact monetary amount, payment date, due date, debit date, and schedule from the notes. Never invent amounts, dates, disclosures, or actions that are not in the rough notes, and never say a detail was not provided.',
+    '5. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] out of the final note unless needed for clarity (replace [NAME] with "the customer").',
+    '6. Plain text only: no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
+  ].join(' ');
+}
+
 function parseJsonLoose(content) {
   const cleaned = String(content || '')
     .trim()
@@ -492,6 +505,81 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       } catch {
         return sendJson(res, 200, {
           summary: buildLocalFallbackSummary(rawText),
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+    }
+
+    if (action === 'scratchpad-note') {
+      if (rawText.length > 4000) {
+        return sendJson(res, 400, { error: 'Scratchpad notes are too long (max 4,000 characters).' });
+      }
+
+      const safeNotes = redactSensitivePii(rawText);
+      if (!apiKey) {
+        return sendJson(res, 200, {
+          note: buildLocalFallbackSummary(safeNotes),
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+
+      const noteFallbackModel = model === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
+      const makeNotePayload = targetModel => {
+        const p = {
+          model: targetModel,
+          temperature: 0.15,
+          max_tokens: 420,
+          messages: [
+            { role: 'system', content: buildScratchpadNoteSystemPrompt() },
+            { role: 'user', content: safeNotes },
+          ],
+        };
+        if (supportsReasoningEffort(targetModel)) {
+          p.reasoning_effort = reasoningEffort;
+        }
+        return p;
+      };
+      try {
+        let activeNoteModel = model;
+        let aiRes;
+        try {
+          aiRes = await callUpstreamChat(fetchImpl, {
+            baseUrl,
+            apiKey,
+            payload: makeNotePayload(activeNoteModel),
+          });
+        } catch {
+          aiRes = { ok: false };
+        }
+        if (!aiRes?.ok && noteFallbackModel !== activeNoteModel) {
+          activeNoteModel = noteFallbackModel;
+          aiRes = await callUpstreamChat(fetchImpl, {
+            baseUrl,
+            apiKey,
+            payload: makeNotePayload(activeNoteModel),
+          });
+        }
+
+        const data = await aiRes.json().catch(() => ({}));
+        if (!aiRes.ok) {
+          return sendJson(res, 200, {
+            note: buildLocalFallbackSummary(safeNotes),
+            model: 'local-fallback',
+            fallback: true,
+          });
+        }
+
+        const note = stripAiDashes(String(data?.choices?.[0]?.message?.content || '').trim());
+        return sendJson(res, 200, {
+          note: note || buildLocalFallbackSummary(safeNotes),
+          model: note ? activeNoteModel : 'local-fallback',
+          fallback: !note,
+        });
+      } catch {
+        return sendJson(res, 200, {
+          note: buildLocalFallbackSummary(safeNotes),
           model: 'local-fallback',
           fallback: true,
         });

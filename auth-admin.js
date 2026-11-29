@@ -112,6 +112,7 @@
     'military-phonetics': { label: 'Military Phonetics', desk: 'bank' },
     'grammar-checker': { label: 'Grammar Checker', desk: 'bank' },
     'chat-ai-summary': { label: 'Five9 AI Summary', desk: 'chat' },
+    'scratchpad-epic-note': { label: 'Scratchpad EPIC Note', desk: 'phone' },
   });
 
   const AVATAR_CATALOG = Object.freeze([

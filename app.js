@@ -19531,6 +19531,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     return { clean, maskedCount };
   }
+  globalThis.JPRedactPii = redactPiiClientSide;
 
   function countWords(text) {
     const t = String(text || '').trim();
@@ -20293,8 +20294,160 @@ if (typeof module !== 'undefined' && module.exports) {
   const resetTallyBtn = $('shift-tally-reset-btn');
   const padInput = $('shift-scratchpad-input');
   const padMeta = $('shift-scratchpad-meta');
+  const padPolishBtn = $('shift-scratchpad-polish-btn');
   const padCopyBtn = $('shift-scratchpad-copy-btn');
   const padWipeBtn = $('shift-scratchpad-wipe-btn');
+  const polishedBox = $('shift-polished-note-box');
+  const polishedOutput = $('shift-polished-note-output');
+  const polishedCopyBtn = $('shift-polished-copy-btn');
+  const polishedCloseBtn = $('shift-polished-close-btn');
+
+  // Local-only Personal Shift & Break Reminders (stores ONLY break times, zero customer data)
+  const REMINDER_STORAGE_KEY = 'jp_workspace_shift_reminders_v1';
+  const REMINDER_SLOTS = [
+    { key: 'break1', label: 'Break 1', inputId: 'shift-rem-break1' },
+    { key: 'lunch', label: 'Lunch', inputId: 'shift-rem-lunch' },
+    { key: 'break2', label: 'Break 2', inputId: 'shift-rem-break2' },
+    { key: 'clockout', label: 'Clock-Out', inputId: 'shift-rem-clockout' },
+  ];
+  const remEnabledEl = $('shift-rem-enabled');
+  const remNextPill = $('shift-rem-next-pill');
+  const remTestBtn = $('shift-rem-test-btn');
+  const remClearBtn = $('shift-rem-clear-btn');
+  const remToastEl = $('shift-reminder-toast');
+  const remToastTitle = $('shift-reminder-toast-title');
+  const remToastSub = $('shift-reminder-toast-sub');
+  const remSnoozeBtn = $('shift-reminder-snooze-btn');
+  const remDismissBtn = $('shift-reminder-dismiss-btn');
+  const remInputs = Object.create(null);
+  for (const s of REMINDER_SLOTS) remInputs[s.key] = $(s.inputId);
+
+  let polishBusy = false;
+  let reminderSchedule = { enabled: false, break1: '', lunch: '', break2: '', clockout: '' };
+  const firedReminderKeys = new Set();
+  let activeReminderToast = null;
+  let snoozedReminder = null;
+
+  function loadReminderSchedule() {
+    try {
+      const raw = globalThis.localStorage?.getItem?.(REMINDER_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      reminderSchedule = {
+        enabled: Boolean(parsed.enabled),
+        break1: /^\d{2}:\d{2}$/.test(String(parsed.break1 || '')) ? String(parsed.break1) : '',
+        lunch: /^\d{2}:\d{2}$/.test(String(parsed.lunch || '')) ? String(parsed.lunch) : '',
+        break2: /^\d{2}:\d{2}$/.test(String(parsed.break2 || '')) ? String(parsed.break2) : '',
+        clockout: /^\d{2}:\d{2}$/.test(String(parsed.clockout || '')) ? String(parsed.clockout) : '',
+      };
+    } catch { }
+  }
+
+  function saveReminderSchedule() {
+    try {
+      globalThis.localStorage?.setItem?.(REMINDER_STORAGE_KEY, JSON.stringify(reminderSchedule));
+    } catch { }
+  }
+
+  function formatClock12(hhmm) {
+    const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ''));
+    if (!m) return '';
+    const h24 = Number(m[1]);
+    const min = m[2];
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${h12}:${min} ${ampm}`;
+  }
+
+  function localDateStamp(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function parseMinutesOfDay(hhmm) {
+    const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ''));
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return h * 60 + min;
+  }
+
+  function getNextShiftReminder(sched = reminderSchedule, now = new Date()) {
+    if (!sched || !sched.enabled) return { state: 'off', text: 'Off' };
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const configured = REMINDER_SLOTS
+      .map(s => ({ ...s, time: sched[s.key], mins: parseMinutesOfDay(sched[s.key]) }))
+      .filter(s => s.mins !== null)
+      .sort((a, b) => a.mins - b.mins);
+    if (!configured.length) return { state: 'empty', text: 'No times set' };
+    const upcoming = configured.find(s => s.mins >= nowMin);
+    if (!upcoming) return { state: 'done', text: 'Done for today' };
+    const diff = upcoming.mins - nowMin;
+    if (diff === 0) return { state: 'due', slot: upcoming, text: `${upcoming.label} now` };
+    const hrs = Math.floor(diff / 60);
+    const mins = diff % 60;
+    const eta = hrs > 0 ? (mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`) : `${mins}m`;
+    return { state: 'upcoming', slot: upcoming, diffMin: diff, text: `Next: ${upcoming.label} in ${eta}` };
+  }
+
+  function syncReminderUI(now = new Date()) {
+    if (remEnabledEl) remEnabledEl.checked = Boolean(reminderSchedule.enabled);
+    for (const s of REMINDER_SLOTS) {
+      if (remInputs[s.key] && remInputs[s.key].value !== reminderSchedule[s.key]) {
+        remInputs[s.key].value = reminderSchedule[s.key];
+      }
+    }
+    const next = getNextShiftReminder(reminderSchedule, now);
+    if (remNextPill) {
+      remNextPill.textContent = next.text;
+      remNextPill.classList?.toggle?.('is-active', next.state === 'upcoming' || next.state === 'due');
+    }
+  }
+
+  function showReminderToast({ key, label, sub }) {
+    activeReminderToast = { key, label, sub };
+    if (remToastTitle) remToastTitle.textContent = `${label} Reminder`;
+    if (remToastSub) remToastSub.textContent = sub;
+    if (remToastEl) remToastEl.hidden = false;
+  }
+
+  function hideReminderToast() {
+    activeReminderToast = null;
+    if (remToastEl) remToastEl.hidden = true;
+  }
+
+  function checkDueShiftReminders(now = new Date()) {
+    syncReminderUI(now);
+    if (snoozedReminder && now.getTime() >= snoozedReminder.dueAt) {
+      const dueSnooze = snoozedReminder;
+      snoozedReminder = null;
+      showReminderToast({
+        key: dueSnooze.key,
+        label: dueSnooze.label,
+        sub: 'Snoozed 5-minute reminder is up.',
+      });
+      return dueSnooze.key;
+    }
+    if (!reminderSchedule.enabled) return null;
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const dayKey = localDateStamp(now);
+    for (const s of REMINDER_SLOTS) {
+      if (reminderSchedule[s.key] === hhmm) {
+        const stamp = `${dayKey}:${s.key}:${hhmm}`;
+        if (!firedReminderKeys.has(stamp)) {
+          firedReminderKeys.add(stamp);
+          showReminderToast({
+            key: s.key,
+            label: s.label,
+            sub: `Scheduled for ${formatClock12(hhmm)}`,
+          });
+          return s.key;
+        }
+      }
+    }
+    return null;
+  }
 
   function getTotalCount() {
     let sum = 0;
@@ -20325,9 +20478,10 @@ if (typeof module !== 'undefined' && module.exports) {
     const clean = String(padText || '');
     const words = clean.trim() ? clean.trim().split(/\s+/).length : 0;
     if (padMeta) padMeta.textContent = `${words} words \u00b7 ${clean.length} chars`;
-    const hasText = clean.length > 0;
+    const hasText = clean.trim().length > 0;
+    if (padPolishBtn) padPolishBtn.disabled = polishBusy || !hasText;
     if (padCopyBtn) padCopyBtn.disabled = !hasText;
-    if (padWipeBtn) padWipeBtn.disabled = !hasText;
+    if (padWipeBtn) padWipeBtn.disabled = !hasText && !(polishedOutput && polishedOutput.value.trim());
   }
 
   function setDrawerOpen(open) {
@@ -20340,6 +20494,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (drawerOpen) {
       renderTally();
       syncPadUI();
+      syncReminderUI();
       padInput?.focus?.();
     }
   }
@@ -20392,6 +20547,8 @@ if (typeof module !== 'undefined' && module.exports) {
   function wipeScratchpad() {
     padText = '';
     if (padInput) padInput.value = '';
+    if (polishedOutput) polishedOutput.value = '';
+    if (polishedBox) polishedBox.hidden = true;
     syncPadUI();
   }
 
@@ -20404,7 +20561,53 @@ if (typeof module !== 'undefined' && module.exports) {
   function clearAll() {
     wipeScratchpad();
     resetTally();
+    hideReminderToast();
     setDrawerOpen(false);
+  }
+
+  async function polishScratchpadIntoNote() {
+    const raw = String(padText || '').trim();
+    if (!raw || polishBusy) return null;
+    const safeNotes = typeof globalThis.JPRedactPii === 'function'
+      ? globalThis.JPRedactPii(raw).clean
+      : raw;
+    polishBusy = true;
+    syncPadUI();
+    if (padPolishBtn) {
+      padPolishBtn.textContent = 'Polishing...';
+      padPolishBtn.setAttribute?.('aria-busy', 'true');
+    }
+    try {
+      const res = await globalThis.fetch('/api/ai-assist', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'scratchpad-note', text: safeNotes }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.note) {
+        if (polishedOutput) polishedOutput.value = data.note;
+        if (polishedBox) polishedBox.hidden = false;
+        globalThis.JPUsage?.trackCopy('scratchpad-epic-note', data.note);
+        return data.note;
+      }
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(data.error || 'Sign in to polish scratchpad notes with AI.');
+      }
+      return null;
+    } catch {
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast('Network error while polishing scratchpad note.');
+      }
+      return null;
+    } finally {
+      polishBusy = false;
+      if (padPolishBtn) {
+        padPolishBtn.innerHTML = '<svg class="shift-polish-sparkle" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4z"/><path d="M12.6 10.4l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg><span>Polish into Note</span>';
+        padPolishBtn.removeAttribute?.('aria-busy');
+      }
+      syncPadUI();
+    }
   }
 
   triggerBtn?.addEventListener('click', () => setDrawerOpen(!drawerOpen));
@@ -20434,6 +20637,10 @@ if (typeof module !== 'undefined' && module.exports) {
     syncPadUI();
   });
 
+  padPolishBtn?.addEventListener('click', () => {
+    polishScratchpadIntoNote();
+  });
+
   padCopyBtn?.addEventListener('click', async () => {
     const val = String(padText || '').trim();
     if (!val) return;
@@ -20445,6 +20652,69 @@ if (typeof module !== 'undefined' && module.exports) {
   padWipeBtn?.addEventListener('click', () => {
     wipeScratchpad();
     padInput?.focus?.();
+  });
+
+  polishedCopyBtn?.addEventListener('click', async () => {
+    const val = String(polishedOutput?.value || '').trim();
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    globalThis.JPUsage?.trackCopy('scratchpad-epic-note', val);
+    polishedCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (polishedCopyBtn) polishedCopyBtn.textContent = 'Copy Note'; }, 1300);
+  });
+
+  polishedCloseBtn?.addEventListener('click', () => {
+    if (polishedBox) polishedBox.hidden = true;
+  });
+
+  remEnabledEl?.addEventListener('change', () => {
+    reminderSchedule.enabled = Boolean(remEnabledEl.checked);
+    saveReminderSchedule();
+    syncReminderUI();
+  });
+
+  for (const s of REMINDER_SLOTS) {
+    remInputs[s.key]?.addEventListener('change', () => {
+      const val = String(remInputs[s.key].value || '').trim();
+      reminderSchedule[s.key] = /^\d{2}:\d{2}$/.test(val) ? val : '';
+      if (reminderSchedule[s.key] && !reminderSchedule.enabled) {
+        reminderSchedule.enabled = true;
+      }
+      saveReminderSchedule();
+      syncReminderUI();
+    });
+  }
+
+  remTestBtn?.addEventListener('click', () => {
+    showReminderToast({
+      key: 'test',
+      label: 'Break 1',
+      sub: 'Quiet in-app reminder preview (no sound).',
+    });
+  });
+
+  remClearBtn?.addEventListener('click', () => {
+    reminderSchedule = { enabled: false, break1: '', lunch: '', break2: '', clockout: '' };
+    snoozedReminder = null;
+    firedReminderKeys.clear();
+    saveReminderSchedule();
+    hideReminderToast();
+    syncReminderUI();
+  });
+
+  remSnoozeBtn?.addEventListener('click', () => {
+    if (activeReminderToast) {
+      snoozedReminder = {
+        key: activeReminderToast.key,
+        label: activeReminderToast.label,
+        dueAt: Date.now() + 5 * 60 * 1000,
+      };
+    }
+    hideReminderToast();
+  });
+
+  remDismissBtn?.addEventListener('click', () => {
+    hideReminderToast();
   });
 
   if (typeof document !== 'undefined') {
@@ -20460,8 +20730,19 @@ if (typeof module !== 'undefined' && module.exports) {
     });
   }
 
+  loadReminderSchedule();
   renderTally();
   syncPadUI();
+  syncReminderUI();
+
+  if (typeof setInterval === 'function' && (remNextPill || remToastEl)) {
+    const remTimer = setInterval(() => {
+      if (reminderSchedule.enabled || snoozedReminder) {
+        checkDueShiftReminders(new Date());
+      }
+    }, 15000);
+    if (typeof remTimer?.unref === 'function') remTimer.unref();
+  }
 
   globalThis.JPShiftScratchpad = {
     open: () => setDrawerOpen(true),
@@ -20477,8 +20758,24 @@ if (typeof module !== 'undefined' && module.exports) {
     },
     getCounts: () => ({ ...counts }),
     buildRecapText,
+    polishScratchpadIntoNote,
     wipeScratchpad,
     resetTally,
     clearAll,
+    getReminderSchedule: () => ({ ...reminderSchedule }),
+    setReminderSchedule: next => {
+      if (!next || typeof next !== 'object') return;
+      reminderSchedule = {
+        enabled: Boolean(next.enabled),
+        break1: /^\d{2}:\d{2}$/.test(String(next.break1 || '')) ? String(next.break1) : '',
+        lunch: /^\d{2}:\d{2}$/.test(String(next.lunch || '')) ? String(next.lunch) : '',
+        break2: /^\d{2}:\d{2}$/.test(String(next.break2 || '')) ? String(next.break2) : '',
+        clockout: /^\d{2}:\d{2}$/.test(String(next.clockout || '')) ? String(next.clockout) : '',
+      };
+      saveReminderSchedule();
+      syncReminderUI();
+    },
+    getNextShiftReminder: now => getNextShiftReminder(reminderSchedule, now),
+    checkDueShiftReminders,
   };
 })();

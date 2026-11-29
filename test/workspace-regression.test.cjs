@@ -7399,3 +7399,149 @@ test('Session-Only Shift Scratchpad & Personal Tally works across Chat Desk and 
   assert.equal(els['scratchpad-topbar-count'].hidden, true);
   assert.equal(pad.buildRecapText(), 'Shift Recap: 0 handled');
 });
+
+
+test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Reminders work cleanly', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="shift-scratchpad-polish-btn"/);
+  assert.match(html, /id="shift-polished-note-box"/);
+  assert.match(html, /id="shift-polished-note-output"/);
+  assert.match(html, /id="shift-rem-enabled"/);
+  assert.match(html, /id="shift-rem-break1"/);
+  assert.match(html, /id="shift-rem-lunch"/);
+  assert.match(html, /id="shift-rem-break2"/);
+  assert.match(html, /id="shift-rem-clockout"/);
+  assert.match(html, /id="shift-reminder-toast"/);
+
+  const mkEl = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    const classes = new Set();
+    return {
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      attrs,
+      classes,
+      listeners,
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c); else classes.add(c);
+          } else if (force) classes.add(c); else classes.delete(c);
+        },
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      removeAttribute: k => { delete attrs[k]; },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn(payload));
+      },
+      focus() {},
+      ...extra,
+    };
+  };
+
+  const els = {
+    'topbar-scratchpad-btn': mkEl(),
+    'scratchpad-topbar-count': mkEl({ hidden: true }),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-scratchpad-close-btn': mkEl(),
+    'shift-tally-total': mkEl(),
+    'shift-tally-grid': mkEl(),
+    'shift-tally-copy-btn': mkEl(),
+    'shift-tally-reset-btn': mkEl(),
+    'shift-scratchpad-input': mkEl(),
+    'shift-scratchpad-meta': mkEl(),
+    'shift-scratchpad-polish-btn': mkEl({ disabled: true }),
+    'shift-scratchpad-copy-btn': mkEl({ disabled: true }),
+    'shift-scratchpad-wipe-btn': mkEl({ disabled: true }),
+    'shift-polished-note-box': mkEl({ hidden: true }),
+    'shift-polished-note-output': mkEl(),
+    'shift-polished-copy-btn': mkEl(),
+    'shift-polished-close-btn': mkEl(),
+    'shift-rem-enabled': mkEl({ checked: false }),
+    'shift-rem-next-pill': mkEl(),
+    'shift-rem-test-btn': mkEl(),
+    'shift-rem-clear-btn': mkEl(),
+    'shift-rem-break1': mkEl(),
+    'shift-rem-lunch': mkEl(),
+    'shift-rem-break2': mkEl(),
+    'shift-rem-clockout': mkEl(),
+    'shift-reminder-toast': mkEl({ hidden: true }),
+    'shift-reminder-toast-title': mkEl(),
+    'shift-reminder-toast-sub': mkEl(),
+    'shift-reminder-snooze-btn': mkEl(),
+    'shift-reminder-dismiss-btn': mkEl(),
+  };
+
+  const { context, stored } = loadApp(els);
+  const pad = context.JPShiftScratchpad;
+  assert.ok(pad);
+
+  // 1) AI Polish into Note redacts PII before calling /api/ai-assist and clears on wipe
+  let capturedBody = null;
+  context.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body || '{}');
+    return {
+      ok: true,
+      json: async () => ({
+        note: 'The customer requested a skip payment of $145. I confirmed the new payment date of 12/06.',
+      }),
+    };
+  };
+
+  els['shift-scratchpad-input'].value = 'Customer: John Smith, SSN ending in 9988, called abt fri pmt $145, wants skip to 12/06';
+  els['shift-scratchpad-input'].dispatch('input');
+  assert.equal(els['shift-scratchpad-polish-btn'].disabled, false);
+
+  const polished = await pad.polishScratchpadIntoNote();
+  assert.equal(capturedBody.action, 'scratchpad-note');
+  assert.doesNotMatch(capturedBody.text, /John Smith|9988/);
+  assert.match(polished, /\$145/);
+  assert.equal(els['shift-polished-note-box'].hidden, false);
+  assert.equal(els['shift-polished-note-output'].value, polished);
+
+  pad.wipeScratchpad();
+  assert.equal(els['shift-polished-note-box'].hidden, true);
+  assert.equal(els['shift-polished-note-output'].value, '');
+
+  // 2) Personal Shift & Break Reminders save locally, compute next countdown, and fire once per milestone
+  pad.setReminderSchedule({
+    enabled: true,
+    break1: '10:15',
+    lunch: '12:30',
+    break2: '15:00',
+    clockout: '17:00',
+  });
+  assert.ok(stored['jp_workspace_shift_reminders_v1'], 'Break times should save locally');
+
+  const beforeBreak = new Date(2026, 10, 29, 9, 50, 0);
+  const nextInfo = pad.getNextShiftReminder(beforeBreak);
+  assert.equal(nextInfo.state, 'upcoming');
+  assert.equal(nextInfo.text, 'Next: Break 1 in 25m');
+
+  const atBreak = new Date(2026, 10, 29, 10, 15, 0);
+  const firedFirst = pad.checkDueShiftReminders(atBreak);
+  assert.equal(firedFirst, 'break1');
+  assert.equal(els['shift-reminder-toast'].hidden, false);
+  assert.equal(els['shift-reminder-toast-title'].textContent, 'Break 1 Reminder');
+  assert.equal(els['shift-reminder-toast-sub'].textContent, 'Scheduled for 10:15 AM');
+
+  // Calling again in the same minute must not duplicate
+  els['shift-reminder-dismiss-btn'].dispatch('click');
+  assert.equal(els['shift-reminder-toast'].hidden, true);
+  const firedSecond = pad.checkDueShiftReminders(atBreak);
+  assert.equal(firedSecond, null);
+  assert.equal(els['shift-reminder-toast'].hidden, true);
+});
