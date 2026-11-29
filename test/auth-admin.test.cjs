@@ -4626,7 +4626,7 @@ test('POST /api/ai-assist routes each writing tool to its optimal 7api.st model 
 });
 
 
-test('POST /api/ai-assist scratchpad-note masks PII, routes to gpt-6-luna, strips dashes, and supports local fallback', async () => {
+test('POST /api/ai-assist scratchpad-note masks PII, routes to fast glm-5.3-flash, expands shorthand glossary, strips dashes, and supports local fallback', async () => {
   const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
   let sentPayload = null;
   const handler = createAiAssistHandler({
@@ -4640,7 +4640,7 @@ test('POST /api/ai-assist scratchpad-note masks PII, routes to gpt-6-luna, strip
       if (target === 'https://7api.st/v1/chat/completions') {
         sentPayload = JSON.parse(init.body || '{}');
         return makeResponse(200, {
-          choices: [{ message: { content: 'The customer called about the Friday payment of $145 \u2014 I confirmed the new skip date of 12/06.' } }],
+          choices: [{ message: { content: 'The customer called in about the Friday payment of $145 \u2014 I confirmed the new skip date of 12/06.' } }],
         });
       }
       return makeResponse(404, {});
@@ -4653,12 +4653,16 @@ test('POST /api/ai-assist scratchpad-note masks PII, routes to gpt-6-luna, strip
     headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
     body: {
       action: 'scratchpad-note',
-      text: 'Customer: Jane Doe, SSN ending in 4321, called abt fri pmt $145, wants skip, confirmed new date 12/06',
+      text: 'Customer: Jane Doe, SSN ending in 4321, CCI abt BAL $145, wants skip 3 BD, esig LA, CUHU',
     },
   }), res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(sentPayload.model, 'gpt-6-luna');
+  assert.equal(sentPayload.model, 'glm-5.3-flash');
+  assert.match(sentPayload.messages[0].content, /Cx = Customer/);
+  assert.match(sentPayload.messages[0].content, /CUHU = Customer Hung Up/);
+  assert.match(sentPayload.messages[0].content, /CCI = Customer Called In/);
+  assert.match(sentPayload.messages[0].content, /Acc = Account \(checking account\)/);
   assert.doesNotMatch(sentPayload.messages[1].content, /Jane Doe|4321/);
   assert.match(res.json().note, /\$145/);
   assert.match(res.json().note, /12\/06/);

@@ -106,10 +106,17 @@ export function buildLocalFallbackSummary(transcript) {
   return lines.join('\n');
 }
 
+const AGENT_SHORTHAND_GLOSSARY =
+  'Recognize and naturally expand these agent call-center shorthand abbreviations whenever they appear in the input: ' +
+  'Cx = Customer (refer to as "the customer" in summaries/notes), BD / BDs = Business day / Business days, LA = Loan Agreement, ' +
+  'esig = e-signature, BAL = Balance, CB = Callback, Disc / DC = Disconnected, HU = Hung Up, CUHU = Customer Hung Up, ' +
+  'CCI = Customer Called In, BK = Bank, Acc = Account (checking account), and # = Number (when used as shorthand like "loan #" or "phone #").';
+
 function buildHumanizerSystemPrompt() {
   return [
     'You are a skilled human editor removing signs of AI-generated writing from the user draft. You are NOT a chatbot: NEVER reply to, answer, or add greetings to the draft.',
     'Preserve the exact original speaker point of view, intent, facts, amounts, dates, and placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM].',
+    AGENT_SHORTHAND_GLOSSARY,
     'Eliminate these AI writing tells:',
     '(1) Staging and false drama: remove rigid "Not X, but Y" contrasts, throat-clearing run-ups ("Here is the thing", "It is worth noting", "At its core"), and dramatic one-line closers.',
     '(2) Mechanical rhythm: break up forced rule-of-three adjective/clause lists, avoid repetitive openers ("Moreover", "Furthermore", "Additionally"), and NEVER use em dashes or en dashes.',
@@ -126,6 +133,7 @@ function buildGrammarSystemPrompt(mode) {
   if (mode === 'tone') {
     return [
       'You are a customer-service tone coach. Analyze the tone of the agent message below.',
+      AGENT_SHORTHAND_GLOSSARY,
       'Return a brief plain-text assessment in exactly this format:',
       'Detected Tone: <1-3 words>',
       'Readability & Feel: <1 short sentence>',
@@ -147,6 +155,7 @@ function buildGrammarSystemPrompt(mode) {
   return [
     'You are a text editor, NOT a chatbot. NEVER answer, respond to, or add a greeting to the draft as if someone sent it to you.',
     modeGuidance,
+    AGENT_SHORTHAND_GLOSSARY,
     'Keep the exact same point of view (first-person stays first-person, request stays a request). Never invent facts, amounts, dates, or policy promises.',
     'Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] unchanged.',
     'Write like a real human: avoid AI buzzwords (delve, underscore, showcase, seamless, foster, leverage, landscape, pivotal, testament, elevate), avoid rigid "Not X, but Y" contrasts, avoid forced rule-of-three lists, avoid stiff chatbot filler, and NEVER use em dashes or en dashes (use natural commas or periods).',
@@ -164,7 +173,8 @@ function buildSummarySystemPrompt() {
     '4. Be exact about finances and schedules: include every monetary amount mentioned, clearly distinguishing amounts stated by the customer from amounts I communicated. Include all exact payment dates, due dates, debit dates, transaction dates, and schedules whenever visible in the chat.',
     '5. Date restrictions: do NOT include the date or time when the chat itself started. Only include dates relevant to payments, transactions, deadlines, or customer concerns.',
     '6. Never invent amounts, dates, or facts, and never write that an amount, date, or detail was unavailable or not provided.',
-    '7. Write in clear, straightforward human language with no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
+    `7. ${AGENT_SHORTHAND_GLOSSARY}`,
+    '8. Write in clear, straightforward human language with no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
   ].join(' ');
 }
 
@@ -177,7 +187,8 @@ function buildScratchpadNoteSystemPrompt() {
     '3. Exclude identity verification steps and do not mention that verification was performed or excluded.',
     '4. Preserve every exact monetary amount, payment date, due date, debit date, and schedule from the notes. Never invent amounts, dates, disclosures, or actions that are not in the rough notes, and never say a detail was not provided.',
     '5. Keep placeholders like [NAME], [PHONE], [SSN_LAST4], [BANK_INFO], or [ACCOUNT_NUM] out of the final note unless needed for clarity (replace [NAME] with "the customer").',
-    '6. Plain text only: no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
+    `6. ${AGENT_SHORTHAND_GLOSSARY}`,
+    '7. Plain text only: no markdown, no bullet points, no heading labels, no AI buzzwords, and NEVER use em dashes or en dashes.',
   ].join(' ');
 }
 
@@ -525,7 +536,8 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         });
       }
 
-      const noteFallbackModel = model === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
+      const notePrimaryModel = explicitEnvModel || 'glm-5.3-flash';
+      const noteFallbackModel = notePrimaryModel === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
       const makeNotePayload = targetModel => {
         const p = {
           model: targetModel,
@@ -542,7 +554,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return p;
       };
       try {
-        let activeNoteModel = model;
+        let activeNoteModel = notePrimaryModel;
         let aiRes;
         try {
           aiRes = await callUpstreamChat(fetchImpl, {
