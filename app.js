@@ -20314,13 +20314,22 @@ if (typeof module !== 'undefined' && module.exports) {
   const remTriggerBtn = $('topbar-reminders-btn');
   const remPopoverEl = $('shift-reminders-popover');
   const remCloseBtn = $('shift-reminders-close-btn');
+  const remCustomizeBtn = $('shift-rem-customize-btn');
+  const remCustomizePanel = $('shift-rem-customize-panel');
+  const remOrbEl = $('shift-widget-orb');
+  const remKickerEl = $('shift-widget-kicker');
   const remStatusText = $('shift-rem-status-text');
+  const remWeekStrip = $('shift-week-strip');
   const remProgressCard = $('shift-rem-progress-card');
+  const remMetricKicker = $('shift-rem-metric-kicker');
   const remLeftLabel = $('shift-rem-left-label');
+  const remTotalSub = $('shift-rem-total-sub');
   const remPctLabel = $('shift-rem-pct-label');
   const remProgressFill = $('shift-rem-progress-fill');
+  const remChipsEl = $('shift-rem-chips');
   const remEnabledEl = $('shift-rem-enabled');
   const remSoundEl = $('shift-rem-sound');
+  const remToneSelect = $('shift-rem-tone');
   const remStartInput = $('shift-rem-start');
   const remNextPill = $('shift-rem-next-pill');
   const remTestBtn = $('shift-rem-test-btn');
@@ -20333,9 +20342,27 @@ if (typeof module !== 'undefined' && module.exports) {
   const remInputs = Object.create(null);
   for (const s of REMINDER_SLOTS) remInputs[s.key] = $(s.inputId);
 
+  const WEEKDAYS_MON_FIRST = [
+    { dow: 1, label: 'Mon' },
+    { dow: 2, label: 'Tue' },
+    { dow: 3, label: 'Wed' },
+    { dow: 4, label: 'Thu' },
+    { dow: 5, label: 'Fri' },
+    { dow: 6, label: 'Sat' },
+    { dow: 0, label: 'Sun' },
+  ];
+
+  function sanitizeDaysOff(raw) {
+    if (!Array.isArray(raw)) return [0, 6];
+    const clean = [...new Set(raw.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))];
+    return clean.sort((a, b) => a - b);
+  }
+
   let polishBusy = false;
   let remindersPopoverOpen = false;
-  let reminderSchedule = { enabled: false, sound: true, start: '', break1: '', lunch: '', break2: '', clockout: '' };
+  let remindersCustomizeOpen = false;
+  const ALLOWED_REM_TONES = new Set(['alarm', 'bell', 'chime']);
+  let reminderSchedule = { enabled: false, sound: true, tone: 'alarm', daysOff: [0, 6], start: '', break1: '', lunch: '', break2: '', clockout: '' };
   const firedReminderKeys = new Set();
   let activeReminderToast = null;
   let snoozedReminder = null;
@@ -20349,6 +20376,8 @@ if (typeof module !== 'undefined' && module.exports) {
       reminderSchedule = {
         enabled: Boolean(parsed.enabled),
         sound: parsed.sound === undefined ? true : Boolean(parsed.sound),
+        tone: ALLOWED_REM_TONES.has(String(parsed.tone || '')) ? String(parsed.tone) : 'alarm',
+        daysOff: sanitizeDaysOff(parsed.daysOff),
         start: /^\d{2}:\d{2}$/.test(String(parsed.start || '')) ? String(parsed.start) : '',
         break1: /^\d{2}:\d{2}$/.test(String(parsed.break1 || '')) ? String(parsed.break1) : '',
         lunch: /^\d{2}:\d{2}$/.test(String(parsed.lunch || '')) ? String(parsed.lunch) : '',
@@ -20358,29 +20387,76 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch { }
   }
 
-  function playReminderChime() {
+  function isDayOff(now = new Date(), sched = reminderSchedule) {
+    const offList = Array.isArray(sched?.daysOff) ? sched.daysOff : [];
+    return offList.includes(now.getDay());
+  }
+
+  function toggleDayOff(dow) {
+    const n = Number(dow);
+    if (!Number.isInteger(n) || n < 0 || n > 6) return;
+    const set = new Set(sanitizeDaysOff(reminderSchedule.daysOff));
+    if (set.has(n)) set.delete(n); else set.add(n);
+    reminderSchedule.daysOff = [...set].sort((a, b) => a - b);
+    saveReminderSchedule();
+    syncReminderUI();
+  }
+
+  function setRemindersCustomizeOpen(open) {
+    remindersCustomizeOpen = Boolean(open);
+    if (remCustomizePanel) remCustomizePanel.hidden = !remindersCustomizeOpen;
+    if (remCustomizeBtn) {
+      remCustomizeBtn.setAttribute?.('aria-expanded', remindersCustomizeOpen ? 'true' : 'false');
+    }
+  }
+
+  function playReminderChime(toneOverride = '') {
     if (!reminderSchedule.sound) return false;
     try {
       const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (typeof AudioCtx !== 'function') return false;
       const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-      const playTone = (freq, startOffset, duration) => {
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        ctx.resume().catch(() => { });
+      }
+      const now = ctx.currentTime + 0.02;
+      const tone = ALLOWED_REM_TONES.has(toneOverride) ? toneOverride : (reminderSchedule.tone || 'alarm');
+      const playTone = (freq, startOffset, duration, { type = 'triangle', peak = 0.34 } = {}) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
+        osc.type = type;
         osc.frequency.setValueAtTime(freq, now + startOffset);
         gain.gain.setValueAtTime(0.0001, now + startOffset);
-        gain.gain.exponentialRampToValueAtTime(0.11, now + startOffset + 0.025);
+        gain.gain.linearRampToValueAtTime(peak, now + startOffset + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + startOffset);
-        osc.stop(now + startOffset + duration + 0.02);
+        osc.stop(now + startOffset + duration + 0.03);
       };
-      playTone(880, 0, 0.22);
-      playTone(1174.66, 0.16, 0.32);
-      setTimeout(() => { try { ctx.close?.(); } catch { } }, 700);
+
+      if (tone === 'bell') {
+        // Resonant bright desk bell (2 clear rings with upper harmonic)
+        [0, 0.52].forEach(offset => {
+          playTone(1046.5, offset, 0.48, { type: 'sine', peak: 0.34 });
+          playTone(2093.0, offset, 0.34, { type: 'triangle', peak: 0.16 });
+        });
+        setTimeout(() => { try { ctx.close?.(); } catch { } }, 1400);
+      } else if (tone === 'chime') {
+        // Clear 3-note rising chime
+        playTone(783.99, 0, 0.24, { type: 'sine', peak: 0.24 });
+        playTone(987.77, 0.18, 0.26, { type: 'sine', peak: 0.26 });
+        playTone(1318.51, 0.36, 0.42, { type: 'sine', peak: 0.28 });
+        setTimeout(() => { try { ctx.close?.(); } catch { } }, 1200);
+      } else {
+        // Crisp noticeable 3-pulse alarm pattern (default)
+        [0, 0.46, 0.92].forEach(pulse => {
+          playTone(880, pulse, 0.14, { type: 'triangle', peak: 0.36 });
+          playTone(1318.51, pulse + 0.15, 0.20, { type: 'triangle', peak: 0.38 });
+          playTone(1760, pulse + 0.15, 0.16, { type: 'sine', peak: 0.16 });
+        });
+        setTimeout(() => { try { ctx.close?.(); } catch { } }, 1700);
+      }
       return true;
     } catch {
       return false;
@@ -20432,14 +20508,17 @@ if (typeof module !== 'undefined' && module.exports) {
         configured: true,
         state: 'active',
         remainingMin,
+        totalSpan,
         pct,
+        bigText: formatDurationCompact(remainingMin),
+        totalSub: `/ ${formatDurationCompact(totalSpan)}`,
         text: `${formatDurationCompact(remainingMin)} left in shift`,
       };
     }
 
     // Clock-out only (no Shift Start set)
     if (nowMin >= endMin) {
-      return { configured: true, state: 'done', remainingMin: 0, pct: 100, text: 'Shift complete!' };
+      return { configured: true, state: 'done', remainingMin: 0, pct: 100, bigText: 'Done', totalSub: '', text: 'Shift complete!' };
     }
     const remainingMin = endMin - nowMin;
     return {
@@ -20447,6 +20526,8 @@ if (typeof module !== 'undefined' && module.exports) {
       state: 'active',
       remainingMin,
       pct: null,
+      bigText: formatDurationCompact(remainingMin),
+      totalSub: 'left',
       text: `${formatDurationCompact(remainingMin)} until Clock-Out`,
     };
   }
@@ -20508,9 +20589,56 @@ if (typeof module !== 'undefined' && module.exports) {
     if (remindersPopoverOpen) syncReminderUI();
   }
 
+  function renderWeekStrip(now = new Date()) {
+    if (!remWeekStrip) return;
+    const todayIdx = (now.getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const offSet = new Set(sanitizeDaysOff(reminderSchedule.daysOff));
+    remWeekStrip.innerHTML = WEEKDAYS_MON_FIRST.map((d, idx) => {
+      const off = offSet.has(d.dow);
+      const isToday = idx === todayIdx;
+      const isDone = !off && idx < todayIdx;
+      const cls = ['shift-day-btn'];
+      if (off) cls.push('is-off');
+      if (isToday) cls.push('is-today');
+      if (isDone) cls.push('is-done');
+      const symbol = off ? 'OFF' : (isDone ? '&#10003;' : '');
+      const stateText = off ? 'Day Off (click to set Workday)' : 'Workday (click to set Day Off)';
+      return `
+        <button class="${cls.join(' ')}" type="button" data-shift-dow="${d.dow}" aria-pressed="${off ? 'true' : 'false'}" title="${d.label}: ${stateText}">
+          <span class="shift-day-dot">${symbol}</span>
+          <span class="shift-day-lbl">${d.label}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderBreakChips(now = new Date(), nextSlotKey = '') {
+    if (!remChipsEl) return;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const configured = REMINDER_SLOTS
+      .map(s => ({ ...s, time: reminderSchedule[s.key], mins: parseMinutesOfDay(reminderSchedule[s.key]) }))
+      .filter(s => s.mins !== null)
+      .sort((a, b) => a.mins - b.mins);
+    if (!configured.length) {
+      remChipsEl.innerHTML = '';
+      return;
+    }
+    remChipsEl.innerHTML = configured.map(s => {
+      const isNext = s.key === nextSlotKey;
+      const isPassed = !isNext && s.mins < nowMin;
+      const cls = ['shift-rem-chip'];
+      if (isNext) cls.push('is-next');
+      if (isPassed) cls.push('is-passed');
+      return `<span class="${cls.join(' ')}">${escapeHtml(s.label)} ${escapeHtml(formatClock12(s.time))}</span>`;
+    }).join('');
+  }
+
   function syncReminderUI(now = new Date()) {
     if (remEnabledEl) remEnabledEl.checked = Boolean(reminderSchedule.enabled);
     if (remSoundEl) remSoundEl.checked = Boolean(reminderSchedule.sound);
+    if (remToneSelect) {
+      remToneSelect.value = reminderSchedule.tone || 'alarm';
+      remToneSelect.disabled = !reminderSchedule.sound;
+    }
     if (remStartInput && remStartInput.value !== reminderSchedule.start) {
       remStartInput.value = reminderSchedule.start;
     }
@@ -20519,28 +20647,58 @@ if (typeof module !== 'undefined' && module.exports) {
         remInputs[s.key].value = reminderSchedule[s.key];
       }
     }
+    const dayOffNow = isDayOff(now, reminderSchedule);
     const next = getNextShiftReminder(reminderSchedule, now);
     const countdown = getShiftCountdown(reminderSchedule, now);
-    const isActive = next.state === 'upcoming' || next.state === 'due';
-    if (remNextPill) remNextPill.textContent = next.pillText || 'Breaks';
+    const isActive = !dayOffNow && (next.state === 'upcoming' || next.state === 'due');
+
+    renderWeekStrip(now);
+    renderBreakChips(now, !dayOffNow && next.slot ? next.slot.key : '');
+
+    if (remOrbEl) remOrbEl.classList?.toggle?.('is-dayoff', dayOffNow);
+    if (remKickerEl) {
+      const workDaysCount = 7 - sanitizeDaysOff(reminderSchedule.daysOff).length;
+      remKickerEl.textContent = dayOffNow
+        ? 'DAY OFF · REST DAY'
+        : `ON SHIFT · ${workDaysCount}D WEEK`;
+    }
+
+    if (remNextPill) {
+      remNextPill.textContent = dayOffNow ? 'Day Off' : (next.pillText || 'Breaks');
+    }
     if (remTriggerBtn) {
-      remTriggerBtn.classList?.toggle?.('is-active', isActive || countdown.state === 'active');
-      const tipParts = [next.text];
-      if (countdown.configured && countdown.text) tipParts.push(countdown.text);
+      remTriggerBtn.classList?.toggle?.('is-active', isActive || (!dayOffNow && countdown.state === 'active'));
+      const tipParts = dayOffNow ? ['Day Off (alarms muted)'] : [next.text];
+      if (!dayOffNow && countdown.configured && countdown.text) tipParts.push(countdown.text);
       remTriggerBtn.setAttribute?.('title', `Shift & Break Reminders (${tipParts.join(' | ')})`);
     }
     if (remStatusText) {
-      remStatusText.textContent = next.text;
+      remStatusText.textContent = dayOffNow ? 'Enjoy your day off' : next.text;
       remStatusText.classList?.toggle?.('is-active', isActive);
     }
+
     if (remProgressCard) {
-      remProgressCard.hidden = !countdown.configured;
-      if (countdown.configured) {
-        if (remLeftLabel) remLeftLabel.textContent = countdown.text;
+      remProgressCard.hidden = false;
+      if (dayOffNow) {
+        if (remMetricKicker) remMetricKicker.textContent = 'SCHEDULED REST';
+        if (remLeftLabel) remLeftLabel.textContent = 'Day Off';
+        if (remTotalSub) remTotalSub.textContent = 'alarms muted';
+        if (remPctLabel) remPctLabel.textContent = 'OFF';
+        if (remProgressFill?.style) remProgressFill.style.width = '100%';
+      } else if (countdown.configured) {
+        if (remMetricKicker) remMetricKicker.textContent = 'SHIFT REMAINING';
+        if (remLeftLabel) remLeftLabel.textContent = countdown.bigText || countdown.text;
+        if (remTotalSub) remTotalSub.textContent = countdown.totalSub || '';
         if (remPctLabel) remPctLabel.textContent = countdown.pct === null ? '' : `${countdown.pct}%`;
         if (remProgressFill?.style) {
           remProgressFill.style.width = `${countdown.pct === null ? 0 : countdown.pct}%`;
         }
+      } else {
+        if (remMetricKicker) remMetricKicker.textContent = 'SHIFT COUNTDOWN';
+        if (remLeftLabel) remLeftLabel.textContent = 'Set shift';
+        if (remTotalSub) remTotalSub.textContent = 'via sliders above';
+        if (remPctLabel) remPctLabel.textContent = '0%';
+        if (remProgressFill?.style) remProgressFill.style.width = '0%';
       }
     }
   }
@@ -20570,7 +20728,7 @@ if (typeof module !== 'undefined' && module.exports) {
       });
       return dueSnooze.key;
     }
-    if (!reminderSchedule.enabled) return null;
+    if (!reminderSchedule.enabled || isDayOff(now, reminderSchedule)) return null;
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dayKey = localDateStamp(now);
     for (const s of REMINDER_SLOTS) {
@@ -20818,7 +20976,15 @@ if (typeof module !== 'undefined' && module.exports) {
   remSoundEl?.addEventListener('change', () => {
     reminderSchedule.sound = Boolean(remSoundEl.checked);
     saveReminderSchedule();
+    syncReminderUI();
     if (reminderSchedule.sound) playReminderChime();
+  });
+
+  remToneSelect?.addEventListener('change', () => {
+    const picked = String(remToneSelect.value || 'alarm');
+    reminderSchedule.tone = ALLOWED_REM_TONES.has(picked) ? picked : 'alarm';
+    saveReminderSchedule();
+    if (reminderSchedule.sound) playReminderChime(reminderSchedule.tone);
   });
 
   remStartInput?.addEventListener('change', () => {
@@ -20851,12 +21017,23 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   remClearBtn?.addEventListener('click', () => {
-    reminderSchedule = { enabled: false, sound: reminderSchedule.sound, start: '', break1: '', lunch: '', break2: '', clockout: '' };
+    reminderSchedule = { enabled: false, sound: reminderSchedule.sound, tone: reminderSchedule.tone, daysOff: [0, 6], start: '', break1: '', lunch: '', break2: '', clockout: '' };
     snoozedReminder = null;
     firedReminderKeys.clear();
     saveReminderSchedule();
     hideReminderToast();
     syncReminderUI();
+  });
+
+  remCustomizeBtn?.addEventListener('click', () => {
+    setRemindersCustomizeOpen(!remindersCustomizeOpen);
+  });
+
+  remWeekStrip?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-shift-dow]');
+    if (!btn) return;
+    const dow = btn.dataset?.shiftDow ?? btn.getAttribute?.('data-shift-dow');
+    if (dow !== null && dow !== undefined && dow !== '') toggleDayOff(Number(dow));
   });
 
   remSnoozeBtn?.addEventListener('click', () => {
@@ -20940,6 +21117,8 @@ if (typeof module !== 'undefined' && module.exports) {
       reminderSchedule = {
         enabled: Boolean(next.enabled),
         sound: next.sound === undefined ? reminderSchedule.sound : Boolean(next.sound),
+        tone: ALLOWED_REM_TONES.has(String(next.tone || '')) ? String(next.tone) : (reminderSchedule.tone || 'alarm'),
+        daysOff: next.daysOff === undefined ? sanitizeDaysOff(reminderSchedule.daysOff) : sanitizeDaysOff(next.daysOff),
         start: /^\d{2}:\d{2}$/.test(String(next.start || '')) ? String(next.start) : '',
         break1: /^\d{2}:\d{2}$/.test(String(next.break1 || '')) ? String(next.break1) : '',
         lunch: /^\d{2}:\d{2}$/.test(String(next.lunch || '')) ? String(next.lunch) : '',
@@ -20949,6 +21128,8 @@ if (typeof module !== 'undefined' && module.exports) {
       saveReminderSchedule();
       syncReminderUI();
     },
+    toggleDayOff,
+    isDayOff: now => isDayOff(now, reminderSchedule),
     getNextShiftReminder: now => getNextShiftReminder(reminderSchedule, now),
     getShiftCountdown: now => getShiftCountdown(reminderSchedule, now),
     playReminderChime,

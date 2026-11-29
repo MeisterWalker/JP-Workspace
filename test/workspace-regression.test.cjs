@@ -7413,6 +7413,9 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.match(html, /id="shift-rem-sound"/);
   assert.match(html, /id="shift-rem-start"/);
   assert.match(html, /id="shift-rem-progress-card"/);
+  assert.match(html, /id="shift-week-strip"/);
+  assert.match(html, /id="shift-rem-customize-btn"/);
+  assert.match(html, /id="shift-rem-customize-panel"/);
   assert.match(html, /id="shift-rem-break1"/);
   assert.match(html, /id="shift-rem-lunch"/);
   assert.match(html, /id="shift-rem-break2"/);
@@ -7480,13 +7483,22 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
     'topbar-reminders-btn': mkEl(),
     'shift-reminders-popover': mkEl({ hidden: true }),
     'shift-reminders-close-btn': mkEl(),
+    'shift-rem-customize-btn': mkEl(),
+    'shift-rem-customize-panel': mkEl({ hidden: true }),
+    'shift-widget-orb': mkEl(),
+    'shift-widget-kicker': mkEl(),
     'shift-rem-status-text': mkEl(),
-    'shift-rem-progress-card': mkEl({ hidden: true }),
+    'shift-week-strip': mkEl(),
+    'shift-rem-progress-card': mkEl({ hidden: false }),
+    'shift-rem-metric-kicker': mkEl(),
     'shift-rem-left-label': mkEl(),
+    'shift-rem-total-sub': mkEl(),
     'shift-rem-pct-label': mkEl(),
     'shift-rem-progress-fill': mkEl({ style: {} }),
+    'shift-rem-chips': mkEl(),
     'shift-rem-enabled': mkEl({ checked: false }),
     'shift-rem-sound': mkEl({ checked: true }),
+    'shift-rem-tone': mkEl({ value: 'alarm' }),
     'shift-rem-start': mkEl(),
     'shift-rem-next-pill': mkEl(),
     'shift-rem-test-btn': mkEl(),
@@ -7564,10 +7576,12 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.equal(overnightCd.text, '4h left in shift');
   assert.equal(overnightCd.pct, 50);
 
-  // Restore day shift schedule for break firing test
+  // Restore day shift schedule (Mon-Fri workweek, Sat/Sun off)
   pad.setReminderSchedule({
     enabled: true,
     sound: true,
+    tone: 'alarm',
+    daysOff: [0, 6],
     start: '08:00',
     break1: '10:15',
     lunch: '12:30',
@@ -7575,14 +7589,21 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
     clockout: '17:00',
   });
 
-  // Topbar popover opens and closes cleanly
-  els['topbar-reminders-btn'].dispatch('click');
-  assert.equal(els['shift-reminders-popover'].hidden, false);
-  assert.equal(els['topbar-reminders-btn'].attrs['aria-expanded'], 'true');
-  els['shift-reminders-close-btn'].dispatch('click');
-  assert.equal(els['shift-reminders-popover'].hidden, true);
+  // Customize panel toggles cleanly
+  els['shift-rem-customize-btn'].dispatch('click');
+  assert.equal(els['shift-rem-customize-panel'].hidden, false);
+  els['shift-rem-customize-btn'].dispatch('click');
+  assert.equal(els['shift-rem-customize-panel'].hidden, true);
 
-  const atBreak = new Date(2026, 10, 29, 10, 15, 0);
+  // Sunday (Nov 29, 2026) is a scheduled Day Off -> alarms auto-mute
+  const sundayBreak = new Date(2026, 10, 29, 10, 15, 0);
+  assert.equal(pad.isDayOff(sundayBreak), true);
+  assert.equal(pad.checkDueShiftReminders(sundayBreak), null);
+  assert.equal(els['shift-reminder-toast'].hidden, true);
+
+  // Monday (Nov 30, 2026) is a workday -> break fires once
+  const atBreak = new Date(2026, 10, 30, 10, 15, 0);
+  assert.equal(pad.isDayOff(atBreak), false);
   const firedFirst = pad.checkDueShiftReminders(atBreak);
   assert.equal(firedFirst, 'break1');
   assert.equal(els['shift-reminder-toast'].hidden, false);
@@ -7595,4 +7616,8 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   const firedSecond = pad.checkDueShiftReminders(atBreak);
   assert.equal(firedSecond, null);
   assert.equal(els['shift-reminder-toast'].hidden, true);
+
+  // Toggling Monday to Day Off persists and mutes Monday
+  pad.toggleDayOff(1);
+  assert.equal(pad.isDayOff(atBreak), true);
 });

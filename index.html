@@ -268,32 +268,61 @@
           <span id="shift-rem-next-pill" class="customize-toggle-label">Breaks</span>
         </button>
 
-        <div id="shift-reminders-popover" class="shift-reminders-popover" role="group" aria-label="Personal shift and break reminders" hidden>
-          <div class="shift-rem-pop-head">
-            <div class="shift-rem-pop-title-wrap">
-              <strong>Shift &amp; Break Reminders</strong>
-              <span id="shift-rem-status-text" class="shift-rem-status-text">Off</span>
+        <div id="shift-reminders-popover" class="shift-reminders-popover shift-widget-card" role="group" aria-label="Personal shift clock, schedule, and break reminders" hidden>
+          <!-- Sleek Widget Header -->
+          <div class="shift-widget-top">
+            <div class="shift-widget-hero">
+              <div id="shift-widget-orb" class="shift-widget-orb" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15.2 14.2"/></svg>
+              </div>
+              <div class="shift-widget-hero-copy">
+                <span id="shift-widget-kicker" class="shift-widget-kicker">SHIFT CLOCK</span>
+                <div class="shift-widget-title-line">
+                  <strong id="shift-rem-status-text" class="shift-widget-main-val">Off</strong>
+                </div>
+              </div>
             </div>
-            <button id="shift-reminders-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close shift reminders">&times;</button>
+            <div class="shift-widget-top-actions">
+              <button id="shift-rem-customize-btn" class="shift-widget-icon-btn" type="button" aria-expanded="false" aria-controls="shift-rem-customize-panel" title="Customize shift times, sound, and breaks">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              </button>
+              <button id="shift-reminders-close-btn" class="shift-widget-icon-btn" type="button" aria-label="Close shift clock">&times;</button>
+            </div>
           </div>
-          <div class="shift-reminders-body">
-            <div id="shift-rem-progress-card" class="shift-rem-progress-card" hidden>
-              <div class="shift-rem-progress-head">
-                <strong id="shift-rem-left-label">Shift Countdown</strong>
-                <span id="shift-rem-pct-label" class="shift-rem-pct"></span>
-              </div>
-              <div class="shift-rem-progress-track" aria-hidden="true">
-                <div id="shift-rem-progress-fill" class="shift-rem-progress-fill"></div>
-              </div>
-            </div>
 
+          <div class="shift-widget-divider" aria-hidden="true"></div>
+
+          <!-- 7-Day Interactive Workweek & Days-Off Strip -->
+          <div class="shift-week-section">
+            <div id="shift-week-strip" class="shift-week-strip" role="group" aria-label="Weekly work schedule and days off"></div>
+            <span id="shift-week-caption" class="shift-week-caption">Click any day to toggle Day Off &middot; Alarms auto-mute on Days Off</span>
+          </div>
+
+          <!-- Hero Shift Countdown & Glowing Progress Bar -->
+          <div id="shift-rem-progress-card" class="shift-widget-metric">
+            <span id="shift-rem-metric-kicker" class="shift-widget-kicker">SHIFT REMAINING</span>
+            <div class="shift-widget-metric-row">
+              <div class="shift-widget-big-wrap">
+                <strong id="shift-rem-left-label" class="shift-widget-big">Set shift</strong>
+                <span id="shift-rem-total-sub" class="shift-widget-total-sub"></span>
+              </div>
+              <span id="shift-rem-pct-label" class="shift-widget-pct">0%</span>
+            </div>
+            <div class="shift-rem-progress-track" aria-hidden="true">
+              <div id="shift-rem-progress-fill" class="shift-rem-progress-fill"></div>
+            </div>
+            <div id="shift-rem-chips" class="shift-rem-chips"></div>
+          </div>
+
+          <!-- Collapsible Customize Drawer -->
+          <div id="shift-rem-customize-panel" class="shift-rem-customize-panel" hidden>
             <div class="shift-rem-controls-row">
               <div class="shift-rem-toggles">
                 <label class="shift-rem-toggle">
                   <input id="shift-rem-enabled" type="checkbox">
                   <span>Enable</span>
                 </label>
-                <label class="shift-rem-toggle" title="Play a soft chime when a reminder arrives">
+                <label class="shift-rem-toggle" title="Play an alarm sound when a reminder arrives">
                   <input id="shift-rem-sound" type="checkbox" checked>
                   <span>Sound</span>
                 </label>
@@ -302,6 +331,14 @@
                 <button id="shift-rem-test-btn" class="btn btn-sm btn-ghost" type="button">Test</button>
                 <button id="shift-rem-clear-btn" class="btn btn-sm btn-ghost" type="button">Clear</button>
               </div>
+            </div>
+            <div class="shift-rem-sound-row">
+              <label class="shift-rem-sound-label" for="shift-rem-tone">Alarm Sound</label>
+              <select id="shift-rem-tone" class="shift-rem-tone-select" aria-label="Reminder alarm sound">
+                <option value="alarm">Crisp Alarm (Loud)</option>
+                <option value="bell">Bright Bell</option>
+                <option value="chime">Soft Chime</option>
+              </select>
             </div>
             <div class="shift-rem-grid">
               <label class="shift-rem-field">
@@ -325,7 +362,7 @@
                 <input id="shift-rem-break2" type="time">
               </label>
             </div>
-            <p class="shift-rem-hint">Saved locally in this browser only. Fires an in-app toast (with optional soft chime) at each time.</p>
+            <p class="shift-rem-hint">Saved locally in this browser only.</p>
           </div>
         </div>
       </div>
