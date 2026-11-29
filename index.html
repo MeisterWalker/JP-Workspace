@@ -277,17 +277,41 @@
             <button id="shift-reminders-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close shift reminders">&times;</button>
           </div>
           <div class="shift-reminders-body">
+            <div id="shift-rem-progress-card" class="shift-rem-progress-card" hidden>
+              <div class="shift-rem-progress-head">
+                <strong id="shift-rem-left-label">Shift Countdown</strong>
+                <span id="shift-rem-pct-label" class="shift-rem-pct"></span>
+              </div>
+              <div class="shift-rem-progress-track" aria-hidden="true">
+                <div id="shift-rem-progress-fill" class="shift-rem-progress-fill"></div>
+              </div>
+            </div>
+
             <div class="shift-rem-controls-row">
-              <label class="shift-rem-toggle">
-                <input id="shift-rem-enabled" type="checkbox">
-                <span>Enable quiet reminders</span>
-              </label>
+              <div class="shift-rem-toggles">
+                <label class="shift-rem-toggle">
+                  <input id="shift-rem-enabled" type="checkbox">
+                  <span>Enable</span>
+                </label>
+                <label class="shift-rem-toggle" title="Play a soft chime when a reminder arrives">
+                  <input id="shift-rem-sound" type="checkbox" checked>
+                  <span>Sound</span>
+                </label>
+              </div>
               <div class="shift-rem-mini-actions">
                 <button id="shift-rem-test-btn" class="btn btn-sm btn-ghost" type="button">Test</button>
                 <button id="shift-rem-clear-btn" class="btn btn-sm btn-ghost" type="button">Clear</button>
               </div>
             </div>
             <div class="shift-rem-grid">
+              <label class="shift-rem-field">
+                <span>Shift Start</span>
+                <input id="shift-rem-start" type="time">
+              </label>
+              <label class="shift-rem-field">
+                <span>Clock-Out</span>
+                <input id="shift-rem-clockout" type="time">
+              </label>
               <label class="shift-rem-field">
                 <span>Break 1</span>
                 <input id="shift-rem-break1" type="time">
@@ -296,16 +320,12 @@
                 <span>Lunch</span>
                 <input id="shift-rem-lunch" type="time">
               </label>
-              <label class="shift-rem-field">
+              <label class="shift-rem-field is-wide">
                 <span>Break 2</span>
                 <input id="shift-rem-break2" type="time">
               </label>
-              <label class="shift-rem-field">
-                <span>Clock-Out</span>
-                <input id="shift-rem-clockout" type="time">
-              </label>
             </div>
-            <p class="shift-rem-hint">Saved locally in this browser only. Fires a quiet in-app toast when each time arrives.</p>
+            <p class="shift-rem-hint">Saved locally in this browser only. Fires an in-app toast (with optional soft chime) at each time.</p>
           </div>
         </div>
       </div>

@@ -20315,7 +20315,13 @@ if (typeof module !== 'undefined' && module.exports) {
   const remPopoverEl = $('shift-reminders-popover');
   const remCloseBtn = $('shift-reminders-close-btn');
   const remStatusText = $('shift-rem-status-text');
+  const remProgressCard = $('shift-rem-progress-card');
+  const remLeftLabel = $('shift-rem-left-label');
+  const remPctLabel = $('shift-rem-pct-label');
+  const remProgressFill = $('shift-rem-progress-fill');
   const remEnabledEl = $('shift-rem-enabled');
+  const remSoundEl = $('shift-rem-sound');
+  const remStartInput = $('shift-rem-start');
   const remNextPill = $('shift-rem-next-pill');
   const remTestBtn = $('shift-rem-test-btn');
   const remClearBtn = $('shift-rem-clear-btn');
@@ -20329,7 +20335,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   let polishBusy = false;
   let remindersPopoverOpen = false;
-  let reminderSchedule = { enabled: false, break1: '', lunch: '', break2: '', clockout: '' };
+  let reminderSchedule = { enabled: false, sound: true, start: '', break1: '', lunch: '', break2: '', clockout: '' };
   const firedReminderKeys = new Set();
   let activeReminderToast = null;
   let snoozedReminder = null;
@@ -20342,12 +20348,107 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!parsed || typeof parsed !== 'object') return;
       reminderSchedule = {
         enabled: Boolean(parsed.enabled),
+        sound: parsed.sound === undefined ? true : Boolean(parsed.sound),
+        start: /^\d{2}:\d{2}$/.test(String(parsed.start || '')) ? String(parsed.start) : '',
         break1: /^\d{2}:\d{2}$/.test(String(parsed.break1 || '')) ? String(parsed.break1) : '',
         lunch: /^\d{2}:\d{2}$/.test(String(parsed.lunch || '')) ? String(parsed.lunch) : '',
         break2: /^\d{2}:\d{2}$/.test(String(parsed.break2 || '')) ? String(parsed.break2) : '',
         clockout: /^\d{2}:\d{2}$/.test(String(parsed.clockout || '')) ? String(parsed.clockout) : '',
       };
     } catch { }
+  }
+
+  function playReminderChime() {
+    if (!reminderSchedule.sound) return false;
+    try {
+      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (typeof AudioCtx !== 'function') return false;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.11, now + startOffset + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+      playTone(880, 0, 0.22);
+      playTone(1174.66, 0.16, 0.32);
+      setTimeout(() => { try { ctx.close?.(); } catch { } }, 700);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function formatDurationCompact(totalMin) {
+    const m = Math.max(0, Math.round(Number(totalMin) || 0));
+    const hrs = Math.floor(m / 60);
+    const mins = m % 60;
+    if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+    if (hrs > 0) return `${hrs}h`;
+    return `${mins}m`;
+  }
+
+  function getShiftCountdown(sched = reminderSchedule, now = new Date()) {
+    const endMin = parseMinutesOfDay(sched?.clockout);
+    if (endMin === null) return { configured: false, text: '', pct: null };
+    const startMin = parseMinutesOfDay(sched?.start);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+
+    if (startMin !== null) {
+      let totalSpan = endMin - startMin;
+      if (totalSpan <= 0) totalSpan += 24 * 60; // overnight shift support
+      let elapsed = nowMin - startMin;
+      if (endMin <= startMin && nowMin < endMin) elapsed += 24 * 60;
+      if (elapsed < 0) {
+        const untilStart = -elapsed;
+        return {
+          configured: true,
+          state: 'before',
+          remainingMin: totalSpan,
+          pct: 0,
+          text: `Starts in ${formatDurationCompact(untilStart)}`,
+        };
+      }
+      if (elapsed >= totalSpan) {
+        return {
+          configured: true,
+          state: 'done',
+          remainingMin: 0,
+          pct: 100,
+          text: 'Shift complete!',
+        };
+      }
+      const remainingMin = totalSpan - elapsed;
+      const pct = Math.min(100, Math.max(0, Math.round((elapsed / totalSpan) * 100)));
+      return {
+        configured: true,
+        state: 'active',
+        remainingMin,
+        pct,
+        text: `${formatDurationCompact(remainingMin)} left in shift`,
+      };
+    }
+
+    // Clock-out only (no Shift Start set)
+    if (nowMin >= endMin) {
+      return { configured: true, state: 'done', remainingMin: 0, pct: 100, text: 'Shift complete!' };
+    }
+    const remainingMin = endMin - nowMin;
+    return {
+      configured: true,
+      state: 'active',
+      remainingMin,
+      pct: null,
+      text: `${formatDurationCompact(remainingMin)} until Clock-Out`,
+    };
   }
 
   function saveReminderSchedule() {
@@ -20409,29 +20510,47 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function syncReminderUI(now = new Date()) {
     if (remEnabledEl) remEnabledEl.checked = Boolean(reminderSchedule.enabled);
+    if (remSoundEl) remSoundEl.checked = Boolean(reminderSchedule.sound);
+    if (remStartInput && remStartInput.value !== reminderSchedule.start) {
+      remStartInput.value = reminderSchedule.start;
+    }
     for (const s of REMINDER_SLOTS) {
       if (remInputs[s.key] && remInputs[s.key].value !== reminderSchedule[s.key]) {
         remInputs[s.key].value = reminderSchedule[s.key];
       }
     }
     const next = getNextShiftReminder(reminderSchedule, now);
+    const countdown = getShiftCountdown(reminderSchedule, now);
     const isActive = next.state === 'upcoming' || next.state === 'due';
     if (remNextPill) remNextPill.textContent = next.pillText || 'Breaks';
     if (remTriggerBtn) {
-      remTriggerBtn.classList?.toggle?.('is-active', isActive);
-      remTriggerBtn.setAttribute?.('title', `Personal Shift & Break Reminders (${next.text})`);
+      remTriggerBtn.classList?.toggle?.('is-active', isActive || countdown.state === 'active');
+      const tipParts = [next.text];
+      if (countdown.configured && countdown.text) tipParts.push(countdown.text);
+      remTriggerBtn.setAttribute?.('title', `Shift & Break Reminders (${tipParts.join(' | ')})`);
     }
     if (remStatusText) {
       remStatusText.textContent = next.text;
       remStatusText.classList?.toggle?.('is-active', isActive);
     }
+    if (remProgressCard) {
+      remProgressCard.hidden = !countdown.configured;
+      if (countdown.configured) {
+        if (remLeftLabel) remLeftLabel.textContent = countdown.text;
+        if (remPctLabel) remPctLabel.textContent = countdown.pct === null ? '' : `${countdown.pct}%`;
+        if (remProgressFill?.style) {
+          remProgressFill.style.width = `${countdown.pct === null ? 0 : countdown.pct}%`;
+        }
+      }
+    }
   }
 
-  function showReminderToast({ key, label, sub }) {
+  function showReminderToast({ key, label, sub, playSound = true }) {
     activeReminderToast = { key, label, sub };
     if (remToastTitle) remToastTitle.textContent = `${label} Reminder`;
     if (remToastSub) remToastSub.textContent = sub;
     if (remToastEl) remToastEl.hidden = false;
+    if (playSound) playReminderChime();
   }
 
   function hideReminderToast() {
@@ -20696,6 +20815,19 @@ if (typeof module !== 'undefined' && module.exports) {
     syncReminderUI();
   });
 
+  remSoundEl?.addEventListener('change', () => {
+    reminderSchedule.sound = Boolean(remSoundEl.checked);
+    saveReminderSchedule();
+    if (reminderSchedule.sound) playReminderChime();
+  });
+
+  remStartInput?.addEventListener('change', () => {
+    const val = String(remStartInput.value || '').trim();
+    reminderSchedule.start = /^\d{2}:\d{2}$/.test(val) ? val : '';
+    saveReminderSchedule();
+    syncReminderUI();
+  });
+
   for (const s of REMINDER_SLOTS) {
     remInputs[s.key]?.addEventListener('change', () => {
       const val = String(remInputs[s.key].value || '').trim();
@@ -20712,12 +20844,14 @@ if (typeof module !== 'undefined' && module.exports) {
     showReminderToast({
       key: 'test',
       label: 'Break 1',
-      sub: 'Quiet in-app reminder preview (no sound).',
+      sub: reminderSchedule.sound
+        ? 'Reminder preview with soft chime.'
+        : 'Quiet reminder preview (sound muted).',
     });
   });
 
   remClearBtn?.addEventListener('click', () => {
-    reminderSchedule = { enabled: false, break1: '', lunch: '', break2: '', clockout: '' };
+    reminderSchedule = { enabled: false, sound: reminderSchedule.sound, start: '', break1: '', lunch: '', break2: '', clockout: '' };
     snoozedReminder = null;
     firedReminderKeys.clear();
     saveReminderSchedule();
@@ -20805,6 +20939,8 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!next || typeof next !== 'object') return;
       reminderSchedule = {
         enabled: Boolean(next.enabled),
+        sound: next.sound === undefined ? reminderSchedule.sound : Boolean(next.sound),
+        start: /^\d{2}:\d{2}$/.test(String(next.start || '')) ? String(next.start) : '',
         break1: /^\d{2}:\d{2}$/.test(String(next.break1 || '')) ? String(next.break1) : '',
         lunch: /^\d{2}:\d{2}$/.test(String(next.lunch || '')) ? String(next.lunch) : '',
         break2: /^\d{2}:\d{2}$/.test(String(next.break2 || '')) ? String(next.break2) : '',
@@ -20814,6 +20950,8 @@ if (typeof module !== 'undefined' && module.exports) {
       syncReminderUI();
     },
     getNextShiftReminder: now => getNextShiftReminder(reminderSchedule, now),
+    getShiftCountdown: now => getShiftCountdown(reminderSchedule, now),
+    playReminderChime,
     checkDueShiftReminders,
   };
 })();

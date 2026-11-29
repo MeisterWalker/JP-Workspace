@@ -7410,6 +7410,9 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.match(html, /id="shift-reminders-popover"/);
   assert.doesNotMatch(html, /class="shift-reminders-card"/, 'Break reminders must live in the topbar popover, not the scratchpad drawer');
   assert.match(html, /id="shift-rem-enabled"/);
+  assert.match(html, /id="shift-rem-sound"/);
+  assert.match(html, /id="shift-rem-start"/);
+  assert.match(html, /id="shift-rem-progress-card"/);
   assert.match(html, /id="shift-rem-break1"/);
   assert.match(html, /id="shift-rem-lunch"/);
   assert.match(html, /id="shift-rem-break2"/);
@@ -7478,7 +7481,13 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
     'shift-reminders-popover': mkEl({ hidden: true }),
     'shift-reminders-close-btn': mkEl(),
     'shift-rem-status-text': mkEl(),
+    'shift-rem-progress-card': mkEl({ hidden: true }),
+    'shift-rem-left-label': mkEl(),
+    'shift-rem-pct-label': mkEl(),
+    'shift-rem-progress-fill': mkEl({ style: {} }),
     'shift-rem-enabled': mkEl({ checked: false }),
+    'shift-rem-sound': mkEl({ checked: true }),
+    'shift-rem-start': mkEl(),
     'shift-rem-next-pill': mkEl(),
     'shift-rem-test-btn': mkEl(),
     'shift-rem-clear-btn': mkEl(),
@@ -7524,9 +7533,11 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.equal(els['shift-polished-note-box'].hidden, true);
   assert.equal(els['shift-polished-note-output'].value, '');
 
-  // 2) Personal Shift & Break Reminders save locally, compute next countdown, and fire once per milestone
+  // 2) Personal Shift & Break Reminders save locally, compute next countdown + total shift progress, and fire once per milestone
   pad.setReminderSchedule({
     enabled: true,
+    sound: true,
+    start: '08:00',
     break1: '10:15',
     lunch: '12:30',
     break2: '15:00',
@@ -7539,6 +7550,30 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.equal(nextInfo.state, 'upcoming');
   assert.equal(nextInfo.text, 'Next: Break 1 in 25m');
   assert.equal(nextInfo.pillText, 'Break 1 \u00b7 25m');
+
+  // Total shift countdown (08:00 to 17:00 = 9h; at 09:50 -> 7h 10m left, ~20%)
+  const shiftCd = pad.getShiftCountdown(beforeBreak);
+  assert.equal(shiftCd.configured, true);
+  assert.equal(shiftCd.state, 'active');
+  assert.equal(shiftCd.text, '7h 10m left in shift');
+  assert.equal(shiftCd.pct, 20);
+
+  // Overnight shift support (22:00 to 06:00; at 02:00 -> 4h left, 50%)
+  pad.setReminderSchedule({ enabled: true, sound: false, start: '22:00', clockout: '06:00' });
+  const overnightCd = pad.getShiftCountdown(new Date(2026, 10, 30, 2, 0, 0));
+  assert.equal(overnightCd.text, '4h left in shift');
+  assert.equal(overnightCd.pct, 50);
+
+  // Restore day shift schedule for break firing test
+  pad.setReminderSchedule({
+    enabled: true,
+    sound: true,
+    start: '08:00',
+    break1: '10:15',
+    lunch: '12:30',
+    break2: '15:00',
+    clockout: '17:00',
+  });
 
   // Topbar popover opens and closes cleanly
   els['topbar-reminders-btn'].dispatch('click');
