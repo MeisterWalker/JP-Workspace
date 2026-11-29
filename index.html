@@ -262,6 +262,54 @@
         <span id="scratchpad-topbar-count" class="scratchpad-topbar-badge" hidden>0</span>
       </button>
 
+      <div class="shift-reminders-menu" id="shift-reminders-menu">
+        <button id="topbar-reminders-btn" class="customize-toggle-btn reminders-topbar-btn" type="button" aria-expanded="false" aria-controls="shift-reminders-popover" title="Personal Shift &amp; Break Reminders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          <span id="shift-rem-next-pill" class="customize-toggle-label">Breaks</span>
+        </button>
+
+        <div id="shift-reminders-popover" class="shift-reminders-popover" role="group" aria-label="Personal shift and break reminders" hidden>
+          <div class="shift-rem-pop-head">
+            <div class="shift-rem-pop-title-wrap">
+              <strong>Shift &amp; Break Reminders</strong>
+              <span id="shift-rem-status-text" class="shift-rem-status-text">Off</span>
+            </div>
+            <button id="shift-reminders-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close shift reminders">&times;</button>
+          </div>
+          <div class="shift-reminders-body">
+            <div class="shift-rem-controls-row">
+              <label class="shift-rem-toggle">
+                <input id="shift-rem-enabled" type="checkbox">
+                <span>Enable quiet reminders</span>
+              </label>
+              <div class="shift-rem-mini-actions">
+                <button id="shift-rem-test-btn" class="btn btn-sm btn-ghost" type="button">Test</button>
+                <button id="shift-rem-clear-btn" class="btn btn-sm btn-ghost" type="button">Clear</button>
+              </div>
+            </div>
+            <div class="shift-rem-grid">
+              <label class="shift-rem-field">
+                <span>Break 1</span>
+                <input id="shift-rem-break1" type="time">
+              </label>
+              <label class="shift-rem-field">
+                <span>Lunch</span>
+                <input id="shift-rem-lunch" type="time">
+              </label>
+              <label class="shift-rem-field">
+                <span>Break 2</span>
+                <input id="shift-rem-break2" type="time">
+              </label>
+              <label class="shift-rem-field">
+                <span>Clock-Out</span>
+                <input id="shift-rem-clockout" type="time">
+              </label>
+            </div>
+            <p class="shift-rem-hint">Saved locally in this browser only. Fires a quiet in-app toast when each time arrives.</p>
+          </div>
+        </div>
+      </div>
+
       <div class="online-presence-menu" id="online-presence-menu">
         <button class="activity-pill" id="activity-pill-btn" type="button" aria-expanded="false" aria-controls="online-users-popover" title="View who is online and live workspace activity">
           <span class="activity-dot"></span>
@@ -7744,49 +7792,6 @@
           </div>
           <textarea id="shift-polished-note-output" class="shift-polished-note-output" rows="4" spellcheck="true" aria-label="Polished EPIC note output"></textarea>
         </div>
-      </section>
-
-      <section class="shift-reminders-card" aria-label="Personal shift and break reminders">
-        <details id="shift-reminders-details" class="shift-reminders-details">
-          <summary class="shift-reminders-summary">
-            <div class="shift-reminders-title-wrap">
-              <strong>Shift &amp; Break Reminders</strong>
-              <span id="shift-rem-next-pill" class="shift-rem-next-pill">Off</span>
-            </div>
-            <span class="shift-rem-chevron" aria-hidden="true">&#9662;</span>
-          </summary>
-          <div class="shift-reminders-body">
-            <div class="shift-rem-controls-row">
-              <label class="shift-rem-toggle">
-                <input id="shift-rem-enabled" type="checkbox">
-                <span>Enable quiet reminders</span>
-              </label>
-              <div class="shift-rem-mini-actions">
-                <button id="shift-rem-test-btn" class="btn btn-sm btn-ghost" type="button">Test</button>
-                <button id="shift-rem-clear-btn" class="btn btn-sm btn-ghost" type="button">Clear</button>
-              </div>
-            </div>
-            <div class="shift-rem-grid">
-              <label class="shift-rem-field">
-                <span>Break 1</span>
-                <input id="shift-rem-break1" type="time">
-              </label>
-              <label class="shift-rem-field">
-                <span>Lunch</span>
-                <input id="shift-rem-lunch" type="time">
-              </label>
-              <label class="shift-rem-field">
-                <span>Break 2</span>
-                <input id="shift-rem-break2" type="time">
-              </label>
-              <label class="shift-rem-field">
-                <span>Clock-Out</span>
-                <input id="shift-rem-clockout" type="time">
-              </label>
-            </div>
-            <p class="shift-rem-hint">Saved locally in this browser only. Fires a quiet in-app toast when each time arrives.</p>
-          </div>
-        </details>
       </section>
     </div>
   </aside>

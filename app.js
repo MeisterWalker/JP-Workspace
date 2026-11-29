@@ -20310,6 +20310,11 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'break2', label: 'Break 2', inputId: 'shift-rem-break2' },
     { key: 'clockout', label: 'Clock-Out', inputId: 'shift-rem-clockout' },
   ];
+  const remMenuEl = $('shift-reminders-menu');
+  const remTriggerBtn = $('topbar-reminders-btn');
+  const remPopoverEl = $('shift-reminders-popover');
+  const remCloseBtn = $('shift-reminders-close-btn');
+  const remStatusText = $('shift-rem-status-text');
   const remEnabledEl = $('shift-rem-enabled');
   const remNextPill = $('shift-rem-next-pill');
   const remTestBtn = $('shift-rem-test-btn');
@@ -20323,6 +20328,7 @@ if (typeof module !== 'undefined' && module.exports) {
   for (const s of REMINDER_SLOTS) remInputs[s.key] = $(s.inputId);
 
   let polishBusy = false;
+  let remindersPopoverOpen = false;
   let reminderSchedule = { enabled: false, break1: '', lunch: '', break2: '', clockout: '' };
   const firedReminderKeys = new Set();
   let activeReminderToast = null;
@@ -20374,21 +20380,31 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function getNextShiftReminder(sched = reminderSchedule, now = new Date()) {
-    if (!sched || !sched.enabled) return { state: 'off', text: 'Off' };
+    if (!sched || !sched.enabled) return { state: 'off', text: 'Off', pillText: 'Breaks' };
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const configured = REMINDER_SLOTS
       .map(s => ({ ...s, time: sched[s.key], mins: parseMinutesOfDay(sched[s.key]) }))
       .filter(s => s.mins !== null)
       .sort((a, b) => a.mins - b.mins);
-    if (!configured.length) return { state: 'empty', text: 'No times set' };
+    if (!configured.length) return { state: 'empty', text: 'No times set', pillText: 'Breaks' };
     const upcoming = configured.find(s => s.mins >= nowMin);
-    if (!upcoming) return { state: 'done', text: 'Done for today' };
+    if (!upcoming) return { state: 'done', text: 'Done for today', pillText: 'Breaks' };
     const diff = upcoming.mins - nowMin;
-    if (diff === 0) return { state: 'due', slot: upcoming, text: `${upcoming.label} now` };
+    if (diff === 0) return { state: 'due', slot: upcoming, text: `${upcoming.label} now`, pillText: `${upcoming.label} \u00b7 Now` };
     const hrs = Math.floor(diff / 60);
     const mins = diff % 60;
     const eta = hrs > 0 ? (mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`) : `${mins}m`;
-    return { state: 'upcoming', slot: upcoming, diffMin: diff, text: `Next: ${upcoming.label} in ${eta}` };
+    return { state: 'upcoming', slot: upcoming, diffMin: diff, text: `Next: ${upcoming.label} in ${eta}`, pillText: `${upcoming.label} \u00b7 ${eta}` };
+  }
+
+  function setRemindersPopoverOpen(open) {
+    remindersPopoverOpen = Boolean(open);
+    if (remPopoverEl) remPopoverEl.hidden = !remindersPopoverOpen;
+    if (remTriggerBtn) {
+      remTriggerBtn.setAttribute?.('aria-expanded', remindersPopoverOpen ? 'true' : 'false');
+      remTriggerBtn.classList?.toggle?.('active', remindersPopoverOpen);
+    }
+    if (remindersPopoverOpen) syncReminderUI();
   }
 
   function syncReminderUI(now = new Date()) {
@@ -20399,9 +20415,15 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
     const next = getNextShiftReminder(reminderSchedule, now);
-    if (remNextPill) {
-      remNextPill.textContent = next.text;
-      remNextPill.classList?.toggle?.('is-active', next.state === 'upcoming' || next.state === 'due');
+    const isActive = next.state === 'upcoming' || next.state === 'due';
+    if (remNextPill) remNextPill.textContent = next.pillText || 'Breaks';
+    if (remTriggerBtn) {
+      remTriggerBtn.classList?.toggle?.('is-active', isActive);
+      remTriggerBtn.setAttribute?.('title', `Personal Shift & Break Reminders (${next.text})`);
+    }
+    if (remStatusText) {
+      remStatusText.textContent = next.text;
+      remStatusText.classList?.toggle?.('is-active', isActive);
     }
   }
 
@@ -20562,6 +20584,7 @@ if (typeof module !== 'undefined' && module.exports) {
     wipeScratchpad();
     resetTally();
     hideReminderToast();
+    setRemindersPopoverOpen(false);
     setDrawerOpen(false);
   }
 
@@ -20717,15 +20740,30 @@ if (typeof module !== 'undefined' && module.exports) {
     hideReminderToast();
   });
 
+  remTriggerBtn?.addEventListener('click', e => {
+    e?.stopPropagation?.();
+    setRemindersPopoverOpen(!remindersPopoverOpen);
+  });
+
+  remCloseBtn?.addEventListener('click', () => {
+    setRemindersPopoverOpen(false);
+  });
+
   if (typeof document !== 'undefined') {
+    document.addEventListener('click', e => {
+      if (!remindersPopoverOpen) return;
+      if (remMenuEl && typeof remMenuEl.contains === 'function' && remMenuEl.contains(e.target)) return;
+      setRemindersPopoverOpen(false);
+    });
     document.addEventListener('keydown', e => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 's') {
         e.preventDefault();
         setDrawerOpen(!drawerOpen);
         return;
       }
-      if (e.key === 'Escape' && drawerOpen) {
-        setDrawerOpen(false);
+      if (e.key === 'Escape') {
+        if (remindersPopoverOpen) setRemindersPopoverOpen(false);
+        if (drawerOpen) setDrawerOpen(false);
       }
     });
   }

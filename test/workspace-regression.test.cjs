@@ -7406,6 +7406,9 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   assert.match(html, /id="shift-scratchpad-polish-btn"/);
   assert.match(html, /id="shift-polished-note-box"/);
   assert.match(html, /id="shift-polished-note-output"/);
+  assert.match(html, /id="topbar-reminders-btn"/);
+  assert.match(html, /id="shift-reminders-popover"/);
+  assert.doesNotMatch(html, /class="shift-reminders-card"/, 'Break reminders must live in the topbar popover, not the scratchpad drawer');
   assert.match(html, /id="shift-rem-enabled"/);
   assert.match(html, /id="shift-rem-break1"/);
   assert.match(html, /id="shift-rem-lunch"/);
@@ -7470,6 +7473,11 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
     'shift-polished-note-output': mkEl(),
     'shift-polished-copy-btn': mkEl(),
     'shift-polished-close-btn': mkEl(),
+    'shift-reminders-menu': mkEl(),
+    'topbar-reminders-btn': mkEl(),
+    'shift-reminders-popover': mkEl({ hidden: true }),
+    'shift-reminders-close-btn': mkEl(),
+    'shift-rem-status-text': mkEl(),
     'shift-rem-enabled': mkEl({ checked: false }),
     'shift-rem-next-pill': mkEl(),
     'shift-rem-test-btn': mkEl(),
@@ -7530,6 +7538,14 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   const nextInfo = pad.getNextShiftReminder(beforeBreak);
   assert.equal(nextInfo.state, 'upcoming');
   assert.equal(nextInfo.text, 'Next: Break 1 in 25m');
+  assert.equal(nextInfo.pillText, 'Break 1 \u00b7 25m');
+
+  // Topbar popover opens and closes cleanly
+  els['topbar-reminders-btn'].dispatch('click');
+  assert.equal(els['shift-reminders-popover'].hidden, false);
+  assert.equal(els['topbar-reminders-btn'].attrs['aria-expanded'], 'true');
+  els['shift-reminders-close-btn'].dispatch('click');
+  assert.equal(els['shift-reminders-popover'].hidden, true);
 
   const atBreak = new Date(2026, 10, 29, 10, 15, 0);
   const firedFirst = pad.checkDueShiftReminders(atBreak);

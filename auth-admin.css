@@ -6404,71 +6404,77 @@
   outline-offset: 1px;
 }
 
-.shift-reminders-card {
-  border-radius: 12px;
+.shift-reminders-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.reminders-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reminders-topbar-btn.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.shift-reminders-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 1220;
+  width: 326px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
   overflow: hidden;
+  animation: shiftPadSlideIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.shift-reminders-details {
-  display: block;
+.shift-reminders-popover[hidden] {
+  display: none;
 }
-.shift-reminders-summary {
-  list-style: none;
+.shift-rem-pop-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 11px 13px;
-  cursor: pointer;
-  user-select: none;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
 }
-.shift-reminders-summary::-webkit-details-marker {
-  display: none;
-}
-.shift-reminders-title-wrap {
+.shift-rem-pop-title-wrap {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
 }
-.shift-reminders-title-wrap strong {
-  font-size: 0.84rem;
+.shift-rem-pop-title-wrap strong {
+  font-size: 0.85rem;
   color: var(--ink);
+  line-height: 1.25;
 }
-.shift-rem-next-pill {
-  font-size: 0.69rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink-muted) 12%, transparent);
+.shift-rem-status-text {
+  font-size: 0.72rem;
+  font-weight: 600;
   color: var(--ink-muted);
 }
-.shift-rem-next-pill.is-active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+.shift-rem-status-text.is-active {
   color: var(--accent);
-}
-.shift-rem-chevron {
-  font-size: 0.78rem;
-  color: var(--ink-muted);
-  transition: transform 0.16s ease;
-}
-.shift-reminders-details[open] .shift-rem-chevron {
-  transform: rotate(180deg);
 }
 .shift-reminders-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 0 13px 13px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  gap: 11px;
+  padding: 12px 14px 14px;
 }
 .shift-rem-controls-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 10px;
 }
 .shift-rem-toggle {
   display: inline-flex;
@@ -6478,21 +6484,25 @@
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
+  line-height: 1.25;
 }
 .shift-rem-toggle input {
   accent-color: var(--accent);
   width: 15px;
   height: 15px;
+  margin: 0;
+  flex-shrink: 0;
 }
 .shift-rem-mini-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 .shift-rem-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 .shift-rem-field {
   display: flex;
@@ -6500,19 +6510,24 @@
   gap: 4px;
 }
 .shift-rem-field span {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   font-weight: 600;
   color: var(--ink-muted);
 }
 .shift-rem-field input[type="time"] {
   width: 100%;
-  border-radius: 8px;
+  box-sizing: border-box;
+  border-radius: 9px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
   color: var(--ink);
   font: inherit;
-  font-size: 0.8rem;
-  padding: 6px 8px;
+  font-size: 0.82rem;
+  padding: 7px 9px;
+  color-scheme: dark;
+}
+html[data-theme="light"] .shift-rem-field input[type="time"] {
+  color-scheme: light;
 }
 .shift-rem-field input[type="time"]:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -6520,9 +6535,9 @@
 }
 .shift-rem-hint {
   margin: 0;
-  font-size: 0.71rem;
+  font-size: 0.72rem;
   color: var(--ink-muted);
-  line-height: 1.38;
+  line-height: 1.4;
 }
 
 .shift-reminder-toast {
