@@ -4268,10 +4268,18 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
   els['dyn-field-1'].value = 'No longer needed';
   fire(els['dyn-field-1'], 'input');
   const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
-  ynGroups.forEach(group => group.children[0].onclick());
+  assert.equal(ynGroups.length, 5, 'RESCIND PENDING must have 5 separate Y/N controls');
+  ynGroups[0].children[1].onclick(); // N
+  ynGroups[1].children[0].onclick(); // Y
+  ynGroups[2].children[0].onclick(); // Y
+  ynGroups[3].children[1].onclick(); // N
+  ynGroups[4].children[0].onclick(); // Y
 
   assert.equal(els['copy-note'].disabled, false);
-  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: PHONE\nReason for Rescind: No longer needed\n/);
+  assert.equal(
+    els['note-output'].value,
+    'RESCIND PENDING\nCustomer Requested to Cancel Loan via: PHONE\nReason for Rescind: No longer needed\nWas Funding Received: N\nVerified Banking ABA / Account Numbers: Y\nRESCIND DISCLOSURE READ: Y\nScheduled Follow Up Reminder for Pending Rescind: N\nPAYMENT AUTHORIZATION EMAIL SENT: Y'
+  );
   assert.doesNotMatch(els['note-output'].value, /if able to obtain/i);
 
   // RESCIND PROCESSED exposes 3 independent Y/N toggle groups
@@ -4287,6 +4295,25 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
   assert.equal(
     els['note-output'].value,
     'RESCIND PROCESSED\nCustomer Requested to Cancel Loan\nReason for Rescind: Wanted to return\nConfirmed Funding was Received: Y\nRESCIND DISCLOSURE READ: N\nPAYMENT AUTHORIZATION EMAIL SENT: Y'
+  );
+
+  // TOP UP - Agent Portal exposes Follow Up Time dropdown (matching Loan Origination) and 2 separate Y/N toggles
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-top-up-agent-portal');
+  const topUpYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(topUpYnGroups.length, 2, 'TOP UP - Agent Portal must have 2 separate Y/N controls');
+  assert.equal(els['dyn-field-2'].tagName, 'SELECT');
+  assert.deepEqual(
+    els['dyn-field-2'].children.map(o => o.value),
+    ['', '8:00 PM', '10:00 PM', '11:00 PM']
+  );
+  topUpYnGroups[0].children[0].onclick(); // Terms & Conditions: Y
+  topUpYnGroups[1].children[1].onclick(); // E-Signed: N
+  els['dyn-field-2'].value = '10:00 PM';
+  fire(els['dyn-field-2'], 'change');
+  assert.equal(
+    els['note-output'].value,
+    'TOP UP - Agent Portal\nCustomer Requested Additional Funds\nTerms & Conditions Read: Y\nE-Signed by Customer: N\nFollow up Time set to: 10:00 PM'
   );
 });
 
@@ -7716,9 +7743,11 @@ test('EPIC Notes discovery uses one segmented shelf switcher (Quick Launch, Pinn
   assert.equal(els['notes-shelf-trending-text'].textContent, 'Popular Starter');
   assert.equal(els['notes-trending-label'].textContent, 'Popular Starter:');
 
-  // Pinning updates the Pinned count; choosing a shelf persists it (non-PII key only)
+  // Pinning updates the Pinned count, floats pinned card to slot 1 of the browse grid, and persists shelf
   h.api.togglePinEpicNote('note-ghost-call');
   assert.equal(els['notes-shelf-pinned-count'].textContent, '1');
+  assert.equal(els['notes-browse-grid'].children[0]?.dataset?.id, 'note-ghost-call', 'Pinned favorite must auto-arrange to the very first card in the browse grid');
+  assert.equal(els['notes-browse-grid'].children[0]?.className, 'notes-browse-card is-pinned-card');
   assert.equal(h.api.setNotesShelf('pinned'), 'pinned');
   assert.equal(h.stored['jp-workspace.notes-shelf.v1'], 'pinned');
   assert.equal(els['notes-browse-hero'].dataset.shelf, 'pinned');

@@ -8385,7 +8385,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
     "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
     "instructions": "",
-    "body": "Customer Requested to Cancel Loan via: (Insert Communications Method Email or SMS)\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nWas Funding Received: (Y/N)\nVerified Banking ABA / Account Numbers: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nScheduled Follow Up Reminder for Pending Rescind: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "body": "Customer Requested to Cancel Loan via: (Insert Communications Method Email or SMS)\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nWas Funding Received: (Was Funding Received Y/N)\nVerified Banking ABA / Account Numbers: (Verified Banking ABA / Account Numbers Y/N)\nRESCIND DISCLOSURE READ: (Rescind Disclosure Read Y/N)\nScheduled Follow Up Reminder for Pending Rescind: (Scheduled Follow Up Reminder for Pending Rescind Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Payment Authorization Email Sent Y/N)",
     "aliases": [
       "rescind pending",
       "cancel email",
@@ -8461,7 +8461,7 @@ const epicNotesData = [
     "kbLink": null,
     "kbText": "N/A",
     "instructions": "",
-    "body": "Customer Requested Additional Funds\nTerms & Conditions Read: (Y/N)\nE-Signed by Customer: (Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
+    "body": "Customer Requested Additional Funds\nTerms & Conditions Read: (Terms & Conditions Read Y/N)\nE-Signed by Customer: (E-Signed by Customer Y/N)\nFollow up Time set to: (Insert Follow Up Time)",
     "aliases": [
       "portal top up",
       "quick top up",
@@ -9058,6 +9058,9 @@ function togglePinEpicNote(noteId) {
   saveNotesPrefs();
   syncActiveNotePinButtons();
   syncBrowseCardPinStars();
+  if ($('notes-browse-grid')) {
+    renderNotesBrowseGrid(lastRenderedBrowseNotes || availableEpicNotes);
+  }
   renderNotesSmartStrips();
   renderWsMiniPersonalChips();
   globalThis.JPAuth?.saveWorkspacePrefs?.({ pinnedNoteIds: [...pinnedNoteIds] });
@@ -9794,6 +9797,13 @@ const NOTE_CUSTOM_DROPDOWNS = {
     },
   },
   'note-top-up-manual': {
+    '(Insert Follow Up Time)': {
+      placeholder: 'Select follow-up time',
+      label: 'Follow Up Time',
+      options: ['8:00 PM', '10:00 PM', '11:00 PM'],
+    },
+  },
+  'note-top-up-agent-portal': {
     '(Insert Follow Up Time)': {
       placeholder: 'Select follow-up time',
       label: 'Follow Up Time',
@@ -11152,16 +11162,19 @@ function scoreNoteSearch(note, query) {
   return 0;
 }
 
+let lastRenderedBrowseNotes = null;
+
 function renderNotesBrowseGrid(notes) {
+  lastRenderedBrowseNotes = Array.isArray(notes) ? notes : availableEpicNotes;
   const grid = $('notes-browse-grid');
   const emptyEl = $('notes-browse-empty');
   if ($('notes-browse-count')) {
-    $('notes-browse-count').textContent = `${notes.length} ${notes.length === 1 ? 'template' : 'templates'}`;
+    $('notes-browse-count').textContent = `${lastRenderedBrowseNotes.length} ${lastRenderedBrowseNotes.length === 1 ? 'template' : 'templates'}`;
   }
   if (!grid || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   grid.replaceChildren();
 
-  if (notes.length === 0) {
+  if (lastRenderedBrowseNotes.length === 0) {
     grid.hidden = true;
     if (emptyEl) emptyEl.hidden = false;
     return;
@@ -11170,9 +11183,22 @@ function renderNotesBrowseGrid(notes) {
   grid.hidden = false;
   if (emptyEl) emptyEl.hidden = true;
 
-  notes.forEach(note => {
+  // Float pinned/favorited notes to the first row when browsing normally (not ranking search scores)
+  const orderedNotes = (!notesSearchTerm || !notesSearchTerm.trim()) && pinnedNoteIds.length
+    ? [...lastRenderedBrowseNotes].sort((a, b) => {
+        const aIdx = pinnedNoteIds.indexOf(a.id);
+        const bIdx = pinnedNoteIds.indexOf(b.id);
+        if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+        if (aIdx !== -1) return -1;
+        if (bIdx !== -1) return 1;
+        return 0;
+      })
+    : lastRenderedBrowseNotes;
+
+  orderedNotes.forEach(note => {
+    const pinned = isNotePinned(note.id);
     const card = document.createElement('div');
-    card.className = 'notes-browse-card';
+    card.className = pinned ? 'notes-browse-card is-pinned-card' : 'notes-browse-card';
     card.setAttribute('data-id', note.id);
     if (!card.dataset) card.dataset = {};
     card.dataset.id = note.id;
@@ -11180,7 +11206,6 @@ function renderNotesBrowseGrid(notes) {
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', `Select template: ${note.title}`);
 
-    const pinned = isNotePinned(note.id);
     if (card.dataset) card.dataset.cat = note.category || '';
 
     // Compact title-only card: title + star, then category tag and quiet arrow cue.
@@ -17285,6 +17310,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         saveNotesPrefs();
         syncActiveNotePinButtons();
         syncBrowseCardPinStars();
+        if ($('notes-browse-grid')) {
+          renderNotesBrowseGrid(lastRenderedBrowseNotes || availableEpicNotes);
+        }
         renderNotesSmartStrips();
         renderWsMiniPersonalChips();
       }

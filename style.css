@@ -8521,6 +8521,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
+.notes-browse-card.is-pinned-card {
+  border-color: color-mix(in srgb, #f59e0b 46%, var(--border-line));
+  background: color-mix(in srgb, #f59e0b 6%, var(--bg-surface));
+}
+
+:root[data-theme="dark"] .notes-browse-card.is-pinned-card {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: color-mix(in srgb, #f59e0b 7%, color-mix(in srgb, var(--bg-surface), #ffffff 2.5%));
+}
+
 .notes-browse-card:hover {
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 22px -14px rgba(15, 23, 42, 0.28);
