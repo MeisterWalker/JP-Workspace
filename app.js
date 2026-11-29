@@ -8370,7 +8370,7 @@ const epicNotesData = [
     "kbLink": "https://operations.helpdocsonline.com/rescind-a-loan",
     "kbText": "https://operations.helpdocsonline.com/rescind-a-loan",
     "instructions": "",
-    "body": "Customer Requested to Cancel Loan\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nConfirmed Funding was Received: (Y/N)\nRESCIND DISCLOSURE READ: (Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Y/N)",
+    "body": "Customer Requested to Cancel Loan\nReason for Rescind: (Insert Reason Customer is Requesting to Rescind)\nConfirmed Funding was Received: (Confirmed Funding was Received Y/N)\nRESCIND DISCLOSURE READ: (Rescind Disclosure Read Y/N)\nPAYMENT AUTHORIZATION EMAIL SENT: (Payment Authorization Email Sent Y/N)",
     "aliases": [
       "cancel loan",
       "rescind",
@@ -8899,6 +8899,93 @@ function renderNotesSmartStrips() {
       trendingList.appendChild(btn);
     });
   }
+
+  syncNotesShelfTabs();
+}
+
+// --- EPIC Notes shelf switcher: one discovery shelf visible at a time ---
+// `var` (not let) so early renderNotesSmartStrips() calls never hit the TDZ.
+var NOTES_SHELF_KEY = 'jp-workspace.notes-shelf.v1';
+var NOTES_SHELVES = ['quick', 'pinned', 'recent', 'trending'];
+var activeNotesShelf = (() => {
+  try {
+    const saved = globalThis.localStorage?.getItem(NOTES_SHELF_KEY);
+    return NOTES_SHELVES.includes(saved) ? saved : '';
+  } catch {
+    return '';
+  }
+})();
+
+function resolveNotesShelf(preferred) {
+  const pinnedCount = Array.isArray(pinnedNoteIds) ? pinnedNoteIds.length : 0;
+  const recentCount = Array.isArray(recentNoteIds) ? recentNoteIds.length : 0;
+  let shelf = NOTES_SHELVES.includes(preferred) ? preferred : (pinnedCount ? 'pinned' : 'quick');
+  if (shelf === 'recent' && !recentCount) shelf = pinnedCount ? 'pinned' : 'quick';
+  return shelf;
+}
+
+function syncNotesShelfTabs() {
+  const shelf = resolveNotesShelf(activeNotesShelf);
+  const hero = $('notes-browse-hero');
+  if (hero) {
+    if (hero.dataset) hero.dataset.shelf = shelf;
+    hero.setAttribute?.('data-shelf', shelf);
+  }
+  const pinnedCount = Array.isArray(pinnedNoteIds) ? pinnedNoteIds.length : 0;
+  const recentCount = Array.isArray(recentNoteIds) ? recentNoteIds.length : 0;
+  if ($('notes-shelf-pinned-count')) $('notes-shelf-pinned-count').textContent = String(pinnedCount);
+  if ($('notes-shelf-recent-count')) $('notes-shelf-recent-count').textContent = String(recentCount);
+  if ($('notes-shelf-tab-recent')) $('notes-shelf-tab-recent').hidden = recentCount === 0;
+  if ($('notes-shelf-trending-text')) {
+    $('notes-shelf-trending-text').textContent = hasLiveTeamNoteCounts ? 'Team Most Used' : 'Popular Starter';
+  }
+  NOTES_SHELVES.forEach(key => {
+    const tab = $(`notes-shelf-tab-${key}`);
+    if (!tab) return;
+    const on = key === shelf;
+    tab.classList?.toggle('active', on);
+    tab.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    tab.tabIndex = on ? 0 : -1;
+  });
+  return shelf;
+}
+
+function setNotesShelf(shelf, { persist = true, focus = false } = {}) {
+  if (!NOTES_SHELVES.includes(shelf)) return syncNotesShelfTabs();
+  activeNotesShelf = shelf;
+  if (persist) {
+    try { globalThis.localStorage?.setItem(NOTES_SHELF_KEY, shelf); } catch { }
+  }
+  const resolved = syncNotesShelfTabs();
+  if (focus) $(`notes-shelf-tab-${resolved}`)?.focus?.();
+  return resolved;
+}
+
+function getActiveNotesShelf() {
+  return resolveNotesShelf(activeNotesShelf);
+}
+
+function wireNotesShelfTabs() {
+  const bar = $('notes-shelf-tabs');
+  if (!bar || typeof bar.addEventListener !== 'function') return;
+  bar.addEventListener('click', e => {
+    const tab = e.target?.closest?.('[data-shelf]');
+    if (tab?.dataset?.shelf) setNotesShelf(tab.dataset.shelf);
+  });
+  bar.addEventListener('keydown', e => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    const visible = NOTES_SHELVES.filter(key => $(`notes-shelf-tab-${key}`) && !$(`notes-shelf-tab-${key}`).hidden);
+    if (!visible.length) return;
+    e.preventDefault?.();
+    const idx = Math.max(0, visible.indexOf(getActiveNotesShelf()));
+    let next = idx;
+    if (e.key === 'ArrowRight') next = (idx + 1) % visible.length;
+    if (e.key === 'ArrowLeft') next = (idx - 1 + visible.length) % visible.length;
+    if (e.key === 'Home') next = 0;
+    if (e.key === 'End') next = visible.length - 1;
+    setNotesShelf(visible[next], { focus: true });
+  });
 }
 
 function renderWsMiniPersonalChips() {
@@ -9669,7 +9756,7 @@ const NOTE_CUSTOM_DROPDOWNS = {
     '(Insert Communications Method Email or SMS)': {
       placeholder: 'Select communications method',
       label: 'Communications Method',
-      options: ['SMS', 'CHAT', 'EMAIL'],
+      options: ['SMS', 'CHAT', 'EMAIL', 'PHONE'],
     },
   },
   'note-customer-requested-settlement': {
@@ -11093,23 +11180,21 @@ function renderNotesBrowseGrid(notes) {
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', `Select template: ${note.title}`);
 
-    const cleanSnippet = (note.body || '').replace(/[\r\n]+/g, ' ').slice(0, 115);
     const pinned = isNotePinned(note.id);
+    if (card.dataset) card.dataset.cat = note.category || '';
 
+    // Compact title-only card: title + star, then category tag and quiet arrow cue.
     card.innerHTML = `
       <div class="notes-browse-card-head">
         <span class="notes-browse-card-title">${escapeHtml(note.title)}</span>
-        <div class="notes-card-head-right">
-          <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
-          <button class="notes-card-pin-btn${pinned ? ' is-pinned' : ''}" type="button" data-pin-key="${escapeHtml(note.id)}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${escapeHtml(note.title)}" title="${pinned ? 'Unpin from Favorites' : 'Pin to Favorites'}">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          </button>
-        </div>
+        <button class="notes-card-pin-btn${pinned ? ' is-pinned' : ''}" type="button" data-pin-key="${escapeHtml(note.id)}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${escapeHtml(note.title)}" title="${pinned ? 'Unpin from Favorites' : 'Pin to Favorites'}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
       </div>
-      <p class="notes-browse-card-snippet">${escapeHtml(cleanSnippet)}...</p>
       <div class="notes-browse-card-footer">
-        <span>${note.id === 'note-pay-in-full' ? 'PIF Calculator & Fees' : 'Required Notation'}</span>
-        <span class="notes-browse-card-action">Select &rarr;</span>
+        <span class="notes-browse-card-cat">${escapeHtml(note.category)}</span>
+        ${note.id === 'note-pay-in-full' ? '<span class="notes-browse-card-extra">PIF calculator</span>' : ''}
+        <svg class="notes-browse-card-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>
       </div>
     `;
 
@@ -11159,6 +11244,7 @@ function returnToNotesBrowse() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
+  $('notes-cats-toggle')?.classList?.remove?.('has-active-filter');
   document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
@@ -11171,6 +11257,7 @@ function clearNotesSearch() {
   if ($('notes-search-input')) $('notes-search-input').value = '';
   if ($('notes-search-clear')) $('notes-search-clear').hidden = true;
   activeNotesCategory = 'all';
+  $('notes-cats-toggle')?.classList?.remove?.('has-active-filter');
   document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => {
     c.classList.toggle('active', (c.dataset.cat || 'all') === 'all');
   });
@@ -11287,6 +11374,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       document.querySelectorAll('#notesview .notes-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       activeNotesCategory = chip.dataset.cat || 'all';
+      // Quick Filters button shows a quiet dot while a category filter is active
+      $('notes-cats-toggle')?.classList?.toggle('has-active-filter', activeNotesCategory !== 'all');
       filterEpicNotes();
     });
   });
@@ -11932,6 +12021,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   });
 }
+wireNotesShelfTabs();
 currentEpicNoteId = null;
 showNotesBrowseView(availableEpicNotes);
 populateNotesTemplateSelect(availableEpicNotes);
@@ -15231,19 +15321,109 @@ if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone'
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('phone', 'worksheet');
 
-// Phone Desk Quick-Read Scripts filter & copy wiring (read-only, zero inputs)
+// Phone Desk Quick-Read Scripts Split Reader, Accessibility & Copy wiring (read-only, zero inputs)
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-  document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]').forEach(btn => {
+  const PHONE_SCRIPTS_SIZE_KEY = 'jp-workspace.phone-scripts-size.v1';
+  const scriptsShell = $('phone-scripts-shell');
+  const scriptsLive = $('phone-scripts-live-status');
+  const viewAllBtn = $('phone-scripts-view-all-btn');
+  const navTabs = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]'));
+  const scriptCards = Array.from(document.querySelectorAll('#phone-scripts-grid [data-script-card]'));
+  const sizeBtns = Array.from(document.querySelectorAll('#phone-scripts-size-group [data-script-size]'));
+  let activeScriptFilter = 'latency';
+  let lastSingleScript = 'latency';
+
+  function announceScriptStatus(msg) {
+    if (scriptsLive) scriptsLive.textContent = msg;
+  }
+
+  function applyPhoneScriptFilter(filter) {
+    const next = filter || 'latency';
+    activeScriptFilter = next;
+    if (next !== 'all') lastSingleScript = next;
+
+    navTabs.forEach((tab, idx) => {
+      const key = tab.dataset?.scriptFilter || '';
+      const isSelected = key === next;
+      tab.classList.toggle('active', isSelected);
+      tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      tab.tabIndex = next === 'all' ? (idx === 0 ? 0 : -1) : (isSelected ? 0 : -1);
+    });
+
+    if (viewAllBtn) {
+      const isAll = next === 'all';
+      viewAllBtn.classList.toggle('active', isAll);
+      viewAllBtn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
+      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (6)';
+    }
+
+    let matchedTitle = '';
+    scriptCards.forEach(card => {
+      const match = next === 'all' || card.dataset?.scriptCard === next;
+      card.hidden = !match;
+      if (match && next !== 'all') {
+        matchedTitle = card.getAttribute?.('aria-label') || next;
+      }
+    });
+
+    announceScriptStatus(next === 'all' ? 'Showing all 6 call scripts.' : `Showing ${matchedTitle || next}.`);
+  }
+
+  navTabs.forEach((btn, idx) => {
     btn.addEventListener('click', () => {
-      const filter = btn.dataset?.scriptFilter || 'all';
-      document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]').forEach(b => {
-        const active = b.dataset?.scriptFilter === filter;
-        b.classList.toggle('active', active);
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      applyPhoneScriptFilter(btn.dataset?.scriptFilter || 'latency');
+    });
+    btn.addEventListener('keydown', e => {
+      if (!navTabs.length) return;
+      let targetIdx = -1;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') targetIdx = (idx + 1) % navTabs.length;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') targetIdx = (idx - 1 + navTabs.length) % navTabs.length;
+      else if (e.key === 'Home') targetIdx = 0;
+      else if (e.key === 'End') targetIdx = navTabs.length - 1;
+      if (targetIdx >= 0) {
+        e.preventDefault();
+        const target = navTabs[targetIdx];
+        applyPhoneScriptFilter(target.dataset?.scriptFilter || 'latency');
+        target.focus?.();
+      }
+    });
+  });
+
+  viewAllBtn?.addEventListener('click', () => {
+    applyPhoneScriptFilter(activeScriptFilter === 'all' ? lastSingleScript : 'all');
+  });
+
+  function applyPhoneScriptSize(size) {
+    const clean = ['compact', 'standard', 'large'].includes(size) ? size : 'standard';
+    if (scriptsShell?.dataset) scriptsShell.dataset.scriptSize = clean;
+    sizeBtns.forEach(b => {
+      const on = b.dataset?.scriptSize === clean;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    try { localStorage.setItem(PHONE_SCRIPTS_SIZE_KEY, clean); } catch { }
+  }
+
+  sizeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyPhoneScriptSize(btn.dataset?.scriptSize || 'standard');
+    });
+  });
+
+  try {
+    const savedSize = localStorage.getItem(PHONE_SCRIPTS_SIZE_KEY);
+    if (savedSize) applyPhoneScriptSize(savedSize);
+  } catch { }
+
+  // Click any paragraph to highlight your current reading line (teleprompter aid)
+  document.querySelectorAll('#scriptsview .phone-script-body p').forEach(p => {
+    p.addEventListener('click', () => {
+      const wasActive = p.classList.contains('is-reading-line');
+      const card = p.closest?.('.phone-script-card');
+      card?.querySelectorAll?.('.phone-script-body p.is-reading-line')?.forEach(el => {
+        el.classList.remove('is-reading-line');
       });
-      document.querySelectorAll('#phone-scripts-grid [data-script-card]').forEach(card => {
-        card.hidden = filter !== 'all' && card.dataset?.scriptCard !== filter;
-      });
+      if (!wasActive) p.classList.add('is-reading-line');
     });
   });
 
@@ -15262,6 +15442,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
         const orig = btn.textContent;
         btn.textContent = 'Copied!';
+        announceScriptStatus('Script copied to clipboard.');
         setTimeout(() => { btn.textContent = orig; }, 1600);
       } catch { }
     });
@@ -19091,6 +19272,9 @@ if (typeof module !== 'undefined' && module.exports) {
     applyTeamNoteCounts,
     getTopPopularNoteIds,
     renderNotesSmartStrips,
+    setNotesShelf,
+    getActiveNotesShelf,
+    syncNotesShelfTabs,
     renderWsMiniPersonalChips,
     getOrderedChatScripts,
     saveChatScriptOrder,

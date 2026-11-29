@@ -49,8 +49,8 @@
       step: 3,
       targetId: 'notes-browse-hero',
       tag: 'Quick Access',
-      title: 'Quick Launch & Pinned Favorites',
-      description: 'Open your highest-volume call notes (PAY IN FULL, PIF QUOTE, LOAN ORIGINATION) in one click, or star any template card below to pin it to your personal favorites bar.',
+      title: 'Template Shelves & Pinned Favorites',
+      description: 'Use the shelf switcher to flip between Quick Launch, your Pinned stars, Recent, and Team Most Used, one shelf at a time. Star any template card below to pin it to your Pinned shelf.',
     }),
     Object.freeze({
       step: 4,

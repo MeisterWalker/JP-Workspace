@@ -1,15 +1,24 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-28` on `main` (**183/183** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-11-29` on `main` (**187/187** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
 ## 1. Current Git & Deployment State
 
 - **Single Source of Truth**: `main` is the unified source of truth and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM serverless functions in `api/*.mjs`).
-- **Git Snapshot (`2026-11-28`)**:
-  - Branch: `main` tracking `origin/main` (`76093c3`).
+- **Git Snapshot (`2026-11-29`)**:
+  - Branch: `main` tracking `origin/main` (`32fff4e`).
+  - **Uncommitted local work (awaiting review, not committed or deployed)**: Phone Desk EPIC Notes picker revamp (`index.html`, `style.css`, `app.js`, `auth-admin.js` tour copy, `test/workspace-regression.test.cjs`), Phone Desk **Ghost Script** (`index.html` + its regression assertions), and this documentation update.
   - Recent commits on `main`:
+    - `32fff4e` - `added csr shorthands`
+    - `ba84253` - `fixed the check UI on clock out`
+    - `18958c5` - `revamped the UI for the clock out`
+    - `400071a` - `added clock out`
+    - `f1ba650` - `fixed the clock U.I`
+    - `637aea9` - `added a break timer`
+    - `7e2c565` - `added smart note`
+    - `8559ebe` - `added scratch pad`
     - `76093c3` - `improved the AI summarizer`
     - `a20e0f9` - `fixed the grammar checker`
     - `ca6d4ac` - `five9 chat formatter summar token increased`
@@ -45,14 +54,14 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | --- | --- |
 | `prepaint.js` | CSP-safe first-paint restoration of Light/Dark theme, 10 color palettes, 10 font choices, Comfortable/Compact layout density, sidebar state, and Overview flash suppression for signed-in users. |
 | `index.html` | Single-page workstation shell: interactive glassy 4-group accordion sidebar (`#workspace-sidebar`), topbar with Raycast Command Palette (`Ctrl+K`), Style popover, Online Now popover (`#online-popover`) + right-click context menu (`#online-user-context-menu`), Account popover, Live Announcement Banner, Public views (`#homeview`, `#aboutview`, `#bankview`, `#view-bank-directory`, `#phoneticsview`, `#grammarview`, `#testimonialsview`, `#authview`), Private authenticated views (`#payoffview`, `#formatview`, `#notesview`, `#faqview`, `#scriptsview`, `#customnotesview`, `#brandsview`, `#payrollview`, `#worksheetview`, `#updatesview`, `#profileview`, `#memberprofileview`, `#usage-panel`), and Admin view (`#adminview`). |
-| `app.js` | Core workspace controller: 8 lending brand presets (`brandQuickRefData`, `defaultBrandPhones`), Chat Desk 10-script 1-click slim dock + custom hotkeys + drag-to-reorder + Quick-Fill + 4-slot Chat Sessions, Five9 Chat Formatter + AI Summary controller, Phone Desk 63 EPIC Note templates (with hybrid Pinned/Recent/Team Popular, Formatted/Plain preview, Copy Title / Copy Notes, Next Call Reset, Paste EpicLoan), Phone Scripts, Custom Scripts & Notes + Team Library sharing, Five9 Worksheet (Steps 1-12 & 16-18 + Quick Notation Mini Pad), Bank Lookup, Bank Directory, Brand Directory, Payroll Deposit Finder, Military Phonetics, Grammar & Writing Studio (7 modes, client PII shield, debounced Auto-Check, typewriter output), Online Now presence + `#member/<userId>` routing, and `module.exports` for Node unit tests. |
+| `app.js` | Core workspace controller: 8 lending brand presets (`brandQuickRefData`, `defaultBrandPhones`), Chat Desk 10-script 1-click slim dock + custom hotkeys + drag-to-reorder + Quick-Fill + 4-slot Chat Sessions, Five9 Chat Formatter + AI Summary controller, Phone Desk EPIC Note templates (64 in `epicNotesData`, 51 active, with hybrid Pinned/Recent/Team Popular shown one shelf at a time, Formatted/Plain preview, Copy Title / Copy Notes, Next Call Reset, Paste EpicLoan), Phone Scripts, Custom Scripts & Notes + Team Library sharing, Five9 Worksheet (Steps 1-12 & 16-18 + Quick Notation Mini Pad), Bank Lookup, Bank Directory, Brand Directory, Payroll Deposit Finder, Military Phonetics, Grammar & Writing Studio (7 modes, client PII shield, debounced Auto-Check, typewriter output), Session-Only Shift Scratchpad & Personal Tally (`globalThis.JPShiftScratchpad`), Topbar Shift Clock & Break Reminders widget, EPIC Notes segmented shelf switcher (`setNotesShelf`), Online Now presence + `#member/<userId>` routing, and `module.exports` for Node unit tests. |
 | `auth-admin.js` / `auth-admin.css` | Client authentication, sliding-overlay Sign In / Invite Registration (`#authview`), public nickname display, 15 curated avatars picker, Desk Chooser & Phone Desk spotlight tour, My Profile (`#profileview`), standalone Teammate Public Profile (`#memberprofileview`), Workspace Updates feed + 3s unread popup, Hanging-Lanyard 3D-flip Testimonials gallery + review identity controls, and Admin Control Center (`#adminview` analytics, invites, user management, `Chat Agent` / `Phone Agent` categorization, per-user stats modal, timeouts, IP security controls, Live Floor, and announcements). |
 | `style.css` | Design tokens for Light/Dark modes and 10 WCAG-verified color palettes, Comfortable/Compact density, revamped 6-section interactive homepage, About JP dual-theme Cebu showcase + expandable story ticket deck, Chat Desk & Phone Desk layouts, polished Five9 Chat Formatter split workbench, and redesigned Grammar & Writing Studio with theme-matched animated aurora showcase strip. |
 | `bank-lookup-service.js` / `bank-lookup-ui.js` / `bank-lookup.css` | ABA checksum validation and live FedACH routing lookup UI (`#bankview`) backed by `/api/routing-lookup` with offline sample fallback. |
 | `api/_supabase.mjs` | Shared Supabase REST/Auth client, opaque `sb_` + legacy JWT key support, HttpOnly session cookies (`jpw_at`, `jpw_rt`), Same-Origin CSRF check, `<slug>@users.jpworkspace.app` synthetic nickname email helper, `agentType` & `reviewNameMode` normalizers, `workspace_prefs.avatarKey` constraint fallback, and IP/session security helpers. |
 | `api/auth.mjs` | Auth & profile API: nickname-first invite registration, nickname-or-email login, logout, single Admin bootstrap, strict IP lock & single active session for non-admins, `update-profile`, `save-workspace-prefs`, `track-event`, and `GET ?view=profile-stats` (own profile or `&userId=<uuid>` public teammate stats) + `GET ?view=team-directory`. |
 | `api/admin.mjs` | Admin-only API: 30-day tool/notation analytics, unique visitor metrics, invite generation/revocation, `admin-edit-user` (including `agentType`: `chat` / `phone` / `both`), password reset, user deletion, desk timeouts, IP lock reset/toggle/force-logout, `GET ?view=user-stats`, Live Announcement Banners, and Site Updates CRUD. |
-| `api/ai-assist.mjs` | Server-side AI gateway defaulting to `https://7api.st/v1` (`SEVENAPI_API_KEY` / `SEVENAPI_BASE_URL`, with `RAUNAI_*` fallback): locked per-tool model routing + automatic upstream fallback across 7 Grammar Studio modes and Five9 Chat Summary, `blader/humanizer` anti-AI writing ruleset + shared humanizer baseline, `stripAiDashes()` zero-em/en-dash filter, and server-side PII redaction. |
+| `api/ai-assist.mjs` | Server-side AI gateway defaulting to `https://7api.st/v1` (`SEVENAPI_API_KEY` / `SEVENAPI_BASE_URL`, with `RAUNAI_*` fallback): locked per-tool model routing + automatic upstream fallback across 7 Grammar Studio modes, Five9 Chat Summary, and Shift Scratchpad `scratchpad-note` (Polish into EPIC Note), shared `AGENT_SHORTHAND_GLOSSARY` injected into every rewrite/summary/note prompt, `blader/humanizer` anti-AI writing ruleset + shared humanizer baseline, `stripAiDashes()` zero-em/en-dash filter, and server-side PII redaction. |
 | `api/testimonials.mjs` | Team Testimonials API (`GET`, `POST`, `PATCH`): public ratings/stats + authenticated one-time review submission and editing with `Show Nickname` vs `Show Full Name` (`reviewNameMode`) and inline Full Name/Nickname updates. |
 | `api/updates.mjs` | Authenticated Workspace Updates feed (`GET`), pinned-first sorting with author avatars. |
 | `api/shared-notes.mjs` | Custom Scripts & Notes sharing API (`GET`, `POST`, `PATCH`, `DELETE`) for Team Library publishing, Direct Share (accept/decline), and Admin Pin/Remove. |
@@ -61,7 +70,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `assets/avatars/*.png` | 15 curated `192x192` profile avatars across Animal, Object, Sign, Character, 3D Character (`cyber-shiba`, `clay-panda`, `mecha`), and Anime (`anime-mage`, `anime-kitsune`). |
 | `assets/brands/*.svg` | Official brand SVG logos for all 8 lending brands. |
 | `supabase/migrations/*.sql` | 11 Postgres schema, RLS, RPC, FedACH, shared notes, presence, visitor, and avatar migrations (`20261122000001` to `20261127000001`). |
-| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**183/183 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
+| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**187/187 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
 
 ### Required Environment Variables (Vercel / `.env.local` Only - Never Hardcode)
 
@@ -75,7 +84,7 @@ node --check JP-Workspace/app.js
 node --check JP-Workspace/auth-admin.js
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
-(Latest verified result: **183 passed, 0 failed, 0 skipped**.)
+(Latest verified result: **187 passed, 0 failed, 0 skipped**.)
 
 ---
 
@@ -92,7 +101,7 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 
 | Aspect | Phone Desk (`currentDesk === 'phone'`) | Chat Desk (`currentDesk === 'chat'`) |
 | --- | --- | --- |
-| **Subnav & Views** | `EPIC Notes` (`#notesview`), `FAQs` (`#faqview`), `Phone Scripts` (`#scriptsview`), `Custom Scripts & Notes` (`#customnotesview`), `Five9 Worksheet` (`#worksheetview`). Reference tools (`#brandsview`, `#payrollview`, `#bankview`, `#view-bank-directory`, `#phoneticsview`, `#grammarview`) live in the Reference sidebar group. | `Script/Canned Response & Epic Notes` (`#payoffview`, default on switch), `Five9 Chat Formatter` (`#formatview`), `Custom Scripts & Notes` (`#customnotesview`). |
+| **Subnav & Views** | `EPIC Notes` (`#notesview`), `FAQs` (`#faqview`), `Phone Scripts` (`#scriptsview`, `All Scripts (6)`), `Custom Scripts & Notes` (`#customnotesview`), `Five9 Worksheet` (`#worksheetview`). Reference tools (`#brandsview`, `#payrollview`, `#bankview`, `#view-bank-directory`, `#phoneticsview`, `#grammarview`) live in the Reference sidebar group. | `Script/Canned Response & Epic Notes` (`#payoffview`, default on switch), `Five9 Chat Formatter` (`#formatview`), `Custom Scripts & Notes` (`#customnotesview`). |
 | **Payoff / PIF Workflow** | Uses `EPIC Notes` (`#notesview`) template `note-pay-in-full` (`PAY IN FULL`) and `note-pif-quote` (`PIF QUOTE`). Does **not** render Chat Desk Stage 1-3 consent scripts. | Uses `#payoffview` with the 1-click slim **10-Script Dock** (`Payoff / PIF`, `Pending + PIF`, `Loan Transfers`, `Loan Originations`, `Rescind Payment`, `ACH Reinstatement`, `Top Up's`, `Follow Up Times`, `Skip Payment`, `Take a Payment`, `Reschedule Payment`), Version 1 / Version 2 toggles on Pay Off & Pending + PIF, 3-mode switcher (`PIF Quote`, `PIF Quote + Pending`, `Pay Off Script`), Quick-Fill, Paste EpicLoan, and 4-slot Chat Sessions (`#chat-session-tabs`). |
 | **Pay Off Script (Stages 1-3)** | **LOCKED / NOT USED ON PHONE DESK.** Never apply Chat Desk Stage 1-3 script edits to Phone Desk EPIC Notes (`note-pay-in-full`, `note-pif-quote`). | Generated by `makePayoff()` + `payoffQuestion(lastFour)` in `#pay-view` (supports Version 1 & Version 2 toggles across 4 isolated chat slots) with individual stage copy buttons and combined output. |
 | **Pay in Full EpicLoan Notation** | Built inside Phone Desk `#notesview` (`note-pay-in-full`) with separate `Copy Title` and `Copy Notes` buttons. | Built live inside `#pay-view` (`#payoff-notation-output`, `updatePayoffNotation()`) and `#pending-pif-view` with conditional Debit Card checks and Managed Fee Calculator. |
@@ -128,6 +137,19 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 - **Five9 Chat Formatter & AI Wrap-Up Summary (`#formatview`)**:
   - Preserves all Five9 close/terminate messages (`Chat terminated/closed/ended by ... or due to ...`) when `#system` (`Chat Termination`) is checked.
   - `#fmt-summary-btn` generates a single-paragraph, first-person (`"I"`), customer-anonymized (`"the customer"`) EpicLoan wrap-up summary via `POST /api/ai-assist` (`action: 'chat-summary'`), excluding verification and chat start timestamps while preserving every monetary amount and payment/due date. Tracked in Admin & Profile analytics under `chat-ai-summary` (`Five9 AI Summary`).
+- **Phone Desk EPIC Notes Picker (`#notesview` browse state)**:
+  - Command bar: Active Template dropdown (`#notes-template-select`), a prominent 40px search field (`#notes-search-input`, the visual focal point), `Quick Filters (7)` (`#notes-cats-toggle`, opens the single-row category chip drawer `#notes-cat-chips` and shows an accent dot while a category is active), `Paste EpicLoan`, and `Guided Tour`. The `Last Edited` date hides below 1500px so the row stays uncrowded.
+  - Discovery hero (`#notes-browse-hero`, Guided Tour step 3 target): title + live template count, then ONE segmented shelf switcher (`#notes-shelf-tabs`, `role="tablist"`): `Quick Launch` | `Pinned (n)` | `Recent (n)` | `Team Most Used` (labelled `Popular Starter` until live team counts load). Only the selected shelf panel renders (`#notes-browse-hero[data-shelf]`), replacing the old 4 stacked pill rows. The Recent tab hides while empty, empty shelves fall back safely, Arrow/Home/End keys move between tabs, and the choice persists in `localStorage` key `jp-workspace.notes-shelf.v1` (non-PII). Default: `Pinned` when the agent has pins, otherwise `Quick Launch`.
+  - All legacy shelf IDs are kept as tab panels (`#notes-quick-picks`, `#notes-smart-bar`, `#notes-pinned-row/-list`, `#notes-recent-row/-list`, `#notes-trending-row/-label/-list`); row labels stay in the DOM as visually hidden text.
+  - Calm template cards in a `repeat(auto-fill, minmax(260px, 1fr))` grid with `14px` gap (4 columns at 1440px, 3 at 1366px, 2 on tablet, 1 on phones): title (2-line clamp) + star pin button, a 1-line preview, then a soft category tag and a quiet arrow that lights on hover. The repeated `Required Notation` / `Select ->` footer was removed (`PAY IN FULL` keeps a small `PIF calculator` tag). Compact density tightens padding and gaps.
+- **Session-Only Shift Scratchpad & Personal Tally**:
+  - Opened with `Alt+S` or the topbar `Shift Pad` button (`#topbar-scratchpad-btn`, drawer `#shift-scratchpad-drawer`) on both Chat Desk and Phone Desk.
+  - Personal tally buckets (`Payoffs / PIF`, `PIF Quotes`, `Skips`, `Reschedules`, `Transfers / Top-Ups`, `Rescinds / ACH`, `Other Calls & Chats`) auto-increment from Chat Desk tool actions and Phone Desk note actions (`recordToolAction` / `recordNoteAction`, 8-second de-bounce per bucket) and can be adjusted manually; Copy Recap and Reset are available.
+  - Strictly in-memory: scratchpad text and counts are never written to `localStorage`, `sessionStorage`, cookies, or any API, and `JPShiftScratchpad.clearAll()` runs on logout (`auth-admin.js`); `Wipe` clears the pad instantly.
+  - 1-click **Polish into EPIC Note** (`#shift-scratchpad-polish-btn`) sends the notes via `POST /api/ai-assist` (`action: 'scratchpad-note'`) to `glm-5.3-flash` (fallback `gpt-6-luna`) with double-shield PII redaction (client `JPRedactPii` + server `redactSensitivePii`) and a local fallback summary when no API key is configured. Tracked in Admin analytics as `Scratchpad EPIC Note` (`scratchpad-epic-note`).
+- **Shared Agent Shorthand Glossary (`AGENT_SHORTHAND_GLOSSARY` in `api/ai-assist.mjs`)**: `Cx` = Customer, `BD`/`BDs` = Business day(s), `LA` = Loan Agreement, `esig` = e-signature, `BAL` = Balance, `CB` = Callback, `Disc`/`DC` = Disconnected, `HU` = Hung Up, `CUHU` = Customer Hung Up, `CCI` = Customer Called In, `BK` = Bank, `Acc` = Account (checking), `#` = Number. Injected into the Humanizer, Grammar Studio rewrite modes, Five9 AI Summary, and Scratchpad Polish into EPIC Note prompts.
+- **Topbar Shift Clock & Break Reminders (`#topbar-reminders-btn` / `#shift-reminders-popover`)**: Streak-style popover (obsidian in Night Mode, light card in Day Mode) with an interactive `Mon-Sun` workweek strip where any day can be toggled to a **Day Off** (alarms auto-mute on Days Off), a Total Shift Countdown with glowing progress bar, Break milestone chips (`Break 1`, `Lunch`, `Break 2`) with a customize panel, and a 3-tone Web Audio alarm selector (`Crisp Alarm`, `Bright Bell`, `Soft Chime`). Schedule preferences persist in `jp_workspace_shift_reminders_v1`.
+- **Phone Desk Scripts (`#scriptsview`)**: `All Scripts (6)`: Latency Script, **Ghost Script** (`Audio / Dead Air`: asks the customer to disconnect and call back when they cannot be heard), Customer Complaint, ACH Revoke, Top Up Script, and States We Do Not Lend, each with a Copy Script button.
 - **Bank Lookup (`#bankview`) & Bank Directory (`#view-bank-directory`)**: Live Supabase `fedach_banks` ABA lookup + searchable U.S. Bank Customer Service Directory.
 - **Military Phonetics (`#phoneticsview`)**: Public live NATO phonetic converter and click-to-copy alphabet/number grid.
 - **Chat Desk Scripts (`#payoffview`)**: `Payoff / PIF` (`#pay-view`, `#quote-view`), `Pending + PIF` (`#pending-pif-view`), `Loan Transfers` (`#loan-transfer-view`), `Loan Originations` (`#loan-origination-view`), `Rescind Payment Disclosure` (`#rescind-view`), `ACH Reinstatement Disclosure` (`#ach-reinstatement-view`), `Top Up's` (`#top-up-view`), `Follow Up Times / Numbers` (`#follow-up-view`), `Skip Payment` (`#skip-payment-view`), `Take a Payment` (`#take-payment-view`), and `Reschedule Payment` (`#reschedule-payment-view`). All static and template date inputs are directly typeable with auto-slash formatting (`MM/DD/YYYY` -> `MM/DD/YY` in notations).
@@ -136,6 +158,13 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 
 ## 6. Completed Milestones & Next Steps
 
+- **Local, Uncommitted (`2026-11-29`, 187/187 passing tests, awaiting review)**:
+  - **Phone Desk EPIC Notes Picker Revamp**: Replaced the 4 stacked discovery shelves (Quick Launch, Pinned, Recent, Team Most Used) with one segmented shelf switcher showing a single shelf at a time; made search the focal point of the command bar with an active-filter dot on `Quick Filters`; moved to a breathable 260px-min card grid with 2-line titles, 1-line previews, soft category tags, and quiet hover arrows; tuned Day/Night, 10 palettes, Compact density, and mobile; updated Guided Tour step 3 copy; added regression test `EPIC Notes discovery uses one segmented shelf switcher ...` and updated the grid assertion to `minmax(260px, 1fr)`.
+  - **Phone Desk Ghost Script**: Added the Ghost Script card and filter chip (`All Scripts (6)`) with regression assertions.
+- **Completed on `main` (`2026-11-29`, `8559ebe` through `32fff4e`)**:
+  - **Session-Only Shift Scratchpad & Personal Tally** (`8559ebe`, `7e2c565`): `Alt+S` / topbar `Shift Pad` drawer, in-memory auto-tally across both desks, and Polish into EPIC Note (`glm-5.3-flash`, double-shield PII redaction, `Scratchpad EPIC Note` Admin tracking).
+  - **Topbar Shift Clock & Break Reminders** (`637aea9` through `ba84253`): Mon-Sun workweek with Days Off auto-mute, Total Shift Countdown + glowing progress bar, Break milestone chips, and 3-tone Web Audio alarms.
+  - **Shared Agent Shorthand Glossary** (`32fff4e`): CSR shorthand expansion wired into Polish into EPIC Note, Grammar & Writing Studio, and Five9 AI Summary.
 - **Completed on `main` (`2026-11-28`, through `76093c3` - 183/183 passing tests)**:
   - **Grammar & Writing Studio + Five9 AI Summary Revamp (`7api.st`)**:
     - Redesigned `#grammarview` into a sleek split writing workbench with a dynamic theme-matched animated aurora showcase strip (adapting to all 10 palettes across Day & Night modes).
@@ -167,7 +196,7 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
   - Updated `PAY IN FULL` notations across both Phone Desk and Chat Desk (`generatePifNote`, `note-pay-in-full`) to `Customer requested to Pay in Full on:` and added conditional `If Payment Method is Debit Card:` verification dropdowns (`#note-debit-checks-wrap` / `#note-dc-dispute` / `#note-ach-policy` and `#pay-debit-checks-wrap` / `#pay-dc-dispute` / `#pay-ach-policy` with 4-slot Chat Session isolation) (**100/100** passing unit tests).
 
 - **Completed & Merged from `feature/additional-notes` into `main`**:
-  - Added Phone Desk `ADDITIONAL NOTES` (`note-additional-notes`) under the new `Others` category (`Others (1)` filter chip and `Others (1)` optgroup in `#notes-template-select`, bringing active templates to 50 and total `epicNotesData` to 63).
+  - Added Phone Desk `ADDITIONAL NOTES` (`note-additional-notes`) under the new `Others` category (`Others (1)` filter chip and `Others (1)` optgroup in `#notes-template-select`, bringing active templates to 50 and total `epicNotesData` to 63 at the time; now 51 active / 64 total).
   - Implemented 9 selectable checklist items outputting only checked lines under `ADDITIONAL NOTES` (**96/96** passing unit tests).
 
 - **Completed & Merged from `feature/chat-skip-payment` into `main`**:

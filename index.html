@@ -1754,6 +1754,11 @@
         <header class="workbench-header notes-header phone-notes-header" role="group" aria-label="EPIC Notation Templates">
           <div class="notes-search-and-select">
             <div class="notes-command-top-row" id="notes-command-top-row">
+              <button class="btn btn-sm notes-back-browse-btn" id="btn-notes-back-browse" type="button" title="Return to all EPIC note templates" hidden>
+                <svg class="notes-back-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                <span>Back to Notes</span>
+              </button>
+
               <div class="notes-template-picker-row">
                 <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
                 <select id="notes-template-select" class="config-select notes-picker-select" aria-label="Select EPIC Note Template"></select>
@@ -1774,10 +1779,6 @@
               </div>
 
               <div class="pane-actions notes-top-actions">
-                <button class="btn btn-sm btn-ghost" id="btn-notes-back-browse" type="button" title="Return to template catalog" hidden>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                  <span>Back to Browse</span>
-                </button>
                 <button class="btn btn-sm btn-ghost note-pin-btn" id="note-pin-active-btn" type="button" aria-pressed="false" title="Pin this template to Favorites" hidden>
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                   <span id="note-pin-active-label">Pin</span>
@@ -1821,38 +1822,59 @@
         <div class="workbench-body">
           <!-- Default Browse / Home View when no template is selected -->
           <div class="notes-browse-view" id="notes-browse-view">
-            <div class="notes-browse-hero" id="notes-browse-hero">
+            <div class="notes-browse-hero" id="notes-browse-hero" data-shelf="quick">
               <div class="notes-browse-hero-top">
                 <div class="notes-browse-hero-title-group">
-                  <span class="notes-browse-tag">EPIC Notes</span>
                   <h2>Select a notation template</h2>
-                  <span class="notes-browse-sub">Pick a pinned template or browse all approved templates below.</span>
+                  <span class="notes-browse-sub">Search above, or open one from a shelf.</span>
                 </div>
                 <span class="notes-browse-count" id="notes-browse-count">50 templates</span>
               </div>
-              <div class="notes-quick-picks" id="notes-quick-picks" role="group" aria-label="Pinned frequent templates">
-                <span class="notes-quick-label">Quick Launch:</span>
-                <button class="notes-quick-pill" type="button" data-note-id="note-pay-in-full">PAY IN FULL</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-pif-quote-pending-existing">PIF QUOTE</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-follow-up-times-numbers">FOLLOW UP TIMES / NUMBERS</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-loan-origination">LOAN ORIGINATION</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-loan-transfer">LOAN TRANSFER</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-top-up-agent-portal">TOP UP - Agent Portal</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-rescind-processed">RESCIND PROCESSED</button>
-                <button class="notes-quick-pill" type="button" data-note-id="note-general-questions">GENERAL QUESTIONS</button>
+              <div class="notes-shelf-tabs" id="notes-shelf-tabs" role="tablist" aria-label="Template shelves">
+                <button class="notes-shelf-tab active" id="notes-shelf-tab-quick" type="button" role="tab" data-shelf="quick" aria-selected="true" aria-controls="notes-quick-picks">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/></svg>
+                  <span>Quick Launch</span>
+                </button>
+                <button class="notes-shelf-tab" id="notes-shelf-tab-pinned" type="button" role="tab" data-shelf="pinned" aria-selected="false" aria-controls="notes-pinned-row" tabindex="-1">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>
+                  <span>Pinned</span>
+                  <span class="notes-shelf-count" id="notes-shelf-pinned-count">0</span>
+                </button>
+                <button class="notes-shelf-tab" id="notes-shelf-tab-recent" type="button" role="tab" data-shelf="recent" aria-selected="false" aria-controls="notes-recent-row" tabindex="-1" hidden>
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
+                  <span>Recent</span>
+                  <span class="notes-shelf-count" id="notes-shelf-recent-count">0</span>
+                </button>
+                <button class="notes-shelf-tab" id="notes-shelf-tab-trending" type="button" role="tab" data-shelf="trending" aria-selected="false" aria-controls="notes-trending-row" tabindex="-1">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 11.5l4-4 3 3 5-5.5M10 5h4v4"/></svg>
+                  <span id="notes-shelf-trending-text">Popular Starter</span>
+                </button>
               </div>
-              <div class="notes-smart-bar" id="notes-smart-bar" aria-label="Pinned, recent, and team popular templates">
-                <div class="notes-smart-row" id="notes-pinned-row">
-                  <span class="notes-smart-label">Pinned:</span>
-                  <div class="notes-smart-list" id="notes-pinned-list"></div>
+              <div class="notes-shelf-panels">
+                <div class="notes-quick-picks notes-shelf-panel" id="notes-quick-picks" role="tabpanel" aria-labelledby="notes-shelf-tab-quick">
+                  <span class="notes-quick-label notes-shelf-sr">Quick Launch:</span>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-pay-in-full">PAY IN FULL</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-pif-quote-pending-existing">PIF QUOTE</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-follow-up-times-numbers">FOLLOW UP TIMES / NUMBERS</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-loan-origination">LOAN ORIGINATION</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-loan-transfer">LOAN TRANSFER</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-top-up-agent-portal">TOP UP - Agent Portal</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-rescind-processed">RESCIND PROCESSED</button>
+                  <button class="notes-quick-pill" type="button" data-note-id="note-general-questions">GENERAL QUESTIONS</button>
                 </div>
-                <div class="notes-smart-row" id="notes-recent-row" hidden>
-                  <span class="notes-smart-label">Recent:</span>
-                  <div class="notes-smart-list" id="notes-recent-list"></div>
-                </div>
-                <div class="notes-smart-row" id="notes-trending-row">
-                  <span class="notes-smart-label" id="notes-trending-label">Team Most Used:</span>
-                  <div class="notes-smart-list" id="notes-trending-list"></div>
+                <div class="notes-smart-bar" id="notes-smart-bar" aria-label="Pinned, recent, and team popular templates">
+                  <div class="notes-smart-row notes-shelf-panel" id="notes-pinned-row" role="tabpanel" aria-labelledby="notes-shelf-tab-pinned">
+                    <span class="notes-smart-label notes-shelf-sr">Pinned:</span>
+                    <div class="notes-smart-list" id="notes-pinned-list"></div>
+                  </div>
+                  <div class="notes-smart-row notes-shelf-panel" id="notes-recent-row" role="tabpanel" aria-labelledby="notes-shelf-tab-recent" hidden>
+                    <span class="notes-smart-label notes-shelf-sr">Recent:</span>
+                    <div class="notes-smart-list" id="notes-recent-list"></div>
+                  </div>
+                  <div class="notes-smart-row notes-shelf-panel" id="notes-trending-row" role="tabpanel" aria-labelledby="notes-shelf-tab-trending">
+                    <span class="notes-smart-label notes-shelf-sr" id="notes-trending-label">Team Most Used:</span>
+                    <div class="notes-smart-list" id="notes-trending-list"></div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2332,134 +2354,212 @@
          VIEW 2C: Phone Desk Scripts (Plain Read-Only Verbatim Scripts)
          ==================================================================== -->
     <section id="scriptsview" class="workspace-panel" hidden aria-label="Phone Desk Scripts">
-      <div class="workbench-card phone-scripts-shell">
+      <div class="workbench-card phone-scripts-shell" id="phone-scripts-shell" data-script-size="standard">
         <header class="workbench-header phone-scripts-header">
           <div class="phone-scripts-head-top">
             <div>
               <span class="phone-scripts-eyebrow">PHONE DESK VERBATIM SCRIPTS</span>
               <h2 class="phone-scripts-title">Quick-Read Call Scripts</h2>
-              <p class="phone-scripts-sub">Plain verbatim scripts ready to read live on calls. No form inputs required.</p>
+              <p class="phone-scripts-sub">Pick a script on the left to read verbatim. Click any line while reading to keep your place.</p>
             </div>
-            <div class="phone-scripts-filter-bar" id="phone-scripts-filter-bar" role="tablist" aria-label="Filter Phone Scripts">
-              <button class="faq-filter-chip active" data-script-filter="all" type="button" aria-pressed="true">All Scripts (5)</button>
-              <button class="faq-filter-chip" data-script-filter="latency" type="button" aria-pressed="false">Latency Script</button>
-              <button class="faq-filter-chip" data-script-filter="complaint" type="button" aria-pressed="false">Customer Complaint</button>
-              <button class="faq-filter-chip" data-script-filter="ach-revoke" type="button" aria-pressed="false">ACH Revoke</button>
-              <button class="faq-filter-chip" data-script-filter="top-up" type="button" aria-pressed="false">Top Up Script</button>
-              <button class="faq-filter-chip" data-script-filter="states" type="button" aria-pressed="false">States We Do Not Lend</button>
+            <div class="phone-scripts-toolbar" aria-label="Script reading controls">
+              <div class="phone-scripts-size-group" id="phone-scripts-size-group" role="group" aria-label="Script reading text size">
+                <button class="phone-scripts-size-btn" type="button" data-script-size="compact" aria-pressed="false" title="Compact text size">A-</button>
+                <button class="phone-scripts-size-btn active" type="button" data-script-size="standard" aria-pressed="true" title="Standard text size">A</button>
+                <button class="phone-scripts-size-btn" type="button" data-script-size="large" aria-pressed="false" title="Large accessible text size">A+</button>
+              </div>
+              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all 6 scripts stacked together">Show All (6)</button>
             </div>
           </div>
+          <span id="phone-scripts-live-status" class="sr-only" aria-live="polite"></span>
         </header>
 
-        <div class="phone-scripts-grid" id="phone-scripts-grid">
-          <!-- Card 1: Latency Script -->
-          <article class="card phone-script-card" data-script-card="latency">
-            <div class="phone-script-card-head">
-              <div class="phone-script-title-wrap">
-                <span class="phone-script-badge">System Update</span>
-                <h3 class="phone-script-heading">Latency Script</h3>
-              </div>
-              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="latency">Copy Script</button>
+        <div class="phone-scripts-workspace">
+          <!-- Left Accessible Script Index Rail -->
+          <aside class="phone-scripts-rail" aria-label="Call script directory">
+            <div class="phone-scripts-nav" id="phone-scripts-filter-bar" role="tablist" aria-orientation="vertical" aria-label="Select a call script">
+              <button class="phone-script-nav-item active" role="tab" aria-selected="true" tabindex="0" data-script-filter="latency" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">1</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Latency Script</strong>
+                  <span class="phone-script-nav-cat">System Update</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ghost" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">2</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Ghost Script</strong>
+                  <span class="phone-script-nav-cat">Audio / Dead Air</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="complaint" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">3</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Customer Complaint</strong>
+                  <span class="phone-script-nav-cat">Escalation &middot; 2 Steps</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ach-revoke" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">4</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">ACH Revoke</strong>
+                  <span class="phone-script-nav-cat">Payments &amp; Banking</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="top-up" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">5</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Top Up Script</strong>
+                  <span class="phone-script-nav-cat">Terms &amp; Conditions</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="states" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">6</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">States We Do Not Lend</strong>
+                  <span class="phone-script-nav-cat">Eligibility &middot; 14 States</span>
+                </span>
+              </button>
             </div>
-            <div class="phone-script-body" id="phone-script-text-latency">
-              <p><strong class="phone-script-var">Ms. (XXXX)</strong> , as much as I would love to continue the process with you, we&rsquo;ve received word that we are currently having a system update. We&rsquo;re really sorry to be holding you up today. Please know that our teams are working hard to get everything up and running.</p>
-              <p>Would it be okay if we call you back once the system is up and running again?</p>
-              <p>Wonderful. Again, <strong class="phone-script-var">Ms. (XXXXX)</strong> , we sincerely apologize for the inconvenience. Rest assured, everything should be good in no time. We appreciate your patience and understanding.</p>
-            </div>
-          </article>
 
-          <!-- Card 2: Customer Complaint Script -->
-          <article class="card phone-script-card" data-script-card="complaint">
-            <div class="phone-script-card-head">
-              <div class="phone-script-title-wrap">
-                <span class="phone-script-badge">Escalation</span>
-                <h3 class="phone-script-heading">Customer Complaint Script</h3>
+            <div class="phone-scripts-legend" aria-label="Script marker key">
+              <span class="phone-scripts-legend-title">Reading Key</span>
+              <div class="phone-scripts-legend-row">
+                <span class="phone-script-var">Fill-In</span>
+                <span>Speak customer / loan detail</span>
               </div>
-              <div class="phone-script-head-actions">
-                <a class="btn btn-sm btn-ghost" href="https://operations.helpdocsonline.com/customer-complaint-script-3$section%202" target="_blank" rel="noopener noreferrer">Open HelpDoc</a>
-                <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="complaint">Copy Script</button>
-              </div>
-            </div>
-            <div class="phone-script-body" id="phone-script-text-complaint">
-              <div class="phone-script-step">
-                <span class="phone-script-step-label">1. Transfer to Customer Advocacy Team</span>
-                <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, I understand that you are upset. Please give me just a moment to relay the circumstances to our Customer Advocacy Team, and then I will be happy to transfer you so that you get an immediate resolution.</p>
-              </div>
-              <div class="phone-script-step">
-                <span class="phone-script-step-label">2. If Customer Advocacy Team Is Busy</span>
-                <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, thank you for your patience. I am unable to reach the Customer Advocacy Team at this time as they are busy assisting other customers. Your concerns are very important to us. I have made notes in your account regarding the situation, and a request has been submitted for the Customer Advocacy Team to contact you as soon as possible.</p>
+              <div class="phone-scripts-legend-row">
+                <span class="phone-script-cue">Agent Cue</span>
+                <span>Silent direction (do not read)</span>
               </div>
             </div>
-          </article>
+          </aside>
 
-          <!-- Card 3: ACH Revoke -->
-          <article class="card phone-script-card phone-script-card-wide" data-script-card="ach-revoke">
-            <div class="phone-script-card-head">
-              <div class="phone-script-title-wrap">
-                <span class="phone-script-badge">Payments &amp; Banking</span>
-                <h3 class="phone-script-heading">ACH Revoke</h3>
+          <!-- Right Focused Reading Stage -->
+          <div class="phone-scripts-stage" id="phone-scripts-grid">
+            <!-- Card 1: Latency Script -->
+            <article class="card phone-script-card" data-script-card="latency" role="tabpanel" aria-label="Latency Script">
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">System Update</span>
+                  <h3 class="phone-script-heading">Latency Script</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="latency">Copy Script</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="ach-revoke">Copy Script</button>
-            </div>
-            <div class="phone-script-body" id="phone-script-text-ach-revoke">
-              <p>As requested, your account has been updated, and the ACH authorization has been revoked. Your payments will still be due on or before the scheduled payment date. Which payment method would you like to utilize for future payments? We accept Cashier's Check, Debit Card, or Money Order.</p>
-            </div>
-          </article>
+              <div class="phone-script-body" id="phone-script-text-latency">
+                <p><strong class="phone-script-var">Ms. (XXXX)</strong> , as much as I would love to continue the process with you, we&rsquo;ve received word that we are currently having a system update. We&rsquo;re really sorry to be holding you up today. Please know that our teams are working hard to get everything up and running.</p>
+                <p>Would it be okay if we call you back once the system is up and running again?</p>
+                <p>Wonderful. Again, <strong class="phone-script-var">Ms. (XXXXX)</strong> , we sincerely apologize for the inconvenience. Rest assured, everything should be good in no time. We appreciate your patience and understanding.</p>
+              </div>
+            </article>
 
-          <!-- Card 4: Top Up Script -->
-          <article class="card phone-script-card phone-script-card-wide" data-script-card="top-up">
-            <div class="phone-script-card-head">
-              <div class="phone-script-title-wrap">
-                <span class="phone-script-badge">Terms &amp; Conditions</span>
-                <h3 class="phone-script-heading">Top Up Script</h3>
+            <!-- Card 2: Ghost Script -->
+            <article class="card phone-script-card" data-script-card="ghost" role="tabpanel" aria-label="Ghost Script" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Audio / Dead Air</span>
+                  <h3 class="phone-script-heading">Ghost Script</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="ghost">Copy Script</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="top-up">Copy Script</button>
-            </div>
-            <div class="phone-script-body" id="phone-script-text-top-up">
-              <p><strong class="phone-script-var">(Mr/Mrs)</strong> I am required to verbally review the terms of your loan and it is important that I have your full attention.</p>
-              <p>Today we transferred the remaining principal balance of your previous loan in the amount of <strong class="phone-script-var">$(Amount)</strong>, and you were approved for additional funds in the amount of $285.00.</p>
-              <p>The total amount financed is <strong class="phone-script-var">$(Amount)</strong>. Your regular payment is ONLY <strong class="phone-script-var">$(Amount)</strong>, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of 12/15/2026 is $1,508.60.</p>
-              <p><strong class="phone-script-var">(Read the individual numers of the APR)</strong> Your APR is <strong class="phone-script-var">(APR)</strong>, and the term of the loan is <strong class="phone-script-var">(Terms)</strong> months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principle and/or pay off the loan as soon as possible to save money.</p>
-              <p>To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled.</p>
-              <p>It is very important that you sign your new Loan Agreement today by 7pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement.</p>
-              <p>Do you agree to these terms, and promise to make all of your payments on time? <strong class="phone-script-var">(Wait for response)</strong></p>
-              <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>
-              <p>Do you have any questions on how this loan works?</p>
-            </div>
-          </article>
+              <div class="phone-script-body" id="phone-script-text-ghost">
+                <p><strong class="phone-script-var">Mr/Mrs (Customer Name)</strong> I am unable to hear you on the line. If you can hear me, please disconnect and call us back so we can assist you. We apologize for the inconvenience, and thank you for understanding.</p>
+              </div>
+            </article>
 
-          <!-- Card 4: States We Do Not Lend -->
-          <article class="card phone-script-card phone-script-card-wide" data-script-card="states">
-            <div class="phone-script-card-head">
-              <div class="phone-script-title-wrap">
-                <span class="phone-script-badge">Eligibility</span>
-                <h3 class="phone-script-heading">States We Do Not Lend</h3>
+            <!-- Card 3: Customer Complaint Script -->
+            <article class="card phone-script-card" data-script-card="complaint" role="tabpanel" aria-label="Customer Complaint Script" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Escalation</span>
+                  <h3 class="phone-script-heading">Customer Complaint Script</h3>
+                </div>
+                <div class="phone-script-head-actions">
+                  <a class="btn btn-sm btn-ghost" href="https://operations.helpdocsonline.com/customer-complaint-script-3$section%202" target="_blank" rel="noopener noreferrer">Open HelpDoc</a>
+                  <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="complaint">Copy Script</button>
+                </div>
               </div>
-              <button class="btn btn-sm btn-ghost phone-script-copy-btn" type="button" data-copy-script="states">Copy Script</button>
-            </div>
-            <div class="phone-script-body" id="phone-script-text-states">
-              <p>Per our Tribal regulators, we are unable to lend in certain States. These States are disclosed on our website. The States that we lend in do change from time to time so please keep an eye on our website for changes. Does this help answer your question?</p>
-            </div>
-            <div class="phone-script-states-wrap" aria-label="States where we do not lend">
-              <span class="phone-script-states-label">Restricted States &amp; Jurisdictions (14)</span>
-              <ul class="phone-script-states-grid">
-                <li>Alaska - AK</li>
-                <li>Arkansas - AR</li>
-                <li>Connecticut - CT</li>
-                <li>District of Columbia - DC</li>
-                <li>Georgia - GA</li>
-                <li>Illinois - IL</li>
-                <li>Maryland - MD</li>
-                <li>Minnesota - MN</li>
-                <li>New Jersey - NJ</li>
-                <li>New York - NY</li>
-                <li>Pennsylvania - PA</li>
-                <li>Vermont - VT</li>
-                <li>Virginia - VA</li>
-                <li>West Virginia - WV</li>
-              </ul>
-            </div>
-          </article>
+              <div class="phone-script-body" id="phone-script-text-complaint">
+                <div class="phone-script-step">
+                  <span class="phone-script-step-label">Step 1 &middot; Transfer to Customer Advocacy Team</span>
+                  <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, I understand that you are upset. Please give me just a moment to relay the circumstances to our Customer Advocacy Team, and then I will be happy to transfer you so that you get an immediate resolution.</p>
+                </div>
+                <div class="phone-script-step">
+                  <span class="phone-script-step-label">Step 2 &middot; If Customer Advocacy Team Is Busy</span>
+                  <p><strong class="phone-script-var">(Mr/Mrs Customer Name)</strong>, thank you for your patience. I am unable to reach the Customer Advocacy Team at this time as they are busy assisting other customers. Your concerns are very important to us. I have made notes in your account regarding the situation, and a request has been submitted for the Customer Advocacy Team to contact you as soon as possible.</p>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 4: ACH Revoke -->
+            <article class="card phone-script-card" data-script-card="ach-revoke" role="tabpanel" aria-label="ACH Revoke" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Payments &amp; Banking</span>
+                  <h3 class="phone-script-heading">ACH Revoke</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="ach-revoke">Copy Script</button>
+              </div>
+              <div class="phone-script-body" id="phone-script-text-ach-revoke">
+                <p>As requested, your account has been updated, and the ACH authorization has been revoked. Your payments will still be due on or before the scheduled payment date. Which payment method would you like to utilize for future payments? We accept Cashier's Check, Debit Card, or Money Order.</p>
+              </div>
+            </article>
+
+            <!-- Card 5: Top Up Script -->
+            <article class="card phone-script-card" data-script-card="top-up" role="tabpanel" aria-label="Top Up Script" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Terms &amp; Conditions</span>
+                  <h3 class="phone-script-heading">Top Up Script</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="top-up">Copy Script</button>
+              </div>
+              <div class="phone-script-body" id="phone-script-text-top-up">
+                <p><strong class="phone-script-var">(Mr/Mrs)</strong> I am required to verbally review the terms of your loan and it is important that I have your full attention.</p>
+                <p>Today we transferred the remaining principal balance of your previous loan in the amount of <strong class="phone-script-var">$(Amount)</strong>, and you were approved for additional funds in the amount of $285.00.</p>
+                <p>The total amount financed is <strong class="phone-script-var">$(Amount)</strong>. Your regular payment is ONLY <strong class="phone-script-var">$(Amount)</strong>, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of 12/15/2026 is $1,508.60.</p>
+                <p><span class="phone-script-cue">(Read the individual numers of the APR)</span> Your APR is <strong class="phone-script-var">(APR)</strong>, and the term of the loan is <strong class="phone-script-var">(Terms)</strong> months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principle and/or pay off the loan as soon as possible to save money.</p>
+                <p>To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled.</p>
+                <p>It is very important that you sign your new Loan Agreement today by 7pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement.</p>
+                <p>Do you agree to these terms, and promise to make all of your payments on time? <span class="phone-script-cue">(Wait for response)</span></p>
+                <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>
+                <p>Do you have any questions on how this loan works?</p>
+              </div>
+            </article>
+
+            <!-- Card 6: States We Do Not Lend -->
+            <article class="card phone-script-card" data-script-card="states" role="tabpanel" aria-label="States We Do Not Lend" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Eligibility</span>
+                  <h3 class="phone-script-heading">States We Do Not Lend</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="states">Copy Script</button>
+              </div>
+              <div class="phone-script-body" id="phone-script-text-states">
+                <p>Per our Tribal regulators, we are unable to lend in certain States. These States are disclosed on our website. The States that we lend in do change from time to time so please keep an eye on our website for changes. Does this help answer your question?</p>
+              </div>
+              <div class="phone-script-states-wrap" aria-label="States where we do not lend">
+                <span class="phone-script-states-label">Restricted States &amp; Jurisdictions (14)</span>
+                <ul class="phone-script-states-grid">
+                  <li>Alaska - AK</li>
+                  <li>Arkansas - AR</li>
+                  <li>Connecticut - CT</li>
+                  <li>District of Columbia - DC</li>
+                  <li>Georgia - GA</li>
+                  <li>Illinois - IL</li>
+                  <li>Maryland - MD</li>
+                  <li>Minnesota - MN</li>
+                  <li>New Jersey - NJ</li>
+                  <li>New York - NY</li>
+                  <li>Pennsylvania - PA</li>
+                  <li>Vermont - VT</li>
+                  <li>Virginia - VA</li>
+                  <li>West Virginia - WV</li>
+                </ul>
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </section>

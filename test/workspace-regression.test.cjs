@@ -2288,7 +2288,7 @@ test('EPIC Notes browse view spans full workbench width, exposes Quick Launch pi
   const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
 
   assert.match(style, /\.notes-browse-view\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*max-height:/s);
-  assert.match(style, /\.notes-browse-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(235px,\s*1fr\)\);/s);
+  assert.match(style, /\.notes-browse-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(260px,\s*1fr\)\);/s);
 
   for (const id of ['notes-quick-picks', 'notes-browse-count']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
@@ -4260,10 +4260,10 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
   assert.equal(els['dyn-field-0'].tagName, 'SELECT');
   assert.deepEqual(
     els['dyn-field-0'].children.map(o => o.value),
-    ['', 'SMS', 'CHAT', 'EMAIL']
+    ['', 'SMS', 'CHAT', 'EMAIL', 'PHONE']
   );
 
-  els['dyn-field-0'].value = 'SMS';
+  els['dyn-field-0'].value = 'PHONE';
   fire(els['dyn-field-0'], 'change');
   els['dyn-field-1'].value = 'No longer needed';
   fire(els['dyn-field-1'], 'input');
@@ -4271,8 +4271,23 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
   ynGroups.forEach(group => group.children[0].onclick());
 
   assert.equal(els['copy-note'].disabled, false);
-  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: SMS\nReason for Rescind: No longer needed\n/);
+  assert.match(els['note-output'].value, /^RESCIND PENDING\nCustomer Requested to Cancel Loan via: PHONE\nReason for Rescind: No longer needed\n/);
   assert.doesNotMatch(els['note-output'].value, /if able to obtain/i);
+
+  // RESCIND PROCESSED exposes 3 independent Y/N toggle groups
+  createdNodes.length = 0;
+  h.api.selectEpicNote('note-rescind-processed');
+  els['dyn-field-0'].value = 'Wanted to return';
+  fire(els['dyn-field-0'], 'input');
+  const processedYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
+  assert.equal(processedYnGroups.length, 3, 'RESCIND PROCESSED must have 3 separate Y/N controls');
+  processedYnGroups[0].children[0].onclick(); // Y
+  processedYnGroups[1].children[1].onclick(); // N
+  processedYnGroups[2].children[0].onclick(); // Y
+  assert.equal(
+    els['note-output'].value,
+    'RESCIND PROCESSED\nCustomer Requested to Cancel Loan\nReason for Rescind: Wanted to return\nConfirmed Funding was Received: Y\nRESCIND DISCLOSURE READ: N\nPAYMENT AUTHORIZATION EMAIL SENT: Y'
+  );
 });
 
 test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage 1, Stage 2, combined output, syncs brand, and isolates across 4 chat slots', () => {
@@ -6187,6 +6202,9 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /we&rsquo;ve received word that we are currently having a system update/);
   assert.match(scriptsSection, /Would it be okay if we call you back once the system is up and running again\?/);
 
+  assert.match(scriptsSection, /Ghost Script/);
+  assert.match(scriptsSection, /I am unable to hear you on the line\. If you can hear me, please disconnect and call us back so we can assist you\. We apologize for the inconvenience, and thank you for understanding\./);
+
   assert.match(scriptsSection, /Customer Complaint Script/);
   assert.match(scriptsSection, /Customer Advocacy Team/);
   assert.match(scriptsSection, /https:\/\/operations\.helpdocsonline\.com\/customer-complaint-script-3\$section%202/);
@@ -6201,6 +6219,11 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
 
   assert.match(scriptsSection, /States We Do Not Lend/);
   assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
+  assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
+  assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
+  assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
+  assert.match(scriptsSection, /aria-orientation="vertical"/, 'Left script rail must expose accessible vertical tablist semantics');
+  assert.match(scriptsSection, /id="phone-scripts-live-status"[^>]*aria-live="polite"/);
   for (const state of [
     'Alaska - AK', 'Arkansas - AR', 'Connecticut - CT', 'District of Columbia - DC',
     'Georgia - GA', 'Illinois - IL', 'Maryland - MD', 'Minnesota - MN', 'New Jersey - NJ',
@@ -7620,4 +7643,107 @@ test('Shift Scratchpad AI Polish into EPIC Note and Personal Shift & Break Remin
   // Toggling Monday to Day Off persists and mutes Monday
   pad.toggleDayOff(1);
   assert.equal(pad.isDayOff(atBreak), true);
+});
+
+test('EPIC Notes discovery uses one segmented shelf switcher (Quick Launch, Pinned, Recent, Team Most Used) with calm cards', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  // Markup: one tablist, four tabs wired to the existing shelf containers (no duplicate IDs)
+  const heroStart = html.indexOf('id="notes-browse-hero"');
+  const heroSlice = html.slice(heroStart, html.indexOf('id="notes-browse-grid"', heroStart));
+  assert.match(heroSlice, /id="notes-shelf-tabs"[^>]*role="tablist"/);
+  for (const [key, panel] of [['quick', 'notes-quick-picks'], ['pinned', 'notes-pinned-row'], ['recent', 'notes-recent-row'], ['trending', 'notes-trending-row']]) {
+    assert.equal((html.match(new RegExp(`id="notes-shelf-tab-${key}"`, 'g')) || []).length, 1, `tab ${key} must exist once`);
+    assert.match(heroSlice, new RegExp(`id="notes-shelf-tab-${key}"[^>]*role="tab"[^>]*data-shelf="${key}"[^>]*aria-controls="${panel}"`));
+    assert.match(heroSlice, new RegExp(`id="${panel}"[^>]*role="tabpanel"`));
+  }
+  // Only the active shelf panel is visible; empty Recent stays hidden; grid breathes at 260px
+  assert.match(style, /\.notes-browse-hero\s+\.notes-shelf-panel\s*\{[^}]*display:\s*none;/s);
+  assert.match(style, /\.notes-browse-hero\[data-shelf="pinned"\]\s+#notes-pinned-row/);
+  assert.match(style, /\.notes-smart-row\[hidden\]\s*\{[^}]*display:\s*none\s*!important;/s);
+  assert.match(style, /\.notes-browse-card-title\s*\{[^}]*-webkit-line-clamp:\s*2;/s);
+  assert.match(style, /\.notes-back-browse-btn\s*\{/);
+  const cmdRowStart = html.indexOf('id="notes-command-top-row"');
+  const cmdRowSlice = html.slice(cmdRowStart, html.indexOf('id="notes-cat-chips"', cmdRowStart));
+  assert.ok(
+    cmdRowSlice.indexOf('id="btn-notes-back-browse"') > 0 &&
+    cmdRowSlice.indexOf('id="btn-notes-back-browse"') < cmdRowSlice.indexOf('id="notes-template-select"'),
+    'Back to Notes button must sit prominently on the left before Active Template'
+  );
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+  assert.doesNotMatch(appSrc, /notes-browse-card-snippet/, 'Browse cards should stay compact title-only without body previews');
+
+  const els = {};
+  const makeNode = (id, tagName = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id, tagName, value: '', hidden: false, textContent: '', innerHTML: '', className: '', dataset: {}, children: [], attrs, tabIndex: 0,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() { }, scrollTo() { }, focus() { }, querySelector: () => null, querySelectorAll: () => [],
+    };
+    if (id) els[id] = node;
+    return node;
+  };
+  for (const id of [
+    'notes-browse-hero', 'notes-shelf-tabs', 'notes-shelf-tab-quick', 'notes-shelf-tab-pinned', 'notes-shelf-tab-recent',
+    'notes-shelf-tab-trending', 'notes-shelf-pinned-count', 'notes-shelf-recent-count', 'notes-shelf-trending-text',
+    'notes-pinned-row', 'notes-pinned-list', 'notes-recent-row', 'notes-recent-list', 'notes-trending-row',
+    'notes-trending-label', 'notes-trending-list', 'notes-browse-view', 'notes-browse-grid', 'notes-browse-empty',
+    'notes-browse-count', 'notes-template-select', 'notes-input-pane', 'notes-output-pane', 'btn-notes-back-browse',
+    'note-pin-active-btn', 'note-pin-active-label', 'note-example', 'note-copy-title-top', 'note-reset'
+  ]) makeNode(id);
+
+  // Fresh agent (no pins, no saved shelf) lands on Quick Launch; Recent tab hidden while empty
+  const h = loadApp(els);
+  h.context.document.createElement = tag => makeNode('', tag.toUpperCase());
+  h.api.renderNotesSmartStrips();
+  assert.equal(h.api.getActiveNotesShelf(), 'quick');
+  assert.equal(els['notes-browse-hero'].dataset.shelf, 'quick');
+  assert.equal(els['notes-shelf-tab-quick'].getAttribute('aria-selected'), 'true');
+  assert.equal(els['notes-shelf-tab-pinned'].getAttribute('aria-selected'), 'false');
+  assert.equal(els['notes-shelf-tab-recent'].hidden, true);
+  assert.equal(els['notes-shelf-trending-text'].textContent, 'Popular Starter');
+  assert.equal(els['notes-trending-label'].textContent, 'Popular Starter:');
+
+  // Pinning updates the Pinned count; choosing a shelf persists it (non-PII key only)
+  h.api.togglePinEpicNote('note-ghost-call');
+  assert.equal(els['notes-shelf-pinned-count'].textContent, '1');
+  assert.equal(h.api.setNotesShelf('pinned'), 'pinned');
+  assert.equal(h.stored['jp-workspace.notes-shelf.v1'], 'pinned');
+  assert.equal(els['notes-browse-hero'].dataset.shelf, 'pinned');
+  assert.equal(els['notes-shelf-tab-pinned'].classList.contains('active'), true);
+  assert.equal(els['notes-shelf-tab-pinned'].tabIndex, 0);
+  assert.equal(els['notes-shelf-tab-quick'].tabIndex, -1);
+
+  // Asking for an empty Recent shelf falls back safely; unknown shelves are ignored
+  assert.equal(h.api.setNotesShelf('recent', { persist: false }), 'pinned');
+  assert.equal(h.api.setNotesShelf('bogus'), 'pinned');
+
+  // Recording usage reveals the Recent tab with its count and lets it be selected
+  h.api.recordEpicNoteUsage('note-reschedule-payment');
+  assert.equal(els['notes-shelf-tab-recent'].hidden, false);
+  assert.equal(els['notes-shelf-recent-count'].textContent, '1');
+  assert.equal(h.api.setNotesShelf('recent'), 'recent');
+
+  // Live team counts relabel the trending tab
+  h.api.applyTeamNoteCounts({ 'note-ach-reinstatement': 9 });
+  assert.equal(els['notes-shelf-trending-text'].textContent, 'Team Most Used');
+  assert.equal(h.api.setNotesShelf('trending'), 'trending');
+
+  // Saved shelf restores on reload
+  const reload = loadApp(els, { 'jp-workspace.notes-shelf.v1': 'trending' });
+  reload.context.document.createElement = tag => makeNode('', tag.toUpperCase());
+  reload.api.renderNotesSmartStrips();
+  assert.equal(reload.api.getActiveNotesShelf(), 'trending');
 });
