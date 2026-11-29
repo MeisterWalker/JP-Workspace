@@ -20596,12 +20596,11 @@ if (typeof module !== 'undefined' && module.exports) {
     remWeekStrip.innerHTML = WEEKDAYS_MON_FIRST.map((d, idx) => {
       const off = offSet.has(d.dow);
       const isToday = idx === todayIdx;
-      const isDone = !off && idx < todayIdx;
       const cls = ['shift-day-btn'];
       if (off) cls.push('is-off');
+      else cls.push('is-work');
       if (isToday) cls.push('is-today');
-      if (isDone) cls.push('is-done');
-      const symbol = off ? 'OFF' : (isDone ? '&#10003;' : '');
+      const symbol = off ? 'OFF' : (isToday ? '<span class="shift-day-live-dot"></span>' : '');
       const stateText = off ? 'Day Off (click to set Workday)' : 'Workday (click to set Day Off)';
       return `
         <button class="${cls.join(' ')}" type="button" data-shift-dow="${d.dow}" aria-pressed="${off ? 'true' : 'false'}" title="${d.label}: ${stateText}">
