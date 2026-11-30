@@ -2376,7 +2376,7 @@
             <div class="phone-scripts-head-copy">
               <div class="phone-scripts-title-row">
                 <h2 class="phone-scripts-title">Call Scripts</h2>
-                <span id="phone-scripts-count-badge" class="phone-scripts-count-pill">11 scripts</span>
+                <span id="phone-scripts-count-badge" class="phone-scripts-count-pill">12 scripts</span>
               </div>
               <p class="phone-scripts-sub">Find any verbatim script fast. Press <kbd>/</kbd> to search, pin frequent scripts, or click a line while reading.</p>
             </div>
@@ -2394,14 +2394,14 @@
                 <button class="phone-scripts-size-btn active" type="button" data-script-size="standard" aria-pressed="true" title="Standard text size">A</button>
                 <button class="phone-scripts-size-btn" type="button" data-script-size="large" aria-pressed="false" title="Large accessible text size">A+</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all visible scripts stacked together">Show All (11)</button>
+              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all visible scripts stacked together">Show All (12)</button>
             </div>
           </div>
 
           <div class="phone-scripts-cat-bar" id="phone-scripts-cat-bar" role="group" aria-label="Filter scripts by call category">
             <button class="phone-scripts-cat-chip active" type="button" data-script-cat-filter="all" aria-pressed="true">
               <span>All</span>
-              <span class="phone-scripts-chip-count" data-cat-count="all">11</span>
+              <span class="phone-scripts-chip-count" data-cat-count="all">12</span>
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="pinned" aria-pressed="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -2414,7 +2414,7 @@
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="payments" aria-pressed="false">
               <span>Payments &amp; Account</span>
-              <span class="phone-scripts-chip-count" data-cat-count="payments">2</span>
+              <span class="phone-scripts-chip-count" data-cat-count="payments">3</span>
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="denials" aria-pressed="false">
               <span>Denials &amp; Eligibility</span>
@@ -2488,7 +2488,7 @@
               <div class="phone-scripts-group" data-script-group="payments">
                 <div class="phone-scripts-group-head">
                   <span class="phone-scripts-group-label">Payments &amp; Account</span>
-                  <span class="phone-scripts-group-count">2</span>
+                  <span class="phone-scripts-group-count">3</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="payments">
                   <div class="phone-script-nav-row" data-script-row="rescind-loan" data-script-cat="payments" data-script-order="3">
@@ -2502,7 +2502,18 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="ach-revoke" data-script-cat="payments" data-script-order="4">
+                  <div class="phone-script-nav-row" data-script-row="reschedule-payment" data-script-cat="payments" data-script-order="4">
+                    <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="reschedule-payment" data-script-cat="payments" type="button">
+                      <span class="phone-script-nav-copy">
+                        <strong class="phone-script-nav-title">Reschedule Payment</strong>
+                        <span class="phone-script-nav-cat">Due Date Change</span>
+                      </span>
+                    </button>
+                    <button class="phone-script-pin-btn" type="button" data-pin-script="reschedule-payment" aria-pressed="false" aria-label="Pin Reschedule Payment" title="Pin script to top">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    </button>
+                  </div>
+                  <div class="phone-script-nav-row" data-script-row="ach-revoke" data-script-cat="payments" data-script-order="5">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ach-revoke" data-script-cat="payments" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">ACH Revoke</strong>
@@ -2523,7 +2534,7 @@
                   <span class="phone-scripts-group-count">3</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="denials">
-                  <div class="phone-script-nav-row" data-script-row="denial" data-script-cat="denials" data-script-order="5">
+                  <div class="phone-script-nav-row" data-script-row="denial" data-script-cat="denials" data-script-order="6">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="denial" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Denial Script</strong>
@@ -2534,7 +2545,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="top-up-denial" data-script-cat="denials" data-script-order="6">
+                  <div class="phone-script-nav-row" data-script-row="top-up-denial" data-script-cat="denials" data-script-order="7">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="top-up-denial" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Top Up Denial Script</strong>
@@ -2545,7 +2556,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="states" data-script-cat="denials" data-script-order="7">
+                  <div class="phone-script-nav-row" data-script-row="states" data-script-cat="denials" data-script-order="8">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="states" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">States We Do Not Lend</strong>
@@ -2566,7 +2577,7 @@
                   <span class="phone-scripts-group-count">3</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="handling">
-                  <div class="phone-script-nav-row" data-script-row="latency" data-script-cat="handling" data-script-order="8">
+                  <div class="phone-script-nav-row" data-script-row="latency" data-script-cat="handling" data-script-order="9">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="latency" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Latency Script</strong>
@@ -2577,7 +2588,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="ghost" data-script-cat="handling" data-script-order="9">
+                  <div class="phone-script-nav-row" data-script-row="ghost" data-script-cat="handling" data-script-order="10">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ghost" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Ghost Script</strong>
@@ -2588,7 +2599,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="complaint" data-script-cat="handling" data-script-order="10">
+                  <div class="phone-script-nav-row" data-script-row="complaint" data-script-cat="handling" data-script-order="11">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="complaint" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Customer Complaint</strong>
@@ -2702,6 +2713,23 @@
                 <div class="phone-script-body" id="phone-script-text-rescind-loan">
                   <p>Today, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available. Upon receiving the funds, this account will be closed.</p>
                   <p>You, <strong class="phone-script-var">(Insert Customer's First and Last Name)</strong>, have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via ACH using the bank account on file. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today's Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. If you have any additional questions, please contact our Customer Care Team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
+                </div>
+              </article>
+
+              <!-- Card: Reschedule Payment -->
+              <article class="card phone-script-card" data-script-card="reschedule-payment" data-script-cat="payments" role="tabpanel" aria-label="Reschedule Payment" hidden>
+                <div class="phone-script-card-head">
+                  <div class="phone-script-title-wrap">
+                    <span class="phone-script-badge">Due Date Change</span>
+                    <h3 class="phone-script-heading">Reschedule Payment</h3>
+                  </div>
+                  <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="reschedule-payment" aria-pressed="false" title="Pin script to top">Pin</button>
+                    <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="reschedule-payment">Copy Script</button>
+                  </div>
+                </div>
+                <div class="phone-script-body" id="phone-script-text-reschedule-payment">
+                  <p>You <strong class="phone-script-var">(Insert Customer's First and Last Name)</strong> have agreed to reschedule your payment due on <strong class="phone-script-var">(Insert Original Payment Date MM/DD/YY)</strong> to <strong class="phone-script-var">(Insert Rescheduled Payment Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> in order to process this request <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. Please be advised your next scheduled payment is due on <strong class="phone-script-var">(Insert Next Scheduled Due Date MM/DD/YY)</strong> in the amount of <strong class="phone-script-var">(Insert Next Scheduled Payment Amount $XXX.XX)</strong>. If you need further assistance, please contact us at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
                 </div>
               </article>
 
@@ -2887,7 +2915,7 @@
               </div>
               <div class="phone-scripts-stepper" id="phone-scripts-stepper">
                 <button class="btn btn-sm btn-ghost" id="phone-scripts-prev-btn" type="button" aria-label="Previous script">Prev</button>
-                <span class="phone-scripts-pos-label" id="phone-scripts-pos-label">1 of 11</span>
+                <span class="phone-scripts-pos-label" id="phone-scripts-pos-label">1 of 12</span>
                 <button class="btn btn-sm btn-ghost" id="phone-scripts-next-btn" type="button" aria-label="Next script">Next</button>
               </div>
             </footer>

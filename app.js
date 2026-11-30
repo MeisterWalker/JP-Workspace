@@ -10466,6 +10466,14 @@ function renderDynamicForm(note) {
   }
 
   const placeholders = parseTemplatePlaceholders(note.body);
+  // Default Managed Fee(s) fields ("Amount of Fees Managed $XXX.XX") to NA for agent convenience
+  placeholders.forEach(p => {
+    if (p.type === 'currency' && /fees\s+managed/i.test(p.label)) {
+      if (!getTemplateValue(note.id, p.raw)) {
+        setTemplateValue(note.id, p.raw, 'NA');
+      }
+    }
+  });
   if ($('note-field-count')) {
     $('note-field-count').textContent = `${placeholders.length} field${placeholders.length === 1 ? '' : 's'} ready`;
   }

@@ -3266,11 +3266,13 @@ test('Phone Desk RESCHEDULE PAYMENT Managed Fees supports NA without $ prefix an
   assert.equal(h.api.isValidManagedFeeValue('NA'), true);
   assert.equal(h.api.isValidManagedFeeValue('$'), false);
 
-  // 1. RESCHEDULE PAYMENT Managed Fee(s) supports quick NA button & typing NA cleanly without $NA
+  // 1. RESCHEDULE PAYMENT Managed Fee(s) defaults to NA and supports quick NA button & typing NA cleanly without $NA
   h.api.selectEpicNote('note-reschedule-payment');
   assert.ok(els['dyn-field-4'], 'Fees Managed input rendered for RESCHEDULE PAYMENT');
   assert.ok(els['dyn-field-4-na-btn'], 'NA quick button rendered below Fees Managed input');
   assert.equal(els['dyn-field-4'].placeholder, '$0.00 or NA');
+  assert.equal(els['dyn-field-4'].value, 'NA', 'Managed Fee(s) defaults to NA on template open');
+  assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'true');
 
   els['dyn-field-0'].value = '2026-11-02';
   listeners['dyn-field-0'].input({ target: els['dyn-field-0'] });
@@ -3281,11 +3283,18 @@ test('Phone Desk RESCHEDULE PAYMENT Managed Fees supports NA without $ prefix an
   const ynGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
   ynGroups.forEach(group => group.children[0].onclick());
 
-  els['dyn-field-4-na-btn'].onclick();
   assert.equal(els['dyn-field-4'].value, 'NA');
   assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'true');
   assert.match(els['note-output'].value, /Managed Fee\(s\) \(if applicable\): NA\n/);
   assert.doesNotMatch(els['note-output'].value, /\$NA/);
+
+  // Clicking NA button when active toggles to $ so agent can type a dollar fee, and clicking again restores NA
+  els['dyn-field-4-na-btn'].onclick();
+  assert.equal(els['dyn-field-4'].value, '$');
+  assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'false');
+  els['dyn-field-4-na-btn'].onclick();
+  assert.equal(els['dyn-field-4'].value, 'NA');
+  assert.equal(els['dyn-field-4-na-btn'].getAttribute('aria-pressed'), 'true');
 
   // Typing numeric dollar value still formats normally without $NA
   els['dyn-field-4'].value = '45';
@@ -3421,7 +3430,6 @@ test('Phone Desk dynamic EPIC Notes and PAY IN FULL notations convert YYYY-MM-DD
     const btnY = group.children[0];
     if (!/\bactive\b/.test(btnY.className || '') && !btnY.classList.contains('active')) btnY.onclick();
   });
-  els['dyn-field-4-na-btn'].onclick();
 
   assert.match(els['note-output'].value, /Customer Requested to Reschedule Payment from: 11\/02\/26 to 11\/11\/26\./);
   assert.match(els['note-output'].value, /Advised Customer Next Scheduled Payment is: 11\/18\/26/);
@@ -6278,7 +6286,14 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /\(Insert Customer's First and Last Name\)/);
   assert.match(scriptsSection, /\(Pause - Wait for Customer Verbal Response\)/);
   assert.match(scriptsSection, /\(Insert DBA Customer Service Phone Number\)/);
-  assert.match(scriptsSection, /Show All \(11\)/);
+  assert.match(scriptsSection, /data-script-card="reschedule-payment"/);
+  assert.match(scriptsSection, /Reschedule Payment/);
+  assert.match(scriptsSection, /have agreed to reschedule your payment due on/);
+  assert.match(scriptsSection, /\(Insert Original Payment Date MM\/DD\/YY\)/);
+  assert.match(scriptsSection, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
+  assert.match(scriptsSection, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
+  assert.match(scriptsSection, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
+  assert.match(scriptsSection, /Show All \(12\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
