@@ -2384,7 +2384,7 @@
                 <button class="phone-scripts-size-btn active" type="button" data-script-size="standard" aria-pressed="true" title="Standard text size">A</button>
                 <button class="phone-scripts-size-btn" type="button" data-script-size="large" aria-pressed="false" title="Large accessible text size">A+</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all 8 scripts stacked together">Show All (8)</button>
+              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all 9 scripts stacked together">Show All (9)</button>
             </div>
           </div>
           <span id="phone-scripts-live-status" class="sr-only" aria-live="polite"></span>
@@ -2448,6 +2448,13 @@
                 <span class="phone-script-nav-copy">
                   <strong class="phone-script-nav-title">Top Up Denial Script</strong>
                   <span class="phone-script-nav-cat">Top Up &middot; 4 Scenarios</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="terms-conditions" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">9</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Terms &amp; Conditions</strong>
+                  <span class="phone-script-nav-cat">(6/103) Loan Terms</span>
                 </span>
               </button>
             </div>
@@ -2637,6 +2644,28 @@
                   <span class="phone-script-step-label">Script 4 &middot; Pending Payment</span>
                   <p>There is currently a pending payment processing on your account which can take 3 business days. Once this pending payment has cleared, we will be able to determine if you qualify for additional funds. Please check back with us soon on your status for additional funds.</p>
                 </div>
+              </div>
+            </article>
+
+            <!-- Card 9: (6/103) Terms & Conditions -->
+            <article class="card phone-script-card" data-script-card="terms-conditions" role="tabpanel" aria-label="Terms and Conditions" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">(6/103) Loan Terms</span>
+                  <h3 class="phone-script-heading">Terms &amp; Conditions</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="terms-conditions">Copy Script</button>
+              </div>
+              <div class="phone-script-body" id="phone-script-text-terms-conditions">
+                <p><strong class="phone-script-var">(Mr/Mrs Customers Last Name)</strong> I am required to verbally review the terms of your loan and it is important that I have your full attention.</p>
+                <p>We will release the funds to: <span class="phone-script-cue">READ</span> <strong class="phone-script-var">(Bank Name)</strong>, <strong class="phone-script-var">(Routing Number)</strong>, <strong class="phone-script-var">(Account Number)</strong>.</p>
+                <p>The amount financed is <strong class="phone-script-var">($XXX)</strong>. Your regular payment is ONLY <strong class="phone-script-var">($XXX)</strong>, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of <strong class="phone-script-var">(XX/XX)</strong> is <strong class="phone-script-var">($XXX)</strong>.</p>
+                <p><span class="phone-script-cue">(Read the individual numbers of the APR)</span> Your APR is <strong class="phone-script-var">(XXX.XXX%)</strong>, and the term of the loan is <strong class="phone-script-var">(XX)</strong> months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principle and/or pay off the loan as soon as possible to save money.</p>
+                <p>To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled.</p>
+                <p>Do you agree to these terms, and promise to make all of your payments on time? <span class="phone-script-cue">(Wait for response)</span></p>
+                <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>
+                <p>If you ever have any concerns, we are committed to being your #1 source for a resolution! There is no quicker way to get your concerns addressed than directly through us.</p>
+                <p>Do you have any questions on how this loan works?</p>
               </div>
             </article>
           </div>

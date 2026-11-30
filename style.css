@@ -12396,13 +12396,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 /* Landscape multi-column spreads on desktop so long scripts fit above the fold without scrolling */
 @media (min-width: 1080px) {
-  #phone-script-text-top-up {
+  #phone-script-text-top-up,
+  #phone-script-text-terms-conditions {
     display: block;
     column-count: 2;
     column-gap: 34px;
     column-rule: 1px solid var(--border-subtle);
   }
-  #phone-script-text-top-up p {
+  #phone-script-text-top-up p,
+  #phone-script-text-terms-conditions p {
     break-inside: avoid;
     page-break-inside: avoid;
     margin-left: 0;
