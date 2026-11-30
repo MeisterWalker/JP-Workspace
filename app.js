@@ -22003,13 +22003,13 @@ if (typeof module !== 'undefined' && module.exports) {
     }
 
     gridEl.innerHTML = filtered.map(item => `
-      <button class="addr-guide-card" type="button" role="listitem" data-addr-abbr="${escapeHtml(item.abbr)}" data-addr-full="${escapeHtml(item.full)}" title="Click to copy ${escapeHtml(item.abbr)} = ${escapeHtml(item.full)}">
+      <div class="addr-guide-card" role="listitem">
         <div class="addr-guide-card-top">
           <span class="addr-guide-abbr">${escapeHtml(item.abbr)}</span>
           <span class="addr-guide-badge">${escapeHtml(CAT_LABELS[item.cat] || item.cat)}</span>
         </div>
         <span class="addr-guide-full">${escapeHtml(item.full)}</span>
-      </button>`).join('');
+      </div>`).join('');
   }
 
   inputEl?.addEventListener('input', () => {
@@ -22036,17 +22036,6 @@ if (typeof module !== 'undefined' && module.exports) {
       t.setAttribute?.('aria-selected', on ? 'true' : 'false');
     });
     renderGrid();
-  });
-
-  gridEl?.addEventListener('click', async e => {
-    const card = e.target?.closest?.('.addr-guide-card');
-    if (!card) return;
-    const abbr = card.dataset?.addrAbbr || card.getAttribute?.('data-addr-abbr') || '';
-    const full = card.dataset?.addrFull || card.getAttribute?.('data-addr-full') || '';
-    if (!full) return;
-    try { await navigator.clipboard.writeText(full); } catch { }
-    globalThis.JPUsage?.trackCopy('us-address-guide', `${abbr} = ${full}`);
-    if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied: ${abbr} = ${full}`);
   });
 
   renderDecoder();
