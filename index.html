@@ -2384,7 +2384,7 @@
                 <button class="phone-scripts-size-btn active" type="button" data-script-size="standard" aria-pressed="true" title="Standard text size">A</button>
                 <button class="phone-scripts-size-btn" type="button" data-script-size="large" aria-pressed="false" title="Large accessible text size">A+</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all 9 scripts stacked together">Show All (9)</button>
+              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all 10 scripts stacked together">Show All (10)</button>
             </div>
           </div>
           <span id="phone-scripts-live-status" class="sr-only" aria-live="polite"></span>
@@ -2454,7 +2454,14 @@
                 <span class="phone-script-nav-num" aria-hidden="true">9</span>
                 <span class="phone-script-nav-copy">
                   <strong class="phone-script-nav-title">Terms &amp; Conditions</strong>
-                  <span class="phone-script-nav-cat">(6/103) Loan Terms</span>
+                  <span class="phone-script-nav-cat">Loan Terms</span>
+                </span>
+              </button>
+              <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="decision-logic" type="button">
+                <span class="phone-script-nav-num" aria-hidden="true">10</span>
+                <span class="phone-script-nav-copy">
+                  <strong class="phone-script-nav-title">Decision Logic</strong>
+                  <span class="phone-script-nav-cat">Bank Verification</span>
                 </span>
               </button>
             </div>
@@ -2607,7 +2614,7 @@
                 <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="denial">Copy Script</button>
               </div>
               <div class="phone-script-body" id="phone-script-text-denial">
-                <p>Thank you for applying for a loan; however we are unable to extend a loan to you at this time. We are not aware of the reason for denial; however, you can reply to the <strong>&ldquo;Adverse Action Notice&rdquo;</strong> that will be sent via email for more details.</p>
+                <p>Thank you for applying for a loan; however we are unable to extend a loan to you at this time. We are not aware of the reason for denial; however, you can reply to the <strong class="phone-script-var">(Adverse Action Notice)</strong> that will be sent via email for more details.</p>
                 <p>Before we disconnect, did you have any additional questions that I can answer for you?</p>
                 <p>Thank you for contacting <strong class="phone-script-var">(Company Name)</strong> and have a great day.</p>
               </div>
@@ -2647,11 +2654,11 @@
               </div>
             </article>
 
-            <!-- Card 9: (6/103) Terms & Conditions -->
+            <!-- Card 9: Terms & Conditions -->
             <article class="card phone-script-card" data-script-card="terms-conditions" role="tabpanel" aria-label="Terms and Conditions" hidden>
               <div class="phone-script-card-head">
                 <div class="phone-script-title-wrap">
-                  <span class="phone-script-badge">(6/103) Loan Terms</span>
+                  <span class="phone-script-badge">Loan Terms</span>
                   <h3 class="phone-script-heading">Terms &amp; Conditions</h3>
                 </div>
                 <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="terms-conditions">Copy Script</button>
@@ -2666,6 +2673,27 @@
                 <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>
                 <p>If you ever have any concerns, we are committed to being your #1 source for a resolution! There is no quicker way to get your concerns addressed than directly through us.</p>
                 <p>Do you have any questions on how this loan works?</p>
+              </div>
+            </article>
+
+            <!-- Card 10: Decision Logic -->
+            <article class="card phone-script-card" data-script-card="decision-logic" role="tabpanel" aria-label="Decision Logic" hidden>
+              <div class="phone-script-card-head">
+                <div class="phone-script-title-wrap">
+                  <span class="phone-script-badge">Bank Verification</span>
+                  <h3 class="phone-script-heading">Decision Logic</h3>
+                </div>
+                <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="decision-logic">Copy Script</button>
+              </div>
+              <div class="phone-script-body" id="phone-script-text-decision-logic">
+                <div class="phone-script-step">
+                  <span class="phone-script-cue">*NOTE: First check to see if the customer has completed a Decision Logic.</span>
+                  <span class="phone-script-cue">If a DL has not been completed, proceed below:</span>
+                </div>
+                <p>To verify your banking information I will be sending you an email with a confidential and secure link that will allow us to view a <strong>(Read Only)</strong> copy of your bank statement.</p>
+                <p>If email is not convenient I can also send the secure link via text.</p>
+                <p>Verifying your account through this secure method may allow us to expedite the loan process.</p>
+                <p>Once you receive this, click on the &ldquo;Click this link to continue&rdquo; and it will take you through the process.</p>
               </div>
             </article>
           </div>

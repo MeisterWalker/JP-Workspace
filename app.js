@@ -15395,7 +15395,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const isAll = next === 'all';
       viewAllBtn.classList.toggle('active', isAll);
       viewAllBtn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
-      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (9)';
+      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (10)';
     }
 
     let matchedTitle = '';
@@ -15407,7 +15407,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       }
     });
 
-    announceScriptStatus(next === 'all' ? 'Showing all 9 call scripts.' : `Showing ${matchedTitle || next}.`);
+    announceScriptStatus(next === 'all' ? 'Showing all 10 call scripts.' : `Showing ${matchedTitle || next}.`);
   }
 
   navTabs.forEach((btn, idx) => {

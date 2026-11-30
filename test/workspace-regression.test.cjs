@@ -6254,9 +6254,16 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /Script 2 &middot; Responded Yes to Verification Questions/);
   assert.match(scriptsSection, /Script 3 &middot; Edge Denial/);
   assert.match(scriptsSection, /Script 4 &middot; Pending Payment/);
-  assert.match(scriptsSection, /\(6\/103\) Loan Terms/);
+  assert.match(scriptsSection, /<span class="phone-script-badge">Loan Terms<\/span>/);
+  assert.doesNotMatch(scriptsSection, /6\/103/);
+  assert.match(scriptsSection, /\(Adverse Action Notice\)/);
   assert.match(scriptsSection, /We will release the funds to:/);
   assert.match(scriptsSection, /committed to being your #1 source for a resolution!/);
+  assert.match(scriptsSection, /data-script-card="decision-logic"/);
+  assert.match(scriptsSection, /First check to see if the customer has completed a Decision Logic\./);
+  assert.match(scriptsSection, /confidential and secure link that will allow us to view a/);
+  assert.match(scriptsSection, /Click this link to continue/);
+  assert.match(scriptsSection, /Show All \(10\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
