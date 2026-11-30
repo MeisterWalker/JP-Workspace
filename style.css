@@ -17815,21 +17815,21 @@ html[data-theme="light"] .note-qa-pill.is-checked {
 /* Active Brand Glance Bar on Phone Desk Scripts */
 .phone-scripts-brand-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  padding: 11px 24px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   min-width: 0;
 }
 
 .phone-scripts-brand-readout {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-height: 26px;
   min-width: 0;
 }
 
@@ -17845,12 +17845,14 @@ html[data-theme="light"] .note-qa-pill.is-checked {
   font-size: 11px;
   font-weight: 700;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .phone-scripts-brand-dba {
   font-size: 0.88rem;
   font-weight: 750;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .phone-scripts-brand-sep {
@@ -17863,6 +17865,7 @@ html[data-theme="light"] .note-qa-pill.is-checked {
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .phone-scripts-brand-copy {
@@ -17875,6 +17878,8 @@ html[data-theme="light"] .note-qa-pill.is-checked {
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: border-color 140ms ease, color 140ms ease;
 }
@@ -17887,7 +17892,7 @@ html[data-theme="light"] .note-qa-pill.is-checked {
 .phone-scripts-brand-chips {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -17895,9 +17900,9 @@ html[data-theme="light"] .note-qa-pill.is-checked {
 .phone-scripts-brand-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 26px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
@@ -17905,6 +17910,8 @@ html[data-theme="light"] .note-qa-pill.is-checked {
   font-family: var(--font-sans);
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
 }
@@ -17924,6 +17931,7 @@ html[data-theme="light"] .note-qa-pill.is-checked {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--accent);
   flex-shrink: 0;
 }
 

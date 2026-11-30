@@ -16327,7 +16327,16 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         chip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
         const bInfo = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(b) : null;
         const shortName = b.replace(/\s+Lending$/i, '');
-        chip.innerHTML = `<span class="phone-scripts-chip-dot" style="background:${escapeHtml(bInfo?.primaryColor || bInfo?.color || '#3b82f6')}" aria-hidden="true"></span><span>${escapeHtml(shortName)}</span>`;
+        const dotEl = document.createElement('span');
+        dotEl.className = 'phone-scripts-chip-dot';
+        dotEl.setAttribute('aria-hidden', 'true');
+        if (dotEl.style) {
+          dotEl.style.background = bInfo?.primaryColor || bInfo?.color || 'var(--accent)';
+        }
+        const labelEl = document.createElement('span');
+        labelEl.textContent = shortName;
+        chip.appendChild?.(dotEl);
+        chip.appendChild?.(labelEl);
         chip.title = `${b} (${(typeof brandPhones !== 'undefined' && brandPhones[b]) || defaultBrandPhones[b] || ''})`;
         chip.addEventListener('click', () => renderPhoneScriptsBrandBar(b));
         brandChipsWrap.appendChild(chip);
