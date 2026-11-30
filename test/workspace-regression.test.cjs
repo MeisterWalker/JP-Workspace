@@ -8248,3 +8248,207 @@ test('Phone Desk Scripts JPPhoneScripts supports search, category filters, pinne
   ps.step(1);
   assert.notEqual(ps.getState().activeScriptKey, beforeKey);
 });
+
+test('Phone Desk Script-Note 1-click pairing, Active Brand Glance Bar, and optional non-blocking QA Micro-Checklist work cleanly', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="note-open-script-btn"/);
+  assert.match(html, /id="note-qa-strip"/);
+  assert.match(html, /id="note-qa-toggle-btn"/);
+  assert.match(html, /id="phone-scripts-brand-bar"/);
+  assert.match(html, /data-open-epic-note="note-rescind-pending"/);
+  assert.match(html, /data-open-epic-note="note-rescind-processed"/);
+  assert.match(html, /data-open-epic-note="note-reschedule-payment"/);
+  assert.match(html, /data-open-epic-note="note-denial"/);
+  assert.match(html, /data-open-epic-note="note-top-up-agent-portal"/);
+  assert.match(html, /data-open-epic-note="note-ghost-call"/);
+  assert.match(html, /data-open-epic-note="note-ach-revoke-all-payments"/);
+
+  const mkEl = (extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const listeners = {};
+    return {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      children: [],
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch(ev, p = {}) { (listeners[ev] || []).forEach(fn => fn(p)); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren() { this.children.length = 0; },
+      scrollTo() {},
+      ...extra,
+    };
+  };
+
+  const els = {
+    'note-open-script-btn': mkEl({ hidden: true }),
+    'note-open-script-label': mkEl(),
+    'note-qa-strip': mkEl({ hidden: true }),
+    'note-qa-items': mkEl(),
+    'note-qa-count': mkEl(),
+    'note-qa-toggle-btn': mkEl(),
+    'phone-scripts-brand-dot': mkEl(),
+    'phone-scripts-brand-dba': mkEl(),
+    'phone-scripts-brand-phone': mkEl(),
+    'phone-scripts-brand-chips': mkEl(),
+    'phone-scripts-brand-copy': mkEl(),
+    'notes-browse-view': mkEl(),
+    'notes-input-pane': mkEl(),
+    'notes-output-pane': mkEl(),
+    'notes-pif-form': mkEl(),
+    'notes-dynamic-form': mkEl(),
+    'copy-note': mkEl(),
+  };
+
+  const { api, context, stored } = loadApp(els, null, {
+    createElement: () => mkEl(),
+  });
+
+  // Pairing lookups
+  assert.equal(api.getPairedScriptForNote('note-rescind-pending').scriptKey, 'rescind-loan');
+  assert.equal(api.getPairedScriptForNote('note-rescind-processed').scriptKey, 'rescind-loan');
+  assert.equal(api.getPairedScriptForNote('note-reschedule-payment').scriptKey, 'reschedule-payment');
+  assert.equal(api.getPairedScriptForNote('note-denial').scriptKey, 'denial');
+  assert.equal(api.getPairedScriptForNote('note-top-up-agent-portal').scriptKey, 'top-up');
+  assert.equal(api.getPairedScriptForNote('note-ghost-call').scriptKey, 'ghost');
+  assert.equal(api.getPairedScriptForNote('note-ach-revoke-all-payments').scriptKey, 'ach-revoke');
+  assert.equal(api.getPairedScriptForNote('note-additional-notes'), null);
+
+  // Active Brand Glance Bar updates DBA & phone
+  context.JPPhoneScripts.setActiveBrand('Birch Lending');
+  assert.equal(els['phone-scripts-brand-dba'].textContent, 'Birch Lending');
+  assert.equal(els['phone-scripts-brand-phone'].textContent, '(833) 742-4724');
+  assert.equal(stored['jp-workspace.phone-scripts-brand.v1'], 'Birch Lending');
+
+  // QA Micro-Checklist appears on high-risk notes, stays non-blocking, and toggles hide cleanly
+  assert.equal(api.getQaChecklistForNote('note-pay-in-full').length, 3);
+  assert.equal(api.getQaChecklistForNote('note-rescind-pending').length, 3);
+  assert.equal(api.getQaChecklistForNote('note-loan-origination').length, 3);
+  assert.equal(api.getQaChecklistForNote('note-top-up-agent-portal').length, 3);
+  assert.equal(api.getQaChecklistForNote('note-ghost-call').length, 0);
+
+  api.selectEpicNote('note-rescind-pending');
+  assert.equal(els['note-open-script-btn'].hidden, false);
+  assert.equal(els['note-open-script-btn'].dataset.targetScript, 'rescind-loan');
+  assert.equal(els['note-qa-strip'].hidden, false);
+  assert.equal(els['note-qa-items'].children.length, 3);
+  assert.equal(els['note-qa-count'].textContent, '0/3');
+
+  // Toggle hide persists in localStorage
+  els['note-qa-toggle-btn'].dispatch('click');
+  assert.equal(stored['jp-workspace.qa-checklist.v1'], 'hidden');
+  assert.equal(els['note-qa-items'].hidden, true);
+  assert.equal(els['note-qa-toggle-btn'].textContent, 'Show QA Check');
+
+  // Non-QA note hides QA strip and non-paired note hides Read Script button
+  api.selectEpicNote('note-additional-notes');
+  assert.equal(els['note-qa-strip'].hidden, true);
+  assert.equal(els['note-open-script-btn'].hidden, true);
+});
+
+test('US State, Area Code & Local Time Lookup resolves all 51 jurisdictions, 14 restricted states, Arizona/Hawaii DST, and TCPA hours', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="desk-state-lookup-btn"/);
+  assert.match(html, /id="statelookupview"/);
+  assert.match(html, /id="state-lookup-input"/);
+  assert.match(html, /data-action="open-state-lookup"/);
+
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'state-lookup'/);
+
+  const { context } = loadApp();
+  const sl = context.JPStateLookup;
+  assert.ok(sl, 'JPStateLookup should be exposed on globalThis');
+  assert.equal(sl.STATES.length, 51, '50 states + DC');
+  const restrictedCodes = sl.STATES.filter(s => s.restricted).map(s => s.code).sort();
+  assert.deepEqual(
+    Array.from(restrictedCodes),
+    ['AK', 'AR', 'CT', 'DC', 'GA', 'IL', 'MD', 'MN', 'NJ', 'NY', 'PA', 'VA', 'VT', 'WV']
+  );
+
+  // Area code lookups including formatted phone numbers
+  const mn = sl.lookup('612', new Date('2026-07-15T17:00:00Z'));
+  assert.equal(mn.state.code, 'MN');
+  assert.equal(mn.state.restricted, true);
+  assert.equal(mn.areaCode, '612');
+  assert.equal(mn.clock.withinTcpa, true);
+
+  const gaFromPhone = sl.lookup('(404) 555-0199', new Date('2026-07-15T17:00:00Z'));
+  assert.equal(gaFromPhone.state.code, 'GA');
+  assert.equal(gaFromPhone.state.restricted, true);
+
+  // Arizona stays MST year-round (UTC-7 even in July -> 17:00Z = 10:00 AM MST)
+  const az = sl.lookup('602', new Date('2026-07-15T17:00:00Z'));
+  assert.equal(az.state.code, 'AZ');
+  assert.equal(az.state.restricted, false);
+  assert.equal(az.clock.tz, 'America/Phoenix');
+  assert.equal(az.clock.hour24, 10);
+
+  // Hawaii stays HST year-round (UTC-10 -> 15:30Z = 5:30 AM HST, outside TCPA 8 AM - 9 PM)
+  const hiEarly = sl.lookup('808', new Date('2026-07-15T15:30:00Z'));
+  assert.equal(hiEarly.state.code, 'HI');
+  assert.equal(hiEarly.state.restricted, false);
+  assert.equal(hiEarly.clock.tz, 'Pacific/Honolulu');
+  assert.equal(hiEarly.clock.withinTcpa, false);
+
+  // State name lookup works cleanly
+  const va = sl.lookup('Virginia', new Date('2026-07-15T17:00:00Z'));
+  assert.equal(va.state.code, 'VA');
+  assert.equal(va.state.restricted, true);
+});
+
+test('Zero-PII Agent Warmup & Hard Scenario Drill generates paraphrased questions, scores streaks, and tracks missed review without PII', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="desk-drill-btn"/);
+  assert.match(html, /id="drillview"/);
+  assert.match(html, /id="drill-start-btn"/);
+  assert.match(html, /data-action="open-drill"/);
+
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'drill'/);
+
+  const { context, stored } = loadApp();
+  const drill = context.JPAgentDrill;
+  assert.ok(drill, 'JPAgentDrill should be exposed on globalThis');
+  assert.ok(drill.HARD_SCENARIO_BANK.length >= 16, 'At least 16 paraphrased hard scenarios');
+  assert.ok(drill.HARD_SCENARIO_BANK.every(s => Array.isArray(s.prompts) && s.prompts.length >= 2), 'Every scenario has multiple paraphrased prompt variants');
+
+  // Verify every topic builds a valid shuffled deck with 4 choices
+  for (const topic of ['mixed', 'scenarios', 'addresses', 'states', 'brands', 'phonetics']) {
+    const deck = drill.generateDrillDeck(topic);
+    assert.ok(deck.length >= 8, `Topic ${topic} should have >= 8 questions`);
+    assert.ok(deck.every(q => q.options.length === 4 && q.correctIdx >= 0 && q.correctIdx < 4 && q.why));
+  }
+
+  // Run an untimed practice session: 1 correct + 1 wrong -> finishes with personal best persisted (numeric only)
+  drill.start('scenarios', 'practice');
+  let st = drill.getState();
+  assert.equal(st.running, true);
+  drill.answer(st.currentQuestion.correctIdx);
+  assert.equal(drill.getState().score, 15);
+  assert.equal(drill.getState().streak, 1);
+
+  drill.next();
+  st = drill.getState();
+  const wrongIdx = (st.currentQuestion.correctIdx + 1) % 4;
+  drill.answer(wrongIdx);
+  assert.equal(drill.getState().streak, 0);
+  assert.equal(drill.getState().missedCount, 1);
+
+  drill.finish();
+  assert.equal(drill.getState().running, false);
+  assert.equal(stored['jp-workspace.drill-best.v1'], '15');
+});

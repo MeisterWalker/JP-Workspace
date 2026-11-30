@@ -10097,6 +10097,137 @@ function parseTemplatePlaceholders(body) {
   return matches;
 }
 
+// Direct 1-click pairing between Phone Desk EPIC Notes and Verbatim Call Scripts
+const EPIC_NOTE_TO_SCRIPT_MAP = {
+  'note-loan-origination': { scriptKey: 'terms-conditions', label: 'Terms & Conditions' },
+  'note-top-up-agent-portal': { scriptKey: 'top-up', label: 'Top Up Script' },
+  'note-top-up-manual': { scriptKey: 'top-up', label: 'Top Up Script' },
+  'note-top-up-call': { scriptKey: 'top-up', label: 'Top Up Script' },
+  'note-rescind-pending': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
+  'note-rescind-processed': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
+  'note-reschedule-payment': { scriptKey: 'reschedule-payment', label: 'Reschedule Payment' },
+  'note-ach-revoke-all-payments': { scriptKey: 'ach-revoke', label: 'ACH Revoke' },
+  'note-ach-revoke-single-payment': { scriptKey: 'ach-revoke', label: 'ACH Revoke' },
+  'note-denial': { scriptKey: 'denial', label: 'Denial Script' },
+  'note-top-up-denial-customer': { scriptKey: 'top-up-denial', label: 'Top Up Denial Script' },
+  'note-top-up-denial-company': { scriptKey: 'top-up-denial', label: 'Top Up Denial Script' },
+  'note-ghost-call': { scriptKey: 'ghost', label: 'Ghost Script' },
+};
+
+// Optional non-blocking 3-item QA micro-checklists on strict-QA Phone Desk templates
+const NOTE_QA_CHECKLIST_KEY = 'jp-workspace.qa-checklist.v1';
+const NOTE_QA_CHECKLISTS = {
+  'note-pay-in-full': ['Verified Identity', 'Read Payment Disclosure', 'Sent Auth Email'],
+  'note-rescind-pending': ['Confirmed Funding Status', 'Read Rescind Disclosure', 'Sent Auth Email'],
+  'note-rescind-processed': ['Confirmed Funding Received', 'Read Rescind Disclosure', 'Sent Auth Email'],
+  'note-loan-origination': ['Verified Not Military/BK/CCCS', 'Read Terms & APR Digits', 'Confirmed E-Sign Cutoff'],
+  'note-top-up-agent-portal': ['Read Top Up Terms & APR', 'Advised 7 PM CST Cutoff', 'Confirmed E-Sign'],
+  'note-top-up-manual': ['Read Top Up Terms & APR', 'Advised 7 PM CST Cutoff', 'Confirmed E-Sign'],
+  'note-ach-revoke-all-payments': ['Advised Payments Still Due', 'Confirmed Alt Method', 'Read ACH Revoke Script'],
+  'note-ach-revoke-single-payment': ['Advised Payment Still Due', 'Confirmed Alt Method', 'Read Revoke Disclosure'],
+  'note-reschedule-payment': ['Confirmed New & Next Due Date', 'Read Reschedule Script', 'Sent Auth Email'],
+};
+
+let noteQaHidden = false;
+try {
+  noteQaHidden = localStorage.getItem(NOTE_QA_CHECKLIST_KEY) === 'hidden';
+} catch { }
+const noteQaCheckedState = new Map();
+
+function getPairedScriptForNote(noteId) {
+  return EPIC_NOTE_TO_SCRIPT_MAP[noteId] || null;
+}
+
+function getQaChecklistForNote(noteId) {
+  return NOTE_QA_CHECKLISTS[noteId] ? [...NOTE_QA_CHECKLISTS[noteId]] : [];
+}
+
+function syncNoteScriptPairing(noteId) {
+  const btn = $('note-open-script-btn');
+  const labelEl = $('note-open-script-label');
+  if (!btn) return;
+  const pair = getPairedScriptForNote(noteId);
+  if (!pair) {
+    btn.hidden = true;
+    delete btn.dataset.targetScript;
+    return;
+  }
+  btn.hidden = false;
+  btn.dataset.targetScript = pair.scriptKey;
+  btn.title = `Read ${pair.label} verbatim script`;
+  if (labelEl) labelEl.textContent = `Read ${pair.label}`;
+}
+
+function renderNoteQaStrip(noteId, resetChecked = false) {
+  const strip = $('note-qa-strip');
+  const itemsWrap = $('note-qa-items');
+  const countEl = $('note-qa-count');
+  const toggleBtn = $('note-qa-toggle-btn');
+  if (!strip) return;
+
+  const items = getQaChecklistForNote(noteId);
+  if (!items.length) {
+    strip.hidden = true;
+    return;
+  }
+
+  strip.hidden = false;
+  if (resetChecked || !noteQaCheckedState.has(noteId)) {
+    noteQaCheckedState.set(noteId, new Set());
+  }
+  const checkedSet = noteQaCheckedState.get(noteId);
+
+  strip.classList?.toggle('is-collapsed', noteQaHidden);
+  if (toggleBtn) {
+    toggleBtn.textContent = noteQaHidden ? 'Show QA Check' : 'Hide';
+    toggleBtn.setAttribute('aria-pressed', noteQaHidden ? 'true' : 'false');
+    toggleBtn.title = noteQaHidden ? 'Show optional QA reminder checklist' : 'Hide optional QA reminder checklist';
+  }
+  if (countEl) {
+    countEl.textContent = `${checkedSet.size}/${items.length}`;
+    countEl.classList?.toggle('is-all-done', checkedSet.size === items.length);
+  }
+  if (!itemsWrap || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  itemsWrap.hidden = noteQaHidden;
+  itemsWrap.replaceChildren?.();
+  items.forEach((text, idx) => {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    const isChecked = checkedSet.has(idx);
+    pill.className = 'note-qa-pill' + (isChecked ? ' is-checked' : '');
+    pill.setAttribute('aria-pressed', isChecked ? 'true' : 'false');
+    pill.dataset.qaIdx = String(idx);
+    pill.innerHTML = `<span class="note-qa-dot" aria-hidden="true">${isChecked ? '&#10003;' : ''}</span><span>${escapeHtml(text)}</span>`;
+    pill.addEventListener('click', () => {
+      if (checkedSet.has(idx)) checkedSet.delete(idx);
+      else checkedSet.add(idx);
+      renderNoteQaStrip(noteId, false);
+    });
+    itemsWrap.appendChild(pill);
+  });
+}
+
+if ($('note-open-script-btn')) {
+  $('note-open-script-btn').addEventListener('click', () => {
+    const scriptKey = $('note-open-script-btn')?.dataset?.targetScript;
+    if (!scriptKey) return;
+    routeTo('phone', 'scripts');
+    if (globalThis.JPPhoneScripts) {
+      globalThis.JPPhoneScripts.setCategory?.('all');
+      globalThis.JPPhoneScripts.setSearch?.('');
+      globalThis.JPPhoneScripts.selectScript?.(scriptKey);
+    }
+  });
+}
+
+if ($('note-qa-toggle-btn')) {
+  $('note-qa-toggle-btn').addEventListener('click', () => {
+    noteQaHidden = !noteQaHidden;
+    try { localStorage.setItem(NOTE_QA_CHECKLIST_KEY, noteQaHidden ? 'hidden' : 'shown'); } catch { }
+    if (currentEpicNoteId) renderNoteQaStrip(currentEpicNoteId, false);
+  });
+}
+
 function selectEpicNote(noteId, preserveSearch = false) {
   if (!noteId) {
     returnToNotesBrowse();
@@ -10136,6 +10267,8 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('note-active-title-label')) $('note-active-title-label').textContent = note.title;
   if ($('note-active-cat-label')) $('note-active-cat-label').textContent = note.category;
   if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
+  syncNoteScriptPairing(note.id);
+  renderNoteQaStrip(note.id, true);
 
   // Instructions card
   const instrCard = $('note-instruction-card');
@@ -12000,6 +12133,7 @@ if ($('note-example')) {
       const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
       if (note) renderDynamicForm(note);
     }
+    if (currentEpicNoteId) renderNoteQaStrip(currentEpicNoteId, true);
     if ($('note-ready-status')) $('note-ready-status').textContent = 'Cleared for Next Call';
   }
 
@@ -13458,7 +13592,7 @@ updatePayroll(true);
 
   const authSeen = new Map();
   const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
-  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics', 'us-address-guide', 'grammar-checker']);
+  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics', 'us-address-guide', 'state-lookup', 'agent-drill', 'grammar-checker']);
 
   async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
     if (!available || !globalThis.JPAuth?.trackEvent) return;
@@ -14582,6 +14716,8 @@ function showSection(section) {
   const isPayroll = section === 'payroll';
   const isPhonetics = section === 'phonetics';
   const isAddressGuide = section === 'address-guide';
+  const isStateLookup = section === 'state-lookup';
+  const isDrill = section === 'drill';
   const isGrammar = section === 'grammar';
   const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
@@ -14619,12 +14755,14 @@ function showSection(section) {
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
   if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
   if ($('addressguideview')) $('addressguideview').hidden = !isAddressGuide;
+  if ($('statelookupview')) $('statelookupview').hidden = !isStateLookup;
+  if ($('drillview')) $('drillview').hidden = !isDrill;
   if ($('grammarview')) $('grammarview').hidden = !isGrammar;
   if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isGrammar || isLogin || isProfile || isMemberProfile || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isAddressGuide || isStateLookup || isDrill || isGrammar || isLogin || isProfile || isMemberProfile || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -14941,6 +15079,14 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-address-guide-btn').classList.toggle('active', section === 'address-guide');
     $('desk-address-guide-btn').setAttribute('aria-pressed', section === 'address-guide' ? 'true' : 'false');
   }
+  if ($('desk-state-lookup-btn')) {
+    $('desk-state-lookup-btn').classList.toggle('active', section === 'state-lookup');
+    $('desk-state-lookup-btn').setAttribute('aria-pressed', section === 'state-lookup' ? 'true' : 'false');
+  }
+  if ($('desk-drill-btn')) {
+    $('desk-drill-btn').classList.toggle('active', section === 'drill');
+    $('desk-drill-btn').setAttribute('aria-pressed', section === 'drill' ? 'true' : 'false');
+  }
   if ($('desk-grammar-btn')) {
     $('desk-grammar-btn').classList.toggle('active', section === 'grammar');
     $('desk-grammar-btn').setAttribute('aria-pressed', section === 'grammar' ? 'true' : 'false');
@@ -14965,7 +15111,7 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'address-guide' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'address-guide' || section === 'state-lookup' || section === 'drill' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
@@ -14973,6 +15119,8 @@ function routeTo(desk, section, pushHash = true) {
     const isPayroll = section === 'payroll';
     const isPhonetics = section === 'phonetics';
     const isAddressGuide = section === 'address-guide';
+    const isStateLookup = section === 'state-lookup';
+    const isDrill = section === 'drill';
     const isGrammar = section === 'grammar';
     const isLogin = section === 'login';
     const isProfile = section === 'profile';
@@ -15011,6 +15159,10 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Military Phonetics \u2022 NATO Phonetic Alphabet'
                 : isAddressGuide
                   ? 'US Address Guide \u2022 USPS Street & Unit Abbreviations'
+                : isStateLookup
+                  ? 'State & Area Code Lookup \u2022 Lending Eligibility & Local Time'
+                : isDrill
+                  ? 'Agent Warmup \u2022 Zero-PII Shift Scenario Drill'
                 : isGrammar
                   ? 'Grammar Checker \u2022 AI Grammar & Tone Polish'
                 : pendingRestore
@@ -15038,9 +15190,9 @@ function routeTo(desk, section, pushHash = true) {
             ? 'Bank Directory'
             : isBrands
               ? 'Reference'
-              : isPayroll
-                ? 'Reference'
-                : isPhonetics || isAddressGuide || isGrammar
+              : isPayroll || isDrill
+                ? 'Tools'
+                : isPhonetics || isAddressGuide || isStateLookup || isGrammar
                   ? 'Reference'
                 : isLogin
                   ? 'Account Access'
@@ -15072,6 +15224,10 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Military Phonetics'
                 : isAddressGuide
                   ? 'US Address Guide'
+                : isStateLookup
+                  ? 'State & Area Code Lookup'
+                : isDrill
+                  ? 'Agent Warmup Drill'
                 : isGrammar
                   ? 'Grammar Checker'
                 : pendingRestoreTool
@@ -15098,6 +15254,9 @@ function routeTo(desk, section, pushHash = true) {
         document.querySelectorAll('#aboutview .home-reveal').forEach(el => el.classList?.add('is-visible'));
       }
     }
+    if (isStateLookup) {
+      globalThis.JPStateLookup?.refreshClocks?.();
+    }
 
     const hash = isHome
       ? '#home'
@@ -15113,6 +15272,10 @@ function routeTo(desk, section, pushHash = true) {
                 ? '#military-phonetics'
               : isAddressGuide
                 ? '#us-addresses'
+              : isStateLookup
+                ? '#state-lookup'
+              : isDrill
+                ? '#agent-drill'
               : isGrammar
                 ? '#grammar-checker'
               : isLogin
@@ -15177,6 +15340,10 @@ function restoreRoute() {
     routeTo(currentDesk, 'phonetics', false);
   } else if (hash === '#us-addresses' || hash === '#address-guide') {
     routeTo(currentDesk, 'address-guide', false);
+  } else if (hash === '#state-lookup' || hash === '#area-codes' || hash === '#states') {
+    routeTo(currentDesk, 'state-lookup', false);
+  } else if (hash === '#agent-drill' || hash === '#warmup' || hash === '#drill') {
+    routeTo(currentDesk, 'drill', false);
   } else if (hash === '#grammar-checker' || hash === '#grammar') {
     routeTo(currentDesk, 'grammar', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
@@ -15258,6 +15425,8 @@ if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(currentDesk, 'phonetics');
 if ($('desk-address-guide-btn')) $('desk-address-guide-btn').onclick = () => routeTo(currentDesk, 'address-guide');
+if ($('desk-state-lookup-btn')) $('desk-state-lookup-btn').onclick = () => routeTo(currentDesk, 'state-lookup');
+if ($('desk-drill-btn')) $('desk-drill-btn').onclick = () => routeTo(currentDesk, 'drill');
 if ($('desk-grammar-btn')) $('desk-grammar-btn').onclick = () => routeTo(currentDesk, 'grammar');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
@@ -15846,6 +16015,73 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   });
 
+  // 1-click Script -> EPIC Note pairing buttons inside script cards
+  document.querySelectorAll('#scriptsview [data-open-epic-note]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const noteId = btn.dataset?.openEpicNote;
+      if (!noteId) return;
+      routeTo('phone', 'notes');
+      selectEpicNote(noteId);
+    });
+  });
+
+  // Read-Only Active Brand Glance Bar on Phone Desk Scripts
+  const PHONE_SCRIPTS_BRAND_KEY = 'jp-workspace.phone-scripts-brand.v1';
+  const brandChipsWrap = $('phone-scripts-brand-chips');
+  const brandDotEl = $('phone-scripts-brand-dot');
+  const brandDbaEl = $('phone-scripts-brand-dba');
+  const brandPhoneEl = $('phone-scripts-brand-phone');
+  const brandCopyBtn = $('phone-scripts-brand-copy');
+  let activeScriptsBrand = payoffBrands[0] || 'Minto Money';
+  try {
+    const savedBrand = localStorage.getItem(PHONE_SCRIPTS_BRAND_KEY);
+    if (savedBrand && defaultBrandPhones[savedBrand]) activeScriptsBrand = savedBrand;
+  } catch { }
+
+  function renderPhoneScriptsBrandBar(brandName) {
+    const chosen = defaultBrandPhones[brandName] ? brandName : (payoffBrands[0] || 'Minto Money');
+    activeScriptsBrand = chosen;
+    try { localStorage.setItem(PHONE_SCRIPTS_BRAND_KEY, chosen); } catch { }
+    const phone = (typeof brandPhones !== 'undefined' && brandPhones[chosen]) || defaultBrandPhones[chosen] || '';
+    const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
+    if (brandDbaEl) brandDbaEl.textContent = chosen;
+    if (brandPhoneEl) brandPhoneEl.textContent = phone;
+    if (brandDotEl && brandDotEl.style) {
+      brandDotEl.style.background = info?.color || 'var(--accent)';
+    }
+    if (brandChipsWrap && typeof document.createElement === 'function') {
+      brandChipsWrap.replaceChildren?.();
+      payoffBrands.forEach(b => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isOn = b === chosen;
+        chip.className = 'phone-scripts-brand-chip' + (isOn ? ' active' : '');
+        chip.dataset.scriptBrand = b;
+        chip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        const bInfo = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(b) : null;
+        const shortName = b.replace(/\s+Lending$/i, '');
+        chip.innerHTML = `<span class="phone-scripts-chip-dot" style="background:${escapeHtml(bInfo?.color || '#3b82f6')}" aria-hidden="true"></span><span>${escapeHtml(shortName)}</span>`;
+        chip.title = `${b} (${(typeof brandPhones !== 'undefined' && brandPhones[b]) || defaultBrandPhones[b] || ''})`;
+        chip.addEventListener('click', () => renderPhoneScriptsBrandBar(b));
+        brandChipsWrap.appendChild(chip);
+      });
+    }
+  }
+
+  brandCopyBtn?.addEventListener('click', async () => {
+    const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeScriptsBrand]) || defaultBrandPhones[activeScriptsBrand] || '';
+    if (!phone) return;
+    try {
+      if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(phone);
+      const orig = brandCopyBtn.textContent;
+      brandCopyBtn.textContent = 'Copied!';
+      announceScriptStatus(`Copied ${activeScriptsBrand} phone number.`);
+      setTimeout(() => { brandCopyBtn.textContent = orig; }, 1400);
+    } catch { }
+  });
+
+  renderPhoneScriptsBrandBar(activeScriptsBrand);
+
   syncPinnedOrder();
   renderPhoneScriptsState(false);
 
@@ -15866,12 +16102,20 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       renderPhoneScriptsState(true);
     },
     step: stepPhoneScript,
+    setActiveBrand: renderPhoneScriptsBrandBar,
+    getActiveBrand() {
+      return {
+        brand: activeScriptsBrand,
+        phone: (typeof brandPhones !== 'undefined' && brandPhones[activeScriptsBrand]) || defaultBrandPhones[activeScriptsBrand] || '',
+      };
+    },
     getState() {
       return {
         activeScriptCat,
         searchQuery,
         showAllMode,
         activeScriptKey,
+        activeScriptsBrand,
         pinnedScripts: [...pinnedScripts],
         visibleCount: getOrderedVisibleTabs().length,
       };
@@ -18007,6 +18251,8 @@ function executeCommand(action) {
     case 'open-brands': routeTo('phone', 'brands'); break;
     case 'open-payroll': routeTo('phone', 'payroll'); break;
     case 'open-address-guide': routeTo(currentDesk, 'address-guide'); $('address-guide-input')?.focus?.(); break;
+    case 'open-state-lookup': routeTo(currentDesk, 'state-lookup'); $('state-lookup-input')?.focus?.(); break;
+    case 'open-drill': routeTo(currentDesk, 'drill'); break;
     case 'toggle-theme': $('theme-toggle')?.click(); break;
     case 'toggle-activity': $('activity-pill-btn')?.click(); break;
   }
@@ -19608,6 +19854,8 @@ if (typeof module !== 'undefined' && module.exports) {
     getBrandQuickRef,
     syncBrandQuickRefStrips,
     brandQuickRefData,
+    getPairedScriptForNote,
+    getQaChecklistForNote,
     switchChatSlot,
     resetChatSlot,
     formatChatSlotSummary,
@@ -22438,5 +22686,1105 @@ if (typeof module !== 'undefined' && module.exports) {
     items: USPS_ADDRESS_ITEMS,
     decodeAddressLine,
     setCategory: cat => { activeCat = cat || 'all'; renderGrid(); },
+  };
+})();
+
+// ==========================================================================
+// US STATE, AREA CODE & LOCAL TIME LOOKUP (Reference: Eligibility + TCPA)
+// ==========================================================================
+(() => {
+  const US_STATES_DATA = [
+    { code: 'AL', name: 'Alabama', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['205', '251', '256', '334', '659', '938'] },
+    { code: 'AK', name: 'Alaska', restricted: true, tz: 'America/Anchorage', tzGroup: 'pacific', tzLabel: 'Alaska (AKT)', areaCodes: ['907'] },
+    { code: 'AZ', name: 'Arizona', restricted: false, tz: 'America/Phoenix', tzGroup: 'mountain', tzLabel: 'Mountain (No DST)', dstNote: 'Most of Arizona stays on MST year-round (no Daylight Saving Time; Navajo Nation observes DST).', areaCodes: ['480', '520', '602', '623', '928'] },
+    { code: 'AR', name: 'Arkansas', restricted: true, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['479', '501', '870'] },
+    { code: 'CA', name: 'California', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['209', '213', '279', '310', '323', '341', '350', '369', '408', '415', '424', '442', '510', '530', '559', '562', '619', '626', '628', '650', '657', '661', '669', '707', '714', '747', '760', '805', '818', '820', '831', '840', '858', '909', '916', '925', '949', '951'] },
+    { code: 'CO', name: 'Colorado', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['303', '719', '720', '970', '983'] },
+    { code: 'CT', name: 'Connecticut', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['203', '475', '860', '959'] },
+    { code: 'DE', name: 'Delaware', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['302'] },
+    { code: 'DC', name: 'District of Columbia', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['202', '771'] },
+    { code: 'FL', name: 'Florida', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / Panhandle CT', dstNote: 'Most of Florida is Eastern Time; western Panhandle (850 / 448) is Central Time.', areaCodes: ['239', '305', '321', '324', '352', '386', '407', '448', '561', '645', '656', '689', '727', '728', '754', '772', '786', '813', '850', '863', '904', '941', '954'] },
+    { code: 'GA', name: 'Georgia', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['229', '404', '470', '478', '678', '706', '762', '770', '912', '943'] },
+    { code: 'HI', name: 'Hawaii', restricted: false, tz: 'Pacific/Honolulu', tzGroup: 'pacific', tzLabel: 'Hawaii (No DST)', dstNote: 'Hawaii stays on HST year-round and does not observe Daylight Saving Time.', areaCodes: ['808'] },
+    { code: 'ID', name: 'Idaho', restricted: false, tz: 'America/Boise', tzGroup: 'mountain', tzLabel: 'Mountain (MT) / North PT', dstNote: 'Southern Idaho is Mountain Time; northern panhandle is Pacific Time.', areaCodes: ['208', '986'] },
+    { code: 'IL', name: 'Illinois', restricted: true, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['217', '224', '309', '312', '331', '447', '464', '618', '630', '708', '730', '773', '779', '815', '847', '872'] },
+    { code: 'IN', name: 'Indiana', restricted: false, tz: 'America/Indiana/Indianapolis', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / NW & SW CT', dstNote: 'Most of Indiana is Eastern Time; NW (219) and SW (812/930 Evansville) are Central Time.', areaCodes: ['219', '260', '317', '463', '574', '765', '812', '930'] },
+    { code: 'IA', name: 'Iowa', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['319', '515', '563', '641', '712'] },
+    { code: 'KS', name: 'Kansas', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / Far West MT', areaCodes: ['316', '620', '785', '913'] },
+    { code: 'KY', name: 'Kentucky', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / West CT', dstNote: 'Eastern half (502, 859, 606) is Eastern Time; western Kentucky (270, 364) is Central Time.', areaCodes: ['270', '364', '502', '606', '859'] },
+    { code: 'LA', name: 'Louisiana', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['225', '318', '337', '504', '985'] },
+    { code: 'ME', name: 'Maine', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['207'] },
+    { code: 'MD', name: 'Maryland', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['227', '240', '301', '410', '443', '667'] },
+    { code: 'MA', name: 'Massachusetts', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['339', '351', '413', '508', '617', '774', '781', '857', '978'] },
+    { code: 'MI', name: 'Michigan', restricted: false, tz: 'America/Detroit', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['231', '248', '269', '313', '517', '586', '616', '679', '734', '810', '906', '947', '989'] },
+    { code: 'MN', name: 'Minnesota', restricted: true, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['218', '320', '507', '612', '651', '763', '924', '952'] },
+    { code: 'MS', name: 'Mississippi', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['228', '601', '662', '769'] },
+    { code: 'MO', name: 'Missouri', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['314', '417', '557', '573', '636', '660', '816', '975'] },
+    { code: 'MT', name: 'Montana', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['406'] },
+    { code: 'NE', name: 'Nebraska', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', areaCodes: ['308', '402', '531'] },
+    { code: 'NV', name: 'Nevada', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['702', '725', '775'] },
+    { code: 'NH', name: 'New Hampshire', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['603'] },
+    { code: 'NJ', name: 'New Jersey', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['201', '551', '609', '640', '732', '848', '856', '862', '908', '973'] },
+    { code: 'NM', name: 'New Mexico', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['505', '575'] },
+    { code: 'NY', name: 'New York', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['212', '315', '332', '347', '363', '516', '518', '585', '607', '631', '646', '680', '716', '718', '838', '845', '914', '917', '929', '934'] },
+    { code: 'NC', name: 'North Carolina', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['252', '336', '472', '704', '743', '828', '910', '919', '980', '984'] },
+    { code: 'ND', name: 'North Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / SW MT', areaCodes: ['701'] },
+    { code: 'OH', name: 'Ohio', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['216', '220', '234', '283', '326', '330', '380', '419', '440', '513', '567', '614', '740', '937'] },
+    { code: 'OK', name: 'Oklahoma', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['405', '539', '572', '580', '918'] },
+    { code: 'OR', name: 'Oregon', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['458', '503', '541', '971'] },
+    { code: 'PA', name: 'Pennsylvania', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['215', '223', '267', '272', '412', '445', '484', '570', '582', '610', '717', '724', '814', '835', '878'] },
+    { code: 'RI', name: 'Rhode Island', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['401'] },
+    { code: 'SC', name: 'South Carolina', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['803', '839', '843', '854', '864'] },
+    { code: 'SD', name: 'South Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', areaCodes: ['605'] },
+    { code: 'TN', name: 'Tennessee', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / East ET', dstNote: 'Middle & West TN (615, 629, 901, 731, 931) are Central Time; East TN (423, 865) is Eastern Time.', areaCodes: ['423', '615', '629', '731', '865', '901', '931'] },
+    { code: 'TX', name: 'Texas', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / El Paso MT', dstNote: 'Most of Texas is Central Time; El Paso (915) is Mountain Time.', areaCodes: ['210', '214', '254', '281', '325', '346', '361', '409', '430', '432', '469', '512', '682', '713', '726', '737', '806', '817', '830', '832', '903', '915', '936', '940', '945', '956', '972', '979'] },
+    { code: 'UT', name: 'Utah', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['385', '435', '801'] },
+    { code: 'VT', name: 'Vermont', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['802'] },
+    { code: 'VA', name: 'Virginia', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['276', '434', '540', '571', '703', '757', '804', '826', '948'] },
+    { code: 'WA', name: 'Washington', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['206', '253', '360', '425', '509', '564'] },
+    { code: 'WV', name: 'West Virginia', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['304', '681'] },
+    { code: 'WI', name: 'Wisconsin', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['262', '274', '353', '414', '534', '608', '715', '920'] },
+    { code: 'WY', name: 'Wyoming', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['307'] },
+  ];
+
+  // Area code overrides for split-timezone states so local time matches the exact area code
+  const AREA_CODE_TZ_OVERRIDE = {
+    '850': 'America/Chicago', '448': 'America/Chicago', // FL Panhandle
+    '219': 'America/Chicago', '812': 'America/Chicago', '930': 'America/Chicago', // IN Central
+    '270': 'America/Chicago', '364': 'America/Chicago', // KY Central
+    '423': 'America/New_York', '865': 'America/New_York', // East TN
+    '915': 'America/Denver', // El Paso TX
+  };
+
+  const STATE_BY_CODE = new Map();
+  const AREA_CODE_MAP = new Map();
+  US_STATES_DATA.forEach(st => {
+    STATE_BY_CODE.set(st.code, st);
+    st.areaCodes.forEach(ac => AREA_CODE_MAP.set(ac, st));
+  });
+
+  function getStateLocalTime(stateObj, nowDate = new Date(), areaCode = '') {
+    const tz = (areaCode && AREA_CODE_TZ_OVERRIDE[areaCode]) || stateObj.tz;
+    try {
+      const timeText = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZoneName: 'short',
+      }).format(nowDate);
+      const hour24 = Number(new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour: '2-digit',
+        hourCycle: 'h23',
+      }).format(nowDate));
+      const withinTcpa = hour24 >= 8 && hour24 < 21;
+      return {
+        tz,
+        timeText,
+        hour24,
+        withinTcpa,
+        tcpaLabel: withinTcpa ? 'Within TCPA Hours (8 AM - 9 PM)' : 'Outside TCPA Hours (8 AM - 9 PM)',
+      };
+    } catch {
+      return { tz, timeText: 'Local time unavailable', hour24: 12, withinTcpa: true, tcpaLabel: 'Check local time' };
+    }
+  }
+
+  function lookupStateOrAreaCode(rawQuery, nowDate = new Date()) {
+    const cleaned = String(rawQuery || '').trim();
+    if (!cleaned) return null;
+
+    // Extract 3-digit area code (supports "612", "(612) 555-0199", "1-612-555-0199")
+    const digits = cleaned.replace(/\D/g, '');
+    let areaCode = '';
+    if (digits.length === 3) areaCode = digits;
+    else if (digits.length === 10) areaCode = digits.slice(0, 3);
+    else if (digits.length === 11 && digits.startsWith('1')) areaCode = digits.slice(1, 4);
+
+    if (areaCode && AREA_CODE_MAP.has(areaCode)) {
+      const state = AREA_CODE_MAP.get(areaCode);
+      return { matchType: 'area-code', areaCode, state, clock: getStateLocalTime(state, nowDate, areaCode) };
+    }
+
+    const upper = cleaned.toUpperCase();
+    if (STATE_BY_CODE.has(upper)) {
+      const state = STATE_BY_CODE.get(upper);
+      return { matchType: 'code', areaCode: '', state, clock: getStateLocalTime(state, nowDate) };
+    }
+
+    const lower = cleaned.toLowerCase();
+    const exactName = US_STATES_DATA.find(s => s.name.toLowerCase() === lower);
+    if (exactName) {
+      return { matchType: 'name', areaCode: '', state: exactName, clock: getStateLocalTime(exactName, nowDate) };
+    }
+    const prefixName = US_STATES_DATA.find(s => s.name.toLowerCase().startsWith(lower));
+    if (prefixName) {
+      return { matchType: 'name', areaCode: '', state: prefixName, clock: getStateLocalTime(prefixName, nowDate) };
+    }
+    const partialName = US_STATES_DATA.find(s => s.name.toLowerCase().includes(lower));
+    if (partialName) {
+      return { matchType: 'name', areaCode: '', state: partialName, clock: getStateLocalTime(partialName, nowDate) };
+    }
+    return null;
+  }
+
+  const inputEl = $('state-lookup-input');
+  const clearBtn = $('state-lookup-clear-btn');
+  const resultEl = $('state-lookup-result');
+  const tabsEl = $('state-lookup-tabs');
+  const countEl = $('state-lookup-count');
+  const gridEl = $('state-lookup-grid');
+
+  let activeCat = 'all';
+  let query = '';
+  let selectedStateCode = '';
+
+  function renderResult(nowDate = new Date()) {
+    if (!resultEl) return;
+    const trimmed = String(query || '').trim();
+    if (clearBtn) clearBtn.disabled = !trimmed && !selectedStateCode;
+
+    let match = trimmed ? lookupStateOrAreaCode(trimmed, nowDate) : null;
+    if (!match && !trimmed && selectedStateCode && STATE_BY_CODE.has(selectedStateCode)) {
+      const st = STATE_BY_CODE.get(selectedStateCode);
+      match = { matchType: 'code', areaCode: '', state: st, clock: getStateLocalTime(st, nowDate) };
+    }
+
+    if (!match) {
+      resultEl.innerHTML = trimmed
+        ? `<div class="state-lookup-placeholder">No US state or geographic area code matched &ldquo;${escapeHtml(trimmed)}&rdquo;. Try a 2-letter code (MN, TX), state name, or 3-digit area code (612, 404, 602).</div>`
+        : '<div class="state-lookup-placeholder">Type any US state name, 2-letter abbreviation, or 3-digit area code above for instant lending status and customer local time.</div>';
+      return;
+    }
+
+    const { state, areaCode, clock } = match;
+    const statusClass = state.restricted ? 'is-restricted' : 'is-eligible';
+    const statusText = state.restricted ? 'Restricted - Do Not Lend' : 'Eligible Lending State';
+    const tcpaClass = clock.withinTcpa ? 'is-ok' : 'is-outside';
+    const areaBadge = areaCode ? `<span class="state-area-match-pill">Area Code ${escapeHtml(areaCode)}</span>` : '';
+    const dstHtml = state.dstNote ? `<p class="state-result-note">${escapeHtml(state.dstNote)}</p>` : '';
+    const scriptBtnHtml = state.restricted
+      ? '<button class="btn btn-sm btn-primary state-open-script-btn" id="state-lookup-open-script-btn" type="button">Open "States We Do Not Lend" Script</button>'
+      : '';
+    const sampleCodes = state.areaCodes.slice(0, 12).join(', ') + (state.areaCodes.length > 12 ? ` (+${state.areaCodes.length - 12} more)` : '');
+
+    resultEl.innerHTML = `
+      <div class="state-result-card ${statusClass}">
+        <div class="state-result-main">
+          <div class="state-result-title-row">
+            <span class="state-result-code">${escapeHtml(state.code)}</span>
+            <strong class="state-result-name">${escapeHtml(state.name)}</strong>
+            ${areaBadge}
+            <span class="state-elig-pill ${statusClass}">${escapeHtml(statusText)}</span>
+          </div>
+          <div class="state-result-codes">Area codes: ${escapeHtml(sampleCodes)}</div>
+          ${dstHtml}
+        </div>
+        <div class="state-result-clock-col">
+          <div class="state-result-time">${escapeHtml(clock.timeText)}</div>
+          <div class="state-result-tz">${escapeHtml(state.tzLabel)}</div>
+          <span class="state-tcpa-pill ${tcpaClass}">${escapeHtml(clock.tcpaLabel)}</span>
+          ${scriptBtnHtml}
+        </div>
+      </div>`;
+
+    const openBtn = $('state-lookup-open-script-btn');
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        routeTo('phone', 'scripts');
+        if (globalThis.JPPhoneScripts) {
+          globalThis.JPPhoneScripts.setCategory?.('all');
+          globalThis.JPPhoneScripts.setSearch?.('');
+          globalThis.JPPhoneScripts.selectScript?.('states');
+        }
+      });
+    }
+  }
+
+  function renderGrid(nowDate = new Date()) {
+    if (!gridEl) return;
+    const q = String(query || '').trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const areaPrefix = digits.length >= 3 ? digits.slice(0, 3) : digits;
+
+    const filtered = US_STATES_DATA.filter(st => {
+      if (activeCat === 'restricted' && !st.restricted) return false;
+      if (activeCat === 'eligible' && st.restricted) return false;
+      if (['eastern', 'central', 'mountain', 'pacific'].includes(activeCat) && st.tzGroup !== activeCat) return false;
+      if (!q) return true;
+      if (st.code.toLowerCase().includes(q) || st.name.toLowerCase().includes(q)) return true;
+      if (areaPrefix && st.areaCodes.some(ac => ac.startsWith(areaPrefix))) return true;
+      return false;
+    });
+
+    if (countEl) {
+      countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'jurisdiction' : 'jurisdictions'}`;
+    }
+
+    if (!filtered.length) {
+      gridEl.innerHTML = '<div class="addr-guide-empty">No jurisdictions match the current filter.</div>';
+      return;
+    }
+
+    gridEl.innerHTML = filtered.map(st => {
+      const clock = getStateLocalTime(st, nowDate);
+      const cls = st.restricted ? 'is-restricted' : 'is-eligible';
+      const label = st.restricted ? 'Restricted' : 'Eligible';
+      const previewCodes = st.areaCodes.slice(0, 5).join(', ') + (st.areaCodes.length > 5 ? '...' : '');
+      return `
+        <button class="state-grid-card ${cls}${selectedStateCode === st.code ? ' is-selected' : ''}" type="button" role="listitem" data-state-card="${escapeHtml(st.code)}">
+          <div class="state-grid-top">
+            <span class="state-grid-code">${escapeHtml(st.code)}</span>
+            <span class="state-elig-pill ${cls}">${label}</span>
+          </div>
+          <strong class="state-grid-name">${escapeHtml(st.name)}</strong>
+          <div class="state-grid-clock">
+            <span class="state-grid-time">${escapeHtml(clock.timeText)}</span>
+            <span class="state-tcpa-dot ${clock.withinTcpa ? 'is-ok' : 'is-outside'}" title="${escapeHtml(clock.tcpaLabel)}" aria-label="${escapeHtml(clock.tcpaLabel)}"></span>
+          </div>
+          <span class="state-grid-codes">${escapeHtml(previewCodes)}</span>
+        </button>`;
+    }).join('');
+  }
+
+  inputEl?.addEventListener('input', () => {
+    query = String(inputEl.value || '');
+    selectedStateCode = '';
+    renderResult();
+    renderGrid();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    query = '';
+    selectedStateCode = '';
+    if (inputEl) inputEl.value = '';
+    renderResult();
+    renderGrid();
+    inputEl?.focus?.();
+  });
+
+  tabsEl?.addEventListener('click', e => {
+    const tab = e.target?.closest?.('[data-state-cat]');
+    if (!tab) return;
+    activeCat = tab.dataset?.stateCat || tab.getAttribute?.('data-state-cat') || 'all';
+    tabsEl.querySelectorAll?.('[data-state-cat]')?.forEach(t => {
+      const on = (t.dataset?.stateCat || t.getAttribute?.('data-state-cat')) === activeCat;
+      t.classList?.toggle?.('active', on);
+      t.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    });
+    renderGrid();
+  });
+
+  gridEl?.addEventListener('click', e => {
+    const card = e.target?.closest?.('[data-state-card]');
+    if (!card) return;
+    selectedStateCode = card.dataset?.stateCard || '';
+    query = '';
+    if (inputEl) inputEl.value = '';
+    renderResult();
+    renderGrid();
+  });
+
+  if (typeof setInterval === 'function' && $('statelookupview')) {
+    setInterval(() => {
+      if ($('statelookupview') && !$('statelookupview').hidden) {
+        renderResult();
+        renderGrid();
+      }
+    }, 30000);
+  }
+
+  renderResult();
+  renderGrid();
+
+  globalThis.JPStateLookup = {
+    STATES: US_STATES_DATA,
+    AREA_CODE_MAP,
+    lookup: lookupStateOrAreaCode,
+    getStateLocalTime,
+    setCategory: cat => { activeCat = cat || 'all'; renderGrid(); },
+    refreshClocks: () => { renderResult(); renderGrid(); },
+  };
+})();
+
+// ==========================================================================
+// ZERO-PII AGENT WARMUP & HARD SCENARIO DRILL (Tools: 60s Sprint / Practice)
+// ==========================================================================
+(() => {
+  const DRILL_BEST_KEY = 'jp-workspace.drill-best.v1';
+
+  // Hard paraphrased customer scenarios (multiple wording variants per policy concept so drills stay fresh)
+  const HARD_SCENARIO_BANK = [
+    {
+      id: 'sc-rescind-window',
+      prompts: [
+        'A customer calls two days after funding: "I changed my mind and want to return the money without paying any interest." What must you tell them about the principal debit timing?',
+        'Someone within their cancellation period wants to cancel their loan cleanly. When is the principal requested via ACH, and what happens to interest?'
+      ],
+      correct: 'No interest is applied; we request the principal within the next 3 business days, funds must stay available, and the account closes once received.',
+      distractors: [
+        'Only one day of prorated interest applies and the principal pulls immediately the same afternoon.',
+        'They must mail a Cashier\'s Check within 5 business days; ACH cannot be used to cancel a loan.',
+        'Interest is waived only after they make their first regular payment and request a refund.'
+      ],
+      why: 'Rescind a Loan policy: Within the cancellation period, no interest applies, principal is requested via ACH within the next 3 business days, funds must remain available, and the account closes upon receipt.'
+    },
+    {
+      id: 'sc-advance-notice',
+      prompts: [
+        'A borrower calls 24 hours before their due date wanting to pay the full balance instead of letting their regular installment draft. What notice rule applies?',
+        '"If I pay extra toward principal or pay the whole loan off early, how far ahead do I need to let you know so my regular payment doesn\'t still pull?"'
+      ],
+      correct: 'They must give 3 business days advance notice, or the regular scheduled payment will still draft as scheduled.',
+      distractors: [
+        '24 hours advance notice is enough to halt any scheduled ACH draft.',
+        '5 business days advance notice is required for early payoffs, and 1 day for extra payments.',
+        'Calling before 5:00 PM CST on the due date automatically cancels the scheduled draft.'
+      ],
+      why: 'Terms & Conditions / Top Up disclosures require 3 business days advance notice to make additional payments or pay off in full before a scheduled draft.'
+    },
+    {
+      id: 'sc-topup-cutoff',
+      prompts: [
+        'A customer approved for a Top Up says: "I\'m at work right now, can I just e-sign the new Loan Agreement tomorrow morning?" What happens if they miss today\'s cutoff?',
+        'What is the exact e-sign deadline for a new Top Up Loan Agreement, and what happens if the borrower misses it?'
+      ],
+      correct: 'They must sign today by 7:00 PM CST, or the new Loan Agreement becomes null and void and original loan terms remain in effect.',
+      distractors: [
+        'They have 48 hours to e-sign before the approval expires, and the old loan automatically pauses.',
+        'They must sign by 11:59 PM EST, or a $25 late documentation fee is added.',
+        'They can sign anytime within 3 business days as long as Decision Logic is complete.'
+      ],
+      why: 'Top Up Script verbatim rule: The new Loan Agreement must be signed today by 7 PM CST or it becomes null and void, leaving the customer responsible for the original Loan Agreement.'
+    },
+    {
+      id: 'sc-topup-denial-script2',
+      prompts: [
+        'During a Top Up call, the borrower answers YES to being in a Debt Consolidation / CCCS program. Which compliance trap must you avoid in your denial wording?',
+        'A customer says YES to Active Military / Bankruptcy verification on a Top Up check. How does Script 2 differ from Script 1?'
+      ],
+      correct: 'State they are not eligible for additional funds at this time and DO NOT add "You are welcome to check back anytime."',
+      distractors: [
+        'Read the full Adverse Action Notice email script and promise a follow-up in 3 business days.',
+        'Invite them to check back tomorrow once their pending payment clears.',
+        'Explain the specific bankruptcy or military underwriting rule that triggered the denial.'
+      ],
+      why: 'Top Up Denial Script 2 (YES to Bankruptcy, CCCS/Debt Consolidation, or Active Military) is strictly: "Unfortunately, your account is not eligible for additional funds at this time." It omits the "check back anytime" invitation.'
+    },
+    {
+      id: 'sc-topup-pending',
+      prompts: [
+        'A customer asks why they can\'t get additional Top Up funds today when they have a payment currently processing. What timeframe do you quote?',
+        '"I just made a payment yesterday and I need a Top Up now." How do you set expectations under Top Up Denial Script 4?'
+      ],
+      correct: 'A pending payment can take 3 business days; once it clears, we can determine if they qualify for additional funds.',
+      distractors: [
+        'Pending payments take 7 calendar days; tell them they are permanently ineligible for a Top Up.',
+        'Pending payments clear overnight; tell them to call back after 8:00 AM CST tomorrow.',
+        'Offer to cancel the pending payment so the Top Up can be processed immediately.'
+      ],
+      why: 'Top Up Denial Script 4 states the pending payment can take 3 business days, and eligibility is determined once that pending payment has cleared.'
+    },
+    {
+      id: 'sc-denial-reason',
+      prompts: [
+        'An applicant gets declined and pushes back hard: "Don\'t give me a generic answer, tell me whether it was my credit or my bank statement!" How must you respond?',
+        'A denied caller insists you tell them the exact underwriting reason for their loan decline. What is the compliant response?'
+      ],
+      correct: 'State we are not aware of the reason for denial, and they can reply to the Adverse Action Notice sent via email for more details.',
+      distractors: [
+        'Read the internal Edge/underwriting code from EpicLoan so the customer can fix it.',
+        'Tell them to call their bank because Decision Logic automatically declines accounts with low balances.',
+        'Transfer them immediately to the Customer Advocacy Team for a verbal breakdown of the denial.'
+      ],
+      why: 'Denial Script compliance: Never speculate or disclose internal reasons; state you are not aware of the reason for denial and direct them to reply to the Adverse Action Notice emailed to them.'
+    },
+    {
+      id: 'sc-ach-revoke-methods',
+      prompts: [
+        'A borrower asks to turn off ACH autopay and asks: "Okay, if you revoke ACH, what ways can I still pay my balance?" Which three payment methods do you state?',
+        'After revoking ACH authorization on a call, what must you remind the customer about due dates and accepted alternative payment methods?'
+      ],
+      correct: 'Payments remain due on or before the scheduled date; accepted methods are Cashier\'s Check, Debit Card, or Money Order.',
+      distractors: [
+        'Payments pause for 14 days; accepted methods are Zelle, CashApp, or Personal Check.',
+        'Payments remain due as scheduled; accepted methods are Credit Card, Wire Transfer, or Cash.',
+        'Payments automatically move to the next month; accepted methods are Debit Card or Personal Check only.'
+      ],
+      why: 'ACH Revoke script: Payments are still due on or before the scheduled payment date, and we accept Cashier\'s Check, Debit Card, or Money Order.'
+    },
+    {
+      id: 'sc-decision-logic-readonly',
+      prompts: [
+        'A skeptical applicant asks about the Decision Logic link: "Does clicking that let you withdraw money or change my bank settings?" How do you explain it accurately?',
+        'A customer has not completed Decision Logic yet and says they can\'t check email right now. What two details should you share?'
+      ],
+      correct: 'It only provides a confidential, secure (Read Only) copy of their bank statement to help expedite the loan, and the secure link can also be sent via text.',
+      distractors: [
+        'It sets up their recurring ACH withdrawal automatically and can only be delivered by email.',
+        'It gives full account access for 30 days and requires them to read their bank password aloud to you.',
+        'It is optional only for returning customers and must be completed through a desktop browser.'
+      ],
+      why: 'Decision Logic script: First check if DL is already complete; if not, explain the confidential secure link only shows a (Read Only) copy of their bank statement, can also be sent via text, and helps expedite the process.'
+    },
+    {
+      id: 'sc-apr-reading',
+      prompts: [
+        'While reviewing Terms & Conditions aloud, the loan\'s APR is 584.215%. What silent agent cue must you follow when reading that figure?',
+        'During verbal loan terms review, how should the APR be spoken and what money-saving guidance follows immediately after?'
+      ],
+      correct: 'Read the individual digits of the APR aloud, then explain it is an expensive form of credit and encourage extra principal payments or early payoff.',
+      distractors: [
+        'Round the APR to the nearest whole percent and advise making only the regular minimum payments.',
+        'Skip the APR percentage aloud because it is already printed in the e-signed agreement.',
+        'Read only the monthly interest dollar amount and mention that rates drop automatically after 30 days.'
+      ],
+      why: 'Terms & Conditions cue: "(Read the individual numbers of the APR)" followed by noting this is an expensive form of credit and encouraging additional principal payments and/or paying off early.'
+    },
+    {
+      id: 'sc-complaint-busy',
+      prompts: [
+        'An upset customer demands an escalation, but the Customer Advocacy Team is tied up with other callers and cannot take the warm transfer. What do you tell the caller?',
+        'When executing Step 2 of the Customer Complaint Script (Customer Advocacy Team is busy), what exact commitment do you make?'
+      ],
+      correct: 'Thank them for their patience, let them know notes were added to their account, and confirm a request was submitted for Customer Advocacy to contact them as soon as possible.',
+      distractors: [
+        'Place them back on indefinite hold until an Advocacy agent picks up, even past 15 minutes.',
+        'Tell them to hang up and email support because callbacks cannot be requested on escalated calls.',
+        'Offer to waive their next payment immediately to resolve the complaint without involving Advocacy.'
+      ],
+      why: 'Customer Complaint Script Step 2: Thank them for their patience, confirm notes were made in their account, and state a request has been submitted for the Customer Advocacy Team to contact them as soon as possible.'
+    },
+    {
+      id: 'sc-reschedule-disclosure',
+      prompts: [
+        'On a Reschedule Payment call, the customer says "Yes" to moving their due date. What two payment details MUST you still advise before closing?',
+        'After receiving verbal "Yes" consent on a Reschedule Payment script, what else is required in the verbatim disclosure?'
+      ],
+      correct: 'Advise them of their next scheduled payment due date AND next scheduled payment amount, plus the DBA Customer Service phone number.',
+      distractors: [
+        'Only read their new rescheduled date; the next regular payment does not need to be mentioned.',
+        'Read the full 9-paragraph Terms & Conditions script again from scratch.',
+        'Confirm their routing number and ask them to complete a new Decision Logic link.'
+      ],
+      why: 'Reschedule Payment script requires stating both the Next Scheduled Due Date (MM/DD/YY) and Next Scheduled Payment Amount ($XXX.XX), plus the DBA Customer Service number.'
+    },
+    {
+      id: 'sc-restricted-state-script',
+      prompts: [
+        'A caller from a restricted state asks: "Why can\'t you lend where I live, and will that ever change?" How do you answer per policy?',
+        'How should you explain our non-lending state restrictions without promising when a state will open?'
+      ],
+      correct: 'Per our Tribal regulators, we cannot lend in certain states disclosed on our website; those states can change from time to time so encourage checking the website.',
+      distractors: [
+        'Tell them federal law permanently bans lending in their state and it will never change.',
+        'Suggest applying with a relative\'s address in a neighboring eligible state instead.',
+        'Quote their state Attorney General statute and give an exact date when lending will reopen.'
+      ],
+      why: 'States We Do Not Lend script: Reference Tribal regulators, note restricted states are disclosed on our website, and mention they do change from time to time so keep an eye on the website.'
+    },
+    {
+      id: 'sc-tribal-licensing',
+      prompts: [
+        'A caller asks suspiciously: "I checked my state\'s lending registry and you aren\'t listed there - are you even licensed to make loans?" What is the core policy truth?',
+        'A customer questions why your lending brand operates differently from state-chartered banks. How do you frame licensing accurately?'
+      ],
+      correct: 'The lender is a Tribal lending entity regulated by its Tribal regulatory authority under Tribal law, rather than state lending licensing agencies.',
+      distractors: [
+        'Tell them the company is a federally chartered FDIC national bank exempt from all regulation.',
+        'Say we are currently waiting for their state\'s license approval next quarter.',
+        'Admit the lender is completely unregulated and operates without any regulatory oversight.'
+      ],
+      why: 'Approved FAQ policy: Tribal lenders are arms of a sovereign Native American tribe regulated by their Tribal regulatory authority.'
+    },
+    {
+      id: 'sc-ghost-call',
+      prompts: [
+        'You pick up an inbound call and hear total dead air - no response after checking twice. What should you say before disconnecting?',
+        'What is the required Ghost Script wording when you cannot hear a caller on the line?'
+      ],
+      correct: 'State you are unable to hear them on the line, ask them to disconnect and call back if they can hear you, apologize for the inconvenience, and thank them for understanding.',
+      distractors: [
+        'Hang up silently after 5 seconds without saying anything so Five9 logs dead air faster.',
+        'Leave the line open for 5 minutes and read the Latency system update script instead.',
+        'Ask them to email the Adverse Action Notice team to troubleshoot their phone audio.'
+      ],
+      why: 'Ghost Script: Address Mr/Mrs (Customer Name), explain you cannot hear them, invite them to disconnect and call back if they hear you, apologize, and thank them for understanding.'
+    },
+    {
+      id: 'sc-latency-callback',
+      prompts: [
+        'Mid-call, the servicing portal freezes during a system update and you cannot finish the customer\'s request. What is the key question in the Latency Script?',
+        'When reading the Latency Script during a system slowdown, how do you close the call constructively?'
+      ],
+      correct: 'Apologize for the system update delay and ask if it would be okay to call them back once the system is up and running again.',
+      distractors: [
+        'Ask the customer to stay on hold indefinitely without offering a callback.',
+        'Tell them their loan application has been automatically denied due to the outage.',
+        'Have them text their full bank account credentials so you can enter them later.'
+      ],
+      why: 'Latency Script: Acknowledge the system update, apologize sincerely, and ask: "Would it be okay if we call you back once the system is up and running again?"'
+    },
+    {
+      id: 'sc-returning-customer',
+      prompts: [
+        'During Terms & Conditions review, a first-time borrower asks if paying on time helps them later. What benefit is stated verbatim in the script?',
+        'What exact future-loan incentive is included near the end of both the Terms & Conditions and Top Up scripts?'
+      ],
+      correct: 'Once the loan is paid in full, they may qualify for higher loan amounts and reduced rates as a Returning Customer.',
+      distractors: [
+        'Every on-time payment automatically guarantees a 50% APR drop on their current loan.',
+        'After 2 payments, their remaining balance is automatically forgiven as a loyalty bonus.',
+        'Returning customers never need banking or employment verification again.'
+      ],
+      why: 'Verbatim closing benefit: "Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer."'
+    },
+  ];
+
+  const TRICKY_ADDRESS_CHALLENGES = [
+    { line: '1420 Sycamore Pkwy NW, Ste 4B', correct: 'Parkway Northwest, Suite', distractors: ['Parkway Northeast, Street', 'Pike Northwest, Suite', 'Parkway North, South'], why: 'Pkwy = Parkway, NW = Northwest, Ste = Suite.' },
+    { line: '812 Maple Cir E, Bldg C', correct: 'Circle East, Building', distractors: ['Court East, Boulevard', 'Circle Extension, Building', 'Crossing East, Basement'], why: 'Cir = Circle, E = East, Bldg = Building.' },
+    { line: '309 Heritage Xing, Fl 2', correct: 'Crossing, Floor', distractors: ['Expressway, Flat', 'Extension, Floor', 'Creek, Front'], why: 'Xing = Crossing, Fl = Floor.' },
+    { line: '4510 Winding Trce, Apt 12', correct: 'Trace, Apartment', distractors: ['Terrace, Apartment', 'Trail, Apartment', 'Track, Annex'], why: 'Trce = Trace (Ter = Terrace, Trl = Trail).' },
+    { line: '740 Sunset Ter SW, Unit 8', correct: 'Terrace Southwest, Unit', distractors: ['Trace Southeast, Unit', 'Trail Southwest, Upper', 'Turnpike Southwest, Unit'], why: 'Ter = Terrace, SW = Southwest.' },
+    { line: '2200 Oakridge Blvd NE, Rm 305', correct: 'Boulevard Northeast, Room', distractors: ['Building Northwest, Route', 'Boulevard North, Road', 'Bypass Northeast, Room'], why: 'Blvd = Boulevard, NE = Northeast, Rm = Room.' },
+    { line: '615 Cedar Cv, Lot 19', correct: 'Cove, Lot', distractors: ['Curve, Lower', 'Center, Lot', 'Court, Lane'], why: 'Cv = Cove, Lot = Lot.' },
+    { line: '980 Pine Hollow Trl SE', correct: 'Trail Southeast', distractors: ['Terrace Southwest', 'Trace Southeast', 'Turnpike South'], why: 'Trl = Trail, SE = Southeast.' },
+    { line: '1180 Commerce Plz, Spc 14', correct: 'Plaza, Space', distractors: ['Place, Suite', 'Point, Space', 'Parkway, Slip'], why: 'Plz = Plaza, Spc = Space.' },
+    { line: '5040 Old Mill Tpke, Ph 2', correct: 'Turnpike, Penthouse', distractors: ['Terrace, Phase', 'Trail, Pier', 'Trace, Penthouse'], why: 'Tpke = Turnpike, Ph = Penthouse.' },
+    { line: '330 Riverbend Byp N', correct: 'Bypass North', distractors: ['Boulevard North', 'Brook North', 'Bend Northeast'], why: 'Byp = Bypass, N = North.' },
+    { line: '1920 Meadow Vlg Dr', correct: 'Village Drive', distractors: ['Valley Drive', 'View Drive', 'Vista Drive'], why: 'Vlg = Village, Dr = Drive.' },
+  ];
+
+  const NATO_CONFUSABLES = [
+    { letters: ['B', 'M', 'V'], answer: 'Bravo - Mike - Victor', distractors: ['Beta - Mike - Victor', 'Bravo - November - Victor', 'Bravo - Mike - Violet'], why: 'B = Bravo, M = Mike, V = Victor (commonly confused over phone audio).' },
+    { letters: ['F', 'S', 'X'], answer: 'Foxtrot - Sierra - X-ray', distractors: ['Fox - Sierra - X-ray', 'Foxtrot - Sam - X-ray', 'Frank - Sierra - X-ray'], why: 'F = Foxtrot, S = Sierra, X = X-ray.' },
+    { letters: ['G', 'J', 'Q'], answer: 'Golf - Juliet - Quebec', distractors: ['George - Juliet - Queen', 'Golf - January - Quebec', 'Golf - Juliet - Quarter'], why: 'G = Golf, J = Juliet, Q = Quebec.' },
+    { letters: ['C', 'K', 'Z'], answer: 'Charlie - Kilo - Zulu', distractors: ['Charles - King - Zebra', 'Charlie - Kilo - Zebra', 'Charlie - King - Zulu'], why: 'C = Charlie, K = Kilo, Z = Zulu.' },
+    { letters: ['D', 'P', 'T'], answer: 'Delta - Papa - Tango', distractors: ['David - Paul - Thomas', 'Delta - Peter - Tango', 'Delta - Papa - Target'], why: 'D = Delta, P = Papa, T = Tango.' },
+    { letters: ['N', 'U', 'W'], answer: 'November - Uniform - Whiskey', distractors: ['Nancy - Union - William', 'November - Union - Whiskey', 'November - Uniform - Water'], why: 'N = November, U = Uniform, W = Whiskey.' },
+    { letters: ['A', 'H', 'Y'], answer: 'Alfa - Hotel - Yankee', distractors: ['Adam - Henry - Yellow', 'Alfa - House - Yankee', 'Apple - Hotel - Yankee'], why: 'A = Alfa (Alpha), H = Hotel, Y = Yankee.' },
+    { letters: ['E', 'I', 'O'], answer: 'Echo - India - Oscar', distractors: ['Edward - Ida - Ocean', 'Echo - Indigo - Oscar', 'Echo - India - Omega'], why: 'E = Echo, I = India, O = Oscar.' },
+  ];
+
+  function shuffleArr(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function buildStateQuestions() {
+    const out = [
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'A caller gives area code 612 (Minneapolis, Minnesota). Can we originate a loan, and what timezone are they in?',
+        correct: 'Restricted (Do Not Lend) - Central Time (CT)',
+        distractors: ['Eligible State - Central Time (CT)', 'Restricted (Do Not Lend) - Eastern Time (ET)', 'Eligible State - Mountain Time (MT)'],
+        why: 'Minnesota (MN, area code 612) is one of the 14 restricted states and observes Central Time.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'Compare Michigan (MI) vs. Minnesota (MN) for lending eligibility. Which statement is accurate?',
+        correct: 'Michigan (MI) is Eligible; Minnesota (MN) is Restricted (Do Not Lend).',
+        distractors: ['Both Michigan and Minnesota are Restricted.', 'Minnesota (MN) is Eligible; Michigan (MI) is Restricted.', 'Both Michigan and Minnesota are Eligible.'],
+        why: 'Common lookalike trap: MN (Minnesota) is on the 14-state restricted list, while MI (Michigan) is eligible.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'An applicant calls from Phoenix, Arizona (area code 602) in July. Are they eligible, and does Phoenix observe Daylight Saving Time?',
+        correct: 'Eligible State - Mountain Time (No DST; stays on MST year-round).',
+        distractors: ['Restricted State - Mountain Time (No DST).', 'Eligible State - Mountain Daylight Time (observes DST).', 'Eligible State - Pacific Time (observes DST).'],
+        why: 'Arizona (AZ) is eligible (Alaska AK and Arkansas AR are the restricted "A" states), and most of Arizona stays on MST year-round with no DST.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'Which pair of states are BOTH on our 14 Restricted (Do Not Lend) jurisdictions list?',
+        correct: 'Virginia (VA) and West Virginia (WV)',
+        distractors: ['North Carolina (NC) and South Carolina (SC)', 'Alabama (AL) and Alaska (AK)', 'Indiana (IN) and Illinois (IL)'],
+        why: 'Both VA and WV are restricted. NC, SC, AL, and IN are eligible.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'A customer has area code 404 or 678. Which state is that and what is its lending status?',
+        correct: 'Georgia (GA) - Restricted (Do Not Lend)',
+        distractors: ['Florida (FL) - Eligible', 'Georgia (GA) - Eligible', 'Alabama (AL) - Eligible'],
+        why: 'Area codes 404 and 678 belong to Atlanta / Georgia (GA), which is on the 14-state restricted list.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'A borrower lives in Honolulu, Hawaii (area code 808). What is their eligibility and DST rule?',
+        correct: 'Eligible State - Hawaii Standard Time (HST, does not observe DST).',
+        distractors: ['Restricted State - Alaska Time (observes DST).', 'Eligible State - Pacific Time (observes DST).', 'Restricted State - Hawaii Standard Time (No DST).'],
+        why: 'Hawaii (HI, 808) is eligible and does not observe Daylight Saving Time. Alaska (AK, 907) is the restricted non-contiguous state.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'Which of these Northeast / Mid-Atlantic jurisdictions is ELIGIBLE for lending (NOT on the restricted list)?',
+        correct: 'Delaware (DE)',
+        distractors: ['Maryland (MD)', 'Connecticut (CT)', 'District of Columbia (DC)'],
+        why: 'MD, CT, DC, NJ, NY, PA, and VT are all restricted; Delaware (DE) is eligible.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'Under TCPA calling-hours awareness, what local customer time window is generally permissible for outbound calls?',
+        correct: '8:00 AM to 9:00 PM in the customer\'s local time zone',
+        distractors: ['6:00 AM to 10:00 PM in the agent\'s local time zone', '9:00 AM to 5:00 PM Eastern Time for all states', '7:00 AM to 11:00 PM Central Time'],
+        why: 'TCPA calling hours apply to the customer\'s local time zone: 8:00 AM to 9:00 PM.'
+      },
+    ];
+    return out;
+  }
+
+  function buildBrandQuestions() {
+    const out = [];
+    const brands = Object.keys(defaultBrandPhones);
+    brands.forEach(brand => {
+      const phone = defaultBrandPhones[brand];
+      const otherPhones = shuffleArr(brands.filter(b => b !== brand).map(b => defaultBrandPhones[b])).slice(0, 3);
+      out.push({
+        topic: 'brands',
+        categoryLabel: 'Brand Numbers',
+        difficulty: 'Standard',
+        prompt: `You are reading a verbal disclosure for ${brand} and need to state the Customer Service phone number. Which number is right?`,
+        correct: phone,
+        distractors: otherPhones,
+        why: `${brand} Customer Service number is ${phone}.`
+      });
+
+      const otherBrands = shuffleArr(brands.filter(b => b !== brand)).slice(0, 3);
+      out.push({
+        topic: 'brands',
+        categoryLabel: 'Brand Numbers',
+        difficulty: 'Hard',
+        prompt: `A customer reads back Customer Service number ${phone} from their loan agreement. Which brand are they calling about?`,
+        correct: brand,
+        distractors: otherBrands,
+        why: `${phone} is the Customer Service line for ${brand}.`
+      });
+    });
+
+    // Fraud & Collections tougher questions
+    if (typeof brandQuickRefData !== 'undefined') {
+      ['Minto Money', 'Birch Lending', 'Three Sticks Lending', 'Willow Lake Lending', 'Deer Creek Lending', 'Desert Ridge Lending'].forEach(brand => {
+        const info = brandQuickRefData[brand];
+        if (!info?.fraudPhone) return;
+        const otherFrauds = shuffleArr(
+          Object.entries(brandQuickRefData)
+            .filter(([b, d]) => b !== brand && d?.fraudPhone)
+            .map(([, d]) => d.fraudPhone)
+        ).slice(0, 3);
+        if (otherFrauds.length === 3) {
+          out.push({
+            topic: 'brands',
+            categoryLabel: 'Brand Numbers',
+            difficulty: 'Hard',
+            prompt: `A ${brand} caller reports unauthorized fraud on their account. Which Fraud Department number should you provide?`,
+            correct: info.fraudPhone,
+            distractors: otherFrauds,
+            why: `${brand} Fraud Dept is ${info.fraudPhone} (Customer Service is ${defaultBrandPhones[brand]}).`
+          });
+        }
+      });
+    }
+    return out;
+  }
+
+  function buildScenarioQuestions() {
+    return HARD_SCENARIO_BANK.map(item => {
+      const prompt = item.prompts[Math.floor(Math.random() * item.prompts.length)];
+      return {
+        topic: 'scenarios',
+        categoryLabel: 'Customer Scenario',
+        difficulty: 'Hard',
+        prompt,
+        correct: item.correct,
+        distractors: item.distractors,
+        why: item.why,
+      };
+    });
+  }
+
+  function buildAddressQuestions() {
+    return TRICKY_ADDRESS_CHALLENGES.map(item => ({
+      topic: 'addresses',
+      categoryLabel: 'US Address Reading',
+      difficulty: 'Hard',
+      prompt: `Read this customer address aloud accurately during billing verification: "${item.line}". How should the USPS abbreviations be spoken?`,
+      correct: item.correct,
+      distractors: item.distractors,
+      why: item.why,
+    }));
+  }
+
+  function buildPhoneticsQuestions() {
+    return NATO_CONFUSABLES.map(item => ({
+      topic: 'phonetics',
+      categoryLabel: 'NATO Phonetics',
+      difficulty: 'Standard',
+      prompt: `Spell the letters "${item.letters.join(' - ')}" clearly using standard NATO military phonetics so the customer hears zero mix-ups:`,
+      correct: item.answer,
+      distractors: item.distractors,
+      why: item.why,
+    }));
+  }
+
+  function generateDrillDeck(topic = 'mixed') {
+    let pool = [];
+    if (topic === 'scenarios') pool = buildScenarioQuestions();
+    else if (topic === 'addresses') pool = buildAddressQuestions();
+    else if (topic === 'states') pool = buildStateQuestions();
+    else if (topic === 'brands') pool = buildBrandQuestions();
+    else if (topic === 'phonetics') pool = buildPhoneticsQuestions();
+    else {
+      pool = [
+        ...buildScenarioQuestions(),
+        ...buildAddressQuestions().slice(0, 6),
+        ...buildStateQuestions(),
+        ...shuffleArr(buildBrandQuestions()).slice(0, 6),
+        ...buildPhoneticsQuestions().slice(0, 5),
+      ];
+    }
+    return shuffleArr(pool).map(q => {
+      const options = shuffleArr([q.correct, ...q.distractors]);
+      return {
+        ...q,
+        options,
+        correctIdx: options.indexOf(q.correct),
+      };
+    });
+  }
+
+  const drillView = $('drillview');
+  const setupCard = $('drill-setup-card');
+  const modeGroup = $('drill-mode-group');
+  const topicChips = $('drill-topic-chips');
+  const bestBadge = $('drill-best-badge');
+  const startBtn = $('drill-start-btn');
+  const hudEl = $('drill-hud');
+  const timerValEl = $('drill-timer-val');
+  const timerTrackEl = $('drill-timer-track');
+  const timerBarEl = $('drill-timer-bar');
+  const scoreValEl = $('drill-score-val');
+  const streakValEl = $('drill-streak-val');
+  const accValEl = $('drill-acc-val');
+  const endBtn = $('drill-end-btn');
+  const stageEl = $('drill-stage');
+  const qCatEl = $('drill-q-cat');
+  const qDiffEl = $('drill-q-diff');
+  const qNumEl = $('drill-q-num');
+  const qPromptEl = $('drill-q-prompt');
+  const optionsGrid = $('drill-options-grid');
+  const feedbackEl = $('drill-feedback');
+  const feedbackVerdict = $('drill-feedback-verdict');
+  const feedbackWhy = $('drill-feedback-why');
+  const nextBtn = $('drill-next-btn');
+  const summaryEl = $('drill-summary');
+  const summaryTitle = $('drill-summary-title');
+  const summarySub = $('drill-summary-sub');
+  const summaryStats = $('drill-summary-stats');
+  const missedSection = $('drill-missed-section');
+  const missedList = $('drill-missed-list');
+  const restartBtn = $('drill-restart-btn');
+
+  let drillMode = 'sprint'; // 'sprint' | 'practice'
+  let drillTopic = 'mixed';
+  let personalBest = 0;
+  try {
+    personalBest = Math.max(0, Number(localStorage.getItem(DRILL_BEST_KEY) || 0) || 0);
+  } catch { }
+
+  let running = false;
+  let deck = [];
+  let qIndex = 0;
+  let answeredCurrent = false;
+  let score = 0;
+  let streak = 0;
+  let bestStreak = 0;
+  let correctCount = 0;
+  let totalAnswered = 0;
+  let missedItems = [];
+  let secondsLeft = 60;
+  let timerId = null;
+
+  function updateSetupUi() {
+    if (bestBadge) bestBadge.textContent = `Personal Best: ${personalBest} pts`;
+    if (startBtn) startBtn.textContent = drillMode === 'sprint' ? 'Start 60s Sprint' : 'Start Untimed Practice';
+    modeGroup?.querySelectorAll?.('[data-drill-mode]')?.forEach(btn => {
+      const on = btn.dataset?.drillMode === drillMode;
+      btn.classList?.toggle?.('active', on);
+      btn.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+    });
+    topicChips?.querySelectorAll?.('[data-drill-topic]')?.forEach(btn => {
+      const on = btn.dataset?.drillTopic === drillTopic;
+      btn.classList?.toggle?.('active', on);
+      btn.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function stopDrillTimer() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function updateHud() {
+    if (timerValEl) timerValEl.textContent = drillMode === 'sprint' ? `${secondsLeft}s` : 'Untimed';
+    if (timerTrackEl) timerTrackEl.hidden = drillMode !== 'sprint';
+    if (timerBarEl && timerBarEl.style) {
+      const pct = Math.max(0, Math.min(100, Math.round((secondsLeft / 60) * 100)));
+      timerBarEl.style.width = `${pct}%`;
+      timerBarEl.classList?.toggle?.('is-urgent', secondsLeft <= 10);
+    }
+    if (scoreValEl) scoreValEl.textContent = String(score);
+    if (streakValEl) streakValEl.textContent = `${streak}x`;
+    if (accValEl) {
+      const acc = totalAnswered ? Math.round((correctCount / totalAnswered) * 100) : 0;
+      accValEl.textContent = `${acc}%`;
+    }
+  }
+
+  function renderCurrentQuestion() {
+    if (qIndex >= deck.length) {
+      deck = deck.concat(generateDrillDeck(drillTopic));
+    }
+    const q = deck[qIndex];
+    answeredCurrent = false;
+    if (qCatEl) qCatEl.textContent = q.categoryLabel;
+    if (qDiffEl) {
+      qDiffEl.textContent = q.difficulty;
+      qDiffEl.classList?.toggle?.('is-hard', q.difficulty === 'Hard');
+    }
+    if (qNumEl) qNumEl.textContent = `Question ${qIndex + 1}`;
+    if (qPromptEl) qPromptEl.textContent = q.prompt;
+    if (feedbackEl) feedbackEl.hidden = true;
+
+    if (optionsGrid && typeof document.createElement === 'function') {
+      optionsGrid.replaceChildren?.();
+      q.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'drill-option-btn';
+        btn.dataset.optIdx = String(idx);
+        btn.innerHTML = `<span class="drill-opt-key" aria-hidden="true">${idx + 1}</span><span class="drill-opt-text">${escapeHtml(optText)}</span>`;
+        btn.addEventListener('click', () => submitAnswer(idx));
+        optionsGrid.appendChild(btn);
+      });
+    }
+    updateHud();
+  }
+
+  function submitAnswer(chosenIdx) {
+    if (!running || answeredCurrent) return;
+    const q = deck[qIndex];
+    if (!q) return;
+    answeredCurrent = true;
+    totalAnswered += 1;
+    const isCorrect = chosenIdx === q.correctIdx;
+
+    if (isCorrect) {
+      correctCount += 1;
+      streak += 1;
+      if (streak > bestStreak) bestStreak = streak;
+      const bonus = q.difficulty === 'Hard' ? 15 : 10;
+      const streakBonus = Math.min(15, (streak - 1) * 5);
+      score += bonus + streakBonus;
+    } else {
+      streak = 0;
+      missedItems.push({
+        prompt: q.prompt,
+        chosen: q.options[chosenIdx] || '',
+        correct: q.correct,
+        why: q.why,
+      });
+    }
+
+    optionsGrid?.querySelectorAll?.('.drill-option-btn')?.forEach((btn, idx) => {
+      btn.disabled = true;
+      if (idx === q.correctIdx) btn.classList?.add?.('is-correct');
+      else if (idx === chosenIdx && !isCorrect) btn.classList?.add?.('is-wrong');
+    });
+
+    if (feedbackEl) {
+      feedbackEl.hidden = false;
+      feedbackEl.classList?.toggle?.('is-correct', isCorrect);
+      feedbackEl.classList?.toggle?.('is-wrong', !isCorrect);
+    }
+    if (feedbackVerdict) {
+      feedbackVerdict.textContent = isCorrect
+        ? (streak >= 3 ? `Correct! ${streak}x streak!` : 'Correct!')
+        : 'Not quite - review the policy takeaway';
+    }
+    if (feedbackWhy) feedbackWhy.textContent = q.why;
+    updateHud();
+  }
+
+  function nextQuestion() {
+    if (!running) return;
+    qIndex += 1;
+    renderCurrentQuestion();
+  }
+
+  function finishDrill() {
+    stopDrillTimer();
+    running = false;
+    const beatBest = score > personalBest;
+    if (beatBest) {
+      personalBest = score;
+      try { localStorage.setItem(DRILL_BEST_KEY, String(personalBest)); } catch { }
+    }
+    updateSetupUi();
+
+    if (hudEl) hudEl.hidden = true;
+    if (stageEl) stageEl.hidden = true;
+    if (setupCard) setupCard.hidden = false;
+    if (summaryEl) summaryEl.hidden = false;
+
+    const acc = totalAnswered ? Math.round((correctCount / totalAnswered) * 100) : 0;
+    if (summaryTitle) {
+      summaryTitle.textContent = beatBest && score > 0 ? 'New Personal Best!' : 'Warmup Complete';
+    }
+    if (summarySub) {
+      summarySub.textContent = totalAnswered === 0
+        ? 'No questions answered in this run. Pick a focus topic and jump right back in.'
+        : (missedItems.length === 0
+          ? 'Clean sweep! Zero missed questions on this run.'
+          : `You missed ${missedItems.length} ${missedItems.length === 1 ? 'question' : 'questions'}. Review the takeaways below before your next call.`);
+    }
+    if (summaryStats) {
+      summaryStats.innerHTML = `
+        <div class="drill-stat-box"><span>Score</span><strong>${score} pts</strong></div>
+        <div class="drill-stat-box"><span>Correct</span><strong>${correctCount} / ${totalAnswered}</strong></div>
+        <div class="drill-stat-box"><span>Accuracy</span><strong>${acc}%</strong></div>
+        <div class="drill-stat-box"><span>Best Streak</span><strong>${bestStreak}x</strong></div>`;
+    }
+    if (missedSection && missedList) {
+      missedSection.hidden = missedItems.length === 0;
+      missedList.innerHTML = missedItems.map(item => `
+        <div class="drill-missed-card">
+          <p class="drill-missed-q">${escapeHtml(item.prompt)}</p>
+          <div class="drill-missed-ans"><strong>Correct:</strong> ${escapeHtml(item.correct)}</div>
+          <p class="drill-missed-why">${escapeHtml(item.why)}</p>
+        </div>`).join('');
+    }
+  }
+
+  function startDrill(customTopic, customMode) {
+    if (customTopic) drillTopic = customTopic;
+    if (customMode) drillMode = customMode;
+    stopDrillTimer();
+    running = true;
+    deck = generateDrillDeck(drillTopic);
+    qIndex = 0;
+    answeredCurrent = false;
+    score = 0;
+    streak = 0;
+    bestStreak = 0;
+    correctCount = 0;
+    totalAnswered = 0;
+    missedItems = [];
+    secondsLeft = 60;
+
+    updateSetupUi();
+    if (setupCard) setupCard.hidden = true;
+    if (summaryEl) summaryEl.hidden = true;
+    if (hudEl) hudEl.hidden = false;
+    if (stageEl) stageEl.hidden = false;
+
+    renderCurrentQuestion();
+    if (drillMode === 'sprint' && typeof setInterval === 'function') {
+      timerId = setInterval(() => {
+        secondsLeft -= 1;
+        updateHud();
+        if (secondsLeft <= 0) finishDrill();
+      }, 1000);
+    }
+  }
+
+  modeGroup?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-drill-mode]');
+    if (!btn) return;
+    drillMode = btn.dataset?.drillMode === 'practice' ? 'practice' : 'sprint';
+    updateSetupUi();
+  });
+
+  topicChips?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-drill-topic]');
+    if (!btn) return;
+    drillTopic = btn.dataset?.drillTopic || 'mixed';
+    updateSetupUi();
+  });
+
+  startBtn?.addEventListener('click', () => startDrill());
+  restartBtn?.addEventListener('click', () => startDrill());
+  endBtn?.addEventListener('click', finishDrill);
+  nextBtn?.addEventListener('click', nextQuestion);
+
+  // Keyboard shortcuts 1-4 to pick answer and Enter to advance while drill is active
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', e => {
+      if (!running || !drillView || drillView.hidden) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!answeredCurrent && ['1', '2', '3', '4'].includes(e.key)) {
+        e.preventDefault();
+        submitAnswer(Number(e.key) - 1);
+      } else if (answeredCurrent && e.key === 'Enter') {
+        e.preventDefault();
+        nextQuestion();
+      }
+    });
+  }
+
+  updateSetupUi();
+
+  globalThis.JPAgentDrill = {
+    HARD_SCENARIO_BANK,
+    TRICKY_ADDRESS_CHALLENGES,
+    NATO_CONFUSABLES,
+    generateDrillDeck,
+    start: startDrill,
+    answer: submitAnswer,
+    next: nextQuestion,
+    finish: finishDrill,
+    getState() {
+      return {
+        running,
+        drillMode,
+        drillTopic,
+        score,
+        streak,
+        bestStreak,
+        correctCount,
+        totalAnswered,
+        secondsLeft,
+        currentQuestion: deck[qIndex] || null,
+        missedCount: missedItems.length,
+        personalBest,
+      };
+    },
   };
 })();

@@ -165,6 +165,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
                 <span>Bank Lookup</span>
               </button>
+              <button id="desk-drill-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Agent Warmup Drill" title="Zero-PII 60-Second Shift Warmup &amp; Hard Scenario Drill">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span>Agent Warmup</span>
+              </button>
             </div>
           </div>
         </div>
@@ -192,6 +196,10 @@
               <button id="desk-address-guide-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="US Address Guide" title="USPS Street Suffixes, Unit Types &amp; Direction Abbreviations">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 <span>US Address Guide</span>
+              </button>
+              <button id="desk-state-lookup-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="State and Area Code Lookup" title="US State Lending Eligibility, Area Codes &amp; Live Local Time">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span>State &amp; Area Code</span>
               </button>
             </div>
           </div>
@@ -1912,7 +1920,13 @@
                 <span class="pane-badge">01</span>
                 <span id="note-active-title-label">Pay in Full Parameters</span>
               </div>
-              <span class="field-hint-text" id="note-active-cat-label">Auto-generates EpicLoan notation</span>
+              <div class="note-pane-toolbar-right">
+                <button class="btn btn-sm btn-ghost note-open-script-btn" id="note-open-script-btn" type="button" hidden title="Open matching verbatim Phone Desk call script">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span id="note-open-script-label">Read Script</span>
+                </button>
+                <span class="field-hint-text" id="note-active-cat-label">Auto-generates EpicLoan notation</span>
+              </div>
             </div>
 
             <!-- Warning / Instruction Callout -->
@@ -2109,6 +2123,15 @@
                     <span id="copy-note-label">Copy Complete Note</span>
                   </button>
                 </div>
+              </div>
+
+              <!-- Optional Non-Blocking QA Micro-Checklist for High-Risk Notes -->
+              <div id="note-qa-strip" class="note-qa-strip" hidden role="region" aria-label="Optional QA reminder checklist">
+                <div class="note-qa-strip-main">
+                  <span class="note-qa-label">QA Check <span id="note-qa-count" class="note-qa-count">0/3</span></span>
+                  <div id="note-qa-items" class="note-qa-items" role="group" aria-label="QA verification reminders"></div>
+                </div>
+                <button id="note-qa-toggle-btn" class="note-qa-toggle-btn" type="button" aria-pressed="false" title="Hide or show optional QA reminder strip">Hide</button>
               </div>
 
               <div class="note-output-subbar">
@@ -2623,6 +2646,19 @@
 
           <!-- Right Focused Reading Stage (Pure Read-Only Verbatim Cards: Zero Inputs) -->
           <div class="phone-scripts-stage-wrap">
+            <!-- Read-Only Active Brand Glance Bar (DBA Name + CS Phone for reading aloud) -->
+            <div class="phone-scripts-brand-bar" id="phone-scripts-brand-bar" role="region" aria-label="Active brand reference for scripts">
+              <div class="phone-scripts-brand-readout">
+                <span class="phone-scripts-brand-dot" id="phone-scripts-brand-dot" aria-hidden="true"></span>
+                <span class="phone-scripts-brand-caption">Active Brand</span>
+                <strong class="phone-scripts-brand-dba" id="phone-scripts-brand-dba">Minto Money</strong>
+                <span class="phone-scripts-brand-sep" aria-hidden="true">/</span>
+                <span class="phone-scripts-brand-phone" id="phone-scripts-brand-phone">(844) 456-4686</span>
+                <button class="phone-scripts-brand-copy" id="phone-scripts-brand-copy" type="button" title="Copy Customer Service phone number">Copy #</button>
+              </div>
+              <div class="phone-scripts-brand-chips" id="phone-scripts-brand-chips" role="group" aria-label="Select brand to display DBA and CS number"></div>
+            </div>
+
             <div class="phone-scripts-stage" id="phone-scripts-grid">
               <!-- Card: Terms & Conditions -->
               <article class="card phone-script-card" data-script-card="terms-conditions" data-script-cat="loans" role="tabpanel" aria-label="Terms and Conditions">
@@ -2632,6 +2668,7 @@
                     <h3 class="phone-script-heading">Terms &amp; Conditions</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-loan-origination" title="Open LOAN ORIGINATION EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="terms-conditions" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="terms-conditions">Copy Script</button>
                   </div>
@@ -2657,6 +2694,7 @@
                     <h3 class="phone-script-heading">Top Up Script</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-top-up-agent-portal" title="Open TOP UP - Agent Portal EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="top-up" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="top-up">Copy Script</button>
                   </div>
@@ -2706,6 +2744,8 @@
                     <h3 class="phone-script-heading">Rescind a Loan</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-rescind-pending" title="Open RESCIND PENDING EPIC Note">Rescind Pending</button>
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-rescind-processed" title="Open RESCIND PROCESSED EPIC Note">Rescind Processed</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="rescind-loan" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="rescind-loan">Copy Script</button>
                   </div>
@@ -2724,6 +2764,7 @@
                     <h3 class="phone-script-heading">Reschedule Payment</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-reschedule-payment" title="Open RESCHEDULE PAYMENT EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="reschedule-payment" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="reschedule-payment">Copy Script</button>
                   </div>
@@ -2741,6 +2782,7 @@
                     <h3 class="phone-script-heading">ACH Revoke</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-ach-revoke-all-payments" title="Open ACH REVOKE - ALL PAYMENTS EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="ach-revoke" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="ach-revoke">Copy Script</button>
                   </div>
@@ -2758,6 +2800,7 @@
                     <h3 class="phone-script-heading">Denial Script</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-denial" title="Open DENIAL EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="denial" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="denial">Copy Script</button>
                   </div>
@@ -2778,6 +2821,7 @@
                   </div>
                   <div class="phone-script-head-actions">
                     <a class="btn btn-sm btn-ghost" href="https://operations.helpdocsonline.com/top-up-denial-scripts-2" target="_blank" rel="noopener noreferrer">Open HelpDoc</a>
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-top-up-denial-customer" title="Open TOP UP DENIAL (CUSTOMER) EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="top-up-denial" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="top-up-denial">Copy Script</button>
                   </div>
@@ -2867,6 +2911,7 @@
                     <h3 class="phone-script-heading">Ghost Script</h3>
                   </div>
                   <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-ghost-call" title="Open GHOST CALL EPIC Note">Open Note</button>
                     <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="ghost" aria-pressed="false" title="Pin script to top">Pin</button>
                     <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="ghost">Copy Script</button>
                   </div>
@@ -5799,6 +5844,165 @@
     </section>
 
     <!-- ====================================================================
+         VIEW 3B3: US State, Area Code & Local Time Lookup (Reference)
+         ==================================================================== -->
+    <section id="statelookupview" class="workspace-panel" hidden aria-label="US State, Area Code and Local Time Lookup">
+      <div class="workbench-card phonetics-workbench">
+        <header class="brand-dir-header">
+          <div class="brand-dir-title-wrap">
+            <svg class="brand-dir-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="2" y1="12" x2="22" y2="12"/>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+            <h2 class="brand-dir-title">US State, Area Code &amp; Local Time Lookup</h2>
+          </div>
+          <span class="brand-dir-subtitle">Check lending eligibility, resolve 3-digit US area codes, and verify customer local time for TCPA calling hours (8 AM - 9 PM)</span>
+        </header>
+
+        <div class="card-body phonetics-body">
+          <div class="phonetics-converter-card state-lookup-search-card">
+            <div class="phonetics-converter-top">
+              <label class="phonetics-input-label" for="state-lookup-input">Instant State or 3-Digit Area Code Lookup</label>
+              <div class="phonetics-converter-actions">
+                <button id="state-lookup-clear-btn" class="btn btn-sm btn-ghost" type="button" disabled>Clear</button>
+              </div>
+            </div>
+            <input id="state-lookup-input" class="phonetics-input" type="text" maxlength="60" placeholder="Type a state (MN, Virginia), 3-digit area code (612, 404, 602), or paste a phone number..." autocomplete="off" spellcheck="false">
+            <div id="state-lookup-result" class="state-lookup-result" aria-live="polite">
+              <div class="state-lookup-placeholder">Type any US state name, 2-letter abbreviation, or 3-digit area code above for instant lending status and customer local time.</div>
+            </div>
+          </div>
+
+          <div class="state-lookup-filter-row">
+            <div id="state-lookup-tabs" class="state-lookup-tabs" role="tablist" aria-label="Filter states by eligibility or time zone">
+              <button class="state-lookup-tab active" type="button" role="tab" aria-selected="true" data-state-cat="all">All (51)</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="restricted">Restricted (14)</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="eligible">Eligible (37)</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="eastern">Eastern</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="central">Central</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="mountain">Mountain</button>
+              <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="pacific">Pacific / AK / HI</button>
+            </div>
+            <span id="state-lookup-count" class="state-lookup-count">51 jurisdictions</span>
+          </div>
+
+          <div id="state-lookup-grid" class="state-lookup-grid" role="list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3B4: Zero-PII Agent Warmup / New-Hire Drill Mode (Tools)
+         ==================================================================== -->
+    <section id="drillview" class="workspace-panel" hidden aria-label="Agent Warmup and Scenario Drill">
+      <div class="workbench-card drill-workbench">
+        <header class="brand-dir-header">
+          <div class="brand-dir-title-wrap">
+            <svg class="brand-dir-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            <h2 class="brand-dir-title">Agent Warmup &amp; Scenario Drill</h2>
+          </div>
+          <span class="brand-dir-subtitle">Zero-PII 60-second sprint or untimed drill with paraphrased customer scenarios, tricky USPS addresses, state rules, brand numbers, and NATO phonetics</span>
+        </header>
+
+        <div class="card-body drill-body">
+          <!-- Mode & Topic Controls -->
+          <div class="drill-setup-card" id="drill-setup-card">
+            <div class="drill-setup-row">
+              <div class="drill-control-block">
+                <span class="drill-control-label">Mode</span>
+                <div class="drill-mode-group" id="drill-mode-group" role="group" aria-label="Drill mode">
+                  <button class="drill-mode-btn active" type="button" data-drill-mode="sprint" aria-pressed="true">60s Sprint</button>
+                  <button class="drill-mode-btn" type="button" data-drill-mode="practice" aria-pressed="false">Untimed Practice</button>
+                </div>
+              </div>
+              <div class="drill-control-block drill-topic-block">
+                <span class="drill-control-label">Focus Topic</span>
+                <div class="drill-topic-chips" id="drill-topic-chips" role="group" aria-label="Drill topic focus">
+                  <button class="drill-topic-chip active" type="button" data-drill-topic="mixed" aria-pressed="true">Mixed Hard Drill</button>
+                  <button class="drill-topic-chip" type="button" data-drill-topic="scenarios" aria-pressed="false">Customer Scenarios</button>
+                  <button class="drill-topic-chip" type="button" data-drill-topic="addresses" aria-pressed="false">US Addresses</button>
+                  <button class="drill-topic-chip" type="button" data-drill-topic="states" aria-pressed="false">States &amp; Time</button>
+                  <button class="drill-topic-chip" type="button" data-drill-topic="brands" aria-pressed="false">Brand Numbers</button>
+                  <button class="drill-topic-chip" type="button" data-drill-topic="phonetics" aria-pressed="false">NATO Phonetics</button>
+                </div>
+              </div>
+            </div>
+            <div class="drill-setup-footer">
+              <div class="drill-best-meta">
+                <span class="drill-best-pill" id="drill-best-badge">Personal Best: 0 pts</span>
+                <span class="drill-meta-note">Keys 1-4 answer fast &middot; Enter advances &middot; Zero customer data</span>
+              </div>
+              <button class="btn btn-primary" id="drill-start-btn" type="button">Start 60s Sprint</button>
+            </div>
+          </div>
+
+          <!-- Active Drill Live HUD -->
+          <div class="drill-hud" id="drill-hud" hidden aria-live="polite">
+            <div class="drill-hud-metrics">
+              <div class="drill-metric">
+                <span class="drill-metric-label">Time</span>
+                <strong class="drill-metric-val" id="drill-timer-val">60s</strong>
+              </div>
+              <div class="drill-metric">
+                <span class="drill-metric-label">Score</span>
+                <strong class="drill-metric-val" id="drill-score-val">0</strong>
+              </div>
+              <div class="drill-metric">
+                <span class="drill-metric-label">Streak</span>
+                <strong class="drill-metric-val" id="drill-streak-val">0x</strong>
+              </div>
+              <div class="drill-metric">
+                <span class="drill-metric-label">Accuracy</span>
+                <strong class="drill-metric-val" id="drill-acc-val">0%</strong>
+              </div>
+            </div>
+            <button class="btn btn-sm btn-ghost" id="drill-end-btn" type="button">Finish Drill</button>
+            <div class="drill-timer-track" id="drill-timer-track" aria-hidden="true">
+              <div class="drill-timer-bar" id="drill-timer-bar" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <!-- Active Question Stage -->
+          <div class="drill-stage" id="drill-stage" hidden>
+            <div class="drill-question-meta">
+              <span class="phone-script-badge" id="drill-q-cat">Customer Scenario</span>
+              <span class="drill-diff-pill" id="drill-q-diff">Hard</span>
+              <span class="drill-q-num" id="drill-q-num">Question 1</span>
+            </div>
+            <p class="drill-question-prompt" id="drill-q-prompt"></p>
+            <div class="drill-options-grid" id="drill-options-grid" role="group" aria-label="Answer choices"></div>
+            <div class="drill-feedback" id="drill-feedback" hidden role="status" aria-live="polite">
+              <div class="drill-feedback-copy">
+                <strong class="drill-feedback-verdict" id="drill-feedback-verdict"></strong>
+                <p class="drill-feedback-why" id="drill-feedback-why"></p>
+              </div>
+              <button class="btn btn-sm btn-primary" id="drill-next-btn" type="button">Next Question</button>
+            </div>
+          </div>
+
+          <!-- End-of-Run Summary -->
+          <div class="drill-summary" id="drill-summary" hidden aria-live="polite">
+            <div class="drill-summary-head">
+              <div>
+                <h3 class="drill-summary-title" id="drill-summary-title">Warmup Complete</h3>
+                <p class="drill-summary-sub" id="drill-summary-sub">Review any missed questions below to lock in policy and phrasing.</p>
+              </div>
+              <button class="btn btn-primary" id="drill-restart-btn" type="button">Run Another Drill</button>
+            </div>
+            <div class="drill-summary-stats" id="drill-summary-stats"></div>
+            <div class="drill-missed-section" id="drill-missed-section" hidden>
+              <h4 class="drill-missed-title">Missed Questions Review</h4>
+              <div class="drill-missed-list" id="drill-missed-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
          VIEW 3C: Grammar & Writing Studio (QuillBot / Grammarly Style)
          ==================================================================== -->
     <section id="grammarview" class="workspace-panel" hidden aria-label="Grammar Checker">
@@ -7668,6 +7872,20 @@
             <span>US Address Guide (USPS Abbreviations: Cir, Dr, Blvd, Ste)</span>
           </div>
           <span style="font-size: 10px; color: var(--text-muted);">Reference</span>
+        </button>
+        <button class="command-item" data-action="open-state-lookup" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>US State, Area Code &amp; Local Time Lookup (Eligibility + TCPA)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Reference</span>
+        </button>
+        <button class="command-item" data-action="open-drill" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Agent Warmup &amp; Scenario Drill (60s Sprint / Hard Practice)</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">Tools</span>
         </button>
 
         <div class="command-group-title">Preferences</div>
