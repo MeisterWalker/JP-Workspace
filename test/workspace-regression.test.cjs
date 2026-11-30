@@ -6908,11 +6908,11 @@ test('Interactive glassy sidebar renders 4 accordion groups, keeps all desk butt
   const css = fs.readFileSync(path.resolve(__dirname, '../auth-admin.css'), 'utf8');
   const sidebarHtml = html.slice(html.indexOf('id="workspace-sidebar"'), html.indexOf('id="sidebar-backdrop"'));
 
-  for (const groupKey of ['workspace', 'reference', 'creator', 'account']) {
+  for (const groupKey of ['workspace', 'tools', 'reference', 'creator', 'account']) {
     assert.match(sidebarHtml, new RegExp(`data-sidebar-group="${groupKey}"`));
     assert.match(sidebarHtml, new RegExp(`data-sidebar-group-toggle="${groupKey}"`));
   }
-  assert.equal((sidebarHtml.match(/class="sidebar-group-items"/g) || []).length, 4);
+  assert.equal((sidebarHtml.match(/class="sidebar-group-items"/g) || []).length, 5);
   for (const deskId of [
     'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-brands-btn',
     'desk-payroll-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-phonetics-btn',
@@ -7775,4 +7775,110 @@ test('EPIC Notes discovery uses one segmented shelf switcher (Quick Launch, Pinn
   reload.context.document.createElement = tag => makeNode('', tag.toUpperCase());
   reload.api.renderNotesSmartStrips();
   assert.equal(reload.api.getActiveNotesShelf(), 'trending');
+});
+
+
+test('Unified Hotkey Directory modal displays, filters, rebinds, prevents conflicts, and dispatches custom global shortcuts', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="statusbar-hotkeys-btn"/);
+  assert.match(html, /id="topbar-hotkeys-btn"/);
+  assert.match(html, /data-action="open-hotkeys"/);
+  assert.match(html, /id="hotkey-directory-modal"/);
+  assert.match(html, /id="hotkey-dir-search"/);
+  assert.match(html, /id="hotkey-dir-tabs"/);
+  assert.match(html, /id="hotkey-dir-list"/);
+
+  const authApiSrc = fs.readFileSync(path.resolve(__dirname, '../api/auth.mjs'), 'utf8');
+  assert.match(authApiSrc, /base\.globalHotkeys\s*=\s*cleanGlobal/, 'api/auth.mjs must sanitize and sync globalHotkeys');
+
+  const mkEl = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    const classes = new Set();
+    return {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      attrs,
+      classes,
+      listeners,
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c); else classes.add(c);
+          } else if (force) classes.add(c); else classes.delete(c);
+        },
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn(payload));
+      },
+      focus() {},
+      querySelectorAll: () => [],
+      ...extra,
+    };
+  };
+
+  const els = {
+    'topbar-scratchpad-btn': mkEl(),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'topbar-reminders-btn': mkEl(),
+    'shift-reminders-popover': mkEl({ hidden: true }),
+    'statusbar-hotkeys-btn': mkEl(),
+    'topbar-hotkeys-btn': mkEl(),
+    'hotkey-directory-modal': mkEl({ hidden: true }),
+    'hotkey-directory-backdrop': mkEl(),
+    'hotkey-dir-close': mkEl(),
+    'hotkey-dir-done': mkEl(),
+    'hotkey-dir-reset-all': mkEl(),
+    'hotkey-dir-search': mkEl(),
+    'hotkey-dir-tabs': mkEl(),
+    'hotkey-dir-status': mkEl({ hidden: true }),
+    'hotkey-dir-list': mkEl(),
+  };
+
+  const { context, stored } = loadApp(els);
+  const hk = context.JPHotkeyDirectory;
+  assert.ok(hk, 'JPHotkeyDirectory should be exposed on globalThis');
+
+  // Open modal via statusbar button and confirm unified items render
+  els['statusbar-hotkeys-btn'].dispatch('click');
+  assert.equal(els['hotkey-directory-modal'].hidden, false);
+  assert.match(els['hotkey-dir-list'].innerHTML, /Shift Scratchpad/);
+  assert.match(els['hotkey-dir-list'].innerHTML, /Shift Clock/);
+  assert.match(els['hotkey-dir-list'].innerHTML, /Chat Script:/);
+  hk.close();
+  assert.equal(els['hotkey-directory-modal'].hidden, true);
+
+  // Rebind Shift Scratchpad from Alt+S to F4 and verify live dispatch
+  assert.equal(hk.getShortcut('toggle-scratchpad'), 'Alt+S');
+  hk.setGlobalHotkey('toggle-scratchpad', 'F4');
+  assert.equal(hk.getShortcut('toggle-scratchpad'), 'F4');
+  assert.match(stored['jp-workspace.global-hotkeys.v1'] || '', /"toggle-scratchpad":"F4"/);
+
+  let prevented = false;
+  const firedF4 = hk.handleKeydown({ key: 'F4', code: 'F4', preventDefault: () => { prevented = true; } });
+  assert.equal(firedF4, true);
+  assert.equal(prevented, true);
+  assert.equal(els['shift-scratchpad-drawer'].hidden, false, 'Custom F4 shortcut must open Shift Scratchpad');
+
+  // Conflict guard: assigning F4 to Shift Clock clears it from Shift Scratchpad (restoring Alt+S)
+  hk.setGlobalHotkey('toggle-reminders', 'F4');
+  assert.equal(hk.getShortcut('toggle-reminders'), 'F4');
+  assert.equal(hk.getShortcut('toggle-scratchpad'), 'Alt+S');
+
+  // Reset all defaults restores Alt+B and Alt+S
+  hk.resetAllHotkeys();
+  assert.equal(hk.getShortcut('toggle-reminders'), 'Alt+B');
+  assert.equal(hk.getShortcut('toggle-scratchpad'), 'Alt+S');
 });

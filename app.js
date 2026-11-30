@@ -17322,6 +17322,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       if (cloudPrefs.chatScriptHotkeys && typeof cloudPrefs.chatScriptHotkeys === 'object' && typeof saveChatScriptHotkeys === 'function') {
         saveChatScriptHotkeys(cloudPrefs.chatScriptHotkeys, { syncCloud: false });
       }
+      if (cloudPrefs.globalHotkeys && typeof cloudPrefs.globalHotkeys === 'object') {
+        globalThis.JPHotkeyDirectory?.hydrateFromCloud?.(cloudPrefs.globalHotkeys);
+      }
       if (typeof cloudPrefs.chatDockCompact === 'boolean' && typeof setChatDockCompact === 'function') {
         setChatDockCompact(cloudPrefs.chatDockCompact, { persist: true, syncCloud: false });
       }
@@ -17583,6 +17586,7 @@ function executeCommand(action) {
     case 'open-testimonials': routeTo(currentDesk, 'testimonials'); break;
     case 'switch-phone': routeTo('phone', 'notes'); break;
     case 'switch-chat': routeTo('chat', 'payoff'); break;
+    case 'open-hotkeys': globalThis.JPHotkeyDirectory?.open?.(); break;
     case 'open-notes': routeTo('phone', 'notes'); break;
     case 'open-faqs': routeTo('phone', 'faqs'); break;
     case 'open-scripts': routeTo('phone', 'scripts'); break;
@@ -17644,6 +17648,18 @@ window.addEventListener('keydown', e => {
     return;
   }
 
+  // Ctrl+/ or Cmd+/ opens the unified Hotkey Directory Modal
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '/' || e.code === 'Slash')) {
+    e.preventDefault();
+    globalThis.JPHotkeyDirectory?.toggle?.();
+    return;
+  }
+
+  // Let Hotkey Directory capture recording keys or dispatch customizable global hotkeys
+  if (globalThis.JPHotkeyDirectory?.handleKeydown?.(e)) {
+    return;
+  }
+
   // Ctrl+K / Cmd+K opens Command Palette
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
@@ -17652,8 +17668,8 @@ window.addEventListener('keydown', e => {
     return;
   }
   const inChatScripts = currentSection === 'payoff' || currentSection === 'quote';
-  // Alt+Q toggles Chat Desk Quick-Fill
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && inChatScripts && String(e.key || '').toLowerCase() === 'q') {
+  // Default Alt+Q fallback (if global directory didn't already intercept custom Quick-Fill key)
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && inChatScripts && String(e.key || '').toLowerCase() === 'q' && !globalThis.JPHotkeyDirectory?.hasCustomKey?.('chat-quickfill')) {
     e.preventDefault();
     if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) closeChatQuickFillModal();
     else openChatQuickFillModal();
@@ -21278,11 +21294,6 @@ if (typeof module !== 'undefined' && module.exports) {
       setRemindersPopoverOpen(false);
     });
     document.addEventListener('keydown', e => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 's') {
-        e.preventDefault();
-        setDrawerOpen(!drawerOpen);
-        return;
-      }
       if (e.key === 'Escape') {
         if (remindersPopoverOpen) setRemindersPopoverOpen(false);
         if (drawerOpen) setDrawerOpen(false);
@@ -21308,6 +21319,9 @@ if (typeof module !== 'undefined' && module.exports) {
     open: () => setDrawerOpen(true),
     close: () => setDrawerOpen(false),
     toggle: () => setDrawerOpen(!drawerOpen),
+    openReminders: () => setRemindersPopoverOpen(true),
+    closeReminders: () => setRemindersPopoverOpen(false),
+    toggleReminders: () => setRemindersPopoverOpen(!remindersPopoverOpen),
     recordToolAction: toolKey => {
       const bucket = mapToolToBucket(toolKey);
       if (bucket) adjustCount(bucket, 1, { auto: true });
@@ -21345,5 +21359,489 @@ if (typeof module !== 'undefined' && module.exports) {
     getShiftCountdown: now => getShiftCountdown(reminderSchedule, now),
     playReminderChime,
     checkDueShiftReminders,
+  };
+})();
+
+
+// --- UNIFIED HOTKEY DIRECTORY & CUSTOMIZABLE SHORTCUT MANAGER (Ctrl+/) ---
+(() => {
+  const GLOBAL_HOTKEYS_STORAGE_KEY = 'jp-workspace.global-hotkeys.v1';
+  const VALID_HOTKEY_RE = /^(?:(?:Ctrl\+Alt|Ctrl\+Shift|Alt\+Shift|Alt)\+[A-Z0-9]|F(?:2|4|6|7|8|9|10))$/;
+
+  const GLOBAL_ACTIONS = [
+    { id: 'open-command-palette', cat: 'global', title: 'Command Palette', desc: 'Search all tools, FAQs, brands, and templates', defaultKey: 'Ctrl+K', fixed: true },
+    { id: 'open-hotkeys', cat: 'global', title: 'Hotkey Directory', desc: 'View and customize all workspace shortcuts', defaultKey: 'Ctrl+/', fixed: true },
+    { id: 'copy-active-output', cat: 'global', title: 'Copy Output / Run Grammar', desc: 'Copy active notation/script or polish Grammar draft', defaultKey: 'Ctrl+Enter', fixed: true },
+    { id: 'toggle-scratchpad', cat: 'global', title: 'Shift Scratchpad & Tally', desc: 'Open or close the session-only Shift Pad drawer', defaultKey: 'Alt+S', fixed: false },
+    { id: 'toggle-reminders', cat: 'global', title: 'Shift Clock & Break Reminders', desc: 'Open or close your shift countdown and breaks widget', defaultKey: 'Alt+B', fixed: false },
+    { id: 'switch-desk', cat: 'global', title: 'Switch Desk (Phone / Chat)', desc: 'Toggle quickly between Phone Desk and Chat Desk', defaultKey: 'Alt+D', fixed: false },
+    { id: 'toggle-theme', cat: 'global', title: 'Toggle Dark / Light Mode', desc: 'Switch between Night Mode and Day Mode', defaultKey: 'Alt+T', fixed: false },
+    { id: 'chat-quickfill', cat: 'chat', title: 'Chat Desk Quick-Fill', desc: 'Fill customer details once across all Chat Desk scripts', defaultKey: 'Alt+Q', fixed: false },
+    { id: 'jump-phone-notes', cat: 'navigation', title: 'Phone Desk: EPIC Notes', desc: 'Jump straight to EPIC Note templates', defaultKey: 'Alt+Shift+N', fixed: false },
+    { id: 'jump-phone-scripts', cat: 'navigation', title: 'Phone Desk: Call Scripts', desc: 'Jump straight to Quick-Read Call Scripts', defaultKey: 'Alt+Shift+S', fixed: false },
+    { id: 'jump-five9-worksheet', cat: 'navigation', title: 'Phone Desk: Five9 Worksheet', desc: 'Jump straight to the Five9 Call Worksheet', defaultKey: 'Alt+Shift+W', fixed: false },
+    { id: 'jump-chat-formatter', cat: 'navigation', title: 'Chat Desk: Five9 Formatter', desc: 'Jump straight to the Five9 Chat Formatter', defaultKey: 'Alt+Shift+F', fixed: false },
+    { id: 'jump-grammar', cat: 'navigation', title: 'Grammar & Writing Studio', desc: 'Jump straight to the AI Grammar & Tone workbench', defaultKey: 'Alt+Shift+G', fixed: false },
+    { id: 'jump-bank-lookup', cat: 'navigation', title: 'Bank Routing Lookup', desc: 'Jump straight to ABA / FedACH Bank Lookup', defaultKey: 'Alt+Shift+B', fixed: false },
+  ];
+
+  const EDITABLE_ACTION_IDS = new Set(GLOBAL_ACTIONS.filter(a => !a.fixed).map(a => a.id));
+
+  function normalizeGlobalHotkeys(rawMap) {
+    const clean = {};
+    const used = new Set();
+    if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+      for (const [rawId, rawCombo] of Object.entries(rawMap)) {
+        const id = String(rawId || '').trim();
+        const combo = typeof rawCombo === 'string' ? rawCombo.trim() : '';
+        if (!EDITABLE_ACTION_IDS.has(id) || !VALID_HOTKEY_RE.test(combo)) continue;
+        if (used.has(combo)) continue;
+        used.add(combo);
+        clean[id] = combo;
+      }
+    }
+    return clean;
+  }
+
+  function readStoredGlobalHotkeys() {
+    try {
+      const raw = globalThis.localStorage?.getItem?.(GLOBAL_HOTKEYS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  let customGlobalHotkeys = normalizeGlobalHotkeys(readStoredGlobalHotkeys());
+  let activeCategory = 'all';
+  let searchQuery = '';
+  let recordingTarget = null; // { kind: 'global' | 'chat-script', id: string, title: string }
+
+  const modalEl = $('hotkey-directory-modal');
+  const backdropEl = $('hotkey-directory-backdrop');
+  const closeBtn = $('hotkey-dir-close');
+  const doneBtn = $('hotkey-dir-done');
+  const resetAllBtn = $('hotkey-dir-reset-all');
+  const searchInput = $('hotkey-dir-search');
+  const tabsWrap = $('hotkey-dir-tabs');
+  const statusEl = $('hotkey-dir-status');
+  const listEl = $('hotkey-dir-list');
+  const statusbarBtn = $('statusbar-hotkeys-btn');
+  const accountBtn = $('topbar-hotkeys-btn');
+
+  function getGlobalShortcut(actionId) {
+    const action = GLOBAL_ACTIONS.find(a => a.id === actionId);
+    if (!action) return '';
+    if (action.fixed) return action.defaultKey;
+    return customGlobalHotkeys[actionId] || action.defaultKey;
+  }
+
+  function syncHotkeyHints() {
+    const padKey = getGlobalShortcut('toggle-scratchpad') || 'Alt+S';
+    const remKey = getGlobalShortcut('toggle-reminders') || 'Alt+B';
+    const padBtn = $('topbar-scratchpad-btn');
+    if (padBtn) {
+      padBtn.setAttribute?.('title', `Open Session-Only Shift Scratchpad & Personal Tally (${padKey})`);
+    }
+    const padSub = document?.querySelector?.('#shift-scratchpad-drawer .shift-pad-sub kbd');
+    if (padSub) padSub.textContent = padKey;
+    const remBtn = $('topbar-reminders-btn');
+    if (remBtn && !remBtn.getAttribute?.('title')?.includes(remKey)) {
+      const curTitle = remBtn.getAttribute?.('title') || 'Personal Shift & Break Reminders';
+      remBtn.setAttribute?.('title', `${curTitle.replace(/\s*\[[^\]]+\]$/, '')} [${remKey}]`);
+    }
+  }
+
+  function saveGlobalHotkeys(nextMap, { syncCloud = true } = {}) {
+    customGlobalHotkeys = normalizeGlobalHotkeys(nextMap);
+    try {
+      globalThis.localStorage?.setItem?.(GLOBAL_HOTKEYS_STORAGE_KEY, JSON.stringify(customGlobalHotkeys));
+    } catch { }
+    syncHotkeyHints();
+    renderHotkeyDirectory();
+    if (syncCloud) {
+      globalThis.JPAuth?.saveWorkspacePrefs?.({ globalHotkeys: { ...customGlobalHotkeys } });
+    }
+    return { ...customGlobalHotkeys };
+  }
+
+  function setStatus(message = '', { isError = false } = {}) {
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.hidden = !message;
+    statusEl.classList?.toggle?.('is-error', Boolean(isError));
+  }
+
+  function buildUnifiedItems() {
+    const items = GLOBAL_ACTIONS.map(a => ({
+      kind: 'global',
+      id: a.id,
+      cat: a.cat,
+      title: a.title,
+      desc: a.desc,
+      key: getGlobalShortcut(a.id),
+      defaultKey: a.defaultKey,
+      isCustom: !a.fixed && Boolean(customGlobalHotkeys[a.id]) && customGlobalHotkeys[a.id] !== a.defaultKey,
+      fixed: Boolean(a.fixed),
+    }));
+
+    if (typeof getOrderedChatScripts === 'function' && typeof getChatScriptHotkeyLabel === 'function') {
+      const ordered = getOrderedChatScripts();
+      ordered.forEach((script, idx) => {
+        const defaultSlotKey = idx < 10 ? `Alt+${idx === 9 ? 0 : idx + 1}` : '';
+        const activeKey = getChatScriptHotkeyLabel(script.id) || defaultSlotKey || 'Unassigned';
+        const isCustom = Boolean(chatScriptHotkeys && chatScriptHotkeys[script.id]);
+        items.push({
+          kind: 'chat-script',
+          id: script.id,
+          cat: 'chat',
+          title: `Chat Script: ${script.shortLabel || script.label || script.id}`,
+          desc: `Open ${script.label || script.shortLabel} on Chat Desk`,
+          key: activeKey,
+          defaultKey: defaultSlotKey || 'Unassigned',
+          isCustom,
+          fixed: false,
+        });
+      });
+    }
+    return items;
+  }
+
+  function renderHotkeyDirectory() {
+    if (!listEl) return;
+    const allItems = buildUnifiedItems();
+    const q = String(searchQuery || '').trim().toLowerCase();
+    const filtered = allItems.filter(item => {
+      if (activeCategory !== 'all' && item.cat !== activeCategory) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.desc.toLowerCase().includes(q) ||
+        item.key.toLowerCase().includes(q)
+      );
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="hotkey-dir-empty">No matching shortcuts found. Try another keyword or switch tabs.</div>';
+      return;
+    }
+
+    const GROUP_LABELS = {
+      global: 'Global & Workspace',
+      chat: 'Chat Desk & Scripts',
+      navigation: 'Phone Desk & Quick Jump',
+    };
+    const groupOrder = ['global', 'chat', 'navigation'];
+    const htmlParts = [];
+
+    for (const catKey of groupOrder) {
+      const groupItems = filtered.filter(it => it.cat === catKey);
+      if (!groupItems.length) continue;
+      htmlParts.push(`<div class="hotkey-dir-group-hdr">${escapeHtml(GROUP_LABELS[catKey])}</div>`);
+      for (const item of groupItems) {
+        const isRec = Boolean(recordingTarget && recordingTarget.kind === item.kind && recordingTarget.id === item.id);
+        const keyControl = item.fixed
+          ? `<span class="hotkey-dir-fixed-pill" title="Reserved built-in shortcut">${escapeHtml(item.key)}</span>`
+          : `<button class="hotkey-dir-key-btn${item.isCustom ? ' is-custom' : ''}${isRec ? ' is-recording' : ''}" type="button" data-hk-kind="${item.kind}" data-hk-id="${escapeHtml(item.id)}" aria-pressed="${isRec ? 'true' : 'false'}" title="Click to record a new shortcut for ${escapeHtml(item.title)}">${isRec ? 'Press keys...' : escapeHtml(item.key)}</button>` +
+            (item.isCustom
+              ? `<button class="btn btn-sm btn-ghost hotkey-dir-reset-btn" type="button" data-hk-reset-kind="${item.kind}" data-hk-reset-id="${escapeHtml(item.id)}" title="Restore default (${escapeHtml(item.defaultKey)})">Reset</button>`
+              : '');
+        htmlParts.push(`
+          <div class="hotkey-dir-row${isRec ? ' is-recording' : ''}" role="listitem">
+            <div class="hotkey-dir-row-info">
+              <span class="hotkey-dir-row-title">${escapeHtml(item.title)}</span>
+              <span class="hotkey-dir-row-desc">${escapeHtml(item.desc)}</span>
+            </div>
+            <div class="hotkey-dir-row-controls">${keyControl}</div>
+          </div>`);
+      }
+    }
+
+    listEl.innerHTML = htmlParts.join('');
+  }
+
+  function setGlobalHotkey(actionId, rawCombo) {
+    const combo = String(rawCombo || '').trim();
+    if (!EDITABLE_ACTION_IDS.has(actionId) || !VALID_HOTKEY_RE.test(combo)) return '';
+    const next = { ...customGlobalHotkeys };
+    let clearedNote = '';
+    for (const [id, existing] of Object.entries(next)) {
+      if (existing === combo && id !== actionId) {
+        delete next[id];
+        const prevAct = GLOBAL_ACTIONS.find(a => a.id === id);
+        if (prevAct) clearedNote = ` (reassigned from ${prevAct.title})`;
+      }
+    }
+    // Also clear any colliding custom Chat Desk script hotkey
+    if (chatScriptHotkeys && typeof clearChatScriptCustomHotkey === 'function') {
+      for (const [sid, sCombo] of Object.entries(chatScriptHotkeys)) {
+        if (sCombo === combo) {
+          clearChatScriptCustomHotkey(sid);
+          clearedNote = ` (reassigned from Chat script)`;
+        }
+      }
+    }
+    const action = GLOBAL_ACTIONS.find(a => a.id === actionId);
+    if (action && combo === action.defaultKey) {
+      delete next[actionId];
+    } else {
+      next[actionId] = combo;
+    }
+    saveGlobalHotkeys(next);
+    return `${combo}${clearedNote}`;
+  }
+
+  function resetGlobalHotkey(actionId) {
+    if (!Object.prototype.hasOwnProperty.call(customGlobalHotkeys, actionId)) return false;
+    const next = { ...customGlobalHotkeys };
+    delete next[actionId];
+    saveGlobalHotkeys(next);
+    return true;
+  }
+
+  function resetAllHotkeys() {
+    recordingTarget = null;
+    saveGlobalHotkeys({});
+    if (typeof saveChatScriptHotkeys === 'function') {
+      saveChatScriptHotkeys({});
+    }
+    setStatus('All global and Chat Desk shortcuts restored to defaults.');
+    renderHotkeyDirectory();
+  }
+
+  function openModal() {
+    if (!modalEl) return;
+    recordingTarget = null;
+    setStatus('');
+    modalEl.hidden = false;
+    renderHotkeyDirectory();
+    searchInput?.focus?.();
+  }
+
+  function closeModal() {
+    if (!modalEl) return;
+    recordingTarget = null;
+    setStatus('');
+    modalEl.hidden = true;
+  }
+
+  function runGlobalAction(actionId) {
+    switch (actionId) {
+      case 'toggle-scratchpad':
+        globalThis.JPShiftScratchpad?.toggle?.();
+        return true;
+      case 'toggle-reminders':
+        globalThis.JPShiftScratchpad?.toggleReminders?.();
+        return true;
+      case 'switch-desk':
+        routeTo(currentDesk === 'phone' ? 'chat' : 'phone', currentDesk === 'phone' ? 'payoff' : 'notes');
+        return true;
+      case 'toggle-theme':
+        $('theme-toggle')?.click?.();
+        return true;
+      case 'chat-quickfill':
+        if (currentSection === 'payoff' || currentSection === 'quote') {
+          if ($('chat-quickfill-modal') && !$('chat-quickfill-modal').hidden) closeChatQuickFillModal();
+          else openChatQuickFillModal();
+          return true;
+        }
+        return false;
+      case 'jump-phone-notes':
+        routeTo('phone', 'notes');
+        return true;
+      case 'jump-phone-scripts':
+        routeTo('phone', 'scripts');
+        return true;
+      case 'jump-five9-worksheet':
+        routeTo('phone', 'worksheet');
+        return true;
+      case 'jump-chat-formatter':
+        routeTo('chat', 'formatter');
+        return true;
+      case 'jump-grammar':
+        routeTo(currentDesk, 'grammar');
+        return true;
+      case 'jump-bank-lookup':
+        routeTo(currentDesk, 'bank');
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function formatEditableCombo(e) {
+    if (!e || e.metaKey) return '';
+    const rawKey = String(e.key || '');
+    if (['Alt', 'AltGraph', 'Control', 'Shift', 'Meta', 'OS', 'Dead', 'Unidentified'].includes(rawKey)) return '';
+    let keyToken = '';
+    const code = String(e.code || '');
+    const codeAlpha = /^Key([A-Z])$/.exec(code);
+    const codeDigit = /^Digit([0-9])$/.exec(code);
+    const codeFn = /^F(2|4|6|7|8|9|10)$/.exec(code);
+    if (codeAlpha) keyToken = codeAlpha[1];
+    else if (codeDigit) keyToken = codeDigit[1];
+    else if (codeFn) keyToken = `F${codeFn[1]}`;
+    else if (/^[a-zA-Z0-9]$/.test(rawKey)) keyToken = rawKey.toUpperCase();
+    else if (/^F(?:2|4|6|7|8|9|10)$/i.test(rawKey)) keyToken = rawKey.toUpperCase();
+    if (!keyToken) return '';
+
+    const ctrl = Boolean(e.ctrlKey);
+    const alt = Boolean(e.altKey);
+    const shift = Boolean(e.shiftKey);
+    let combo = '';
+    if (/^F(?:2|4|6|7|8|9|10)$/.test(keyToken)) {
+      if (ctrl || alt || shift) return '';
+      combo = keyToken;
+    } else {
+      let prefix = '';
+      if (ctrl && alt && !shift) prefix = 'Ctrl+Alt';
+      else if (ctrl && shift && !alt) prefix = 'Ctrl+Shift';
+      else if (alt && shift && !ctrl) prefix = 'Alt+Shift';
+      else if (alt && !ctrl && !shift) prefix = 'Alt';
+      else return '';
+      combo = `${prefix}+${keyToken}`;
+    }
+    return VALID_HOTKEY_RE.test(combo) ? combo : '';
+  }
+
+  function handleKeydown(e) {
+    const isModalOpen = Boolean(modalEl && !modalEl.hidden);
+    if (isModalOpen && recordingTarget) {
+      const rawKey = String(e.key || '');
+      if (['Alt', 'AltGraph', 'Control', 'Shift', 'Meta', 'OS'].includes(rawKey)) return true;
+      e.preventDefault();
+      e.stopPropagation?.();
+      if (rawKey === 'Escape') {
+        recordingTarget = null;
+        setStatus('Shortcut recording canceled.');
+        renderHotkeyDirectory();
+        return true;
+      }
+      if ((rawKey === 'Backspace' || rawKey === 'Delete') && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        const target = recordingTarget;
+        recordingTarget = null;
+        if (target.kind === 'global') resetGlobalHotkey(target.id);
+        else if (typeof clearChatScriptCustomHotkey === 'function') clearChatScriptCustomHotkey(target.id);
+        setStatus(`Restored default shortcut for ${target.title}.`);
+        renderHotkeyDirectory();
+        return true;
+      }
+      const combo = formatEditableCombo(e);
+      if (!combo) {
+        setStatus('Use Alt+Key, Alt+Shift+Key, Ctrl+Shift+Key, Ctrl+Alt+Key, or F2/F4/F6-F10.', { isError: true });
+        return true;
+      }
+      const target = recordingTarget;
+      recordingTarget = null;
+      if (target.kind === 'global') {
+        const result = setGlobalHotkey(target.id, combo);
+        setStatus(result ? `Assigned ${result} to ${target.title}.` : 'That shortcut is not allowed.', { isError: !result });
+      } else if (typeof setChatScriptCustomHotkey === 'function') {
+        // Clear any colliding custom global key before assigning to Chat Desk script
+        for (const [gid, gCombo] of Object.entries(customGlobalHotkeys)) {
+          if (gCombo === combo) resetGlobalHotkey(gid);
+        }
+        const assigned = setChatScriptCustomHotkey(target.id, combo);
+        setStatus(assigned ? `Assigned ${assigned} to ${target.title}.` : 'That shortcut is reserved on Chat Desk (try another combo).', { isError: !assigned });
+        renderHotkeyDirectory();
+      }
+      return true;
+    }
+
+    if (isModalOpen && e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+      return true;
+    }
+
+    if (isModalOpen) return false;
+
+    const pressed = formatEditableCombo(e);
+    if (!pressed) return false;
+
+    // Match against all editable global & quick-jump actions (custom overrides default)
+    for (const action of GLOBAL_ACTIONS) {
+      if (action.fixed) continue;
+      if (getGlobalShortcut(action.id) === pressed) {
+        if (runGlobalAction(action.id)) {
+          e.preventDefault();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  statusbarBtn?.addEventListener('click', () => openModal());
+  accountBtn?.addEventListener('click', () => {
+    const pop = $('topbar-account-popover');
+    if (pop) pop.hidden = true;
+    $('topbar-account-btn')?.setAttribute?.('aria-expanded', 'false');
+    openModal();
+  });
+  closeBtn?.addEventListener('click', () => closeModal());
+  doneBtn?.addEventListener('click', () => closeModal());
+  backdropEl?.addEventListener('click', () => closeModal());
+  resetAllBtn?.addEventListener('click', () => resetAllHotkeys());
+
+  searchInput?.addEventListener('input', () => {
+    searchQuery = String(searchInput.value || '');
+    renderHotkeyDirectory();
+  });
+
+  tabsWrap?.addEventListener('click', e => {
+    const tab = e.target?.closest?.('[data-hk-cat]');
+    if (!tab) return;
+    activeCategory = tab.dataset?.hkCat || tab.getAttribute?.('data-hk-cat') || 'all';
+    tabsWrap.querySelectorAll?.('[data-hk-cat]')?.forEach(t => {
+      const on = (t.dataset?.hkCat || t.getAttribute?.('data-hk-cat')) === activeCategory;
+      t.classList?.toggle?.('active', on);
+      t.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    });
+    renderHotkeyDirectory();
+  });
+
+  listEl?.addEventListener('click', e => {
+    const resetBtn = e.target?.closest?.('[data-hk-reset-id]');
+    if (resetBtn) {
+      const kind = resetBtn.dataset?.hkResetKind || resetBtn.getAttribute?.('data-hk-reset-kind');
+      const id = resetBtn.dataset?.hkResetId || resetBtn.getAttribute?.('data-hk-reset-id');
+      recordingTarget = null;
+      if (kind === 'global') resetGlobalHotkey(id);
+      else if (typeof clearChatScriptCustomHotkey === 'function') clearChatScriptCustomHotkey(id);
+      setStatus('Shortcut restored to default.');
+      renderHotkeyDirectory();
+      return;
+    }
+
+    const keyBtn = e.target?.closest?.('[data-hk-id]');
+    if (!keyBtn) return;
+    const kind = keyBtn.dataset?.hkKind || keyBtn.getAttribute?.('data-hk-kind');
+    const id = keyBtn.dataset?.hkId || keyBtn.getAttribute?.('data-hk-id');
+    if (recordingTarget && recordingTarget.kind === kind && recordingTarget.id === id) {
+      recordingTarget = null;
+      setStatus('');
+    } else {
+      const item = buildUnifiedItems().find(it => it.kind === kind && it.id === id);
+      recordingTarget = { kind, id, title: item?.title || id };
+      setStatus(`Recording shortcut for ${recordingTarget.title}... Press new combo, Backspace to reset, or Esc to cancel.`);
+    }
+    renderHotkeyDirectory();
+  });
+
+  syncHotkeyHints();
+
+  globalThis.JPHotkeyDirectory = {
+    open: openModal,
+    close: closeModal,
+    toggle: () => (modalEl && !modalEl.hidden ? closeModal() : openModal()),
+    getShortcut: getGlobalShortcut,
+    hasCustomKey: actionId => Boolean(customGlobalHotkeys[actionId]),
+    setGlobalHotkey,
+    resetGlobalHotkey,
+    resetAllHotkeys,
+    getAllBindings: buildUnifiedItems,
+    hydrateFromCloud: map => saveGlobalHotkeys(map, { syncCloud: false }),
+    handleKeydown,
   };
 })();

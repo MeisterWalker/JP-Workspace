@@ -92,6 +92,21 @@ function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
     }
     base.chatScriptHotkeys = cleanHotkeys;
   }
+  if (raw.globalHotkeys && typeof raw.globalHotkeys === 'object' && !Array.isArray(raw.globalHotkeys)) {
+    const VALID_GLOBAL_HOTKEY_RE = /^(?:(?:Ctrl\+Alt|Ctrl\+Shift|Alt\+Shift|Alt)\+[A-Z0-9]|F(?:2|4|6|7|8|9|10))$/;
+    const cleanGlobal = {};
+    const usedCombos = new Set();
+    for (const [rawId, rawCombo] of Object.entries(raw.globalHotkeys).slice(0, 24)) {
+      const actionId = String(rawId || '').trim();
+      const combo = typeof rawCombo === 'string' ? rawCombo.trim() : '';
+      if (!/^[a-z0-9-]{2,36}$/.test(actionId)) continue;
+      if (!VALID_GLOBAL_HOTKEY_RE.test(combo)) continue;
+      if (usedCombos.has(combo)) continue;
+      usedCombos.add(combo);
+      cleanGlobal[actionId] = combo;
+    }
+    base.globalHotkeys = cleanGlobal;
+  }
   if (typeof raw.chatDockCompact === 'boolean') {
     base.chatDockCompact = raw.chatDockCompact;
   }

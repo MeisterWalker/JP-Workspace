@@ -122,7 +122,7 @@
       <nav class="desk-switcher sidebar-nav" aria-label="Primary Workspace Desks">
         <div class="sidebar-group" data-sidebar-group="workspace">
           <button class="sidebar-group-label sidebar-group-toggle" type="button" aria-expanded="true" data-sidebar-group-toggle="workspace">
-            <span class="sidebar-group-title">Workspace</span>
+            <span class="sidebar-group-title">Desks</span>
             <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="sidebar-group-items">
@@ -145,6 +145,30 @@
           </div>
         </div>
 
+        <div class="sidebar-group" data-sidebar-group="tools">
+          <button class="sidebar-group-label sidebar-group-toggle" type="button" aria-expanded="true" data-sidebar-group-toggle="tools">
+            <span class="sidebar-group-title">Tools</span>
+            <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="sidebar-group-items">
+            <div class="sidebar-group-items-inner">
+              <button id="desk-grammar-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Grammar Checker" title="AI Grammar &amp; Customer-Service Tone Checker">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>Grammar Checker</span>
+              </button>
+              <button id="desk-payroll-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Payroll Deposit Finder" title="DecisionLogic Payroll Deposit Finder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Payroll Deposit Finder</span>
+                <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </button>
+              <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Routing Lookup">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
+                <span>Bank Lookup</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="sidebar-group" data-sidebar-group="reference">
           <button class="sidebar-group-label sidebar-group-toggle" type="button" aria-expanded="true" data-sidebar-group-toggle="reference">
             <span class="sidebar-group-title">Reference</span>
@@ -157,26 +181,13 @@
                 <span>Brand Directory</span>
                 <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </button>
-              <button id="desk-payroll-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Payroll Deposit Finder" title="DecisionLogic Payroll Deposit Finder">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <span>Payroll Deposit Finder</span>
-                <svg class="desk-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              </button>
-              <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Lookup" title="Bank Lookup (mock data)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
-                <span>Bank Lookup</span>
-              </button>
               <button id="desk-bank-dir-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Bank Directory" title="Bank Customer Service Directory">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                 <span>Bank Directory</span>
               </button>
-              <button id="desk-phonetics-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Military Phonetics" title="NATO Military Phonetic Alphabet & Live Spell-Out">
+              <button id="desk-phonetics-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Military Phonetics" title="NATO Military Phonetic Alphabet &amp; Live Spell-Out">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                 <span>Military Phonetics</span>
-              </button>
-              <button id="desk-grammar-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Grammar Checker" title="AI Grammar & Customer-Service Tone Checker">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                <span>Grammar Checker</span>
               </button>
             </div>
           </div>
@@ -184,7 +195,7 @@
 
         <div class="sidebar-group sidebar-group-separated" id="sidebar-creator-group" data-sidebar-group="creator">
           <button class="sidebar-group-label sidebar-group-toggle" type="button" aria-expanded="true" data-sidebar-group-toggle="creator">
-            <span class="sidebar-group-title">Creator &amp; Reviews</span>
+            <span class="sidebar-group-title">About &amp; Reviews</span>
             <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="sidebar-group-items">
@@ -486,6 +497,7 @@
               <button id="topbar-choose-desk-btn" class="btn btn-sm btn-ghost" type="button">Switch Desk (Chat / Phone)</button>
               <button id="topbar-phone-tour-btn" class="btn btn-sm btn-ghost" type="button">Phone Desk Guided Tour</button>
               <button id="topbar-customize-avatar-btn" class="btn btn-sm btn-ghost" type="button">Customize Avatar</button>
+              <button id="topbar-hotkeys-btn" class="btn btn-sm btn-ghost" type="button">Keyboard Shortcuts (Ctrl+/)</button>
               <button id="topbar-account-admin-btn" class="btn btn-sm btn-ghost" type="button" hidden>Open Admin Dashboard</button>
               <button id="topbar-logout-btn" class="btn btn-sm btn-ghost" type="button">Sign Out</button>
             </div>
@@ -7267,6 +7279,13 @@
             <span>View Workspace Live Activity</span>
           </div>
         </button>
+        <button class="command-item" data-action="open-hotkeys" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="6" y1="9" x2="6" y2="9.01"/><line x1="10" y1="9" x2="10" y2="9.01"/><line x1="14" y1="9" x2="14" y2="9.01"/><line x1="18" y1="9" x2="18" y2="9.01"/><line x1="8" y1="15" x2="16" y2="15"/></svg>
+            <span>Keyboard Shortcuts &amp; Hotkey Directory</span>
+          </div>
+          <kbd class="kbd">Ctrl /</kbd>
+        </button>
       </div>
       <div class="command-footer">
         <span>Press <kbd class="kbd">&uarr;</kbd> <kbd class="kbd">&darr;</kbd> to navigate, <kbd class="kbd">Enter</kbd> to select</span>
@@ -7288,6 +7307,11 @@
       </span>
     </div>
     <div class="statusbar-right">
+      <button class="statusbar-hotkey-btn" id="statusbar-hotkeys-btn" type="button" title="Open Keyboard Shortcuts &amp; Hotkey Directory (Ctrl+/)">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="6" y1="9" x2="6" y2="9.01"/><line x1="10" y1="9" x2="10" y2="9.01"/><line x1="14" y1="9" x2="14" y2="9.01"/><line x1="18" y1="9" x2="18" y2="9.01"/><line x1="8" y1="15" x2="16" y2="15"/></svg>
+        <kbd class="kbd">Ctrl /</kbd>
+        <span>Hotkeys</span>
+      </button>
       <span class="statusbar-item">
         <kbd class="kbd">Ctrl K</kbd> Command Bar
       </span>
@@ -7889,6 +7913,42 @@
       <div class="creator-modal-actions" style="justify-content: space-between; margin-top: 12px;">
         <button id="chat-script-order-reset" class="btn btn-sm btn-ghost" type="button">Reset Defaults</button>
         <button id="chat-script-order-done" class="btn btn-sm btn-primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Keyboard Shortcuts & Hotkey Directory Modal (Ctrl+/) -->
+  <div id="hotkey-directory-modal" class="creator-modal-overlay" hidden>
+    <div id="hotkey-directory-backdrop" class="update-popup-backdrop"></div>
+    <div class="creator-modal-dialog hotkey-dir-dialog" role="dialog" aria-modal="true" aria-labelledby="hotkey-dir-title">
+      <div class="creator-modal-head">
+        <div>
+          <p class="creator-kicker" style="margin-bottom: 2px;">Workspace Shortcuts</p>
+          <h2 id="hotkey-dir-title">Hotkey Directory</h2>
+        </div>
+        <button id="hotkey-dir-close" class="creator-modal-close" type="button" aria-label="Close Hotkey Directory">&times;</button>
+      </div>
+      <p class="field-hint-text hotkey-dir-sub">Click any editable shortcut pill and press your preferred key combo (<kbd class="kbd">Alt+Key</kbd>, <kbd class="kbd">Alt+Shift+Key</kbd>, <kbd class="kbd">Ctrl+Shift+Key</kbd>, or <kbd class="kbd">F2</kbd>&ndash;<kbd class="kbd">F10</kbd>). Press <kbd class="kbd">Backspace</kbd> to restore default or <kbd class="kbd">Esc</kbd> to cancel.</p>
+
+      <div class="hotkey-dir-toolbar">
+        <div class="hotkey-dir-search-wrap">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="hotkey-dir-search" class="hotkey-dir-search" type="text" placeholder="Search shortcuts or keys (e.g. Shift Pad, Alt+S, Payoff)..." autocomplete="off" spellcheck="false" aria-label="Filter keyboard shortcuts">
+        </div>
+        <div id="hotkey-dir-tabs" class="hotkey-dir-tabs" role="tablist" aria-label="Shortcut categories">
+          <button class="hotkey-dir-tab active" type="button" role="tab" aria-selected="true" data-hk-cat="all">All</button>
+          <button class="hotkey-dir-tab" type="button" role="tab" aria-selected="false" data-hk-cat="global">Global</button>
+          <button class="hotkey-dir-tab" type="button" role="tab" aria-selected="false" data-hk-cat="chat">Chat Desk</button>
+          <button class="hotkey-dir-tab" type="button" role="tab" aria-selected="false" data-hk-cat="navigation">Quick Jump</button>
+        </div>
+      </div>
+
+      <div id="hotkey-dir-status" class="chat-hotkey-status" role="status" aria-live="polite" hidden></div>
+      <div id="hotkey-dir-list" class="hotkey-dir-list" role="list"></div>
+
+      <div class="creator-modal-actions hotkey-dir-footer">
+        <button id="hotkey-dir-reset-all" class="btn btn-sm btn-ghost" type="button">Reset All Defaults</button>
+        <button id="hotkey-dir-done" class="btn btn-sm btn-primary" type="button">Done</button>
       </div>
     </div>
   </div>
