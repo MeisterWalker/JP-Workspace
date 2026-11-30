@@ -8452,3 +8452,154 @@ test('Zero-PII Agent Warmup & Hard Scenario Drill generates paraphrased question
   assert.equal(drill.getState().running, false);
   assert.equal(stored['jp-workspace.drill-best.v1'], '15');
 });
+
+test('Agent Warmup Drill removes area-code trivia, unlocks cute custom badges (8 PNG assets), caps public flex at 3, and renders Public Leaderboard', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of [
+    'drill-view-tabs', 'drill-lb-count', 'drill-badges-tab-count',
+    'drill-leaderboard-panel', 'drill-lb-podium', 'drill-lb-self-card', 'drill-lb-list', 'drill-self-rank-pill',
+    'drill-badges-panel', 'drill-equipped-count', 'drill-equipped-preview', 'drill-badges-grid',
+    'drill-new-badges-banner', 'profile-drill-flex', 'member-drill-flex',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+
+  let savedCloudPayloads = [];
+  const mkEl = (extra = {}) => {
+    const classes = new Set();
+    const attrs = {};
+    const listeners = {};
+    return {
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      querySelectorAll: () => [],
+      replaceChildren() {},
+      appendChild() {},
+      ...extra,
+    };
+  };
+
+  const els = {
+    'drillview': mkEl({ hidden: false }),
+    'drill-view-tabs': mkEl(),
+    'drill-lb-count': mkEl(),
+    'drill-badges-tab-count': mkEl(),
+    'drill-play-panel': mkEl({ hidden: false }),
+    'drill-leaderboard-panel': mkEl({ hidden: true }),
+    'drill-badges-panel': mkEl({ hidden: true }),
+    'drill-lb-subtitle': mkEl(),
+    'drill-lb-podium': mkEl({ hidden: true }),
+    'drill-lb-self-card': mkEl({ hidden: true }),
+    'drill-lb-list': mkEl(),
+    'drill-self-rank-pill': mkEl({ hidden: true }),
+    'drill-lb-refresh-btn': mkEl(),
+    'drill-equipped-count': mkEl(),
+    'drill-equipped-preview': mkEl(),
+    'drill-badges-grid': mkEl(),
+    'drill-new-badges-banner': mkEl({ hidden: true }),
+    'drill-new-badges-list': mkEl(),
+    'drill-open-badges-btn': mkEl(),
+    'drill-setup-card': mkEl({ hidden: false }),
+    'drill-hud': mkEl({ hidden: true }),
+    'drill-stage': mkEl({ hidden: true }),
+    'drill-summary': mkEl({ hidden: true }),
+    'drill-summary-stats': mkEl(),
+  };
+
+  const { context, stored } = loadApp(els);
+  context.JPAuth = {
+    isAuthenticated: () => true,
+    saveWorkspacePrefs: payload => { savedCloudPayloads.push(payload); },
+  };
+  const drill = context.JPAgentDrill;
+  assert.equal(drill.BADGE_CATALOG.length, 8);
+
+  // Verify all 8 custom cute PNG assets exist on disk with valid PNG header
+  for (const badge of drill.BADGE_CATALOG) {
+    const assetPath = path.resolve(__dirname, '..', badge.icon);
+    assert.ok(fs.existsSync(assetPath), `Badge PNG missing: ${badge.icon}`);
+    const head = fs.readFileSync(assetPath).subarray(0, 4);
+    assert.deepEqual(Array.from(head), [0x89, 0x50, 0x4e, 0x47], `Expected PNG magic bytes for ${badge.icon}`);
+  }
+
+  // Verify States & Time deck has ZERO area-code trivia questions and covers customer-stated state / DST / TCPA rules
+  const stateDeck = drill.generateDrillDeck('states');
+  assert.ok(stateDeck.length >= 8, 'States & Time deck should have >= 8 questions');
+  for (const q of stateDeck) {
+    assert.doesNotMatch(q.prompt, /area\s*code|\b404\b|\b678\b|\b612\b/i, `Area-code trivia must not appear in States & Time drill: ${q.prompt}`);
+  }
+  assert.ok(stateDeck.some(q => /Arizona/i.test(q.prompt)), 'Should include Arizona no-DST question');
+  assert.ok(stateDeck.some(q => /restricted|do not lend|eligible|TCPA/i.test(q.prompt + ' ' + q.why)), 'Should test state lending eligibility or TCPA hours');
+
+  // Complete a 5-question 100%-accuracy States & Time sprint -> unlocks First Spark, Hot Streak, Flawless Run, State Navigator
+  drill.start('states', 'sprint');
+  for (let i = 0; i < 5; i++) {
+    const cur = drill.getState().currentQuestion;
+    drill.answer(cur.correctIdx);
+    if (i < 4) drill.next();
+  }
+  drill.finish();
+
+  const statsAfter = drill.getStats();
+  assert.ok(statsAfter.badges.includes('first-spark'), 'Should unlock first-spark');
+  assert.ok(statsAfter.badges.includes('hot-streak'), 'Should unlock hot-streak');
+  assert.ok(statsAfter.badges.includes('flawless-run'), 'Should unlock flawless-run');
+  assert.ok(statsAfter.badges.includes('state-navigator'), 'Should unlock state-navigator');
+  assert.equal(statsAfter.equippedBadges.length, 3, 'Auto-equips up to 3 public flex badges');
+  assert.equal(els['drill-new-badges-banner'].hidden, false);
+  assert.ok(savedCloudPayloads.some(p => p.drillStats && p.drillStats.totalRuns === 1), 'Syncs drillStats to cloud prefs');
+  assert.ok(stored['jp-workspace.drill-stats.v1'], 'Persists drill stats locally');
+
+  // Equipping a 4th unlocked badge rotates out the oldest to enforce max 3; locked badge rejected
+  assert.equal(drill.toggleEquipBadge('century-club'), false, 'Locked badge cannot be flexed');
+  const fourthUnlocked = statsAfter.badges.find(id => !statsAfter.equippedBadges.includes(id));
+  assert.ok(fourthUnlocked);
+  assert.equal(drill.toggleEquipBadge(fourthUnlocked), true);
+  assert.equal(drill.getStats().equippedBadges.length, 3);
+  assert.ok(drill.getStats().equippedBadges.includes(fourthUnlocked));
+  assert.match(els['drill-badges-grid'].innerHTML, /Flexing Publicly/);
+  assert.equal(els['drill-equipped-count'].textContent, 'Flexing 3 / 3');
+
+  // Public Leaderboard renders ascending 3 -> 2 -> 1 staircase podium, floating self-status banner, and zero-padded 04+ crowned rows
+  drill.switchView('leaderboard');
+  assert.equal(els['drill-leaderboard-panel'].hidden, false);
+  assert.equal(els['drill-play-panel'].hidden, true);
+  drill.renderLeaderboardData({
+    selfRank: 2,
+    leaderboard: [
+      { rank: 1, id: 'u1', publicName: 'Ace', avatarKey: 'cyber-shiba', agentType: 'phone', bestScore: 185, bestStreak: 9, bestAccuracy: 100, totalRuns: 12, totalCorrect: 80, badges: ['century-club'], equippedBadges: ['century-club'], isSelf: false },
+      { rank: 2, id: 'u2', publicName: 'Minto Nova', avatarKey: 'clay-panda', agentType: 'both', bestScore: 145, bestStreak: 7, bestAccuracy: 94, totalRuns: 9, totalCorrect: 54, badges: ['sprint-ace', 'hot-streak'], equippedBadges: ['sprint-ace', 'hot-streak'], isSelf: true },
+      { rank: 3, id: 'u3', publicName: 'Skye', avatarKey: 'anime-kitsune', agentType: 'chat', bestScore: 120, bestStreak: 6, bestAccuracy: 90, totalRuns: 6, totalCorrect: 36, badges: ['first-spark'], equippedBadges: ['first-spark'], isSelf: false },
+      { rank: 4, id: 'u4', publicName: 'Kitsune Ops', avatarKey: 'anime-mage', agentType: 'phone', bestScore: 95, bestStreak: 5, bestAccuracy: 88, totalRuns: 5, totalCorrect: 28, badges: ['first-spark'], equippedBadges: ['first-spark'], isSelf: false },
+    ],
+  });
+  assert.equal(els['drill-lb-count'].textContent, '4');
+  assert.equal(els['drill-self-rank-pill'].hidden, false);
+  assert.equal(els['drill-self-rank-pill'].textContent, 'Your Rank: #2');
+  assert.equal(els['drill-lb-podium'].hidden, false);
+  assert.equal(els['drill-lb-podium'].dataset.count, '3');
+  assert.match(els['drill-lb-podium'].innerHTML, /assets\/badges\/century-club\.png/);
+  const skyeIdx = els['drill-lb-podium'].innerHTML.indexOf('Skye');
+  const novaIdx = els['drill-lb-podium'].innerHTML.indexOf('Minto Nova');
+  const aceIdx = els['drill-lb-podium'].innerHTML.indexOf('Ace');
+  assert.ok(skyeIdx > -1 && novaIdx > skyeIdx && aceIdx > novaIdx, 'Podium should ascend 3rd -> 2nd -> 1st left-to-right');
+  assert.equal(els['drill-lb-self-card'].hidden, false);
+  assert.match(els['drill-lb-self-card'].innerHTML, /Platinum/);
+  assert.match(els['drill-lb-self-card'].innerHTML, /#2/);
+  assert.match(els['drill-lb-list'].innerHTML, />04</);
+  assert.match(els['drill-lb-list'].innerHTML, /Kitsune Ops/);
+  assert.match(els['drill-lb-list'].innerHTML, /drill-lb-crown/);
+});

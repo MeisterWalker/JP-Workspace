@@ -15257,6 +15257,9 @@ function routeTo(desk, section, pushHash = true) {
     if (isStateLookup) {
       globalThis.JPStateLookup?.refreshClocks?.();
     }
+    if (isDrill) {
+      globalThis.JPAgentDrill?.loadLeaderboard?.({ silent: true });
+    }
 
     const hash = isHome
       ? '#home'
@@ -17977,6 +17980,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       }
       if (cloudPrefs.globalHotkeys && typeof cloudPrefs.globalHotkeys === 'object') {
         globalThis.JPHotkeyDirectory?.hydrateFromCloud?.(cloudPrefs.globalHotkeys);
+      }
+      if (cloudPrefs.drillStats && typeof cloudPrefs.drillStats === 'object') {
+        globalThis.JPAgentDrill?.hydrateStats?.(cloudPrefs.drillStats);
       }
       if (typeof cloudPrefs.chatDockCompact === 'boolean' && typeof setChatDockCompact === 'function') {
         setChatDockCompact(cloudPrefs.chatDockCompact, { persist: true, syncCloud: false });
@@ -23013,6 +23019,67 @@ if (typeof module !== 'undefined' && module.exports) {
 // ==========================================================================
 (() => {
   const DRILL_BEST_KEY = 'jp-workspace.drill-best.v1';
+  const DRILL_STATS_KEY = 'jp-workspace.drill-stats.v1';
+
+  const DRILL_BADGE_CATALOG = [
+    {
+      id: 'first-spark',
+      title: 'First Spark',
+      rarity: 'Starter',
+      icon: 'assets/badges/first-spark.png',
+      requirement: 'Complete your first Warmup Drill run',
+    },
+    {
+      id: 'sprint-ace',
+      title: 'Sprint Ace',
+      rarity: 'Rare',
+      icon: 'assets/badges/sprint-ace.png',
+      requirement: 'Score 80+ pts in a 60s Sprint',
+    },
+    {
+      id: 'hot-streak',
+      title: 'Hot Streak',
+      rarity: 'Rare',
+      icon: 'assets/badges/hot-streak.png',
+      requirement: 'Hit a 5x answer streak in one run',
+    },
+    {
+      id: 'flawless-run',
+      title: 'Flawless Run',
+      rarity: 'Epic',
+      icon: 'assets/badges/flawless-run.png',
+      requirement: 'Finish with 100% accuracy (5+ questions)',
+    },
+    {
+      id: 'policy-pro',
+      title: 'Policy Pro',
+      rarity: 'Epic',
+      icon: 'assets/badges/policy-pro.png',
+      requirement: 'Score 60+ pts on Hard Customer Scenarios',
+    },
+    {
+      id: 'state-navigator',
+      title: 'State Navigator',
+      rarity: 'Rare',
+      icon: 'assets/badges/state-navigator.png',
+      requirement: 'Answer 5+ States & Time questions right in one run',
+    },
+    {
+      id: 'address-whisperer',
+      title: 'Address Ace',
+      rarity: 'Rare',
+      icon: 'assets/badges/address-whisperer.png',
+      requirement: 'Answer 5+ US Address Reading questions right in one run',
+    },
+    {
+      id: 'century-club',
+      title: 'Century Legend',
+      rarity: 'Legendary',
+      icon: 'assets/badges/century-club.png',
+      requirement: 'Reach 150+ pts best score or 50+ lifetime correct',
+    },
+  ];
+  const DRILL_BADGE_MAP = new Map(DRILL_BADGE_CATALOG.map(b => [b.id, b]));
 
   // Hard paraphrased customer scenarios (multiple wording variants per policy concept so drills stay fresh)
   const HARD_SCENARIO_BANK = [
@@ -23285,16 +23352,16 @@ if (typeof module !== 'undefined' && module.exports) {
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
-        prompt: 'A caller gives area code 612 (Minneapolis, Minnesota). Can we originate a loan, and what timezone are they in?',
+        prompt: 'A customer tells you they live in Minneapolis, Minnesota (MN). Can we originate a loan, and what timezone are they in?',
         correct: 'Restricted (Do Not Lend) - Central Time (CT)',
         distractors: ['Eligible State - Central Time (CT)', 'Restricted (Do Not Lend) - Eastern Time (ET)', 'Eligible State - Mountain Time (MT)'],
-        why: 'Minnesota (MN, area code 612) is one of the 14 restricted states and observes Central Time.'
+        why: 'Minnesota (MN) is one of the 14 restricted states and observes Central Time.'
       },
       {
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
-        prompt: 'Compare Michigan (MI) vs. Minnesota (MN) for lending eligibility. Which statement is accurate?',
+        prompt: 'Compare Michigan (MI) vs. Minnesota (MN) when a customer states where they live. Which statement is accurate?',
         correct: 'Michigan (MI) is Eligible; Minnesota (MN) is Restricted (Do Not Lend).',
         distractors: ['Both Michigan and Minnesota are Restricted.', 'Minnesota (MN) is Eligible; Michigan (MI) is Restricted.', 'Both Michigan and Minnesota are Eligible.'],
         why: 'Common lookalike trap: MN (Minnesota) is on the 14-state restricted list, while MI (Michigan) is eligible.'
@@ -23303,7 +23370,7 @@ if (typeof module !== 'undefined' && module.exports) {
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
-        prompt: 'An applicant calls from Phoenix, Arizona (area code 602) in July. Are they eligible, and does Phoenix observe Daylight Saving Time?',
+        prompt: 'An applicant says they live in Phoenix, Arizona (AZ) and you are scheduling a July callback. Are they eligible, and does Phoenix observe Daylight Saving Time?',
         correct: 'Eligible State - Mountain Time (No DST; stays on MST year-round).',
         distractors: ['Restricted State - Mountain Time (No DST).', 'Eligible State - Mountain Daylight Time (observes DST).', 'Eligible State - Pacific Time (observes DST).'],
         why: 'Arizona (AZ) is eligible (Alaska AK and Arkansas AR are the restricted "A" states), and most of Arizona stays on MST year-round with no DST.'
@@ -23321,19 +23388,19 @@ if (typeof module !== 'undefined' && module.exports) {
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
-        prompt: 'A customer has area code 404 or 678. Which state is that and what is its lending status?',
-        correct: 'Georgia (GA) - Restricted (Do Not Lend)',
-        distractors: ['Florida (FL) - Eligible', 'Georgia (GA) - Eligible', 'Alabama (AL) - Eligible'],
-        why: 'Area codes 404 and 678 belong to Atlanta / Georgia (GA), which is on the 14-state restricted list.'
+        prompt: 'A customer says: "I just moved to Atlanta, Georgia (GA) last month." What is Georgia\'s lending status and timezone?',
+        correct: 'Restricted (Do Not Lend) - Eastern Time (ET)',
+        distractors: ['Eligible State - Eastern Time (ET)', 'Restricted (Do Not Lend) - Central Time (CT)', 'Eligible State - Central Time (CT)'],
+        why: 'Georgia (GA) is on the 14-state restricted list and observes Eastern Time.'
       },
       {
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
-        prompt: 'A borrower lives in Honolulu, Hawaii (area code 808). What is their eligibility and DST rule?',
+        prompt: 'A caller says they live in Honolulu, Hawaii (HI). What is Hawaii\'s lending status and Daylight Saving rule?',
         correct: 'Eligible State - Hawaii Standard Time (HST, does not observe DST).',
         distractors: ['Restricted State - Alaska Time (observes DST).', 'Eligible State - Pacific Time (observes DST).', 'Restricted State - Hawaii Standard Time (No DST).'],
-        why: 'Hawaii (HI, 808) is eligible and does not observe Daylight Saving Time. Alaska (AK, 907) is the restricted non-contiguous state.'
+        why: 'Hawaii (HI) is eligible and does not observe Daylight Saving Time. Alaska (AK) is the restricted non-contiguous state.'
       },
       {
         topic: 'states',
@@ -23343,6 +23410,24 @@ if (typeof module !== 'undefined' && module.exports) {
         correct: 'Delaware (DE)',
         distractors: ['Maryland (MD)', 'Connecticut (CT)', 'District of Columbia (DC)'],
         why: 'MD, CT, DC, NJ, NY, PA, and VT are all restricted; Delaware (DE) is eligible.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'A customer tells you they live in Arkansas (AR), while another lives in Alabama (AL). Which one can we lend in?',
+        correct: 'Alabama (AL) is Eligible; Arkansas (AR) is Restricted (Do Not Lend).',
+        distractors: ['Arkansas (AR) is Eligible; Alabama (AL) is Restricted.', 'Both Arkansas (AR) and Alabama (AL) are Restricted.', 'Both Arkansas (AR) and Alabama (AL) are Eligible.'],
+        why: 'Among the "A" states, Alaska (AK) and Arkansas (AR) are restricted, while Alabama (AL) and Arizona (AZ) are eligible.'
+      },
+      {
+        topic: 'states',
+        categoryLabel: 'States & Timezones',
+        difficulty: 'Hard',
+        prompt: 'A caller tells you they live in Chicago, Illinois (IL). What is Illinois\'s lending status and timezone?',
+        correct: 'Restricted (Do Not Lend) - Central Time (CT)',
+        distractors: ['Eligible State - Central Time (CT)', 'Restricted (Do Not Lend) - Eastern Time (ET)', 'Eligible State - Eastern Time (ET)'],
+        why: 'Illinois (IL) is one of the 14 restricted states and observes Central Time.'
       },
       {
         topic: 'states',
@@ -23477,6 +23562,25 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   const drillView = $('drillview');
+  const viewTabs = $('drill-view-tabs');
+  const playPanel = $('drill-play-panel');
+  const lbPanel = $('drill-leaderboard-panel');
+  const badgesPanel = $('drill-badges-panel');
+  const lbCountPill = $('drill-lb-count');
+  const badgesTabCount = $('drill-badges-tab-count');
+  const lbSubtitle = $('drill-lb-subtitle');
+  const selfRankPill = $('drill-self-rank-pill');
+  const lbRefreshBtn = $('drill-lb-refresh-btn');
+  const lbPodiumEl = $('drill-lb-podium');
+  const lbSelfCardEl = $('drill-lb-self-card');
+  const lbListEl = $('drill-lb-list');
+  const equippedCountEl = $('drill-equipped-count');
+  const equippedPreviewEl = $('drill-equipped-preview');
+  const badgesGridEl = $('drill-badges-grid');
+  const newBadgesBanner = $('drill-new-badges-banner');
+  const newBadgesList = $('drill-new-badges-list');
+  const openBadgesBtn = $('drill-open-badges-btn');
+
   const setupCard = $('drill-setup-card');
   const modeGroup = $('drill-mode-group');
   const topicChips = $('drill-topic-chips');
@@ -23508,12 +23612,81 @@ if (typeof module !== 'undefined' && module.exports) {
   const missedList = $('drill-missed-list');
   const restartBtn = $('drill-restart-btn');
 
+  let activeDrillView = 'play'; // 'play' | 'leaderboard' | 'badges'
   let drillMode = 'sprint'; // 'sprint' | 'practice'
   let drillTopic = 'mixed';
-  let personalBest = 0;
-  try {
-    personalBest = Math.max(0, Number(localStorage.getItem(DRILL_BEST_KEY) || 0) || 0);
-  } catch { }
+
+  function loadStoredDrillStats() {
+    let legacyBest = 0;
+    try { legacyBest = Math.max(0, Number(localStorage.getItem(DRILL_BEST_KEY) || 0) || 0); } catch { }
+    let parsed = {};
+    try {
+      const raw = localStorage.getItem(DRILL_STATS_KEY);
+      if (raw) parsed = JSON.parse(raw) || {};
+    } catch { }
+    const badges = Array.isArray(parsed.badges) ? parsed.badges.filter(id => DRILL_BADGE_MAP.has(id)) : [];
+    const unlockedSet = new Set(badges);
+    const equipped = Array.isArray(parsed.equippedBadges)
+      ? parsed.equippedBadges.filter(id => unlockedSet.has(id)).slice(0, 3)
+      : badges.slice(0, 3);
+    return {
+      bestScore: Math.max(legacyBest, Math.floor(Number(parsed.bestScore) || 0)),
+      bestStreak: Math.max(0, Math.floor(Number(parsed.bestStreak) || 0)),
+      bestAccuracy: Math.max(0, Math.min(100, Math.floor(Number(parsed.bestAccuracy) || 0))),
+      totalRuns: Math.max(0, Math.floor(Number(parsed.totalRuns) || 0)),
+      totalCorrect: Math.max(0, Math.floor(Number(parsed.totalCorrect) || 0)),
+      badges,
+      equippedBadges: equipped,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+    };
+  }
+
+  let drillStats = loadStoredDrillStats();
+  let personalBest = drillStats.bestScore;
+  let leaderboardEntries = [];
+  let leaderboardLoaded = false;
+
+  function persistDrillStats({ syncCloud = true } = {}) {
+    personalBest = drillStats.bestScore;
+    try { localStorage.setItem(DRILL_BEST_KEY, String(personalBest)); } catch { }
+    try { localStorage.setItem(DRILL_STATS_KEY, JSON.stringify(drillStats)); } catch { }
+    if (syncCloud) {
+      globalThis.JPAuth?.saveWorkspacePrefs?.({ drillStats: { ...drillStats, badges: [...drillStats.badges], equippedBadges: [...drillStats.equippedBadges] } }, { immediate: true });
+    }
+  }
+
+  function hydrateDrillStats(cloudStats) {
+    if (!cloudStats || typeof cloudStats !== 'object') return;
+    const prev = drillStats;
+    const mergedBadges = Array.from(new Set([
+      ...(prev.badges || []),
+      ...(Array.isArray(cloudStats.badges) ? cloudStats.badges.filter(id => DRILL_BADGE_MAP.has(id)) : []),
+    ]));
+    const unlockedSet = new Set(mergedBadges);
+    const rawEq = Array.isArray(cloudStats.equippedBadges)
+      ? cloudStats.equippedBadges
+      : (prev.equippedBadges || []);
+    const equipped = [];
+    for (const b of rawEq) {
+      if (unlockedSet.has(b) && !equipped.includes(b)) {
+        equipped.push(b);
+        if (equipped.length >= 3) break;
+      }
+    }
+    drillStats = {
+      bestScore: Math.max(prev.bestScore, Math.floor(Number(cloudStats.bestScore) || 0)),
+      bestStreak: Math.max(prev.bestStreak, Math.floor(Number(cloudStats.bestStreak) || 0)),
+      bestAccuracy: Math.max(prev.bestAccuracy, Math.min(100, Math.floor(Number(cloudStats.bestAccuracy) || 0))),
+      totalRuns: Math.max(prev.totalRuns, Math.floor(Number(cloudStats.totalRuns) || 0)),
+      totalCorrect: Math.max(prev.totalCorrect, Math.floor(Number(cloudStats.totalCorrect) || 0)),
+      badges: mergedBadges,
+      equippedBadges: equipped.length ? equipped : mergedBadges.slice(0, 3),
+      updatedAt: cloudStats.updatedAt || prev.updatedAt || null,
+    };
+    persistDrillStats({ syncCloud: false });
+    updateSetupUi();
+    renderBadgesGallery();
+  }
 
   let running = false;
   let deck = [];
@@ -23524,9 +23697,321 @@ if (typeof module !== 'undefined' && module.exports) {
   let bestStreak = 0;
   let correctCount = 0;
   let totalAnswered = 0;
+  let topicCorrectCounts = {};
   let missedItems = [];
   let secondsLeft = 60;
   let timerId = null;
+
+  function switchDrillView(view) {
+    const clean = ['play', 'leaderboard', 'badges'].includes(view) ? view : 'play';
+    activeDrillView = clean;
+    if (playPanel) playPanel.hidden = clean !== 'play';
+    if (lbPanel) lbPanel.hidden = clean !== 'leaderboard';
+    if (badgesPanel) badgesPanel.hidden = clean !== 'badges';
+    viewTabs?.querySelectorAll?.('[data-drill-view]')?.forEach(tab => {
+      const on = tab.dataset?.drillView === clean;
+      tab.classList?.toggle?.('active', on);
+      tab.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    });
+    if (clean === 'leaderboard') {
+      loadLeaderboard({ silent: false });
+    } else if (clean === 'badges') {
+      renderBadgesGallery();
+    }
+  }
+
+  function renderMiniFlexIcons(badgeIds, sizeClass = 'is-sm') {
+    const ids = (Array.isArray(badgeIds) ? badgeIds : []).filter(id => DRILL_BADGE_MAP.has(id)).slice(0, 3);
+    if (!ids.length) return '';
+    return ids.map(id => {
+      const b = DRILL_BADGE_MAP.get(id);
+      return `<span class="drill-flex-icon ${sizeClass}" title="${escapeHtml(b.title)} (${escapeHtml(b.rarity)}) - ${escapeHtml(b.requirement)}"><img src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" loading="lazy"></span>`;
+    }).join('');
+  }
+
+  function renderBadgesGallery() {
+    const unlockedSet = new Set(drillStats.badges || []);
+    const equippedSet = new Set(drillStats.equippedBadges || []);
+    if (badgesTabCount) badgesTabCount.textContent = `${unlockedSet.size} / ${DRILL_BADGE_CATALOG.length}`;
+    if (equippedCountEl) equippedCountEl.textContent = `Flexing ${equippedSet.size} / 3`;
+    if (equippedPreviewEl) {
+      if (equippedSet.size === 0) {
+        equippedPreviewEl.innerHTML = '<span class="drill-equipped-empty">Unlock &amp; click Flex on up to 3 badges</span>';
+      } else {
+        equippedPreviewEl.innerHTML = renderMiniFlexIcons(drillStats.equippedBadges, 'is-md');
+      }
+    }
+    if (!badgesGridEl) return;
+    badgesGridEl.innerHTML = DRILL_BADGE_CATALOG.map(b => {
+      const isUnlocked = unlockedSet.has(b.id);
+      const isEquipped = equippedSet.has(b.id);
+      const actionHtml = isUnlocked
+        ? `<button class="btn btn-sm ${isEquipped ? 'btn-primary' : 'btn-ghost'} drill-badge-flex-btn" type="button" data-equip-badge="${escapeHtml(b.id)}" aria-pressed="${isEquipped ? 'true' : 'false'}">${isEquipped ? 'Flexing Publicly' : 'Flex Badge'}</button>`
+        : '<span class="drill-badge-locked-tag">Locked</span>';
+      return `
+        <article class="drill-badge-card ${isUnlocked ? 'is-unlocked' : 'is-locked'}${isEquipped ? ' is-equipped' : ''}" role="listitem">
+          <div class="drill-badge-art-wrap">
+            <span class="drill-badge-art-frame">
+              <img class="drill-badge-art" src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" width="78" height="78" loading="lazy">
+            </span>
+            <span class="drill-badge-rarity is-${escapeHtml(b.rarity.toLowerCase())}">${escapeHtml(b.rarity)}</span>
+          </div>
+          <div class="drill-badge-info">
+            <strong class="drill-badge-title">${escapeHtml(b.title)}</strong>
+            <p class="drill-badge-req">${escapeHtml(b.requirement)}</p>
+          </div>
+          <div class="drill-badge-foot">${actionHtml}</div>
+        </article>`;
+    }).join('');
+  }
+
+  function toggleEquipBadge(badgeId) {
+    if (!DRILL_BADGE_MAP.has(badgeId)) return false;
+    if (!drillStats.badges.includes(badgeId)) return false;
+    const eq = [...(drillStats.equippedBadges || [])];
+    const idx = eq.indexOf(badgeId);
+    if (idx >= 0) {
+      eq.splice(idx, 1);
+    } else {
+      if (eq.length >= 3) eq.shift();
+      eq.push(badgeId);
+    }
+    drillStats.equippedBadges = eq;
+    drillStats.updatedAt = new Date().toISOString();
+    persistDrillStats({ syncCloud: true });
+    renderBadgesGallery();
+    globalThis.JPAuth?.renderProfileView?.();
+    if (leaderboardLoaded) setTimeout(() => loadLeaderboard({ silent: true }), 650);
+    return true;
+  }
+
+  function renderAvatarBadgeMarkup(avatarKey, publicName) {
+    const cleanName = String(publicName || 'Agent').trim();
+    const parts = cleanName.split(/\s+/).filter(Boolean);
+    const initials = (parts.length >= 2 ? parts[0][0] + parts[parts.length - 1][0] : cleanName.slice(0, 2)).toUpperCase() || 'AG';
+    const catalog = globalThis.JPAuth?.AVATAR_CATALOG;
+    const keyClean = String(avatarKey || '').trim().toLowerCase();
+    const isKnownAvatar = Array.isArray(catalog)
+      ? catalog.some(item => item.key === keyClean)
+      : /^[a-z0-9-]{2,32}$/.test(keyClean);
+    if (keyClean && isKnownAvatar) {
+      return `<span class="drill-lb-avatar has-img" data-initials="${escapeHtml(initials)}"><img src="assets/avatars/${escapeHtml(keyClean)}.png" alt="${escapeHtml(cleanName)}" loading="lazy"></span>`;
+    }
+    return `<span class="drill-lb-avatar">${escapeHtml(initials)}</span>`;
+  }
+
+  function getDrillTier(bestScore) {
+    const pts = Math.max(0, Number(bestScore) || 0);
+    if (pts >= 180) return { label: 'Legend', key: 'legend' };
+    if (pts >= 140) return { label: 'Platinum', key: 'platinum' };
+    if (pts >= 100) return { label: 'Gold', key: 'gold' };
+    if (pts >= 60) return { label: 'Silver', key: 'silver' };
+    if (pts > 0) return { label: 'Bronze', key: 'bronze' };
+    return { label: 'Starter', key: 'starter' };
+  }
+
+  function renderTierCrownSvg(tier) {
+    return `<span class="drill-lb-crown is-${escapeHtml(tier.key)}" title="${escapeHtml(tier.label)} Tier" aria-label="${escapeHtml(tier.label)} Tier"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3.5 18.5h17a1 1 0 0 0 1-1v-1.2H2.5v1.2a1 1 0 0 0 1 1zm-.9-3.7h18.8l1.2-8.2a.75.75 0 0 0-1.22-.67l-4.2 3.35-4.53-5.2a.85.85 0 0 0-1.3 0l-4.53 5.2-4.2-3.35a.75.75 0 0 0-1.22.67l1.2 8.2z"/></svg></span>`;
+  }
+
+  function renderLeaderboardData(data) {
+    const rows = Array.isArray(data?.leaderboard) ? data.leaderboard : [];
+    leaderboardEntries = rows;
+    leaderboardLoaded = true;
+    if (lbCountPill) lbCountPill.textContent = String(rows.length);
+
+    if (selfRankPill) {
+      if (data?.selfRank) {
+        selfRankPill.textContent = `Your Rank: #${data.selfRank}`;
+        selfRankPill.hidden = false;
+      } else {
+        selfRankPill.hidden = true;
+      }
+    }
+
+    const signedIn = Boolean(globalThis.JPAuth?.isAuthenticated?.());
+    if (lbSubtitle) {
+      lbSubtitle.textContent = signedIn
+        ? 'Live rankings, tiers, and flexed achievement badges across all active agents.'
+        : 'Public live rankings across all agents. Sign in to claim your rank and flex your custom achievement icons.';
+    }
+
+    if (lbPodiumEl) {
+      const top3 = rows.slice(0, 3);
+      lbPodiumEl.hidden = top3.length === 0;
+      if (lbPodiumEl.dataset) lbPodiumEl.dataset.count = String(top3.length);
+      lbPodiumEl.setAttribute?.('data-count', String(top3.length));
+      // Ascending staircase left-to-right: 3rd -> 2nd -> 1st (or 2nd -> 1st)
+      const podiumOrder = top3.length === 3
+        ? [top3[2], top3[1], top3[0]]
+        : (top3.length === 2 ? [top3[1], top3[0]] : top3);
+      lbPodiumEl.innerHTML = podiumOrder.map(p => {
+        const flexHtml = renderMiniFlexIcons(p.equippedBadges?.length ? p.equippedBadges : p.badges, 'is-sm');
+        const clickable = Boolean(p.id && signedIn);
+        return `
+          <div class="drill-podium-col is-rank-${p.rank}${p.isSelf ? ' is-self' : ''}" ${clickable ? `data-lb-member="${escapeHtml(p.id)}" role="button" tabindex="0"` : ''}>
+            <div class="drill-podium-head">
+              ${renderAvatarBadgeMarkup(p.avatarKey, p.publicName)}
+              <strong class="drill-podium-name">${escapeHtml(p.publicName)}${p.isSelf ? ' <span class="drill-you-tag">You</span>' : ''}</strong>
+              <span class="drill-podium-pts">${Number(p.bestScore || 0)} points</span>
+            </div>
+            <div class="drill-podium-pillar">
+              <span class="drill-podium-num">${p.rank}</span>
+              ${flexHtml ? `<div class="drill-podium-flex" aria-label="Flexed badges">${flexHtml}</div>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    if (lbSelfCardEl) {
+      const selfRow = rows.find(r => r.isSelf) || null;
+      const authUser = globalThis.JPAuth?.getState?.()?.user || null;
+      const showCard = Boolean(selfRow || signedIn || drillStats.bestScore > 0 || drillStats.badges.length > 0);
+      lbSelfCardEl.hidden = !showCard;
+      if (showCard) {
+        const selfName = selfRow?.publicName || authUser?.publicName || authUser?.nickname || authUser?.displayName || 'You';
+        const selfAvatar = selfRow?.avatarKey ?? authUser?.avatarKey ?? null;
+        const selfPts = selfRow ? Number(selfRow.bestScore || 0) : Number(drillStats.bestScore || 0);
+        const selfTier = getDrillTier(selfPts);
+        const selfPos = selfRow ? `#${selfRow.rank}` : (signedIn ? 'Unranked' : 'Local');
+        const selfFlexIds = selfRow
+          ? (selfRow.equippedBadges?.length ? selfRow.equippedBadges : selfRow.badges)
+          : (drillStats.equippedBadges?.length ? drillStats.equippedBadges : drillStats.badges);
+        const selfFlexHtml = renderMiniFlexIcons(selfFlexIds, 'is-sm');
+        lbSelfCardEl.innerHTML = `
+          <div class="drill-self-user">
+            ${renderAvatarBadgeMarkup(selfAvatar, selfName)}
+            <strong class="drill-self-name">${escapeHtml(selfName)}</strong>
+          </div>
+          <div class="drill-self-metrics">
+            <div class="drill-self-metric">
+              <span>Points:</span>
+              <strong>${selfPts}</strong>
+            </div>
+            <div class="drill-self-metric">
+              <span>Level:</span>
+              <strong>${escapeHtml(selfTier.label)}</strong>
+            </div>
+            <div class="drill-self-metric">
+              <span>Position:</span>
+              <strong>${escapeHtml(selfPos)}</strong>
+            </div>
+          </div>
+          <button class="drill-self-flex-btn" type="button" data-lb-open-badges="1" title="Manage your flexed achievement badges">
+            ${selfFlexHtml ? `<span class="drill-self-flex-icons">${selfFlexHtml}</span>` : '<span class="drill-self-flex-cta">Flex Badges</span>'}
+          </button>`;
+      }
+    }
+
+    if (!lbListEl) return;
+    if (!rows.length) {
+      lbListEl.innerHTML = '<div class="drill-lb-empty">No scores posted yet. Finish a Warmup Drill while signed in to claim Rank #1!</div>';
+      return;
+    }
+    const listRows = rows.length > 3 ? rows.slice(3) : rows;
+    lbListEl.innerHTML = listRows.map(p => {
+      const flexHtml = renderMiniFlexIcons(p.equippedBadges?.length ? p.equippedBadges : p.badges, 'is-sm');
+      const clickable = Boolean(p.id && signedIn);
+      const agentPill = p.agentType === 'chat' ? 'Chat' : p.agentType === 'phone' ? 'Phone' : p.agentType === 'both' ? 'Chat & Phone' : '';
+      const tier = getDrillTier(p.bestScore);
+      const rankPad = String(p.rank).padStart(2, '0');
+      return `
+        <div class="drill-lb-row${p.isSelf ? ' is-self' : ''}${clickable ? ' is-clickable' : ''}" role="listitem" ${clickable ? `data-lb-member="${escapeHtml(p.id)}" tabindex="0"` : ''}>
+          <span class="drill-lb-rank">${rankPad}</span>
+          <div class="drill-lb-user">
+            ${renderAvatarBadgeMarkup(p.avatarKey, p.publicName)}
+            <div class="drill-lb-user-copy">
+              <div class="drill-lb-name-line">
+                <strong class="drill-lb-name">${escapeHtml(p.publicName)}</strong>
+                ${p.isSelf ? '<span class="drill-you-tag">You</span>' : ''}
+                ${agentPill ? `<span class="drill-lb-agent-tag">${escapeHtml(agentPill)}</span>` : ''}
+              </div>
+              <div class="drill-lb-subline">${Number(p.bestScore || 0)} points &middot; ${Number(p.bestStreak || 0)}x streak &middot; ${Number(p.bestAccuracy || 0)}% best</div>
+            </div>
+          </div>
+          <div class="drill-lb-right">
+            <div class="drill-lb-flex" aria-label="Flexed achievement badges">${flexHtml}</div>
+            ${renderTierCrownSvg(tier)}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function loadLeaderboard({ silent = false } = {}) {
+    if (!lbListEl && !lbCountPill) return null;
+    const proto = globalThis.location?.protocol || '';
+    if (proto !== 'http:' && proto !== 'https:') {
+      // Offline / file:// preview mode: show local personal entry cleanly without failing fetch
+      const localRows = drillStats.totalRuns > 0 || drillStats.bestScore > 0
+        ? [{
+          rank: 1,
+          id: 'local',
+          publicName: 'You (Local Preview)',
+          avatarKey: null,
+          agentType: null,
+          bestScore: drillStats.bestScore,
+          bestStreak: drillStats.bestStreak,
+          bestAccuracy: drillStats.bestAccuracy,
+          totalRuns: drillStats.totalRuns,
+          totalCorrect: drillStats.totalCorrect,
+          badges: drillStats.badges,
+          equippedBadges: drillStats.equippedBadges,
+          isSelf: true,
+        }]
+        : [];
+      renderLeaderboardData({ leaderboard: localRows, selfRank: localRows.length ? 1 : null });
+      return localRows;
+    }
+    if (!silent && lbListEl && !leaderboardLoaded) {
+      lbListEl.innerHTML = '<div class="drill-lb-empty">Loading public leaderboard...</div>';
+    }
+    try {
+      const res = await fetch('/api/auth?view=drill-leaderboard', { credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        renderLeaderboardData(data);
+        return data.leaderboard || [];
+      }
+      if (!silent && lbListEl) {
+        lbListEl.innerHTML = `<div class="drill-lb-empty">${escapeHtml(data.error || 'Unable to load public leaderboard right now.')}</div>`;
+      }
+    } catch {
+      if (!silent && lbListEl) {
+        lbListEl.innerHTML = '<div class="drill-lb-empty">Unable to reach the leaderboard server right now.</div>';
+      }
+    }
+    return null;
+  }
+
+  function evaluateRunAchievements({ runScore, runBestStreak, runAcc, runAnswered, runCorrect, runMode, runTopic, runTopicCorrect }) {
+    const newlyUnlocked = [];
+    const unlocked = new Set(drillStats.badges || []);
+    const award = id => {
+      if (DRILL_BADGE_MAP.has(id) && !unlocked.has(id)) {
+        unlocked.add(id);
+        newlyUnlocked.push(id);
+      }
+    };
+
+    if (runAnswered >= 1) award('first-spark');
+    if (runMode === 'sprint' && runScore >= 80) award('sprint-ace');
+    if (runBestStreak >= 5) award('hot-streak');
+    if (runAnswered >= 5 && runAcc === 100) award('flawless-run');
+    if ((runTopic === 'scenarios' && runScore >= 60) || (runTopicCorrect.scenarios || 0) >= 5) award('policy-pro');
+    if ((runTopicCorrect.states || 0) >= 5) award('state-navigator');
+    if ((runTopicCorrect.addresses || 0) >= 5) award('address-whisperer');
+    if (drillStats.bestScore >= 150 || drillStats.totalCorrect >= 50) award('century-club');
+
+    if (newlyUnlocked.length) {
+      drillStats.badges = Array.from(unlocked);
+      const eq = [...(drillStats.equippedBadges || [])];
+      for (const id of newlyUnlocked) {
+        if (eq.length < 3 && !eq.includes(id)) eq.push(id);
+      }
+      drillStats.equippedBadges = eq;
+    }
+    return newlyUnlocked;
+  }
 
   function updateSetupUi() {
     if (bestBadge) bestBadge.textContent = `Personal Best: ${personalBest} pts`;
@@ -23608,6 +24093,7 @@ if (typeof module !== 'undefined' && module.exports) {
       correctCount += 1;
       streak += 1;
       if (streak > bestStreak) bestStreak = streak;
+      topicCorrectCounts[q.topic] = (topicCorrectCounts[q.topic] || 0) + 1;
       const bonus = q.difficulty === 'Hard' ? 15 : 10;
       const streakBonus = Math.min(15, (streak - 1) * 5);
       score += bonus + streakBonus;
@@ -23650,19 +24136,39 @@ if (typeof module !== 'undefined' && module.exports) {
   function finishDrill() {
     stopDrillTimer();
     running = false;
+    const acc = totalAnswered ? Math.round((correctCount / totalAnswered) * 100) : 0;
     const beatBest = score > personalBest;
-    if (beatBest) {
-      personalBest = score;
-      try { localStorage.setItem(DRILL_BEST_KEY, String(personalBest)); } catch { }
+    let newlyUnlocked = [];
+
+    if (totalAnswered > 0) {
+      drillStats.bestScore = Math.max(drillStats.bestScore, score);
+      drillStats.bestStreak = Math.max(drillStats.bestStreak, bestStreak);
+      drillStats.bestAccuracy = Math.max(drillStats.bestAccuracy, acc);
+      drillStats.totalRuns += 1;
+      drillStats.totalCorrect += correctCount;
+      drillStats.updatedAt = new Date().toISOString();
+      newlyUnlocked = evaluateRunAchievements({
+        runScore: score,
+        runBestStreak: bestStreak,
+        runAcc: acc,
+        runAnswered: totalAnswered,
+        runCorrect: correctCount,
+        runMode: drillMode,
+        runTopic: drillTopic,
+        runTopicCorrect: topicCorrectCounts,
+      });
+      persistDrillStats({ syncCloud: true });
+      setTimeout(() => loadLeaderboard({ silent: true }), 700);
     }
+
     updateSetupUi();
+    renderBadgesGallery();
 
     if (hudEl) hudEl.hidden = true;
     if (stageEl) stageEl.hidden = true;
     if (setupCard) setupCard.hidden = false;
     if (summaryEl) summaryEl.hidden = false;
 
-    const acc = totalAnswered ? Math.round((correctCount / totalAnswered) * 100) : 0;
     if (summaryTitle) {
       summaryTitle.textContent = beatBest && score > 0 ? 'New Personal Best!' : 'Warmup Complete';
     }
@@ -23680,6 +24186,20 @@ if (typeof module !== 'undefined' && module.exports) {
         <div class="drill-stat-box"><span>Accuracy</span><strong>${acc}%</strong></div>
         <div class="drill-stat-box"><span>Best Streak</span><strong>${bestStreak}x</strong></div>`;
     }
+    if (newBadgesBanner && newBadgesList) {
+      newBadgesBanner.hidden = newlyUnlocked.length === 0;
+      newBadgesList.innerHTML = newlyUnlocked.map(id => {
+        const b = DRILL_BADGE_MAP.get(id);
+        return b ? `
+          <div class="drill-new-badge-chip">
+            <img src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" width="36" height="36">
+            <div>
+              <strong>${escapeHtml(b.title)}</strong>
+              <span>${escapeHtml(b.rarity)}</span>
+            </div>
+          </div>` : '';
+      }).join('');
+    }
     if (missedSection && missedList) {
       missedSection.hidden = missedItems.length === 0;
       missedList.innerHTML = missedItems.map(item => `
@@ -23694,6 +24214,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function startDrill(customTopic, customMode) {
     if (customTopic) drillTopic = customTopic;
     if (customMode) drillMode = customMode;
+    switchDrillView('play');
     stopDrillTimer();
     running = true;
     deck = generateDrillDeck(drillTopic);
@@ -23704,6 +24225,7 @@ if (typeof module !== 'undefined' && module.exports) {
     bestStreak = 0;
     correctCount = 0;
     totalAnswered = 0;
+    topicCorrectCounts = {};
     missedItems = [];
     secondsLeft = 60;
 
@@ -23722,6 +24244,53 @@ if (typeof module !== 'undefined' && module.exports) {
       }, 1000);
     }
   }
+
+  viewTabs?.addEventListener('click', e => {
+    const tab = e.target?.closest?.('[data-drill-view]');
+    if (!tab) return;
+    switchDrillView(tab.dataset?.drillView || 'play');
+  });
+
+  openBadgesBtn?.addEventListener('click', () => switchDrillView('badges'));
+  lbRefreshBtn?.addEventListener('click', () => loadLeaderboard({ silent: false }));
+
+  badgesGridEl?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-equip-badge]');
+    if (!btn) return;
+    toggleEquipBadge(btn.dataset?.equipBadge || '');
+  });
+
+  const openLeaderboardMember = target => {
+    const memberId = target?.dataset?.lbMember;
+    if (!memberId || memberId === 'local' || !globalThis.JPAuth?.isAuthenticated?.()) return;
+    if (typeof globalThis.JPAuth?.openTeammateProfile === 'function') {
+      globalThis.JPAuth.openTeammateProfile(memberId);
+      return;
+    }
+    globalThis.JPAuth?.setMemberProfileUserId?.(memberId);
+    routeTo(currentDesk, 'member-profile');
+  };
+  const handleLeaderboardMemberClick = e => {
+    const target = e.target?.closest?.('[data-lb-member]');
+    if (!target) return;
+    openLeaderboardMember(target);
+  };
+  const handleLeaderboardMemberKeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const target = e.target?.closest?.('[data-lb-member]');
+    if (!target) return;
+    e.preventDefault();
+    openLeaderboardMember(target);
+  };
+  lbPodiumEl?.addEventListener('click', handleLeaderboardMemberClick);
+  lbListEl?.addEventListener('click', handleLeaderboardMemberClick);
+  lbPodiumEl?.addEventListener('keydown', handleLeaderboardMemberKeydown);
+  lbListEl?.addEventListener('keydown', handleLeaderboardMemberKeydown);
+  lbSelfCardEl?.addEventListener('click', e => {
+    if (e.target?.closest?.('[data-lb-open-badges]')) {
+      switchDrillView('badges');
+    }
+  });
 
   modeGroup?.addEventListener('click', e => {
     const btn = e.target?.closest?.('[data-drill-mode]');
@@ -23745,7 +24314,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // Keyboard shortcuts 1-4 to pick answer and Enter to advance while drill is active
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('keydown', e => {
-      if (!running || !drillView || drillView.hidden) return;
+      if (!running || !drillView || drillView.hidden || activeDrillView !== 'play') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target?.tagName || '').toUpperCase();
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -23760,8 +24329,10 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   updateSetupUi();
+  renderBadgesGallery();
 
   globalThis.JPAgentDrill = {
+    BADGE_CATALOG: DRILL_BADGE_CATALOG,
     HARD_SCENARIO_BANK,
     TRICKY_ADDRESS_CHALLENGES,
     NATO_CONFUSABLES,
@@ -23770,8 +24341,17 @@ if (typeof module !== 'undefined' && module.exports) {
     answer: submitAnswer,
     next: nextQuestion,
     finish: finishDrill,
+    switchView: switchDrillView,
+    toggleEquipBadge,
+    hydrateStats: hydrateDrillStats,
+    loadLeaderboard,
+    renderLeaderboardData,
+    getStats() {
+      return { ...drillStats, badges: [...drillStats.badges], equippedBadges: [...drillStats.equippedBadges] };
+    },
     getState() {
       return {
+        activeDrillView,
         running,
         drillMode,
         drillTopic,
@@ -23784,6 +24364,8 @@ if (typeof module !== 'undefined' && module.exports) {
         currentQuestion: deck[qIndex] || null,
         missedCount: missedItems.length,
         personalBest,
+        drillStats: { ...drillStats, badges: [...drillStats.badges], equippedBadges: [...drillStats.equippedBadges] },
+        leaderboardCount: leaderboardEntries.length,
       };
     },
   };

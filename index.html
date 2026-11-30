@@ -5908,6 +5908,22 @@
         </header>
 
         <div class="card-body drill-body">
+          <!-- View Switcher: Play Drill | Public Leaderboard | Collectible Achievements -->
+          <div class="drill-subnav" id="drill-view-tabs" role="tablist" aria-label="Agent Warmup sections">
+            <button class="drill-subnav-btn active" type="button" role="tab" aria-selected="true" data-drill-view="play">
+              <span>Play Drill</span>
+            </button>
+            <button class="drill-subnav-btn" type="button" role="tab" aria-selected="false" data-drill-view="leaderboard">
+              <span>Public Leaderboard</span>
+              <span class="drill-subnav-pill" id="drill-lb-count">0</span>
+            </button>
+            <button class="drill-subnav-btn" type="button" role="tab" aria-selected="false" data-drill-view="badges">
+              <span>Achievements</span>
+              <span class="drill-subnav-pill" id="drill-badges-tab-count">0 / 8</span>
+            </button>
+          </div>
+
+          <div id="drill-play-panel" class="drill-panel-stack">
           <!-- Mode & Topic Controls -->
           <div class="drill-setup-card" id="drill-setup-card">
             <div class="drill-setup-row">
@@ -5993,10 +6009,54 @@
               <button class="btn btn-primary" id="drill-restart-btn" type="button">Run Another Drill</button>
             </div>
             <div class="drill-summary-stats" id="drill-summary-stats"></div>
+            <div class="drill-new-badges-banner" id="drill-new-badges-banner" hidden>
+              <div class="drill-new-badges-head">
+                <strong>New Achievement Unlocked!</strong>
+                <button class="btn btn-sm btn-ghost" id="drill-open-badges-btn" type="button">Flex on Leaderboard &amp; Profile</button>
+              </div>
+              <div class="drill-new-badges-list" id="drill-new-badges-list"></div>
+            </div>
             <div class="drill-missed-section" id="drill-missed-section" hidden>
               <h4 class="drill-missed-title">Missed Questions Review</h4>
               <div class="drill-missed-list" id="drill-missed-list"></div>
             </div>
+          </div>
+          </div>
+
+          <!-- Public All-Users Leaderboard Panel -->
+          <div id="drill-leaderboard-panel" class="drill-panel-stack" hidden aria-label="Public Agent Warmup Leaderboard">
+            <div class="drill-lb-board">
+              <div class="drill-lb-header">
+                <div>
+                  <h3 class="drill-section-title">Leaderboard</h3>
+                  <p class="drill-section-sub" id="drill-lb-subtitle">Top Warmup Drill scores and flexed achievement icons visible to everyone.</p>
+                </div>
+                <div class="drill-lb-actions">
+                  <span class="drill-self-rank-pill" id="drill-self-rank-pill" hidden>Your Rank: #-</span>
+                  <button class="btn btn-sm btn-ghost" id="drill-lb-refresh-btn" type="button">Refresh</button>
+                </div>
+              </div>
+              <div class="drill-lb-podium" id="drill-lb-podium" hidden></div>
+              <div class="drill-lb-self-card" id="drill-lb-self-card" hidden aria-label="Your leaderboard position and stats"></div>
+              <div class="drill-lb-list" id="drill-lb-list" role="list">
+                <div class="drill-lb-empty">Loading public leaderboard...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collectible Custom Achievement Showcase Panel -->
+          <div id="drill-badges-panel" class="drill-panel-stack" hidden aria-label="Warmup Achievement Badges">
+            <div class="drill-badges-header">
+              <div>
+                <h3 class="drill-section-title">Collectible Achievement Badges</h3>
+                <p class="drill-section-sub">Unlock cute custom icons in Warmup Drills and equip up to <strong>3</strong> to flex publicly on the Leaderboard and your Profile.</p>
+              </div>
+              <div class="drill-equipped-tray" aria-label="Equipped public flex badges">
+                <span class="drill-equipped-label" id="drill-equipped-count">Flexing 0 / 3</span>
+                <div class="drill-equipped-slots" id="drill-equipped-preview"></div>
+              </div>
+            </div>
+            <div class="drill-badges-grid" id="drill-badges-grid" role="list"></div>
           </div>
         </div>
       </div>
@@ -7007,6 +7067,7 @@
               <h1 id="profile-view-title"><span id="profile-hero-name">Workspace User</span></h1>
               <span id="profile-hero-role" class="admin-role-pill">Agent</span>
               <span id="profile-hero-agent-type" class="agent-type-pill" hidden></span>
+              <div id="profile-drill-flex" class="profile-drill-flex" hidden aria-label="Equipped achievement badges"></div>
             </div>
             <div class="profile-playstyle-wrap">
               <span id="profile-playstyle-title" class="profile-playstyle-pill">Fresh Starter</span>
@@ -7172,6 +7233,7 @@
               <h1 id="member-view-title"><span id="member-hero-name">Workspace Member</span></h1>
               <span id="member-hero-role" class="admin-role-pill">Agent</span>
               <span id="member-hero-agent-type" class="agent-type-pill" hidden></span>
+              <div id="member-drill-flex" class="profile-drill-flex" hidden aria-label="Teammate equipped achievement badges"></div>
             </div>
             <div class="profile-playstyle-wrap">
               <span id="member-playstyle-title" class="profile-playstyle-pill">Fresh Starter</span>

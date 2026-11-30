@@ -4057,6 +4057,13 @@
       }
     }
 
+    const localDrill = globalThis.JPAgentDrill?.getStats?.() || null;
+    const apiDrill = stats?.drillStats || state.user?.workspacePrefs?.drillStats || null;
+    const ownDrillStats = (localDrill && localDrill.updatedAt && (!apiDrill?.updatedAt || localDrill.updatedAt >= apiDrill.updatedAt))
+      ? localDrill
+      : (apiDrill || localDrill);
+    renderProfileDrillFlex(el('profile-drill-flex'), ownDrillStats);
+
     if (el('profile-playstyle-title')) {
       el('profile-playstyle-title').textContent = stats?.playstyle?.title || (state.profileLoading ? 'Calculating...' : 'Fresh Starter');
     }
@@ -4227,7 +4234,8 @@
       badgesCountEl.textContent = `${unlockedCount} / ${badges.length || 7} unlocked`;
     }
     if (badgesEl) {
-      if (!badges.length) {
+      const drillCardsHtml = renderUnlockedDrillBadgeCards(ownDrillStats, 'profile-badge-card');
+      if (!badges.length && !drillCardsHtml) {
         badgesEl.innerHTML = '<div class="admin-empty-state">Milestone badges appear once stats finish loading.</div>';
       } else {
         badgesEl.innerHTML = badges.map(b => `
@@ -4237,9 +4245,140 @@
               <span class="profile-badge-state">${b.unlocked ? 'Unlocked' : escapeHtml(b.progressText || 'Locked')}</span>
             </div>
             <p>${escapeHtml(b.description)}</p>
-          </div>`).join('');
+          </div>`).join('') + drillCardsHtml;
       }
     }
+  }
+
+  const DRILL_BADGE_META = Object.freeze({
+    'first-spark': Object.freeze({
+      id: 'first-spark',
+      title: 'First Spark',
+      rarity: 'Starter',
+      requirement: 'Complete your first Warmup Drill run',
+      icon: 'assets/badges/first-spark.png',
+    }),
+    'sprint-ace': Object.freeze({
+      id: 'sprint-ace',
+      title: 'Sprint Ace',
+      rarity: 'Rare',
+      requirement: 'Score 80+ points in a 60s Sprint',
+      icon: 'assets/badges/sprint-ace.png',
+    }),
+    'hot-streak': Object.freeze({
+      id: 'hot-streak',
+      title: 'Hot Streak',
+      rarity: 'Rare',
+      requirement: 'Hit a 5x answer streak in one run',
+      icon: 'assets/badges/hot-streak.png',
+    }),
+    'flawless-run': Object.freeze({
+      id: 'flawless-run',
+      title: 'Flawless Run',
+      rarity: 'Epic',
+      requirement: '100% accuracy across 5+ questions',
+      icon: 'assets/badges/flawless-run.png',
+    }),
+    'policy-pro': Object.freeze({
+      id: 'policy-pro',
+      title: 'Policy Pro',
+      rarity: 'Epic',
+      requirement: 'Score 60+ in Customer Scenarios or 5 scenario hits',
+      icon: 'assets/badges/policy-pro.png',
+    }),
+    'state-navigator': Object.freeze({
+      id: 'state-navigator',
+      title: 'State Navigator',
+      rarity: 'Rare',
+      requirement: 'Nail 5+ States & Time questions in one run',
+      icon: 'assets/badges/state-navigator.png',
+    }),
+    'address-whisperer': Object.freeze({
+      id: 'address-whisperer',
+      title: 'Address Ace',
+      rarity: 'Rare',
+      requirement: 'Nail 5+ US Address abbreviations in one run',
+      icon: 'assets/badges/address-whisperer.png',
+    }),
+    'century-club': Object.freeze({
+      id: 'century-club',
+      title: 'Century Legend',
+      rarity: 'Legendary',
+      requirement: 'Reach 150+ best score or 50+ lifetime correct answers',
+      icon: 'assets/badges/century-club.png',
+    }),
+  });
+
+  function resolveFlexDrillBadgeIds(drillStats) {
+    if (!drillStats || typeof drillStats !== 'object') return [];
+    const unlocked = Array.isArray(drillStats.badges)
+      ? drillStats.badges.filter(id => Boolean(DRILL_BADGE_META[id]))
+      : [];
+    const unlockedSet = new Set(unlocked);
+    const equipped = Array.isArray(drillStats.equippedBadges)
+      ? drillStats.equippedBadges.filter(id => unlockedSet.has(id))
+      : [];
+    return (equipped.length ? equipped : unlocked).slice(0, 3);
+  }
+
+  function renderProfileDrillFlex(containerEl, drillStats) {
+    if (!containerEl) return;
+    const ids = resolveFlexDrillBadgeIds(drillStats);
+    if (!ids.length) {
+      containerEl.innerHTML = '';
+      containerEl.hidden = true;
+      return;
+    }
+    const bestScore = Math.max(0, Math.floor(Number(drillStats?.bestScore || 0)));
+    const scoreHint = bestScore > 0 ? ` | Warmup Best: ${bestScore} pts` : '';
+    containerEl.innerHTML = ids.map(id => {
+      const b = DRILL_BADGE_META[id];
+      const tip = `${b.title} (${b.rarity}) - ${b.requirement}${scoreHint}`;
+      return `<span class="profile-drill-flex-item is-${escapeHtml(b.rarity.toLowerCase())}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(b.title)}"><img src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" width="28" height="28" loading="lazy"></span>`;
+    }).join('');
+    containerEl.hidden = false;
+  }
+
+  function renderUnlockedDrillBadgeCards(drillStats, cardClass = 'profile-badge-card') {
+    if (!drillStats || typeof drillStats !== 'object') return '';
+    const unlocked = Array.isArray(drillStats.badges)
+      ? drillStats.badges.filter(id => Boolean(DRILL_BADGE_META[id]))
+      : [];
+    if (!unlocked.length) return '';
+    const equippedSet = new Set(Array.isArray(drillStats.equippedBadges) ? drillStats.equippedBadges : []);
+    return unlocked.map(id => {
+      const b = DRILL_BADGE_META[id];
+      const isFlexed = equippedSet.has(id);
+      const stateLabel = isFlexed ? 'Flexed' : b.rarity;
+      if (cardClass === 'profile-badge-tile') {
+        return `
+          <div class="profile-badge-tile is-unlocked is-drill-badge">
+            <div class="profile-drill-badge-row">
+              <img class="profile-drill-badge-art" src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" width="40" height="40" loading="lazy">
+              <div class="profile-drill-badge-copy">
+                <div class="profile-badge-head">
+                  <strong>${escapeHtml(b.title)}</strong>
+                  <span class="profile-badge-state">${escapeHtml(stateLabel)}</span>
+                </div>
+                <p>${escapeHtml(b.requirement)}</p>
+              </div>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="profile-badge-card is-unlocked is-drill-badge">
+          <div class="profile-drill-badge-row">
+            <img class="profile-drill-badge-art" src="${escapeHtml(b.icon)}" alt="${escapeHtml(b.title)}" width="40" height="40" loading="lazy">
+            <div class="profile-drill-badge-copy">
+              <div class="profile-badge-top">
+                <strong>${escapeHtml(b.title)}</strong>
+                <span class="profile-badge-state">${escapeHtml(stateLabel)}</span>
+              </div>
+              <p>${escapeHtml(b.requirement)}</p>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
   }
 
   function setMemberProfileUserId(userId) {
@@ -4309,6 +4448,9 @@
         agentTypeEl.hidden = true;
       }
     }
+
+    const memberDrillStats = stats?.drillStats || null;
+    renderProfileDrillFlex(el('member-drill-flex'), memberDrillStats);
 
     if (el('member-playstyle-title')) {
       el('member-playstyle-title').textContent = stats?.playstyle?.title || (state.memberProfileLoading ? 'Calculating...' : 'Fresh Starter');
@@ -4421,10 +4563,11 @@
     if (badgesEl) {
       const badges = Array.isArray(stats?.badges) ? stats.badges : [];
       const unlockedCount = badges.filter(b => b.unlocked).length;
+      const memberDrillCardsHtml = renderUnlockedDrillBadgeCards(memberDrillStats, 'profile-badge-tile');
       if (el('member-badges-count')) {
         el('member-badges-count').textContent = `${unlockedCount} / ${badges.length || 7} unlocked`;
       }
-      if (!badges.length) {
+      if (!badges.length && !memberDrillCardsHtml) {
         badgesEl.innerHTML = '<div class="admin-empty-state">Loading milestone badges...</div>';
       } else {
         badgesEl.innerHTML = badges.map(b => `
@@ -4435,7 +4578,7 @@
             </div>
             <p>${escapeHtml(b.description)}</p>
             <span class="profile-badge-progress">${escapeHtml(b.progressText || '')}</span>
-          </div>`).join('');
+          </div>`).join('') + memberDrillCardsHtml;
       }
     }
   }

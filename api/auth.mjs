@@ -24,6 +24,64 @@ import {
 } from './_supabase.mjs';
 
 const ALLOWED_POST_ACTIONS = new Set(['login', 'register', 'logout', 'track-event', 'update-profile', 'save-workspace-prefs']);
+export const VALID_DRILL_BADGE_IDS = new Set([
+  'first-spark',
+  'sprint-ace',
+  'hot-streak',
+  'flawless-run',
+  'policy-pro',
+  'state-navigator',
+  'address-whisperer',
+  'century-club',
+]);
+
+export function sanitizeDrillStats(raw, existing = null) {
+  const prev = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const clampInt = (v, max) => {
+    const n = Math.floor(Number(v) || 0);
+    return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
+  };
+  const prevBadges = Array.isArray(prev.badges) ? prev.badges.filter(b => VALID_DRILL_BADGE_IDS.has(b)) : [];
+  const nextBadgesRaw = Array.isArray(src.badges) ? src.badges.filter(b => VALID_DRILL_BADGE_IDS.has(b)) : [];
+  const mergedBadges = Array.from(new Set([...prevBadges, ...nextBadgesRaw]));
+  const unlockedSet = new Set(mergedBadges);
+
+  let equipped = [];
+  if (Array.isArray(src.equippedBadges)) {
+    for (const b of src.equippedBadges) {
+      if (unlockedSet.has(b) && !equipped.includes(b)) {
+        equipped.push(b);
+        if (equipped.length >= 3) break;
+      }
+    }
+  } else if (Array.isArray(prev.equippedBadges)) {
+    for (const b of prev.equippedBadges) {
+      if (unlockedSet.has(b) && !equipped.includes(b)) {
+        equipped.push(b);
+        if (equipped.length >= 3) break;
+      }
+    }
+    if (!equipped.length && mergedBadges.length) {
+      equipped = mergedBadges.slice(0, 3);
+    }
+  } else {
+    equipped = mergedBadges.slice(0, 3);
+  }
+
+  return {
+    bestScore: Math.max(clampInt(prev.bestScore, 5000), clampInt(src.bestScore, 5000)),
+    bestStreak: Math.max(clampInt(prev.bestStreak, 200), clampInt(src.bestStreak, 200)),
+    bestAccuracy: Math.max(clampInt(prev.bestAccuracy, 100), clampInt(src.bestAccuracy, 100)),
+    totalRuns: Math.max(clampInt(prev.totalRuns, 100000), clampInt(src.totalRuns, 100000)),
+    totalCorrect: Math.max(clampInt(prev.totalCorrect, 500000), clampInt(src.totalCorrect, 500000)),
+    badges: mergedBadges,
+    equippedBadges: equipped,
+    updatedAt: typeof src.updatedAt === 'string' && src.updatedAt.trim()
+      ? src.updatedAt.trim().slice(0, 40)
+      : (typeof prev.updatedAt === 'string' ? prev.updatedAt.slice(0, 40) : null),
+  };
+}
 
 function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
   const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
@@ -109,6 +167,9 @@ function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
   }
   if (typeof raw.chatDockCompact === 'boolean') {
     base.chatDockCompact = raw.chatDockCompact;
+  }
+  if (raw.drillStats && typeof raw.drillStats === 'object' && !Array.isArray(raw.drillStats)) {
+    base.drillStats = sanitizeDrillStats(raw.drillStats, base.drillStats);
   }
   return base;
 }
@@ -430,6 +491,7 @@ export function buildUserProfileStats(user = {}, events = [], nowDate = new Date
     heatmap,
     playstyle,
     badges,
+    drillStats: sanitizeDrillStats(prefs.drillStats || null),
   };
 }
 
@@ -453,6 +515,16 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
       }
 
       if (!config.configured) {
+        if (reqView === 'drill-leaderboard') {
+          return sendJson(res, 200, {
+            ok: true,
+            configured: false,
+            leaderboard: [],
+            totalPlayers: 0,
+            topScore: 0,
+            selfRank: null,
+          });
+        }
         if (reqView === 'profile-stats' || reqView === 'team-directory') {
           return sendJson(res, 401, { error: 'Sign in required.' });
         }
@@ -467,6 +539,58 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
       try {
         const session = await getSessionContext(req, res, { env, fetchImpl });
+
+        if (reqView === 'drill-leaderboard') {
+          const lbRes = await supabaseRequest(
+            config,
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&order=created_at.asc&limit=300',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          );
+          if (!lbRes.ok || !Array.isArray(lbRes.data)) {
+            return sendJson(res, 503, { error: 'Unable to load public leaderboard right now.' });
+          }
+          const entries = lbRes.data
+            .map(row => {
+              const clean = sanitizeProfile(row);
+              const ds = sanitizeDrillStats(clean.workspacePrefs?.drillStats || null);
+              return {
+                id: clean.id,
+                publicName: clean.publicName,
+                avatarKey: clean.avatarKey,
+                role: clean.role,
+                agentType: clean.agentType,
+                bestScore: ds.bestScore,
+                bestStreak: ds.bestStreak,
+                bestAccuracy: ds.bestAccuracy,
+                totalRuns: ds.totalRuns,
+                totalCorrect: ds.totalCorrect,
+                badges: ds.badges,
+                equippedBadges: ds.equippedBadges,
+                updatedAt: ds.updatedAt,
+                isSelf: Boolean(session.authenticated && session.user?.id === clean.id),
+              };
+            })
+            .filter(e => e.totalRuns > 0 || e.bestScore > 0 || e.badges.length > 0)
+            .sort((a, b) =>
+              (b.bestScore - a.bestScore) ||
+              (b.bestStreak - a.bestStreak) ||
+              (b.bestAccuracy - a.bestAccuracy) ||
+              (b.totalCorrect - a.totalCorrect) ||
+              a.publicName.localeCompare(b.publicName)
+            );
+
+          const ranked = entries.map((e, idx) => ({ rank: idx + 1, ...e }));
+          const selfEntry = ranked.find(e => e.isSelf) || null;
+          return sendJson(res, 200, {
+            ok: true,
+            configured: true,
+            leaderboard: ranked.slice(0, 50),
+            totalPlayers: ranked.length,
+            topScore: ranked[0]?.bestScore || 0,
+            selfRank: selfEntry ? selfEntry.rank : null,
+          });
+        }
 
         if (reqView === 'team-directory') {
           if (!session.authenticated || !session.user?.id) {
@@ -1139,7 +1263,20 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         if (!session.authenticated || !session.user?.id) {
           return sendJson(res, 401, { error: 'Authentication required.' });
         }
-        const merged = sanitizeWorkspacePrefsPayload(body.workspacePrefs, session.user.workspacePrefs);
+        const rawPrefRes = await supabaseRequest(
+          config,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
+          { method: 'GET', keyType: 'secret' },
+          fetchImpl
+        );
+        const rawPrefsRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
+        const rawExistingPrefs = rawPrefsRow?.workspace_prefs && typeof rawPrefsRow.workspace_prefs === 'object' && !Array.isArray(rawPrefsRow.workspace_prefs)
+          ? rawPrefsRow.workspace_prefs
+          : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? session.user.workspacePrefs : {});
+        const merged = sanitizeWorkspacePrefsPayload(body.workspacePrefs, rawExistingPrefs);
+        if (rawExistingPrefs.security && typeof rawExistingPrefs.security === 'object' && !Array.isArray(rawExistingPrefs.security)) {
+          merged.security = rawExistingPrefs.security;
+        }
         if (Buffer.byteLength(JSON.stringify(merged), 'utf8') > 65536) {
           return sendJson(res, 400, { error: 'Workspace preferences exceed maximum size.' });
         }

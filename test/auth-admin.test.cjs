@@ -4691,3 +4691,273 @@ test('POST /api/ai-assist scratchpad-note masks PII, routes to fast glm-5.3-flas
   assert.match(fbRes.json().note, /Skip Payment/);
   assert.match(fbRes.json().note, /\$145/);
 });
+
+test('Public GET /api/auth?view=drill-leaderboard, drillStats workspace_prefs sanitization, profile-stats drillStats, and profile flex badges', async () => {
+  const { createAuthHandler, sanitizeDrillStats, VALID_DRILL_BADGE_IDS } = await import('../api/auth.mjs');
+  assert.equal(VALID_DRILL_BADGE_IDS.size, 8);
+
+  // 1. Monotonic sanitization & badge validation
+  const merged = sanitizeDrillStats(
+    {
+      bestScore: 90,
+      bestStreak: 3,
+      bestAccuracy: 105,
+      totalRuns: 2,
+      totalCorrect: 12,
+      badges: ['first-spark', 'hot-streak', 'fake-badge', 'flawless-run', 'century-club'],
+      equippedBadges: ['century-club', 'fake-badge', 'flawless-run', 'hot-streak', 'first-spark'],
+    },
+    {
+      bestScore: 130,
+      bestStreak: 6,
+      bestAccuracy: 92,
+      totalRuns: 4,
+      totalCorrect: 20,
+      badges: ['sprint-ace'],
+      equippedBadges: ['sprint-ace'],
+    }
+  );
+  assert.equal(merged.bestScore, 130);
+  assert.equal(merged.bestStreak, 6);
+  assert.equal(merged.bestAccuracy, 100);
+  assert.equal(merged.totalRuns, 4);
+  assert.equal(merged.totalCorrect, 20);
+  assert.ok(merged.badges.includes('sprint-ace'));
+  assert.ok(merged.badges.includes('century-club'));
+  assert.ok(!merged.badges.includes('fake-badge'));
+  assert.deepEqual(merged.equippedBadges, ['century-club', 'flawless-run', 'hot-streak']);
+
+  // 2. Public leaderboard (signed out & signed in) + save-workspace-prefs persistence + profile-stats drillStats
+  let savedPrefs = {
+    nickname: 'Minto Nova',
+    agentType: 'both',
+    security: { ipLockEnabled: true, activeSessionId: 'sess-lb', trustedIpHash: 'hash-lb' },
+    drillStats: {
+      bestScore: 145,
+      bestStreak: 7,
+      bestAccuracy: 94,
+      totalRuns: 9,
+      totalCorrect: 54,
+      badges: ['first-spark', 'sprint-ace', 'hot-streak'],
+      equippedBadges: ['sprint-ace', 'hot-streak', 'first-spark'],
+    },
+  };
+
+  const activeProfiles = [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'ace@private.local',
+      display_name: 'Ace Private',
+      role: 'agent',
+      status: 'active',
+      avatar_key: 'cyber-shiba',
+      created_at: '2026-10-01T00:00:00Z',
+      workspace_prefs: {
+        nickname: 'Ace',
+        agentType: 'phone',
+        drillStats: {
+          bestScore: 185,
+          bestStreak: 9,
+          bestAccuracy: 100,
+          totalRuns: 14,
+          totalCorrect: 88,
+          badges: ['first-spark', 'sprint-ace', 'hot-streak', 'flawless-run', 'century-club'],
+          equippedBadges: ['century-club', 'flawless-run', 'sprint-ace'],
+        },
+      },
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      email: 'nova@private.local',
+      display_name: 'Nova Real',
+      role: 'agent',
+      status: 'active',
+      avatar_key: 'clay-panda',
+      created_at: '2026-10-02T00:00:00Z',
+      workspace_prefs: savedPrefs,
+    },
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      email: 'zero@private.local',
+      display_name: 'Zero Runs',
+      role: 'agent',
+      status: 'active',
+      avatar_key: null,
+      created_at: '2026-10-03T00:00:00Z',
+      workspace_prefs: {},
+    },
+  ];
+
+  const handler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '22222222-2222-4222-8222-222222222222', email: 'nova@private.local' });
+      }
+      if (target.includes('/rest/v1/profiles?status=eq.active')) {
+        return makeResponse(200, activeProfiles.map(p => ({ ...p, workspace_prefs: p.id === '22222222-2222-4222-8222-222222222222' ? savedPrefs : p.workspace_prefs })));
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.22222222-2222-4222-8222-222222222222') && method === 'GET') {
+        return makeResponse(200, [{ ...activeProfiles[1], workspace_prefs: savedPrefs }]);
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.22222222-2222-4222-8222-222222222222') && method === 'PATCH') {
+        const body = JSON.parse(init.body || '{}');
+        savedPrefs = body.workspace_prefs;
+        return makeResponse(200, [{ ...activeProfiles[1], workspace_prefs: savedPrefs }]);
+      }
+      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.22222222-2222-4222-8222-222222222222')) {
+        return makeResponse(200, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Unauthenticated public request succeeds with ranked scores & zero email leakage
+  const pubRes = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/auth?view=drill-leaderboard', headers: {} }), pubRes);
+  assert.equal(pubRes.statusCode, 200);
+  const pubBody = pubRes.json();
+  assert.equal(pubBody.ok, true);
+  assert.equal(pubBody.totalPlayers, 2, 'Zero-run profile must be excluded');
+  assert.equal(pubBody.selfRank, null);
+  assert.equal(pubBody.leaderboard[0].rank, 1);
+  assert.equal(pubBody.leaderboard[0].publicName, 'Ace');
+  assert.equal(pubBody.leaderboard[0].bestScore, 185);
+  assert.deepEqual(pubBody.leaderboard[0].equippedBadges, ['century-club', 'flawless-run', 'sprint-ace']);
+  assert.equal(pubBody.leaderboard[1].rank, 2);
+  assert.equal(pubBody.leaderboard[1].publicName, 'Minto Nova');
+  assert.doesNotMatch(JSON.stringify(pubBody), /@private\.local|Ace Private|Nova Real/);
+
+  // Signed-in request identifies selfRank + isSelf
+  const authLbRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/auth?view=drill-leaderboard',
+    headers: { cookie: 'jpw_at=valid-nova' },
+  }), authLbRes);
+  assert.equal(authLbRes.statusCode, 200);
+  assert.equal(authLbRes.json().selfRank, 2);
+  assert.equal(authLbRes.json().leaderboard[1].isSelf, true);
+
+  // save-workspace-prefs merges drillStats monotonically and preserves security
+  const saveRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-nova' },
+    body: {
+      action: 'save-workspace-prefs',
+      workspacePrefs: {
+        drillStats: {
+          bestScore: 100,
+          bestStreak: 8,
+          bestAccuracy: 100,
+          totalRuns: 10,
+          totalCorrect: 62,
+          badges: ['state-navigator'],
+          equippedBadges: ['state-navigator', 'sprint-ace', 'century-club'],
+        },
+      },
+    },
+  }), saveRes);
+  assert.equal(saveRes.statusCode, 200);
+  assert.equal(savedPrefs.security.trustedIpHash, 'hash-lb');
+  assert.equal(savedPrefs.drillStats.bestScore, 145, 'Existing higher bestScore is preserved');
+  assert.equal(savedPrefs.drillStats.bestStreak, 8);
+  assert.ok(savedPrefs.drillStats.badges.includes('state-navigator'));
+  assert.deepEqual(savedPrefs.drillStats.equippedBadges, ['state-navigator', 'sprint-ace'], 'Locked century-club stripped from equippedBadges');
+
+  // profile-stats returns drillStats
+  const profRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/auth?view=profile-stats',
+    headers: { cookie: 'jpw_at=valid-nova' },
+  }), profRes);
+  assert.equal(profRes.statusCode, 200);
+  assert.equal(profRes.json().drillStats.bestScore, 145);
+  assert.deepEqual(profRes.json().drillStats.equippedBadges, ['state-navigator', 'sprint-ace']);
+
+  // 3. Frontend My Profile & Teammate Profile render flexed custom badge medallions in hero + badges grid
+  const authJs = fs.readFileSync(path.resolve(__dirname, '..', 'auth-admin.js'), 'utf8');
+  const els = {};
+  const makeEl = id => {
+    const classes = new Set();
+    return {
+      id,
+      hidden: id.includes('drill-flex'),
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute() {},
+      getAttribute: () => null,
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    };
+  };
+  [
+    'profileview', 'profile-hero-avatar', 'profile-hero-name', 'profile-hero-role', 'profile-hero-agent-type',
+    'profile-drill-flex', 'profile-badges-count', 'profile-badges-grid',
+    'memberprofileview', 'member-hero-avatar', 'member-hero-name', 'member-hero-role', 'member-hero-agent-type',
+    'member-drill-flex', 'member-badges-count', 'member-badges-grid',
+    'topbar-login-btn', 'topbar-account-wrap', 'auth-checking-shell', 'auth-split-shell',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const ctx = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '' },
+    document: { getElementById: id => els[id] || null, querySelectorAll: () => [], addEventListener() {} },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch: async () => makeResponse(200, {}),
+    module: { exports: {} },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(authJs, ctx);
+  const authApi = ctx.module.exports;
+
+  const sampleStats = {
+    ok: true,
+    profile: { id: 'u1', displayName: 'Ace', publicName: 'Ace', role: 'agent', agentType: 'phone', avatarKey: 'cyber-shiba' },
+    summary: { activeDays: 3, currentStreak: 2, bestStreak: 3 },
+    windows: { all: { totalUses: 5, noteCopies: 1, chatUses: 1, phoneUses: 4, referenceUses: 0, topTools: [], topNotations: [] } },
+    heatmap: [],
+    badges: [{ id: 'getting-started', title: 'Getting Started', description: '10 actions', unlocked: true, progressText: '10 / 10' }],
+    drillStats: {
+      bestScore: 185,
+      badges: ['first-spark', 'century-club', 'policy-pro'],
+      equippedBadges: ['century-club', 'policy-pro'],
+    },
+  };
+
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: sampleStats.profile,
+    profileStats: sampleStats,
+    memberProfileStats: sampleStats,
+  });
+  authApi.renderProfileView();
+  authApi.renderMemberProfileView();
+
+  assert.equal(els['profile-drill-flex'].hidden, false);
+  assert.match(els['profile-drill-flex'].innerHTML, /assets\/badges\/century-club\.png/);
+  assert.match(els['profile-drill-flex'].innerHTML, /assets\/badges\/policy-pro\.png/);
+  assert.match(els['profile-badges-grid'].innerHTML, /Century Legend/);
+  assert.equal(els['profile-badges-count'].textContent, '1 / 1 unlocked');
+
+  assert.equal(els['member-drill-flex'].hidden, false);
+  assert.match(els['member-drill-flex'].innerHTML, /assets\/badges\/century-club\.png/);
+  assert.match(els['member-badges-grid'].innerHTML, /Policy Pro/);
+});
