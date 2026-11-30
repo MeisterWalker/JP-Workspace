@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-11-30` on `main` (**196/196** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-11-30` on `main` (**198/198** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -72,7 +72,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `assets/badges/*.png` | 8 custom `192x192` 3D clay kawaii collectible Warmup Drill achievement medallions (`first-spark`, `sprint-ace`, `hot-streak`, `flawless-run`, `policy-pro`, `state-navigator`, `address-whisperer`, `century-club`) that agents unlock and flex publicly (up to 3) on the Leaderboard and Profiles. |
 | `assets/brands/*.svg` | Official brand SVG logos for all 8 lending brands. |
 | `supabase/migrations/*.sql` | 11 Postgres schema, RLS, RPC, FedACH, shared notes, presence, visitor, and avatar migrations (`20261122000001` to `20261127000001`). |
-| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**188/188 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
+| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**198/198 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
 
 ### Required Environment Variables (Vercel / `.env.local` Only - Never Hardcode)
 
@@ -86,7 +86,7 @@ node --check JP-Workspace/app.js
 node --check JP-Workspace/auth-admin.js
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
-(Latest verified result: **188 passed, 0 failed, 0 skipped**.)
+(Latest verified result: **198 passed, 0 failed, 0 skipped**, including Tier 4 security/zero-PII/reliability hardening F1-F7.)
 
 ---
 

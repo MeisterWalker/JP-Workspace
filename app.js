@@ -450,26 +450,57 @@ function detectTranscriptRoles(parsed) {
   const addressed = lead.match(/^(?:hi|hello|hey)\s+([^,.!\n]+)[,.!]/i);
   const recipients = addressed ? names.filter(n => normalize(n) === normalize(addressed[1]) || normalize(n).split(' ')[0] === normalize(addressed[1])) : [];
   if (names.length === 2 && selves.length === 1 && recipients.length === 1 && selves[0] !== recipients[0]) {
-    return { customer: selves[0], agent: recipients[0], openingSpeaker: selves[0], reason: 'opening greeting' };
+    return { customer: selves[0], agent: recipients[0], extraAgents: [], openingSpeaker: selves[0], reason: 'opening greeting' };
   }
-  const greetingAgents = [...new Set(parsed.entries.filter(e => !e.system && !e.unattributed && /\bthank you for contacting\b|\bbefore i can access your account\b/i.test(e.text)).map(e => e.name))];
+  const greetingAgents = [...new Set(parsed.entries.filter(e => !e.system && !e.unattributed && /\bthank you for contacting\b|\bbefore i can access your account\b|\bi(?:'m| am) (?:taking over|here to help|happy to assist)\b|\btransfer(?:red|ring) (?:you|your chat)\b/i.test(e.text)).map(e => e.name))];
   if (names.length === 2 && greetingAgents.length === 1) {
     const agent = greetingAgents[0];
-    return { agent, customer: names.find(n => n !== agent), openingSpeaker: selves.length === 1 ? selves[0] : '', reason: 'agent introduction' };
+    return { agent, customer: names.find(n => n !== agent), extraAgents: [], openingSpeaker: selves.length === 1 ? selves[0] : '', reason: 'agent introduction' };
   }
   if (parsed.hasCampaignHeader && names.length === 2) {
-    return { customer: names[0], agent: names[1], openingSpeaker: '', reason: 'full chat header' };
+    return { customer: names[0], agent: names[1], extraAgents: [], openingSpeaker: '', reason: 'full chat header' };
   }
-  return { customer: '', agent: '', openingSpeaker: selves.length === 1 ? selves[0] : '', reason: '' };
+  // Multi-agent / transferred chat support (3+ speakers)
+  if (names.length > 2) {
+    if (greetingAgents.length >= 1) {
+      const nonAgents = names.filter(n => !greetingAgents.includes(n));
+      const customer = (selves.length === 1 && !greetingAgents.includes(selves[0]))
+        ? selves[0]
+        : (parsed.hasCampaignHeader && !greetingAgents.includes(names[0]) ? names[0] : (nonAgents.length === 1 ? nonAgents[0] : ''));
+      if (customer) {
+        const agent = greetingAgents[0];
+        const extraAgents = names.filter(n => n !== customer && n !== agent);
+        return {
+          customer,
+          agent,
+          extraAgents,
+          openingSpeaker: selves.length === 1 ? selves[0] : '',
+          reason: 'transferred chat detection',
+        };
+      }
+    }
+    if (parsed.hasCampaignHeader) {
+      return {
+        customer: names[0],
+        agent: names[1],
+        extraAgents: names.slice(2),
+        openingSpeaker: selves.length === 1 ? selves[0] : '',
+        reason: 'transferred chat header',
+      };
+    }
+  }
+  return { customer: '', agent: '', extraAgents: [], openingSpeaker: selves.length === 1 ? selves[0] : '', reason: '' };
 }
 
 function formatTranscript(parsed, options) {
   const opening = parsed.hasCampaignHeader ? parsed.entries.find(e => !e.system) : null;
   const concern = opening?.name === options.customer && (!parsed.subject || opening.text.toLowerCase() === parsed.subject.toLowerCase()) ? opening : null;
-  const CHAT_TERM_RE = /^Chat (?:terminated|closed|ended) (?:by (?:the )?(?:agent|customer|system)|due to [^.]+)\.?$/i;
+  const CHAT_TERM_RE = /^(?:Chat (?:terminated|closed|ended) (?:by (?:the )?(?:agent|customer|system)|due to [^.]+)\.?|The customer may have been disconnected.*)$/i;
+  const extraAgentSet = new Set(Array.isArray(options.extraAgents) ? options.extraAgents.filter(n => n && n !== options.customer) : []);
   const lines = parsed.entries.filter(e => !e.system || (options.system && CHAT_TERM_RE.test(e.text))).map(e => {
     const speaker = e.unattributed ? (options.openingSpeaker || '') : e.name;
-    const role = e.system ? 'System' : e === concern ? 'Customer Concern' : speaker && speaker === options.customer ? 'Customer' : speaker && speaker === options.agent ? (options.label || 'Advice') : speaker || 'Unassigned';
+    const isAgent = Boolean(speaker && (speaker === options.agent || extraAgentSet.has(speaker)));
+    const role = e.system ? 'System' : e === concern ? 'Customer Concern' : speaker && speaker === options.customer ? 'Customer' : isAgent ? (options.label || 'Advice') : speaker || 'Unassigned';
     return `${options.timestamps && e.time ? '[' + e.time + '] ' : ''}${role}: ${e.text}`;
   });
   if (parsed.hasCampaignHeader && parsed.subject && !concern) lines.unshift('Customer Concern: ' + parsed.subject);
@@ -1267,6 +1298,9 @@ function update(source = false) {
   const output = formatTranscript(parsed, {
     customer: $('customer')?.value,
     agent: $('agent')?.value,
+    extraAgents: Array.isArray(detectedRoles.extraAgents)
+      ? detectedRoles.extraAgents.filter(n => n !== $('customer')?.value)
+      : [],
     openingSpeaker: $('opening-speaker')?.value,
     label: $('label')?.value,
     system: $('system')?.checked,
@@ -2430,12 +2464,17 @@ function setChatActiveScript(scriptId) {
   if (typeof syncChatScriptDockActive === 'function') syncChatScriptDockActive();
 }
 
+function getDefaultChatScriptSlotHotkey(orderIdx) {
+  if (orderIdx >= 0 && orderIdx < 9) return `Alt+${orderIdx + 1}`;
+  if (orderIdx === 9) return 'Alt+0';
+  if (orderIdx >= 10 && orderIdx < 19) return `Alt+Shift+${orderIdx - 9}`;
+  return '';
+}
+
 function getChatScriptHotkeyLabel(scriptId) {
   if (chatScriptHotkeys[scriptId]) return chatScriptHotkeys[scriptId];
   const orderIdx = chatScriptOrder.indexOf(scriptId);
-  const defaultCombo = (orderIdx >= 0 && orderIdx < 9)
-    ? `Alt+${orderIdx + 1}`
-    : (orderIdx === 9 ? 'Alt+0' : '');
+  const defaultCombo = getDefaultChatScriptSlotHotkey(orderIdx);
   if (!defaultCombo) return '';
   const claimed = new Set(Object.values(chatScriptHotkeys));
   return claimed.has(defaultCombo) ? '' : defaultCombo;
@@ -6344,6 +6383,9 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     quoteDecision: '',
     quotePending: 'NA',
     raw: '',
+    fmtSummary: '',
+    fmtSummaryOpen: false,
+    quickFill: null,
     label: 'short',
     timestamps: false,
     system: true,
@@ -6610,7 +6652,15 @@ function formatChatSlotSummary(slot) {
               : (slot.section === 'formatter' && String(slot.raw || '').trim() && !String(slot.payName || '').trim() && !hasCurrencyDigits(slot.payAmount) && !hasCurrencyDigits(slot.quoteAmount))
                 ? 'Formatter'
                 : (slot.payoffMode ? 'Payoff' : 'PIF Quote');
-  const name = String(slot.payName || '').trim();
+  const name = String(
+    slot.payName ||
+    slot.ppName ||
+    slot.tpCustomerName ||
+    slot.rpCustomerName ||
+    slot.rescindName ||
+    slot.arName ||
+    ''
+  ).trim();
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
 
@@ -6665,6 +6715,9 @@ function snapshotActiveChatSlot() {
     quoteDecision: $('quote-decision') ? $('quote-decision').value : prev.quoteDecision,
     quotePending: $('quote-pending') ? $('quote-pending').value : prev.quotePending,
     raw: $('raw') ? $('raw').value : prev.raw,
+    fmtSummary: $('fmt-summary-output') ? $('fmt-summary-output').value : (prev.fmtSummary || ''),
+    fmtSummaryOpen: $('fmt-summary-box') ? !$('fmt-summary-box').hidden : Boolean(prev.fmtSummaryOpen),
+    quickFill: activeChatQuickFillState ? { ...activeChatQuickFillState } : null,
     label: $('label') ? $('label').value : prev.label,
     timestamps: $('timestamps') ? Boolean($('timestamps').checked) : Boolean(prev.timestamps),
     system: $('system') ? Boolean($('system').checked) : Boolean(prev.system),
@@ -6840,6 +6893,16 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('quote-pending')) $('quote-pending').value = slot.quotePending || 'NA';
 
     if ($('raw')) $('raw').value = slot.raw ?? '';
+    if ($('fmt-summary-output')) $('fmt-summary-output').value = slot.fmtSummary ?? '';
+    if ($('fmt-summary-box')) $('fmt-summary-box').hidden = !(slot.fmtSummaryOpen && String(slot.fmtSummary || '').trim());
+    activeChatQuickFillState = (slot.quickFill && typeof slot.quickFill === 'object') ? { ...slot.quickFill } : null;
+    if ($('qf-name')) $('qf-name').value = activeChatQuickFillState?.name || '';
+    if ($('qf-last4')) $('qf-last4').value = activeChatQuickFillState?.last4 || '';
+    if ($('qf-amount')) $('qf-amount').value = activeChatQuickFillState?.amount || '$';
+    if ($('qf-pending-amount')) $('qf-pending-amount').value = activeChatQuickFillState?.pendingAmount || '$';
+    if ($('qf-pay-date')) $('qf-pay-date').value = activeChatQuickFillState?.payDate || '';
+    if ($('qf-auth-date')) $('qf-auth-date').value = activeChatQuickFillState?.authDate || '';
+    if (typeof syncChatQuickFillUi === 'function') syncChatQuickFillUi();
     if ($('label') && slot.label) $('label').value = slot.label;
     if ($('timestamps')) $('timestamps').checked = Boolean(slot.timestamps);
     if ($('system')) $('system').checked = slot.system !== undefined ? Boolean(slot.system) : true;
@@ -10050,31 +10113,74 @@ function createSearchableCombobox({ fieldId, label, placeholder, options, curren
 }
 
 
-// Placeholder parser
+// Placeholder parser (per-occurrence indexing for repeated generic tokens while preserving unified Mil/BK/CCCS Y/N/NA)
+const GENERIC_REPEATABLE_PLACEHOLDER_RE = /^(?:y\/n|y\/na|y\/n\/na|mm\/dd\/yy)$/i;
+const MIL_BK_DEBT_LINE_RE = /military|bankruptcy|deb(?:t|it)\s+consolidation/i;
+
+function getPlaceholderTemplateValue(noteId, placeholder) {
+  if (!placeholder) return '';
+  const store = templateFormStores[noteId];
+  const key = placeholder.key || placeholder.raw;
+  if (store && Object.prototype.hasOwnProperty.call(store, key)) {
+    return store[key];
+  }
+  if (key !== placeholder.raw && store && Object.prototype.hasOwnProperty.call(store, placeholder.raw)) {
+    return store[placeholder.raw];
+  }
+  return getTemplateValue(noteId, key);
+}
+
+function applyTemplatePlaceholderReplacements(body, placeholders, resolveFn) {
+  const source = String(body || '');
+  if (!source || !Array.isArray(placeholders) || !placeholders.length) return source;
+  const edits = [];
+  placeholders.forEach((p, idx) => {
+    const resolved = resolveFn(p, idx);
+    if (resolved === null || resolved === undefined) return;
+    const occs = Array.isArray(p.occurrences) && p.occurrences.length ? p.occurrences : null;
+    if (occs) {
+      for (const occ of occs) {
+        if (Number.isInteger(occ.start) && Number.isInteger(occ.end) && occ.end >= occ.start) {
+          edits.push({ start: occ.start, end: occ.end, replacement: String(resolved) });
+        }
+      }
+    }
+  });
+  if (!edits.length) return source;
+  edits.sort((a, b) => b.start - a.start);
+  let out = source;
+  for (const ed of edits) {
+    out = out.slice(0, ed.start) + ed.replacement + out.slice(ed.end);
+  }
+  return out;
+}
+
 function parseTemplatePlaceholders(body) {
   if (!body) return [];
+  const source = String(body);
   const regex = /\((?:Insert\s+[^)]+|Y\/N\/NA|Y\/NA|Y\/N|MM\/DD\/YY|Customer's[^)]+|Agent's[^)]+|Reason[^)]+|Caller's[^)]+|Details[^)]+|Payment[^)]+|Amount[^)]+|Date[^)]+|Name[^)]+|Number[^)]+|Employer[^)]+|Bank[^)]+|Reference[^)]+|Notes[^)]+|N\/A|Other[^)]+|[A-Z0-9\s/,'\-&]+)\)/gi;
-  const matches = [];
-  const seen = new Set();
-  let m;
-  while ((m = regex.exec(body)) !== null) {
-    const raw = m[0];
-    const inner = raw.slice(1, -1).trim();
 
-    // 1. Exclude "(if applicable)" from being parsed into an input field.
-    // Preserves the phrase in the notation without generating an unnecessary form control.
-    if (/^if\s+applicable$/i.test(inner)) {
-      continue;
+  // First pass: collect every non-excluded token with exact character offsets and line context
+  const rawHits = [];
+  const rawCounts = new Map();
+  let offset = 0;
+  let currentSection = '';
+  const lines = source.split('\n');
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const trimmed = line.trim();
+    const secMatch = /^Type:\s*([^(\n]+)/i.exec(trimmed);
+    if (secMatch) {
+      currentSection = secMatch[1].trim();
     }
+    regex.lastIndex = 0;
+    let m;
+    while ((m = regex.exec(line)) !== null) {
+      const raw = m[0];
+      const inner = raw.slice(1, -1).trim();
+      if (/^if\s+applicable$/i.test(inner)) continue;
+      if (/^(?:s|es)$/i.test(inner)) continue;
 
-    // 2. Exclude "(s)" or "(es)" plural grammatical markers from being parsed into form fields.
-    // Eliminates the redundant "s" input from DNC (DO NOT CALL) while preserving "Phone Number(s) DNC'D: (Y/N)".
-    if (/^(?:s|es)$/i.test(inner)) {
-      continue;
-    }
-
-    if (!seen.has(raw)) {
-      seen.add(raw);
       let type = 'text';
       if (/(?:^|\s)y\/n\/na$/i.test(inner)) {
         type = 'ynna';
@@ -10091,9 +10197,106 @@ function parseTemplatePlaceholders(body) {
       } else if (/^(?:insert\s+)?(?:pif\s+amount|current\s+balance\s+owing\b)/i.test(inner)) {
         type = 'currency';
       }
-      matches.push({ raw, label: inner, type });
+
+      const start = offset + m.index;
+      const end = start + raw.length;
+      const beforeMatch = line.slice(0, m.index);
+      const linePrefix = beforeMatch
+        .replace(/^[•\-\*\u2022\s]+/, '')
+        .replace(/\s*\(if\s+applicable\)\s*$/i, '')
+        .replace(/[:?\s]+$/, '')
+        .trim();
+      const isMilBkDebt = type === 'ynna' && MIL_BK_DEBT_LINE_RE.test(beforeMatch);
+
+      rawCounts.set(raw, (rawCounts.get(raw) || 0) + 1);
+      rawHits.push({
+        raw,
+        inner,
+        type,
+        start,
+        end,
+        lineIndex: li,
+        linePrefix,
+        section: currentSection,
+        isMilBkDebt,
+      });
+    }
+    offset += line.length + 1; // +1 for '\n'
+  }
+
+  // Second pass: group unified Mil/BK/CCCS Y/N/NA and repeated named tokens,
+  // while splitting repeated generic tokens ((Y/N), (Y/NA), (MM/DD/YY), non-Mil Y/N/NA) per occurrence.
+  const matches = [];
+  const groupedByKey = new Map();
+  const occCounterByRaw = new Map();
+  const labelCounts = new Map();
+
+  for (const hit of rawHits) {
+    const isGenericRepeatable = GENERIC_REPEATABLE_PLACEHOLDER_RE.test(hit.inner) && !hit.isMilBkDebt;
+    const totalForRaw = rawCounts.get(hit.raw) || 1;
+
+    if (hit.isMilBkDebt) {
+      const groupKey = hit.raw;
+      if (groupedByKey.has(groupKey)) {
+        groupedByKey.get(groupKey).occurrences.push({ start: hit.start, end: hit.end, lineIndex: hit.lineIndex });
+      } else {
+        const entry = {
+          raw: hit.raw,
+          key: hit.raw,
+          label: hit.inner,
+          type: hit.type,
+          occurrences: [{ start: hit.start, end: hit.end, lineIndex: hit.lineIndex }],
+        };
+        groupedByKey.set(groupKey, entry);
+        matches.push(entry);
+      }
+      continue;
+    }
+
+    if (isGenericRepeatable && totalForRaw > 1) {
+      const occIdx = occCounterByRaw.get(hit.raw) || 0;
+      occCounterByRaw.set(hit.raw, occIdx + 1);
+      const key = `${hit.raw}__occ${occIdx}`;
+      let baseLabel = hit.linePrefix || hit.inner;
+      const normBase = baseLabel.toLowerCase();
+      const prevCount = labelCounts.get(normBase) || 0;
+      labelCounts.set(normBase, prevCount + 1);
+      if (prevCount > 0) {
+        if (hit.section) {
+          baseLabel = `${hit.section} - ${baseLabel}`;
+        } else {
+          baseLabel = `${baseLabel} (${prevCount + 1})`;
+        }
+      }
+      const entry = {
+        raw: hit.raw,
+        key,
+        label: baseLabel,
+        type: hit.type,
+        hasContextLabel: Boolean(hit.linePrefix),
+        occurrences: [{ start: hit.start, end: hit.end, lineIndex: hit.lineIndex }],
+      };
+      matches.push(entry);
+      continue;
+    }
+
+    const groupKey = hit.raw;
+    if (groupedByKey.has(groupKey)) {
+      groupedByKey.get(groupKey).occurrences.push({ start: hit.start, end: hit.end, lineIndex: hit.lineIndex });
+    } else {
+      const entry = {
+        raw: hit.raw,
+        key: hit.raw,
+        label: isGenericRepeatable && hit.linePrefix && !/^y\/n\/na$/i.test(hit.inner) ? hit.linePrefix : hit.inner,
+        type: hit.type,
+        hasContextLabel: Boolean(isGenericRepeatable && hit.linePrefix && !/^y\/n\/na$/i.test(hit.inner)),
+        occurrences: [{ start: hit.start, end: hit.end, lineIndex: hit.lineIndex }],
+      };
+      groupedByKey.set(groupKey, entry);
+      matches.push(entry);
     }
   }
+
   return matches;
 }
 
@@ -10102,7 +10305,6 @@ const EPIC_NOTE_TO_SCRIPT_MAP = {
   'note-loan-origination': { scriptKey: 'terms-conditions', label: 'Terms & Conditions' },
   'note-top-up-agent-portal': { scriptKey: 'top-up', label: 'Top Up Script' },
   'note-top-up-manual': { scriptKey: 'top-up', label: 'Top Up Script' },
-  'note-top-up-call': { scriptKey: 'top-up', label: 'Top Up Script' },
   'note-rescind-pending': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-rescind-processed': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-reschedule-payment': { scriptKey: 'reschedule-payment', label: 'Reschedule Payment' },
@@ -10601,9 +10803,10 @@ function renderDynamicForm(note) {
   const placeholders = parseTemplatePlaceholders(note.body);
   // Default Managed Fee(s) fields ("Amount of Fees Managed $XXX.XX") to NA for agent convenience
   placeholders.forEach(p => {
+    const pKey = p.key || p.raw;
     if (p.type === 'currency' && /fees\s+managed/i.test(p.label)) {
-      if (!getTemplateValue(note.id, p.raw)) {
-        setTemplateValue(note.id, p.raw, 'NA');
+      if (!getPlaceholderTemplateValue(note.id, p)) {
+        setTemplateValue(note.id, pKey, 'NA');
       }
     }
   });
@@ -10622,6 +10825,7 @@ function renderDynamicForm(note) {
   }
 
   placeholders.forEach((p, idx) => {
+    const pKey = p.key || p.raw;
     const group = document.createElement('div');
     group.className = 'form-group dynamic-placeholder-group';
     const fieldId = `dyn-field-${idx}`;
@@ -10631,8 +10835,8 @@ function renderDynamicForm(note) {
     label.innerHTML = `<span>${formatPlaceholderLabel(p.label, note.id)}</span>`;
     group.appendChild(label);
 
-    const val = getTemplateValue(note.id, p.raw);
-    const customDropdown = NOTE_CUSTOM_DROPDOWNS[note.id] && NOTE_CUSTOM_DROPDOWNS[note.id][p.raw];
+    const val = getPlaceholderTemplateValue(note.id, p);
+    const customDropdown = NOTE_CUSTOM_DROPDOWNS[note.id] && (NOTE_CUSTOM_DROPDOWNS[note.id][pKey] || NOTE_CUSTOM_DROPDOWNS[note.id][p.raw]);
 
     if (customDropdown) {
       if (customDropdown.searchable) {
@@ -10644,7 +10848,7 @@ function renderDynamicForm(note) {
           options: customDropdown.options,
           currentValue: val,
           onSelect: selectedVal => {
-            setTemplateValue(note.id, p.raw, selectedVal);
+            setTemplateValue(note.id, pKey, selectedVal);
             updateDynamicNote(note);
           },
         });
@@ -10679,7 +10883,7 @@ function renderDynamicForm(note) {
         hint.className = 'field-hint-text';
         hint.textContent = val ? `Selected: ${val}` : customDropdown.placeholder;
         select.addEventListener('change', e => {
-          setTemplateValue(note.id, p.raw, e.target.value);
+          setTemplateValue(note.id, pKey, e.target.value);
           hint.textContent = e.target.value ? `Selected: ${e.target.value}` : customDropdown.placeholder;
           updateDynamicNote(note);
         });
@@ -10704,8 +10908,8 @@ function renderDynamicForm(note) {
       btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'Y' ? ' active' : '');
       btnY.textContent = 'Y (Yes)';
       btnY.onclick = () => {
-        const newVal = (getTemplateValue(note.id, p.raw) === 'Y' ? fallbackVal : 'Y');
-        setTemplateValue(note.id, p.raw, newVal);
+        const newVal = (getPlaceholderTemplateValue(note.id, p) === 'Y' ? fallbackVal : 'Y');
+        setTemplateValue(note.id, pKey, newVal);
         renderDynamicForm(note);
       };
 
@@ -10714,8 +10918,8 @@ function renderDynamicForm(note) {
       btnSecond.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === secondCode ? ' active' : '');
       btnSecond.textContent = secondLabel;
       btnSecond.onclick = () => {
-        const newVal = (getTemplateValue(note.id, p.raw) === secondCode ? fallbackVal : secondCode);
-        setTemplateValue(note.id, p.raw, newVal);
+        const newVal = (getPlaceholderTemplateValue(note.id, p) === secondCode ? fallbackVal : secondCode);
+        setTemplateValue(note.id, pKey, newVal);
         renderDynamicForm(note);
       };
 
@@ -10728,7 +10932,7 @@ function renderDynamicForm(note) {
         btnNA.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'NA' ? ' active' : '');
         btnNA.textContent = 'NA (Not Applicable)';
         btnNA.onclick = () => {
-          setTemplateValue(note.id, p.raw, 'NA');
+          setTemplateValue(note.id, pKey, 'NA');
           renderDynamicForm(note);
         };
         btnGroup.appendChild(btnNA);
@@ -10744,7 +10948,10 @@ function renderDynamicForm(note) {
       const select = document.createElement('select');
       select.id = fieldId;
       select.className = 'config-select dynamic-select';
-      select.setAttribute('aria-label', 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable)');
+      const ynnaAria = /^y\/n\/na$/i.test(p.label)
+        ? 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable)'
+        : p.label;
+      select.setAttribute('aria-label', ynnaAria);
 
       const optPlaceholder = document.createElement('option');
       optPlaceholder.value = '';
@@ -10760,7 +10967,7 @@ function renderDynamicForm(note) {
       }
 
       select.addEventListener('change', (e) => {
-        setTemplateValue(note.id, p.raw, e.target.value);
+        setTemplateValue(note.id, pKey, e.target.value);
         updateDynamicNote(note);
       });
 
@@ -10789,7 +10996,7 @@ function renderDynamicForm(note) {
 
       select.value = val || '';
       select.addEventListener('change', e => {
-        setTemplateValue(note.id, p.raw, e.target.value);
+        setTemplateValue(note.id, pKey, e.target.value);
         updateDynamicNote(note);
         syncProceedButtonState(note);
       });
@@ -10839,7 +11046,7 @@ function renderDynamicForm(note) {
         naBtn.onclick = () => {
           const nextVal = normalizeManagedFeeInput(input.value) === 'NA' ? '$' : 'NA';
           input.value = nextVal;
-          setTemplateValue(note.id, p.raw, nextVal);
+          setTemplateValue(note.id, pKey, nextVal);
           syncNaBtn();
           updateDynamicNote(note);
         };
@@ -10850,7 +11057,7 @@ function renderDynamicForm(note) {
         input.addEventListener('input', e => {
           const nextVal = normalizeManagedFeeInput(e.target.value);
           if (e.target.value !== nextVal) e.target.value = nextVal;
-          setTemplateValue(note.id, p.raw, nextVal);
+          setTemplateValue(note.id, pKey, nextVal);
           syncNaBtn();
           updateDynamicNote(note);
         });
@@ -10859,7 +11066,7 @@ function renderDynamicForm(note) {
             ? 'NA'
             : formatCurrencyOnBlur(input.value);
           if (input.value !== nextVal) input.value = nextVal;
-          setTemplateValue(note.id, p.raw, nextVal);
+          setTemplateValue(note.id, pKey, nextVal);
           syncNaBtn();
           updateDynamicNote(note);
         });
@@ -10933,7 +11140,7 @@ function renderDynamicForm(note) {
             summaryEl.textContent = `Auto-sum: Last Reg (${formatCurrency(calc.lastCents)}) + Next Scheduled (${formatCurrency(calc.nextCents)}) = ${formatCurrency(calc.totalCents)}`;
             if (applyToTarget) {
               input.value = calc.formattedTotal;
-              setTemplateValue(note.id, p.raw, calc.formattedTotal);
+              setTemplateValue(note.id, pKey, calc.formattedTotal);
               updateDynamicNote(note);
             }
           };
@@ -10957,7 +11164,7 @@ function renderDynamicForm(note) {
           input.placeholder = `Enter ${p.label.toLowerCase()}`;
         }
         input.addEventListener('input', e => {
-          setTemplateValue(note.id, p.raw, e.target.value);
+          setTemplateValue(note.id, pKey, e.target.value);
           updateDynamicNote(note);
           if (isPifQuote) syncProceedButtonState(note);
         });
@@ -11086,7 +11293,7 @@ function renderNoteStructuredPreview({ rows = [], totalCount = 0, filledCount = 
       const valText = String(row.value ?? '').trim();
       const valEl = document.createElement('span');
       valEl.className = 'note-preview-val';
-      if (/^(Y|N|NA|Yes|No|AGENT|CUSTOMER|SMS|CHAT|EMAIL)$/i.test(valText)) {
+      if (/^(Y|N|NA|Yes|No|AGENT|CUSTOMER|SMS|CHAT|EMAIL|PHONE)$/i.test(valText)) {
         valEl.classList.add('is-yn');
       } else if (/^\$[\d,]/.test(valText)) {
         valEl.classList.add('is-money');
@@ -11161,12 +11368,13 @@ function updateDynamicNote(note) {
     return;
   }
 
-  let text = note.body;
   const placeholders = parseTemplatePlaceholders(note.body);
   const fields = [];
   const placeholderInfo = new Map();
+  const lineEntriesByLineIdx = new Map();
   placeholders.forEach((p, idx) => {
-    const val = getTemplateValue(note.id, p.raw);
+    const pKey = p.key || p.raw;
+    const val = getPlaceholderTemplateValue(note.id, p);
     const strVal = String(val ?? '').trim();
     const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
     const isDateField = p.type === 'date';
@@ -11184,16 +11392,29 @@ function updateDynamicNote(note) {
       } else if (isDateField) {
         resolvedVal = formattedDateVal;
       }
-      text = text.replaceAll(p.raw, resolvedVal);
     }
-    const cleanLabel = formatPlaceholderLabel(p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
+    const cleanLabel = formatPlaceholderLabel(p.label || p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
     const fieldEl = $(`dyn-field-${idx}`);
     fields.push({
       el: fieldEl,
       label: cleanLabel,
       valid: isValid
     });
-    placeholderInfo.set(p.raw, { valid: isValid, resolvedVal, el: fieldEl });
+    const info = { valid: isValid, resolvedVal, el: fieldEl, placeholder: p };
+    placeholderInfo.set(pKey, info);
+    if (Array.isArray(p.occurrences)) {
+      for (const occ of p.occurrences) {
+        if (Number.isInteger(occ.lineIndex)) {
+          if (!lineEntriesByLineIdx.has(occ.lineIndex)) lineEntriesByLineIdx.set(occ.lineIndex, []);
+          lineEntriesByLineIdx.get(occ.lineIndex).push({ occ, p, info });
+        }
+      }
+    }
+  });
+
+  const text = applyTemplatePlaceholderReplacements(note.body, placeholders, p => {
+    const info = placeholderInfo.get(p.key || p.raw);
+    return info?.valid ? info.resolvedVal : null;
   });
 
   const missing = syncRequiredFieldHighlights($('notes-dynamic-form'), fields);
@@ -11215,41 +11436,55 @@ function updateDynamicNote(note) {
   }
 
   const dynRows = [];
-  for (const rawLine of String(note.body || '').split('\n')) {
+  const rawLines = String(note.body || '').split('\n');
+  let lineOffset = 0;
+  for (let lineIdx = 0; lineIdx < rawLines.length; lineIdx++) {
+    const rawLine = rawLines[lineIdx];
+    const lineStartOffset = lineOffset;
+    lineOffset += rawLine.length + 1;
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
-    const linePlaceholders = parseTemplatePlaceholders(trimmed);
-    const firstPIdx = linePlaceholders.length ? trimmed.indexOf(linePlaceholders[0].raw) : -1;
+    const leadingSpaces = rawLine.length - rawLine.trimStart().length;
+    const lineItems = (lineEntriesByLineIdx.get(lineIdx) || []).sort((a, b) => a.occ.start - b.occ.start);
+    const firstPIdx = lineItems.length ? (lineItems[0].occ.start - lineStartOffset - leadingSpaces) : -1;
     const colonIdx = trimmed.indexOf(':');
-    const firstMissingP = linePlaceholders.find(p => {
-      const info = placeholderInfo.get(p.raw);
-      return info && !info.valid;
-    });
-    const missingEl = firstMissingP ? placeholderInfo.get(firstMissingP.raw)?.el : null;
+    const firstMissingItem = lineItems.find(item => item.info && !item.info.valid);
+    const missingEl = firstMissingItem ? firstMissingItem.info.el : null;
+
+    const resolveSlice = (sliceStartRel, sliceText) => {
+      const edits = [];
+      for (const item of lineItems) {
+        if (!item.info?.valid) continue;
+        const relStart = item.occ.start - lineStartOffset - leadingSpaces - sliceStartRel;
+        const relEnd = item.occ.end - lineStartOffset - leadingSpaces - sliceStartRel;
+        if (relStart >= 0 && relEnd <= sliceText.length) {
+          edits.push({ start: relStart, end: relEnd, replacement: String(item.info.resolvedVal) });
+        }
+      }
+      edits.sort((a, b) => b.start - a.start);
+      let out = sliceText;
+      for (const ed of edits) {
+        out = out.slice(0, ed.start) + ed.replacement + out.slice(ed.end);
+      }
+      return out;
+    };
 
     if (colonIdx > 0 && (firstPIdx === -1 || colonIdx < firstPIdx)) {
       const label = trimmed.slice(0, colonIdx).trim();
-      let right = trimmed.slice(colonIdx + 1).trim();
+      const rawRight = trimmed.slice(colonIdx + 1);
+      const rightTrimOffset = colonIdx + 1 + (rawRight.length - rawRight.trimStart().length);
+      const right = rawRight.trim();
       if (!right) {
         dynRows.push({ type: 'heading', text: trimmed });
         continue;
       }
-      if (firstMissingP) {
+      if (firstMissingItem) {
         dynRows.push({ label, pending: true, el: missingEl });
       } else {
-        for (const p of linePlaceholders) {
-          const info = placeholderInfo.get(p.raw);
-          if (info?.valid) right = right.replaceAll(p.raw, info.resolvedVal);
-        }
-        dynRows.push({ label, value: right, pending: false });
+        dynRows.push({ label, value: resolveSlice(rightTrimOffset, right), pending: false });
       }
     } else {
-      let resolvedLine = trimmed;
-      for (const p of linePlaceholders) {
-        const info = placeholderInfo.get(p.raw);
-        if (info?.valid) resolvedLine = resolvedLine.replaceAll(p.raw, info.resolvedVal);
-      }
-      dynRows.push({ type: 'prose', text: resolvedLine, pending: Boolean(firstMissingP) });
+      dynRows.push({ type: 'prose', text: resolveSlice(0, trimmed), pending: Boolean(firstMissingItem) });
     }
   }
   renderNoteStructuredPreview({
@@ -12714,11 +12949,6 @@ function renderBrandCards() {
         showEpicLoanToast(`Copied ${brand} ${dept}: ${phone}`);
       }
       globalThis.JPUsage?.trackCopy('brand-directory', `${brand}:${dept}:${phone}`);
-      if (dept === 'Customer Service' && $('pay-brand')) {
-        $('pay-brand').value = brand;
-        $('pay-phone').value = phone;
-        updateResponses();
-      }
     });
   });
 }
@@ -13511,6 +13741,7 @@ updatePayroll(true);
       lastPresenceClientId = nextId;
       fetch('/api/usage', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'leave', tool: 'workspace', clientId: staleId, tabId }),
         keepalive: true,
@@ -13573,7 +13804,7 @@ updatePayroll(true);
     const body = JSON.stringify(payload('leave', currentTool || 'workspace'));
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/usage', new Blob([body], { type: 'application/json' }));
-      else fetch('/api/usage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });
+      else fetch('/api/usage', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });
     } catch { }
   }
 
@@ -14387,11 +14618,15 @@ function updateWsMiniNoteOutput() {
     output = lines.length ? formatNotationWithTitle(note.title, lines.join('\n')) : '';
   } else {
     const placeholders = parseTemplatePlaceholders(note.body);
-    let body = note.body;
-    placeholders.forEach(p => {
-      const rawVal = String(st.values[p.raw] || '').trim();
-      const formatted = p.type === 'date' ? (formatSkipPaymentDate(rawVal) || p.raw) : (rawVal || p.raw);
-      body = body.replaceAll(p.raw, formatted);
+    const body = applyTemplatePlaceholderReplacements(note.body, placeholders, p => {
+      const pKey = p.key || p.raw;
+      const rawVal = String(
+        Object.prototype.hasOwnProperty.call(st.values, pKey)
+          ? st.values[pKey]
+          : (st.values[p.raw] || '')
+      ).trim();
+      if (!rawVal) return null;
+      return p.type === 'date' ? (formatSkipPaymentDate(rawVal) || null) : rawVal;
     });
     output = formatNotationWithTitle(note.title, body);
   }
@@ -14521,23 +14756,32 @@ function renderWsMiniFields(note) {
 
   const placeholders = parseTemplatePlaceholders(note.body);
   placeholders.forEach(p => {
-    const custom = NOTE_CUSTOM_DROPDOWNS[note.id] && NOTE_CUSTOM_DROPDOWNS[note.id][p.raw];
+    const pKey = p.key || p.raw;
+    const currentVal = Object.prototype.hasOwnProperty.call(st.values, pKey)
+      ? st.values[pKey]
+      : (st.values[p.raw] || '');
+    const custom = NOTE_CUSTOM_DROPDOWNS[note.id] && (NOTE_CUSTOM_DROPDOWNS[note.id][pKey] || NOTE_CUSTOM_DROPDOWNS[note.id][p.raw]);
     if (custom) {
       const s = document.createElement('select');
       s.add(new Option(custom.placeholder || 'Select...', ''));
       (custom.options || []).forEach(opt => s.add(new Option(opt, opt)));
-      s.value = st.values[p.raw] || custom.defaultValue || '';
-      if (!st.values[p.raw] && custom.defaultValue) {
-        st.values[p.raw] = custom.defaultValue;
+      s.value = currentVal || custom.defaultValue || '';
+      if (!currentVal && custom.defaultValue) {
+        st.values[pKey] = custom.defaultValue;
       }
       s.addEventListener('change', () => {
-        st.values[p.raw] = s.value;
+        st.values[pKey] = s.value;
         updateWsMiniNoteOutput();
       });
       addGroup(custom.label || p.label, s);
-    } else if (p.type === 'yn' || p.type === 'yna') {
+    } else if (p.type === 'yn' || p.type === 'yna' || p.type === 'ynna') {
       const s = document.createElement('select');
-      if (p.type === 'yna') {
+      if (p.type === 'ynna') {
+        s.add(new Option('Select Y / N / NA', ''));
+        s.add(new Option('Y', 'Y'));
+        s.add(new Option('N', 'N'));
+        s.add(new Option('NA', 'NA'));
+      } else if (p.type === 'yna') {
         s.add(new Option('Select Y / NA', ''));
         s.add(new Option('Y', 'Y'));
         s.add(new Option('NA', 'NA'));
@@ -14546,23 +14790,26 @@ function renderWsMiniFields(note) {
         s.add(new Option('Y', 'Y'));
         s.add(new Option('N', 'N'));
       }
-      s.value = st.values[p.raw] || '';
+      s.value = currentVal || '';
       s.addEventListener('change', () => {
-        st.values[p.raw] = s.value;
+        st.values[pKey] = s.value;
         updateWsMiniNoteOutput();
       });
-      addGroup(p.label, s);
+      const lblText = p.type === 'ynna' && /^y\/n\/na$/i.test(p.label)
+        ? 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable)'
+        : p.label;
+      addGroup(lblText, s);
     } else {
       const inp = document.createElement('input');
       inp.type = p.type === 'date' ? 'date' : 'text';
       inp.placeholder = p.raw;
-      inp.value = st.values[p.raw] || '';
+      inp.value = currentVal || '';
       inp.addEventListener('input', () => {
-        st.values[p.raw] = inp.value;
+        st.values[pKey] = inp.value;
         updateWsMiniNoteOutput();
       });
       inp.addEventListener('change', () => {
-        st.values[p.raw] = inp.value;
+        st.values[pKey] = inp.value;
         updateWsMiniNoteOutput();
       });
       addGroup(p.label, inp);
@@ -16008,6 +16255,11 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         const states = Array.from(document.querySelectorAll('#scriptsview .phone-script-states-grid li')).map(li => li.textContent.trim());
         if (states.length) text += '\n\n' + states.join('\n');
       }
+      const cardEl = btn.closest?.('.phone-script-card');
+      const checklistItems = cardEl ? Array.from(cardEl.querySelectorAll('.phone-script-checklist li')).map((li, i) => `${i + 1}. ${li.textContent.trim()}`) : [];
+      if (checklistItems.length) {
+        text += '\n\nInformation agent will need to verify with the teller:\n' + checklistItems.join('\n');
+      }
       try {
         if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
         const orig = btn.textContent;
@@ -16015,6 +16267,18 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         announceScriptStatus('Script copied to clipboard.');
         setTimeout(() => { btn.textContent = orig; }, 1600);
       } catch { }
+    });
+  });
+
+  // 1-click Script -> Script jump buttons inside script cards (e.g. 3 Way Bank Call -> Decision Logic)
+  document.querySelectorAll('#scriptsview [data-jump-script]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetKey = btn.dataset?.jumpScript;
+      if (!targetKey) return;
+      activeScriptCat = 'all';
+      searchQuery = '';
+      if (searchInput) searchInput.value = '';
+      applyPhoneScriptFilter(targetKey);
     });
   });
 
@@ -16050,7 +16314,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     if (brandDbaEl) brandDbaEl.textContent = chosen;
     if (brandPhoneEl) brandPhoneEl.textContent = phone;
     if (brandDotEl && brandDotEl.style) {
-      brandDotEl.style.background = info?.color || 'var(--accent)';
+      brandDotEl.style.background = info?.primaryColor || info?.color || 'var(--accent)';
     }
     if (brandChipsWrap && typeof document.createElement === 'function') {
       brandChipsWrap.replaceChildren?.();
@@ -16063,7 +16327,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         chip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
         const bInfo = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(b) : null;
         const shortName = b.replace(/\s+Lending$/i, '');
-        chip.innerHTML = `<span class="phone-scripts-chip-dot" style="background:${escapeHtml(bInfo?.color || '#3b82f6')}" aria-hidden="true"></span><span>${escapeHtml(shortName)}</span>`;
+        chip.innerHTML = `<span class="phone-scripts-chip-dot" style="background:${escapeHtml(bInfo?.primaryColor || bInfo?.color || '#3b82f6')}" aria-hidden="true"></span><span>${escapeHtml(shortName)}</span>`;
         chip.title = `${b} (${(typeof brandPhones !== 'undefined' && brandPhones[b]) || defaultBrandPhones[b] || ''})`;
         chip.addEventListener('click', () => renderPhoneScriptsBrandBar(b));
         brandChipsWrap.appendChild(chip);
@@ -16687,7 +16951,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   if ($('custom-note-export-btn')) {
     $('custom-note-export-btn').onclick = () => {
       try {
-        const blob = new Blob([JSON.stringify({ items, prefs }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ version: 2, items, folders, prefs }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -16752,7 +17016,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     return decodeQuotedPrintable(text);
   }
 
-  function importStructuredText(rawText, filename = '') {
+  function importStructuredText(rawText, filename = '', { mode = 'merge' } = {}) {
     const textInput = String(rawText || '').trim();
     if (!textInput) return { importedCount: 0, folderCount: 0 };
 
@@ -16788,12 +17052,25 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
               updatedAt: it.updatedAt || new Date().toISOString(),
             }));
           if (valid.length) {
-            items = valid;
+            if (mode === 'replace' || items.length === 0) {
+              items = valid;
+            } else {
+              // Non-destructive merge: preserve existing items, update matching IDs, append new items
+              const byId = new Map(items.map((it, i) => [it.id, i]));
+              for (const entry of valid) {
+                if (byId.has(entry.id)) {
+                  items[byId.get(entry.id)] = entry;
+                } else {
+                  items.push(entry);
+                  byId.set(entry.id, items.length - 1);
+                }
+              }
+            }
             prefs.sort = 'custom';
             saveItems();
             savePrefs();
             renderCustomNotes();
-            return { importedCount: valid.length, folderCount: importedFolders.length };
+            return { importedCount: valid.length, folderCount: importedFolders.length, merged: mode !== 'replace' };
           }
         }
       } catch { }
@@ -17785,6 +18062,51 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   $('share-note-cancel-btn')?.addEventListener('click', closeShareNoteModal);
   $('share-note-backdrop')?.addEventListener('click', closeShareNoteModal);
 
+  function detectShareDraftPii(text) {
+    const src = String(text || '');
+    const hits = [];
+    const add = lbl => { if (!hits.includes(lbl)) hits.push(lbl); };
+    if (/\b\d{3}-\d{2}-\d{4}\b/.test(src) ||
+        /(?:x{3}|\*{3})[- ]?(?:x{2}|\*{2})[- ]?\d{4}\b/i.test(src) ||
+        /\b(?:last\s*(?:4|four)(?:\s*digits?)?\s*(?:of\s*(?:your\s*|the\s*)?)?(?:ssn|social(?:\s*security)?)|(?:ssn|social(?:\s*security)?)\s*(?:ending\s*in|last\s*(?:4|four)(?:\s*digits?)?|#|number)?)\s*[:#-]?\s*\d{4}\b/i.test(src)) {
+      add('SSN');
+    }
+    const emails = src.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi) || [];
+    for (const em of emails) {
+      const dom = em.split('@')[1]?.toLowerCase() || '';
+      if (!/^(?:insertdba|example|sample|placeholder|yourdomain|company|domain)\./i.test(dom) && !dom.includes('insert')) {
+        add('email address');
+        break;
+      }
+    }
+    const phoneRe = /(?:\+?1[-.\s]?)?(?:\((\d{3})\)|(\d{3}))[-.\s](\d{3})[-.\s](\d{4})\b/g;
+    let pm;
+    while ((pm = phoneRe.exec(src)) !== null) {
+      const area = pm[1] || pm[2] || '';
+      const exch = pm[3] || '';
+      if (!/^(?:800|833|844|855|866|877|888|555|000)$/.test(area) && exch !== '555' && exch !== '000') {
+        add('customer phone number');
+        break;
+      }
+    }
+    if (/\b(?:routing|aba|account|acct|checking|savings|bank|debit(?:\s*card)?|credit(?:\s*card)?|card)\s*(?:number|num|no\.?|#|ending\s*in|last\s*(?:4|four)(?:\s*digits?)?)?\s*[:#-]?\s*\d{4,19}\b/i.test(src)) {
+      add('bank/card number');
+    } else {
+      const longNums = src.match(/\b\d(?:[ -]?\d){8,18}\b/g) || [];
+      for (const num of longNums) {
+        const digits = num.replace(/\D/g, '');
+        if (digits.length === 10 && /^(?:800|833|844|855|866|877|888)/.test(digits)) continue;
+        if (digits.length === 11 && /^1(?:800|833|844|855|866|877|888)/.test(digits)) continue;
+        add('account/routing/card number');
+        break;
+      }
+    }
+    if (/\b(?:dob|date\s+of\s+birth|birthdate)\s*[:#-]?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/i.test(src)) {
+      add('date of birth');
+    }
+    return hits;
+  }
+
   $('share-note-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     if (!shareDraftItem) return;
@@ -17793,6 +18115,11 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     const recipientId = isDirect ? String($('share-note-recipient')?.value || '').trim() : null;
     if (isDirect && !recipientId) {
       setShareAlert('Please choose a teammate to send this note to.', 'error');
+      return;
+    }
+    const piiHits = detectShareDraftPii(`${shareDraftItem.title || ''}\n${shareDraftItem.tag || ''}\n${shareDraftItem.body || ''}`);
+    if (piiHits.length) {
+      setShareAlert(`Potential customer PII detected (${piiHits.join(', ')}). Replace sensitive values with placeholders before sharing.`, 'error');
       return;
     }
     const submitBtn = $('share-note-submit-btn');
@@ -17959,8 +18286,14 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   });
 
   globalThis.JPWorkspaceCloudSync = {
-    hydrate: cloudPrefs => {
-      if (!cloudPrefs || typeof cloudPrefs !== 'object') return;
+    hydrate: (cloudPrefs, userId = '') => {
+      const effectiveUid = String(userId || globalThis.JPAuth?.getState?.()?.user?.id || '').trim();
+      if (!cloudPrefs || typeof cloudPrefs !== 'object') {
+        if (effectiveUid) {
+          globalThis.JPAgentDrill?.hydrateStats?.(null, effectiveUid);
+        }
+        return;
+      }
       if (Array.isArray(cloudPrefs.pinnedNoteIds)) {
         pinnedNoteIds = cloudPrefs.pinnedNoteIds.filter(id => VALID_NOTE_ID_RE.test(id) && availableNoteById.has(id)).slice(0, 12);
         saveNotesPrefs();
@@ -17981,8 +18314,11 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       if (cloudPrefs.globalHotkeys && typeof cloudPrefs.globalHotkeys === 'object') {
         globalThis.JPHotkeyDirectory?.hydrateFromCloud?.(cloudPrefs.globalHotkeys);
       }
-      if (cloudPrefs.drillStats && typeof cloudPrefs.drillStats === 'object') {
-        globalThis.JPAgentDrill?.hydrateStats?.(cloudPrefs.drillStats);
+      if (cloudPrefs.shiftReminders && typeof cloudPrefs.shiftReminders === 'object') {
+        globalThis.JPShiftScratchpad?.hydrateReminders?.(cloudPrefs.shiftReminders);
+      }
+      if ((cloudPrefs.drillStats && typeof cloudPrefs.drillStats === 'object') || effectiveUid) {
+        globalThis.JPAgentDrill?.hydrateStats?.(cloudPrefs.drillStats || null, effectiveUid);
       }
       if (typeof cloudPrefs.chatDockCompact === 'boolean' && typeof setChatDockCompact === 'function') {
         setChatDockCompact(cloudPrefs.chatDockCompact, { persist: true, syncCloud: false });
@@ -17991,6 +18327,88 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       loadSharedNotes({ silent: true });
     },
   };
+
+  // Centralized Shared-Workstation Zero-PII Wipe Hook (called on logout, force-logout, and session eviction)
+  function wipeWorkspaceSessionPii({ resetDrillLocal = true } = {}) {
+    // 1) Wipe 4-slot Chat Desk sessions, Quick-Fill, Formatter & AI Summary
+    try {
+      if (Array.isArray(chatSessionSlots) && typeof createEmptyChatSlot === 'function') {
+        for (let i = 0; i < chatSessionSlots.length; i++) {
+          chatSessionSlots[i] = createEmptyChatSlot();
+        }
+        activeChatSlotIndex = 0;
+        activeChatQuickFillState = null;
+        if (typeof syncChatQuickFillUi === 'function') syncChatQuickFillUi();
+        if ($('qf-name')) $('qf-name').value = '';
+        if ($('qf-last4')) $('qf-last4').value = '';
+        if ($('qf-amount')) $('qf-amount').value = '$';
+        if ($('qf-pending-amount')) $('qf-pending-amount').value = '$';
+        if ($('qf-pay-date')) $('qf-pay-date').value = '';
+        if ($('qf-auth-date')) $('qf-auth-date').value = '';
+        if ($('fmt-summary-box')) $('fmt-summary-box').hidden = true;
+        if ($('fmt-summary-output')) $('fmt-summary-output').value = '';
+        if ($('raw')) $('raw').value = '';
+        if ($('output')) $('output').value = '';
+        if (typeof loadChatSlotIntoDom === 'function') {
+          try { loadChatSlotIntoDom(chatSessionSlots[0], { switchSection: false }); } catch { }
+        }
+        if (typeof renderChatSessionTabs === 'function') {
+          try { renderChatSessionTabs(); } catch { }
+        }
+      }
+      try { globalThis.sessionStorage?.removeItem?.(CHAT_SLOTS_STORAGE_KEY); } catch { }
+    } catch { }
+
+    // 2) Wipe Phone Desk Copy History
+    try {
+      globalThis.JPWorkspaceCopyHistory?.clear?.();
+      try { globalThis.sessionStorage?.removeItem?.('jp-workspace.copy-history.v1'); } catch { }
+    } catch { }
+
+    // 3) Wipe Phone Desk EPIC Notes stores, PIF form, and Five9 Worksheet inputs + Mini Pad
+    try {
+      for (const k of Object.keys(templateFormStores)) delete templateFormStores[k];
+      for (const k of Object.keys(dynamicFormState)) delete dynamicFormState[k];
+      if (typeof wsMiniNoteState === 'object' && wsMiniNoteState) {
+        for (const k of Object.keys(wsMiniNoteState)) delete wsMiniNoteState[k];
+      }
+      noteQaCheckedState?.clear?.();
+      for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest']) {
+        if ($(id)) $(id).value = '$';
+      }
+      for (const id of ['note-managedfees', 'note-output', 'ws-mini-note-output', 'ws-first-name', 'ws-bank-name']) {
+        if ($(id)) $(id).value = '';
+      }
+      if (currentEpicNoteId && typeof returnToNotesBrowse === 'function') {
+        try { returnToNotesBrowse(); } catch { }
+      }
+    } catch { }
+
+    // 4) Wipe Payroll Finder, Grammar Studio, Bank Lookup recent lookups, and Shift Scratchpad
+    try {
+      for (const id of ['payroll-raw', 'payroll-keyword', 'payroll-output']) {
+        if ($(id)) $(id).value = '';
+      }
+      if ($('payroll-results')) $('payroll-results').innerHTML = '';
+      globalThis.JPGrammarStudio?.clear?.();
+      globalThis.JPBankLookupSession?.clear?.();
+      globalThis.JPShiftScratchpad?.clearAll?.();
+    } catch { }
+
+    // 5) Reset per-user Warmup Drill state to prevent cross-agent localStorage bleed on shared PCs
+    try {
+      if (resetDrillLocal) {
+        globalThis.JPAgentDrill?.resetForUserSwitch?.();
+      }
+    } catch { }
+
+    return true;
+  }
+
+  globalThis.JPWorkspaceWipeSession = wipeWorkspaceSessionPii;
+  if (typeof window !== 'undefined') {
+    window.JPWorkspaceWipeSession = wipeWorkspaceSessionPii;
+  }
 })();
 
 if ($('tab-chat-formatter')) $('tab-chat-formatter').onclick = () => routeTo('chat', 'formatter');
@@ -18368,14 +18786,19 @@ window.addEventListener('keydown', e => {
       }
     }
 
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const keyLower = String(e.key || '').toLowerCase();
       const codeMatch = /^Digit([0-9])$/.exec(String(e.code || ''));
       const digit = codeMatch ? codeMatch[1] : (/^[0-9]$/.test(keyLower) ? keyLower : '');
       if (digit !== '') {
-        const idx = digit === '0' ? 9 : Number(digit) - 1;
+        let idx = -1;
+        if (!e.shiftKey) {
+          idx = digit === '0' ? 9 : Number(digit) - 1;
+        } else if (digit !== '0') {
+          idx = 9 + Number(digit); // Alt+Shift+1 -> index 10 (11th script), etc.
+        }
         const ordered = getOrderedChatScripts();
-        const targetScript = ordered[idx];
+        const targetScript = idx >= 0 ? ordered[idx] : null;
         if (targetScript && !chatScriptHotkeys[targetScript.id]) {
           activateFromShortcut(targetScript.id);
           return;
@@ -20266,6 +20689,16 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
   }, true);
+
+  globalThis.JPBankLookupSession = {
+    clear() {
+      recentLookups.length = 0;
+      if (input) input.value = '';
+      if (resultEl) resultEl.hidden = true;
+      updateLiveAbaPill();
+      renderRecentBankChips();
+    },
+  };
 })();
 
 // --- MILITARY PHONETICS (NATO PHONETIC ALPHABET) REFERENCE TOOL ---
@@ -20582,6 +21015,17 @@ if (typeof module !== 'undefined' && module.exports) {
 
   globalThis.JPGrammarStudio = {
     syncAuthLock: syncGrammarAuthLock,
+    clear() {
+      if (gInput) gInput.value = '';
+      if (gOutput) gOutput.value = '';
+      if (gDiffView) gDiffView.innerHTML = '';
+      if (gChangesBox) gChangesBox.hidden = true;
+      if (gChangesList) gChangesList.innerHTML = '';
+      lastCheckedSource = '';
+      setGrammarAlert('');
+      syncGrammarCounts?.();
+      syncGrammarButtons?.();
+    },
   };
 
   function setGrammarAlert(msg = '', tone = '') {
@@ -21092,6 +21536,7 @@ if (typeof module !== 'undefined' && module.exports) {
   $('clear')?.addEventListener('click', () => {
     if (fmtSummaryBox) fmtSummaryBox.hidden = true;
     if (fmtSummaryOutput) fmtSummaryOutput.value = '';
+    if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
     setTimeout(syncFmtSummaryBtn, 0);
   });
   $('sample')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
@@ -21109,6 +21554,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   fmtSummaryCloseBtn?.addEventListener('click', () => {
     if (fmtSummaryBox) fmtSummaryBox.hidden = true;
+    if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
   });
 
   fmtSummaryCopyBtn?.addEventListener('click', async () => {
@@ -21141,6 +21587,7 @@ if (typeof module !== 'undefined' && module.exports) {
         if (fmtSummaryOutput) fmtSummaryOutput.value = data.summary;
         if (fmtSummaryBox) fmtSummaryBox.hidden = false;
         autosizeFmtSummary();
+        if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
         globalThis.JPUsage?.trackCopy('chat-ai-summary', data.summary);
       } else if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(data.error || 'Could not generate summary right now.');
@@ -21279,9 +21726,58 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch { }
   }
 
+  function getShiftScheduleContext(sched = reminderSchedule, now = new Date()) {
+    const startMin = parseMinutesOfDay(sched?.start);
+    const endMin = parseMinutesOfDay(sched?.clockout);
+    const rawSlots = REMINDER_SLOTS
+      .map(s => ({ ...s, time: sched?.[s.key] || '', mins: parseMinutesOfDay(sched?.[s.key]) }))
+      .filter(s => s.mins !== null);
+
+    const isOvernight = Boolean(
+      startMin !== null && (
+        (endMin !== null && endMin <= startMin) ||
+        rawSlots.some(s => s.mins < startMin)
+      )
+    );
+
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    let shiftAnchorDate = now;
+    let nowOffsetMin = nowMin;
+
+    if (isOvernight && startMin !== null) {
+      const postMidnightMins = rawSlots.filter(s => s.mins < startMin).map(s => s.mins);
+      if (endMin !== null && endMin <= startMin) postMidnightMins.push(endMin);
+      const maxPostMidnightMin = postMidnightMins.length ? Math.max(...postMidnightMins) : 0;
+      // Treat early-morning hours through 60 min past final post-midnight slot as the tail of yesterday's shift
+      if (nowMin < startMin && nowMin <= maxPostMidnightMin + 60) {
+        shiftAnchorDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
+        nowOffsetMin = nowMin + 1440;
+      }
+    }
+
+    const slots = rawSlots
+      .map(s => ({
+        ...s,
+        shiftMins: (isOvernight && startMin !== null && s.mins < startMin) ? s.mins + 1440 : s.mins,
+      }))
+      .sort((a, b) => a.shiftMins - b.shiftMins);
+
+    return {
+      isOvernight,
+      startMin,
+      endMin,
+      nowMin,
+      nowOffsetMin,
+      shiftAnchorDate,
+      shiftDayKey: localDateStamp(shiftAnchorDate),
+      slots,
+    };
+  }
+
   function isDayOff(now = new Date(), sched = reminderSchedule) {
     const offList = Array.isArray(sched?.daysOff) ? sched.daysOff : [];
-    return offList.includes(now.getDay());
+    const ctx = getShiftScheduleContext(sched, now);
+    return offList.includes(ctx.shiftAnchorDate.getDay());
   }
 
   function toggleDayOff(dow) {
@@ -21424,10 +21920,35 @@ if (typeof module !== 'undefined' && module.exports) {
     };
   }
 
-  function saveReminderSchedule() {
+  function saveReminderSchedule({ syncCloud = true } = {}) {
     try {
       globalThis.localStorage?.setItem?.(REMINDER_STORAGE_KEY, JSON.stringify(reminderSchedule));
     } catch { }
+    if (syncCloud) {
+      globalThis.JPAuth?.saveWorkspacePrefs?.({
+        shiftReminders: {
+          ...reminderSchedule,
+          daysOff: sanitizeDaysOff(reminderSchedule.daysOff),
+        },
+      });
+    }
+  }
+
+  function hydrateReminderSchedule(cloudSched) {
+    if (!cloudSched || typeof cloudSched !== 'object' || Array.isArray(cloudSched)) return;
+    reminderSchedule = {
+      enabled: Boolean(cloudSched.enabled),
+      sound: cloudSched.sound === undefined ? true : Boolean(cloudSched.sound),
+      tone: ALLOWED_REM_TONES.has(String(cloudSched.tone || '')) ? String(cloudSched.tone) : 'alarm',
+      daysOff: sanitizeDaysOff(cloudSched.daysOff),
+      start: /^\d{2}:\d{2}$/.test(String(cloudSched.start || '')) ? String(cloudSched.start) : '',
+      break1: /^\d{2}:\d{2}$/.test(String(cloudSched.break1 || '')) ? String(cloudSched.break1) : '',
+      lunch: /^\d{2}:\d{2}$/.test(String(cloudSched.lunch || '')) ? String(cloudSched.lunch) : '',
+      break2: /^\d{2}:\d{2}$/.test(String(cloudSched.break2 || '')) ? String(cloudSched.break2) : '',
+      clockout: /^\d{2}:\d{2}$/.test(String(cloudSched.clockout || '')) ? String(cloudSched.clockout) : '',
+    };
+    saveReminderSchedule({ syncCloud: false });
+    syncReminderUI();
   }
 
   function formatClock12(hhmm) {
@@ -21455,15 +21976,11 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function getNextShiftReminder(sched = reminderSchedule, now = new Date()) {
     if (!sched || !sched.enabled) return { state: 'off', text: 'Off', pillText: 'Breaks' };
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const configured = REMINDER_SLOTS
-      .map(s => ({ ...s, time: sched[s.key], mins: parseMinutesOfDay(sched[s.key]) }))
-      .filter(s => s.mins !== null)
-      .sort((a, b) => a.mins - b.mins);
-    if (!configured.length) return { state: 'empty', text: 'No times set', pillText: 'Breaks' };
-    const upcoming = configured.find(s => s.mins >= nowMin);
+    const ctx = getShiftScheduleContext(sched, now);
+    if (!ctx.slots.length) return { state: 'empty', text: 'No times set', pillText: 'Breaks' };
+    const upcoming = ctx.slots.find(s => s.shiftMins >= ctx.nowOffsetMin);
     if (!upcoming) return { state: 'done', text: 'Done for today', pillText: 'Breaks' };
-    const diff = upcoming.mins - nowMin;
+    const diff = upcoming.shiftMins - ctx.nowOffsetMin;
     if (diff === 0) return { state: 'due', slot: upcoming, text: `${upcoming.label} now`, pillText: `${upcoming.label} \u00b7 Now` };
     const hrs = Math.floor(diff / 60);
     const mins = diff % 60;
@@ -21504,18 +22021,14 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function renderBreakChips(now = new Date(), nextSlotKey = '') {
     if (!remChipsEl) return;
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const configured = REMINDER_SLOTS
-      .map(s => ({ ...s, time: reminderSchedule[s.key], mins: parseMinutesOfDay(reminderSchedule[s.key]) }))
-      .filter(s => s.mins !== null)
-      .sort((a, b) => a.mins - b.mins);
-    if (!configured.length) {
+    const ctx = getShiftScheduleContext(reminderSchedule, now);
+    if (!ctx.slots.length) {
       remChipsEl.innerHTML = '';
       return;
     }
-    remChipsEl.innerHTML = configured.map(s => {
+    remChipsEl.innerHTML = ctx.slots.map(s => {
       const isNext = s.key === nextSlotKey;
-      const isPassed = !isNext && s.mins < nowMin;
+      const isPassed = !isNext && s.shiftMins < ctx.nowOffsetMin;
       const cls = ['shift-rem-chip'];
       if (isNext) cls.push('is-next');
       if (isPassed) cls.push('is-passed');
@@ -21594,12 +22107,23 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
-  function showReminderToast({ key, label, sub, playSound = true }) {
+  function maybeSendDesktopNotification(title, body) {
+    try {
+      if (typeof globalThis.Notification === 'function' && globalThis.Notification.permission === 'granted') {
+        new globalThis.Notification(title, { body, silent: !reminderSchedule.sound });
+      }
+    } catch { }
+  }
+
+  function showReminderToast({ key, label, sub, playSound = true, desktopNotify = true }) {
     activeReminderToast = { key, label, sub };
     if (remToastTitle) remToastTitle.textContent = `${label} Reminder`;
     if (remToastSub) remToastSub.textContent = sub;
     if (remToastEl) remToastEl.hidden = false;
     if (playSound) playReminderChime();
+    if (desktopNotify && key !== 'test') {
+      maybeSendDesktopNotification(`JP Workspace: ${label} Reminder`, sub);
+    }
   }
 
   function hideReminderToast() {
@@ -21620,19 +22144,39 @@ if (typeof module !== 'undefined' && module.exports) {
       return dueSnooze.key;
     }
     if (!reminderSchedule.enabled || isDayOff(now, reminderSchedule)) return null;
-    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const dayKey = localDateStamp(now);
-    for (const s of REMINDER_SLOTS) {
-      if (reminderSchedule[s.key] === hhmm) {
-        const stamp = `${dayKey}:${s.key}:${hhmm}`;
+    const ctx = getShiftScheduleContext(reminderSchedule, now);
+    const dayKey = ctx.shiftDayKey;
+
+    // 1) Check exact due reminders first
+    for (const s of ctx.slots) {
+      if (s.shiftMins === ctx.nowOffsetMin) {
+        const stamp = `${dayKey}:${s.key}:${s.time}`;
         if (!firedReminderKeys.has(stamp)) {
           firedReminderKeys.add(stamp);
           showReminderToast({
             key: s.key,
             label: s.label,
-            sub: `Scheduled for ${formatClock12(hhmm)}`,
+            sub: `Scheduled for ${formatClock12(s.time)}`,
           });
           return s.key;
+        }
+      }
+    }
+
+    // 2) Gentle 5-minute pre-break heads-up nudge (quiet, no double full alarm)
+    for (const s of ctx.slots) {
+      if (s.shiftMins - ctx.nowOffsetMin === 5) {
+        const preStamp = `pre5:${dayKey}:${s.key}:${s.time}`;
+        if (!firedReminderKeys.has(preStamp)) {
+          firedReminderKeys.add(preStamp);
+          showReminderToast({
+            key: `pre5:${s.key}`,
+            label: `${s.label} in 5 min`,
+            sub: `Heads-up: ${s.label} starts at ${formatClock12(s.time)}`,
+            playSound: false,
+            desktopNotify: true,
+          });
+          return `pre5:${s.key}`;
         }
       }
     }
@@ -21860,6 +22404,9 @@ if (typeof module !== 'undefined' && module.exports) {
 
   remEnabledEl?.addEventListener('change', () => {
     reminderSchedule.enabled = Boolean(remEnabledEl.checked);
+    if (reminderSchedule.enabled && typeof globalThis.Notification === 'function' && globalThis.Notification.permission === 'default') {
+      try { globalThis.Notification.requestPermission?.().catch?.(() => { }); } catch { }
+    }
     saveReminderSchedule();
     syncReminderUI();
   });
@@ -22018,6 +22565,7 @@ if (typeof module !== 'undefined' && module.exports) {
       syncReminderUI();
     },
     toggleDayOff,
+    hydrateReminders: hydrateReminderSchedule,
     isDayOff: now => isDayOff(now, reminderSchedule),
     getNextShiftReminder: now => getNextShiftReminder(reminderSchedule, now),
     getShiftCountdown: now => getShiftCountdown(reminderSchedule, now),
@@ -22152,7 +22700,9 @@ if (typeof module !== 'undefined' && module.exports) {
     if (typeof getOrderedChatScripts === 'function' && typeof getChatScriptHotkeyLabel === 'function') {
       const ordered = getOrderedChatScripts();
       ordered.forEach((script, idx) => {
-        const defaultSlotKey = idx < 10 ? `Alt+${idx === 9 ? 0 : idx + 1}` : '';
+        const defaultSlotKey = typeof getDefaultChatScriptSlotHotkey === 'function'
+          ? getDefaultChatScriptSlotHotkey(idx)
+          : (idx < 10 ? `Alt+${idx === 9 ? 0 : idx + 1}` : '');
         const activeKey = getChatScriptHotkeyLabel(script.id) || defaultSlotKey || 'Unassigned';
         const isCustom = Boolean(chatScriptHotkeys && chatScriptHotkeys[script.id]);
         items.push({
@@ -22227,6 +22777,13 @@ if (typeof module !== 'undefined' && module.exports) {
   function setGlobalHotkey(actionId, rawCombo) {
     const combo = String(rawCombo || '').trim();
     if (!EDITABLE_ACTION_IDS.has(actionId) || !VALID_HOTKEY_RE.test(combo)) return '';
+    // Block colliding with fixed global shortcuts or another action's active un-customized default shortcut
+    const blockingDefault = GLOBAL_ACTIONS.find(a =>
+      a.id !== actionId &&
+      (a.fixed ? a.defaultKey === combo : (!customGlobalHotkeys[a.id] && a.defaultKey === combo))
+    );
+    if (blockingDefault) return '';
+
     const next = { ...customGlobalHotkeys };
     let clearedNote = '';
     for (const [id, existing] of Object.entries(next)) {
@@ -22546,16 +23103,37 @@ if (typeof module !== 'undefined' && module.exports) {
     { abbr: 'Sq', full: 'Square', cat: 'suffix' },
     { abbr: 'St', full: 'Street', cat: 'suffix' },
     { abbr: 'Ter', full: 'Terrace', cat: 'suffix' },
+    { abbr: 'Tpke', full: 'Turnpike', cat: 'suffix' },
     { abbr: 'Trl', full: 'Trail', cat: 'suffix' },
+    { abbr: 'Vlg', full: 'Village', cat: 'suffix' },
+    { abbr: 'Vly', full: 'Valley', cat: 'suffix' },
+    { abbr: 'Vw', full: 'View', cat: 'suffix' },
     { abbr: 'Way', full: 'Way', cat: 'suffix' },
+    { abbr: 'Wds', full: 'Woods', cat: 'suffix' },
     { abbr: 'Xing', full: 'Crossing', cat: 'suffix' },
-    // Units & Secondary Designators (12)
+    { abbr: 'Cres', full: 'Crescent', cat: 'suffix' },
+    { abbr: 'Crk', full: 'Creek', cat: 'suffix' },
+    { abbr: 'Est', full: 'Estate', cat: 'suffix' },
+    { abbr: 'Hl', full: 'Hill', cat: 'suffix' },
+    { abbr: 'Holw', full: 'Hollow', cat: 'suffix' },
+    { abbr: 'Jct', full: 'Junction', cat: 'suffix' },
+    { abbr: 'Lndg', full: 'Landing', cat: 'suffix' },
+    { abbr: 'Mdw', full: 'Meadow', cat: 'suffix' },
+    { abbr: 'Mtn', full: 'Mountain', cat: 'suffix' },
+    { abbr: 'Pike', full: 'Pike', cat: 'suffix' },
+    { abbr: 'Smt', full: 'Summit', cat: 'suffix' },
+    { abbr: 'Spgs', full: 'Springs', cat: 'suffix' },
+    { abbr: 'Sta', full: 'Station', cat: 'suffix' },
+    // Units & Secondary Designators (15)
     { abbr: 'Apt', full: 'Apartment', cat: 'unit' },
     { abbr: 'Bldg', full: 'Building', cat: 'unit' },
+    { abbr: 'Bsmt', full: 'Basement', cat: 'unit' },
     { abbr: 'Dept', full: 'Department', cat: 'unit' },
     { abbr: 'Fl', full: 'Floor', cat: 'unit' },
     { abbr: 'Frnt', full: 'Front', cat: 'unit' },
     { abbr: 'Lot', full: 'Lot', cat: 'unit' },
+    { abbr: 'Ofc', full: 'Office', cat: 'unit' },
+    { abbr: 'Ph', full: 'Penthouse', cat: 'unit' },
     { abbr: 'PO Box', full: 'Post Office Box', cat: 'unit' },
     { abbr: 'Rm', full: 'Room', cat: 'unit' },
     { abbr: 'Spc', full: 'Space', cat: 'unit' },
@@ -22599,12 +23177,40 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
     const tokens = clean.split(/[\s,;#]+/).map(t => t.replace(/\.+$/g, '').toLowerCase()).filter(Boolean);
-    for (const tok of tokens) {
-      const hit = ABBR_MAP.get(tok);
-      if (hit && !seen.has(tok)) {
-        seen.add(tok);
-        matches.push(hit);
+    const isZipToken = t => /^\d{5}(?:-\d{4})?$/.test(t);
+    const isFloorDesignator = t => /^(?:\d{1,3}(?:st|nd|rd|th)?|[a-z]|b|g|m|l|ll|mezz|ground)$/i.test(t);
+    const seenSuffixBefore = idx => {
+      for (let j = 0; j < idx; j++) {
+        const prevHit = ABBR_MAP.get(tokens[j]);
+        if (prevHit && prevHit.cat === 'suffix') return true;
       }
+      return false;
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const hit = ABBR_MAP.get(tok);
+      if (!hit || seen.has(tok)) continue;
+
+      if (tokens.length > 1) {
+        const prevTok = i > 0 ? tokens[i - 1] : '';
+        const nextTok = i + 1 < tokens.length ? tokens[i + 1] : '';
+        // Context-aware FL: treat as Floor only with a floor number/ordinal (e.g., "Fl 3", "2nd Fl"), never as Florida ("Miami, FL 33101")
+        if (tok === 'fl') {
+          const hasFloorNeighbor =
+            (nextTok && !isZipToken(nextTok) && isFloorDesignator(nextTok)) ||
+            (prevTok && /^\d{1,3}(?:st|nd|rd|th)?$/i.test(prevTok));
+          if (!hasFloorNeighbor || isZipToken(nextTok)) continue;
+        }
+        // Context-aware CT / NE: skip when functioning as state code before ZIP or after city/comma once a street suffix already appeared
+        if (tok === 'ct' || tok === 'ne') {
+          const looksLikeStateTail = isZipToken(nextTok) || (!nextTok && seenSuffixBefore(i) && /[a-z]/i.test(prevTok));
+          if (looksLikeStateTail) continue;
+        }
+      }
+
+      seen.add(tok);
+      matches.push(hit);
     }
     return matches;
   }
@@ -22716,32 +23322,32 @@ if (typeof module !== 'undefined' && module.exports) {
     { code: 'IL', name: 'Illinois', restricted: true, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['217', '224', '309', '312', '331', '447', '464', '618', '630', '708', '730', '773', '779', '815', '847', '872'] },
     { code: 'IN', name: 'Indiana', restricted: false, tz: 'America/Indiana/Indianapolis', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / NW & SW CT', dstNote: 'Most of Indiana is Eastern Time; NW (219) and SW (812/930 Evansville) are Central Time.', areaCodes: ['219', '260', '317', '463', '574', '765', '812', '930'] },
     { code: 'IA', name: 'Iowa', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['319', '515', '563', '641', '712'] },
-    { code: 'KS', name: 'Kansas', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / Far West MT', areaCodes: ['316', '620', '785', '913'] },
+    { code: 'KS', name: 'Kansas', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / Far West MT', dstNote: 'Most of Kansas is Central Time; four far-western counties (Greeley, Hamilton, Sherman, Wallace) are Mountain Time.', areaCodes: ['316', '620', '785', '913'] },
     { code: 'KY', name: 'Kentucky', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / West CT', dstNote: 'Eastern half (502, 859, 606) is Eastern Time; western Kentucky (270, 364) is Central Time.', areaCodes: ['270', '364', '502', '606', '859'] },
     { code: 'LA', name: 'Louisiana', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['225', '318', '337', '504', '985'] },
     { code: 'ME', name: 'Maine', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['207'] },
     { code: 'MD', name: 'Maryland', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['227', '240', '301', '410', '443', '667'] },
     { code: 'MA', name: 'Massachusetts', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['339', '351', '413', '508', '617', '774', '781', '857', '978'] },
-    { code: 'MI', name: 'Michigan', restricted: false, tz: 'America/Detroit', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['231', '248', '269', '313', '517', '586', '616', '679', '734', '810', '906', '947', '989'] },
+    { code: 'MI', name: 'Michigan', restricted: false, tz: 'America/Detroit', tzGroup: 'eastern', tzLabel: 'Eastern (ET) / Far West UP CT', dstNote: 'Most of Michigan is Eastern Time; four western Upper Peninsula counties (area code 906 bordering WI) observe Central Time.', areaCodes: ['231', '248', '269', '313', '517', '586', '616', '679', '734', '810', '906', '947', '989'] },
     { code: 'MN', name: 'Minnesota', restricted: true, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['218', '320', '507', '612', '651', '763', '924', '952'] },
     { code: 'MS', name: 'Mississippi', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['228', '601', '662', '769'] },
     { code: 'MO', name: 'Missouri', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['314', '417', '557', '573', '636', '660', '816', '975'] },
     { code: 'MT', name: 'Montana', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['406'] },
-    { code: 'NE', name: 'Nebraska', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', areaCodes: ['308', '402', '531'] },
+    { code: 'NE', name: 'Nebraska', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', dstNote: 'Eastern Nebraska (402, 531) is Central Time; western Nebraska panhandle (308) includes Mountain Time counties.', areaCodes: ['308', '402', '531'] },
     { code: 'NV', name: 'Nevada', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['702', '725', '775'] },
     { code: 'NH', name: 'New Hampshire', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['603'] },
     { code: 'NJ', name: 'New Jersey', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['201', '551', '609', '640', '732', '848', '856', '862', '908', '973'] },
     { code: 'NM', name: 'New Mexico', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['505', '575'] },
     { code: 'NY', name: 'New York', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['212', '315', '332', '347', '363', '516', '518', '585', '607', '631', '646', '680', '716', '718', '838', '845', '914', '917', '929', '934'] },
     { code: 'NC', name: 'North Carolina', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['252', '336', '472', '704', '743', '828', '910', '919', '980', '984'] },
-    { code: 'ND', name: 'North Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / SW MT', areaCodes: ['701'] },
+    { code: 'ND', name: 'North Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / SW MT', dstNote: 'Most of North Dakota is Central Time; southwestern counties (west of the Missouri River) are Mountain Time.', areaCodes: ['701'] },
     { code: 'OH', name: 'Ohio', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['216', '220', '234', '283', '326', '330', '380', '419', '440', '513', '567', '614', '740', '937'] },
     { code: 'OK', name: 'Oklahoma', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT)', areaCodes: ['405', '539', '572', '580', '918'] },
-    { code: 'OR', name: 'Oregon', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT)', areaCodes: ['458', '503', '541', '971'] },
+    { code: 'OR', name: 'Oregon', restricted: false, tz: 'America/Los_Angeles', tzGroup: 'pacific', tzLabel: 'Pacific (PT) / Malheur MT', dstNote: 'Most of Oregon is Pacific Time; northern Malheur County (area code 541, Ontario) observes Mountain Time.', areaCodes: ['458', '503', '541', '971'] },
     { code: 'PA', name: 'Pennsylvania', restricted: true, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['215', '223', '267', '272', '412', '445', '484', '570', '582', '610', '717', '724', '814', '835', '878'] },
     { code: 'RI', name: 'Rhode Island', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['401'] },
     { code: 'SC', name: 'South Carolina', restricted: false, tz: 'America/New_York', tzGroup: 'eastern', tzLabel: 'Eastern (ET)', areaCodes: ['803', '839', '843', '854', '864'] },
-    { code: 'SD', name: 'South Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', areaCodes: ['605'] },
+    { code: 'SD', name: 'South Dakota', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / West MT', dstNote: 'Eastern South Dakota (Sioux Falls) is Central Time; western South Dakota (Rapid City) is Mountain Time.', areaCodes: ['605'] },
     { code: 'TN', name: 'Tennessee', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / East ET', dstNote: 'Middle & West TN (615, 629, 901, 731, 931) are Central Time; East TN (423, 865) is Eastern Time.', areaCodes: ['423', '615', '629', '731', '865', '901', '931'] },
     { code: 'TX', name: 'Texas', restricted: false, tz: 'America/Chicago', tzGroup: 'central', tzLabel: 'Central (CT) / El Paso MT', dstNote: 'Most of Texas is Central Time; El Paso (915) is Mountain Time.', areaCodes: ['210', '214', '254', '281', '325', '346', '361', '409', '430', '432', '469', '512', '682', '713', '726', '737', '806', '817', '830', '832', '903', '915', '936', '940', '945', '956', '972', '979'] },
     { code: 'UT', name: 'Utah', restricted: false, tz: 'America/Denver', tzGroup: 'mountain', tzLabel: 'Mountain (MT)', areaCodes: ['385', '435', '801'] },
@@ -22758,15 +23364,31 @@ if (typeof module !== 'undefined' && module.exports) {
     '850': 'America/Chicago', '448': 'America/Chicago', // FL Panhandle
     '219': 'America/Chicago', '812': 'America/Chicago', '930': 'America/Chicago', // IN Central
     '270': 'America/Chicago', '364': 'America/Chicago', // KY Central
+    '308': 'America/Denver', // Western NE
     '423': 'America/New_York', '865': 'America/New_York', // East TN
     '915': 'America/Denver', // El Paso TX
   };
 
+  const TOLL_FREE_PREFIXES = new Set(['800', '833', '844', '855', '866', '877', '888']);
+  const US_TERRITORIES_DATA = [
+    { code: 'PR', name: 'Puerto Rico', restricted: true, isTerritory: true, tz: 'America/Puerto_Rico', tzGroup: 'eastern', tzLabel: 'Atlantic (AST - No DST)', dstNote: 'US Territory (outside the 50 states & DC). Stays on Atlantic Standard Time year-round (no DST).', areaCodes: ['787', '939'] },
+    { code: 'VI', name: 'U.S. Virgin Islands', restricted: true, isTerritory: true, tz: 'America/St_Thomas', tzGroup: 'eastern', tzLabel: 'Atlantic (AST - No DST)', dstNote: 'US Territory (outside the 50 states & DC). Stays on Atlantic Standard Time year-round (no DST).', areaCodes: ['340'] },
+    { code: 'GU', name: 'Guam', restricted: true, isTerritory: true, tz: 'Pacific/Guam', tzGroup: 'pacific', tzLabel: 'Chamorro (ChST - No DST)', dstNote: 'US Territory (outside the 50 states & DC). Does not observe DST.', areaCodes: ['671'] },
+    { code: 'AS', name: 'American Samoa', restricted: true, isTerritory: true, tz: 'Pacific/Pago_Pago', tzGroup: 'pacific', tzLabel: 'Samoa (SST - No DST)', dstNote: 'US Territory (outside the 50 states & DC). Does not observe DST.', areaCodes: ['684'] },
+    { code: 'MP', name: 'Northern Mariana Islands', restricted: true, isTerritory: true, tz: 'Pacific/Saipan', tzGroup: 'pacific', tzLabel: 'Chamorro (ChST - No DST)', dstNote: 'US Territory (outside the 50 states & DC). Does not observe DST.', areaCodes: ['670'] },
+  ];
+
   const STATE_BY_CODE = new Map();
   const AREA_CODE_MAP = new Map();
+  const TERRITORY_BY_CODE = new Map();
+  const TERRITORY_AREA_MAP = new Map();
   US_STATES_DATA.forEach(st => {
     STATE_BY_CODE.set(st.code, st);
     st.areaCodes.forEach(ac => AREA_CODE_MAP.set(ac, st));
+  });
+  US_TERRITORIES_DATA.forEach(ter => {
+    TERRITORY_BY_CODE.set(ter.code, ter);
+    ter.areaCodes.forEach(ac => TERRITORY_AREA_MAP.set(ac, ter));
   });
 
   function getStateLocalTime(stateObj, nowDate = new Date(), areaCode = '') {
@@ -22808,9 +23430,24 @@ if (typeof module !== 'undefined' && module.exports) {
     else if (digits.length === 10) areaCode = digits.slice(0, 3);
     else if (digits.length === 11 && digits.startsWith('1')) areaCode = digits.slice(1, 4);
 
+    if (areaCode && TOLL_FREE_PREFIXES.has(areaCode)) {
+      return {
+        matchType: 'toll-free',
+        areaCode,
+        state: null,
+        noticeTitle: `Toll-Free Prefix (${areaCode})`,
+        noticeBody: `Area code ${areaCode} is a non-geographic NANP toll-free number and does not map to a US state or customer time zone. Confirm the customer's residential state directly.`,
+      };
+    }
+
     if (areaCode && AREA_CODE_MAP.has(areaCode)) {
       const state = AREA_CODE_MAP.get(areaCode);
       return { matchType: 'area-code', areaCode, state, clock: getStateLocalTime(state, nowDate, areaCode) };
+    }
+
+    if (areaCode && TERRITORY_AREA_MAP.has(areaCode)) {
+      const territory = TERRITORY_AREA_MAP.get(areaCode);
+      return { matchType: 'territory', areaCode, state: territory, clock: getStateLocalTime(territory, nowDate, areaCode) };
     }
 
     const upper = cleaned.toUpperCase();
@@ -22818,11 +23455,19 @@ if (typeof module !== 'undefined' && module.exports) {
       const state = STATE_BY_CODE.get(upper);
       return { matchType: 'code', areaCode: '', state, clock: getStateLocalTime(state, nowDate) };
     }
+    if (TERRITORY_BY_CODE.has(upper)) {
+      const territory = TERRITORY_BY_CODE.get(upper);
+      return { matchType: 'territory', areaCode: '', state: territory, clock: getStateLocalTime(territory, nowDate) };
+    }
 
     const lower = cleaned.toLowerCase();
     const exactName = US_STATES_DATA.find(s => s.name.toLowerCase() === lower);
     if (exactName) {
       return { matchType: 'name', areaCode: '', state: exactName, clock: getStateLocalTime(exactName, nowDate) };
+    }
+    const exactTerritory = US_TERRITORIES_DATA.find(t => t.name.toLowerCase() === lower || t.name.toLowerCase().includes(lower));
+    if (exactTerritory && lower.length >= 4) {
+      return { matchType: 'territory', areaCode: '', state: exactTerritory, clock: getStateLocalTime(exactTerritory, nowDate) };
     }
     const prefixName = US_STATES_DATA.find(s => s.name.toLowerCase().startsWith(lower));
     if (prefixName) {
@@ -22864,9 +23509,26 @@ if (typeof module !== 'undefined' && module.exports) {
       return;
     }
 
+    if (match.matchType === 'toll-free') {
+      resultEl.innerHTML = `
+        <div class="state-result-card">
+          <div class="state-result-main">
+            <div class="state-result-title-row">
+              <span class="state-result-code">${escapeHtml(match.areaCode)}</span>
+              <strong class="state-result-name">${escapeHtml(match.noticeTitle)}</strong>
+              <span class="state-area-match-pill">Non-Geographic</span>
+            </div>
+            <p class="state-result-note">${escapeHtml(match.noticeBody)}</p>
+          </div>
+        </div>`;
+      return;
+    }
+
     const { state, areaCode, clock } = match;
     const statusClass = state.restricted ? 'is-restricted' : 'is-eligible';
-    const statusText = state.restricted ? 'Restricted - Do Not Lend' : 'Eligible Lending State';
+    const statusText = state.isTerritory
+      ? 'US Territory - Outside 50 States (Verify Eligibility / Restricted)'
+      : (state.restricted ? 'Restricted - Do Not Lend' : 'Eligible Lending State');
     const tcpaClass = clock.withinTcpa ? 'is-ok' : 'is-outside';
     const areaBadge = areaCode ? `<span class="state-area-match-pill">Area Code ${escapeHtml(areaCode)}</span>` : '';
     const dstHtml = state.dstNote ? `<p class="state-result-note">${escapeHtml(state.dstNote)}</p>` : '';
@@ -23864,6 +24526,20 @@ if (typeof module !== 'undefined' && module.exports) {
   let drillMode = 'sprint'; // 'sprint' | 'practice'
   let drillTopic = 'mixed';
 
+  function makeEmptyDrillStats(ownerUserId = null) {
+    return {
+      ownerUserId: ownerUserId ? String(ownerUserId) : null,
+      bestScore: 0,
+      bestStreak: 0,
+      bestAccuracy: 0,
+      totalRuns: 0,
+      totalCorrect: 0,
+      badges: [],
+      equippedBadges: [],
+      updatedAt: null,
+    };
+  }
+
   function loadStoredDrillStats() {
     let legacyBest = 0;
     try { legacyBest = Math.max(0, Number(localStorage.getItem(DRILL_BEST_KEY) || 0) || 0); } catch { }
@@ -23878,6 +24554,7 @@ if (typeof module !== 'undefined' && module.exports) {
       ? parsed.equippedBadges.filter(id => unlockedSet.has(id)).slice(0, 3)
       : badges.slice(0, 3);
     return {
+      ownerUserId: typeof parsed.ownerUserId === 'string' && parsed.ownerUserId.trim() ? parsed.ownerUserId.trim() : null,
       bestScore: Math.max(legacyBest, Math.floor(Number(parsed.bestScore) || 0)),
       bestStreak: Math.max(0, Math.floor(Number(parsed.bestStreak) || 0)),
       bestAccuracy: Math.max(0, Math.min(100, Math.floor(Number(parsed.bestAccuracy) || 0))),
@@ -23895,17 +24572,57 @@ if (typeof module !== 'undefined' && module.exports) {
   let leaderboardLoaded = false;
 
   function persistDrillStats({ syncCloud = true } = {}) {
+    const activeUid = String(globalThis.JPAuth?.getState?.()?.user?.id || '').trim() || drillStats.ownerUserId || null;
+    if (activeUid) drillStats.ownerUserId = activeUid;
     personalBest = drillStats.bestScore;
     try { localStorage.setItem(DRILL_BEST_KEY, String(personalBest)); } catch { }
     try { localStorage.setItem(DRILL_STATS_KEY, JSON.stringify(drillStats)); } catch { }
     if (syncCloud) {
-      globalThis.JPAuth?.saveWorkspacePrefs?.({ drillStats: { ...drillStats, badges: [...drillStats.badges], equippedBadges: [...drillStats.equippedBadges] } }, { immediate: true });
+      const { ownerUserId: _localOwner, ...cloudPayload } = drillStats;
+      globalThis.JPAuth?.saveWorkspacePrefs?.({ drillStats: { ...cloudPayload, badges: [...drillStats.badges], equippedBadges: [...drillStats.equippedBadges] } }, { immediate: true });
     }
   }
 
-  function hydrateDrillStats(cloudStats) {
-    if (!cloudStats || typeof cloudStats !== 'object') return;
-    const prev = drillStats;
+  function resetDrillForUserSwitch() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    running = false;
+    drillStats = makeEmptyDrillStats(null);
+    personalBest = 0;
+    leaderboardEntries = [];
+    leaderboardLoaded = false;
+    try { localStorage.removeItem(DRILL_STATS_KEY); } catch { }
+    try { localStorage.removeItem(DRILL_BEST_KEY); } catch { }
+    updateSetupUi();
+    renderBadgesGallery();
+  }
+
+  function hydrateDrillStats(cloudStats, userId = '') {
+    const effectiveUid = String(userId || globalThis.JPAuth?.getState?.()?.user?.id || '').trim() || null;
+    const isDifferentUser = Boolean(
+      effectiveUid &&
+      (
+        (drillStats.ownerUserId && drillStats.ownerUserId !== effectiveUid) ||
+        (!drillStats.ownerUserId && (drillStats.bestScore > 0 || drillStats.totalRuns > 0 || (drillStats.badges && drillStats.badges.length > 0)))
+      )
+    );
+
+    if (!cloudStats || typeof cloudStats !== 'object') {
+      if (isDifferentUser) {
+        drillStats = makeEmptyDrillStats(effectiveUid);
+        persistDrillStats({ syncCloud: false });
+        updateSetupUi();
+        renderBadgesGallery();
+      } else if (effectiveUid && !drillStats.ownerUserId) {
+        drillStats.ownerUserId = effectiveUid;
+        persistDrillStats({ syncCloud: false });
+      }
+      return;
+    }
+
+    const prev = isDifferentUser ? makeEmptyDrillStats(effectiveUid) : drillStats;
     const mergedBadges = Array.from(new Set([
       ...(prev.badges || []),
       ...(Array.isArray(cloudStats.badges) ? cloudStats.badges.filter(id => DRILL_BADGE_MAP.has(id)) : []),
@@ -23922,6 +24639,7 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
     drillStats = {
+      ownerUserId: effectiveUid || prev.ownerUserId || null,
       bestScore: Math.max(prev.bestScore, Math.floor(Number(cloudStats.bestScore) || 0)),
       bestStreak: Math.max(prev.bestStreak, Math.floor(Number(cloudStats.bestStreak) || 0)),
       bestAccuracy: Math.max(prev.bestAccuracy, Math.min(100, Math.floor(Number(cloudStats.bestAccuracy) || 0))),
@@ -24597,6 +25315,7 @@ if (typeof module !== 'undefined' && module.exports) {
     switchView: switchDrillView,
     toggleEquipBadge,
     hydrateStats: hydrateDrillStats,
+    resetForUserSwitch: resetDrillForUserSwitch,
     loadLeaderboard,
     renderLeaderboardData,
     getStats() {

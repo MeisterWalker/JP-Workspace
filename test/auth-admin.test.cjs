@@ -2761,6 +2761,20 @@ test('POST /api/usage routes live presence through Supabase RPC workspace_usage_
 
   globalThis.fetch = async (url, init = {}) => {
     const target = String(url);
+    if (target.includes('/auth/v1/user')) {
+      return makeResponse(200, { id: '11111111-1111-4111-8111-111111111111', email: 'admin@example.com' });
+    }
+    if (target.includes('/rest/v1/profiles')) {
+      return makeResponse(200, [{
+        id: '11111111-1111-4111-8111-111111111111',
+        email: 'admin@example.com',
+        display_name: 'JP Admin',
+        role: 'admin',
+        status: 'active',
+        avatar_key: 'fox',
+        workspace_prefs: {},
+      }]);
+    }
     assert.match(target, /\/rest\/v1\/rpc\/workspace_usage_sync$/);
     capturedRpc = JSON.parse(init.body);
     return makeResponse(200, {
@@ -2787,21 +2801,27 @@ test('POST /api/usage routes live presence through Supabase RPC workspace_usage_
     const res = makeMockRes();
     await handler(makeReq({
       method: 'POST',
-      headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        host: 'jp-workspace.vercel.app',
+        cookie: 'jpw_at=valid-admin-token',
+      },
       body: {
         action: 'heartbeat',
-        clientId: 'usr_1111111111111111',
+        clientId: 'usr_spoofed_client_1111',
         tabId: 'tab_aaaaaaaaaaaaaaaa',
         tool: 'workspace',
-        userName: 'JP Admin',
-        userRole: 'admin',
-        userAvatar: 'fox',
+        userName: 'Spoofed Name',
+        userRole: 'agent',
+        userAvatar: 'cat',
         section: 'grammar',
       },
     }), res);
     assert.equal(res.statusCode, 200);
     assert.equal(capturedRpc.p_action, 'heartbeat');
-    assert.equal(capturedRpc.p_user_name, 'JP Admin');
+    assert.equal(capturedRpc.p_user_name, 'JP Admin', 'Must derive userName from verified session');
+    assert.equal(capturedRpc.p_user_role, 'admin', 'Must derive userRole from verified session');
+    assert.equal(capturedRpc.p_avatar_key, 'fox', 'Must derive avatarKey from verified session');
     assert.equal(capturedRpc.p_section, 'grammar');
     assert.equal(res.json().onlineNow, 2);
     assert.equal(res.json().onlineUsers.length, 2);
@@ -3075,6 +3095,21 @@ test('POST /api/usage encodes idleSec in heartbeat section and normalizeUsageSta
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
   globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.includes('/auth/v1/user')) {
+      return makeResponse(200, { id: '11111111-1111-4111-8111-111111111111', email: 'agent@example.com' });
+    }
+    if (target.includes('/rest/v1/profiles')) {
+      return makeResponse(200, [{
+        id: '11111111-1111-4111-8111-111111111111',
+        email: 'agent@example.com',
+        display_name: 'Agent Active',
+        role: 'agent',
+        status: 'active',
+        avatar_key: '',
+        workspace_prefs: { security: { ipLockEnabled: false } },
+      }]);
+    }
     capturedRpc = JSON.parse(init.body || '{}');
     return makeResponse(200, {
       configured: true,
@@ -3099,7 +3134,11 @@ test('POST /api/usage encodes idleSec in heartbeat section and normalizeUsageSta
     const res = makeMockRes();
     await handler(makeReq({
       method: 'POST',
-      headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        host: 'jp-workspace.vercel.app',
+        cookie: 'jpw_at=valid-agent-token',
+      },
       body: {
         action: 'heartbeat',
         clientId: 'usr_1111111111111111',
@@ -4960,4 +4999,192 @@ test('Public GET /api/auth?view=drill-leaderboard, drillStats workspace_prefs sa
   assert.equal(els['member-drill-flex'].hidden, false);
   assert.match(els['member-drill-flex'].innerHTML, /assets\/badges\/century-club\.png/);
   assert.match(els['member-badges-grid'].innerHTML, /Policy Pro/);
+});
+
+test('Tier 4 F6 & F7: Shared Notes enforces PII guard and nickname privacy, and /api/usage blocks unauthenticated spoofing & onlineUsers leaks', async () => {
+  const { createSharedNotesHandler } = await import('../api/shared-notes.mjs');
+  const { createUpdatesHandler } = await import('../api/updates.mjs');
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const usageMod = await import('../api/usage.mjs');
+
+  const agentId = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const teammateId = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const profilesList = [
+    {
+      id: agentId,
+      email: 'a@example.com',
+      display_name: 'Maria Legal Fullname',
+      role: 'agent',
+      status: 'active',
+      avatar_key: 'fox',
+      workspace_prefs: { nickname: 'Mars', security: { ipLockEnabled: false } },
+    },
+    {
+      id: teammateId,
+      email: 'b@example.com',
+      display_name: 'Carlos Full Legal',
+      role: 'admin',
+      status: 'active',
+      avatar_key: 'owl',
+      workspace_prefs: { nickname: 'CJ', security: { ipLockEnabled: false } },
+    },
+  ];
+  const sharedRows = [
+    {
+      id: 101,
+      author_id: agentId,
+      recipient_id: null,
+      share_scope: 'team',
+      title: 'Safe Brand Script',
+      category: 'Script',
+      tag: 'Phone',
+      body: 'Please call 1-888-615-5276 or email support@insertdba.com.',
+      is_pinned: false,
+      direct_status: 'accepted',
+      created_at: '2026-11-30T10:00:00.000Z',
+      updated_at: '2026-11-30T10:00:00.000Z',
+    },
+  ];
+
+  const mockFetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.includes('/auth/v1/user')) {
+      return makeResponse(200, { id: agentId, email: 'a@example.com' });
+    }
+    if (target.includes('/rest/v1/profiles') && target.includes(`id=eq.${agentId}`)) {
+      return makeResponse(200, [profilesList[0]]);
+    }
+    if (target.includes('/rest/v1/profiles')) {
+      return makeResponse(200, profilesList);
+    }
+    if (target.includes('/rest/v1/shared_custom_notes') && init.method === 'POST') {
+      const payload = JSON.parse(init.body || '{}');
+      return makeResponse(201, [{ id: 102, ...payload, created_at: '2026-11-30T11:00:00.000Z', updated_at: '2026-11-30T11:00:00.000Z' }]);
+    }
+    if (target.includes('/rest/v1/shared_custom_notes')) {
+      return makeResponse(200, target.includes('share_scope=eq.team') ? sharedRows : []);
+    }
+    if (target.includes('/rest/v1/site_updates')) {
+      return makeResponse(200, [{
+        id: 1, title: 'Policy Update', summary: 'Updated scripts', category: 'feature',
+        version_tag: 'v2', is_pinned: true, published_by: teammateId, created_at: '2026-11-30T09:00:00.000Z',
+      }]);
+    }
+    return makeResponse(200, []);
+  };
+
+  // 1) Shared Notes resolves public nickname (Mars, CJ) instead of legal full name
+  const sharedHandler = createSharedNotesHandler({ env: BASE_ENV, fetchImpl: mockFetch });
+  const getRes = makeMockRes();
+  await sharedHandler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=tok' } }), getRes);
+  assert.equal(getRes.statusCode, 200);
+  assert.equal(getRes.json().teamNotes[0].authorName, 'Mars');
+  assert.equal(getRes.json().teammates[0].displayName, 'CJ');
+
+  // 2) Shared Notes blocks customer PII (SSN, customer phone, email, bank account) while allowing toll-free CS lines
+  const piiRes = makeMockRes();
+  await sharedHandler(makeReq({
+    method: 'POST',
+    headers: { cookie: 'jpw_at=tok', origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+    body: { shareScope: 'team', title: 'Bad Note', category: 'Note', body: 'Customer SSN 123-45-6789 phone 404-555-0199' },
+  }), piiRes);
+  assert.equal(piiRes.statusCode, 400);
+  assert.match(piiRes.json().error, /Potential customer PII detected/i);
+
+  const safeRes = makeMockRes();
+  await sharedHandler(makeReq({
+    method: 'POST',
+    headers: { cookie: 'jpw_at=tok', origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+    body: { shareScope: 'team', title: 'Brand Support Line', category: 'Script', body: 'Call Customer Care at 1-888-615-5276 or email help@insertdba.com.' },
+  }), safeRes);
+  assert.equal(safeRes.statusCode, 201);
+  assert.equal(safeRes.json().note.authorName, 'Mars');
+
+  // 3) Updates feed uses author public nickname (CJ) instead of legal full name
+  const updatesHandler = createUpdatesHandler({ env: BASE_ENV, fetchImpl: mockFetch });
+  const updRes = makeMockRes();
+  await updatesHandler(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=tok' } }), updRes);
+  assert.equal(updRes.statusCode, 200);
+  assert.equal(updRes.json().updates[0].authorName, 'CJ');
+
+  // 4) Auth save-workspace-prefs sanitizes shiftReminders for cloud sync (F3)
+  let savedPrefs = null;
+  const authHandler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.includes('/auth/v1/user')) return makeResponse(200, { id: agentId, email: 'a@example.com' });
+      if (target.includes('/rest/v1/profiles') && init.method === 'PATCH') {
+        savedPrefs = JSON.parse(init.body || '{}').workspace_prefs;
+        return makeResponse(200, [{ ...profilesList[0], workspace_prefs: savedPrefs }]);
+      }
+      if (target.includes('/rest/v1/profiles')) return makeResponse(200, [profilesList[0]]);
+      return makeResponse(200, []);
+    },
+  });
+  const prefRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { cookie: 'jpw_at=tok', origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+    body: {
+      action: 'save-workspace-prefs',
+      workspacePrefs: {
+        shiftReminders: { enabled: true, sound: true, tone: 'bell', daysOff: [0, 6, 99], start: '21:00', break1: '23:00', lunch: '01:00', break2: '03:30', clockout: '06:00' },
+      },
+    },
+  }), prefRes);
+  assert.equal(prefRes.statusCode, 200);
+  assert.deepEqual(savedPrefs.shiftReminders.daysOff, [0, 6]);
+  assert.equal(savedPrefs.shiftReminders.start, '21:00');
+  assert.equal(savedPrefs.shiftReminders.clockout, '06:00');
+
+  // 5) Unauthenticated GET & POST /api/usage hides onlineUsers and neutralizes spoofed usr_/admin presence
+  const origSbUrl = process.env.SUPABASE_URL;
+  const origSbPub = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const origSbSec = process.env.SUPABASE_SECRET_KEY;
+  const origUpUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origUpTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origFetch = globalThis.fetch;
+  let capturedRpc = null;
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test';
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  globalThis.fetch = async (_u, init = {}) => {
+    capturedRpc = JSON.parse(init.body || '{}');
+    return makeResponse(200, {
+      configured: true,
+      onlineNow: 3,
+      onlineUsers: [{ clientId: 'usr_real', name: 'Secret Agent', role: 'admin', section: 'admin' }],
+      totalUses: 100,
+      tools: { 'chat-formatter': { online: 1, uses: 50 }, 'pif-quote': { online: 0, uses: 10 }, 'pay-off': { online: 1, uses: 30 }, 'payroll-deposits': { online: 0, uses: 10 } },
+    });
+  };
+  try {
+    const anonGet = makeMockRes();
+    await usageMod.default(makeReq({ method: 'GET', headers: { host: 'jp-workspace.vercel.app' } }), anonGet);
+    assert.equal(anonGet.statusCode, 200);
+    assert.equal(anonGet.json().onlineNow, 3);
+    assert.deepEqual(anonGet.json().onlineUsers, [], 'Unauthenticated GET /api/usage must not leak onlineUsers');
+
+    const spoofPost = makeMockRes();
+    await usageMod.default(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', host: 'jp-workspace.vercel.app' },
+      body: { action: 'heartbeat', clientId: 'usr_fake_admin_1234', tabId: 'tab_aaaaaaaaaaaaaaaa', tool: 'workspace', userName: 'Fake Admin', userRole: 'admin', section: 'admin' },
+    }), spoofPost);
+    assert.equal(spoofPost.statusCode, 200);
+    assert.equal(capturedRpc.p_user_name, '', 'Unauthenticated heartbeat must not accept spoofed userName');
+    assert.equal(capturedRpc.p_user_role, 'guest', 'Unauthenticated heartbeat must force guest role');
+    assert.equal(capturedRpc.p_client_id.startsWith('anon_'), true, 'Unauthenticated heartbeat must neutralize usr_ prefix');
+    assert.deepEqual(spoofPost.json().onlineUsers, []);
+  } finally {
+    if (origSbUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = origSbUrl;
+    if (origSbPub === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY; else process.env.SUPABASE_PUBLISHABLE_KEY = origSbPub;
+    if (origSbSec === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = origSbSec;
+    if (origUpUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL; else process.env.UPSTASH_REDIS_REST_URL = origUpUrl;
+    if (origUpTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = origUpTok;
+    globalThis.fetch = origFetch;
+  }
 });

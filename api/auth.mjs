@@ -168,6 +168,24 @@ function sanitizeWorkspacePrefsPayload(raw, existing = {}) {
   if (typeof raw.chatDockCompact === 'boolean') {
     base.chatDockCompact = raw.chatDockCompact;
   }
+  if (raw.shiftReminders && typeof raw.shiftReminders === 'object' && !Array.isArray(raw.shiftReminders)) {
+    const ALLOWED_TONES = new Set(['alarm', 'bell', 'chime']);
+    const hhmm = v => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '');
+    const daysOff = Array.isArray(raw.shiftReminders.daysOff)
+      ? [...new Set(raw.shiftReminders.daysOff.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b)
+      : [0, 6];
+    base.shiftReminders = {
+      enabled: Boolean(raw.shiftReminders.enabled),
+      sound: raw.shiftReminders.sound === undefined ? true : Boolean(raw.shiftReminders.sound),
+      tone: ALLOWED_TONES.has(String(raw.shiftReminders.tone || '')) ? String(raw.shiftReminders.tone) : 'alarm',
+      daysOff,
+      start: hhmm(raw.shiftReminders.start),
+      break1: hhmm(raw.shiftReminders.break1),
+      lunch: hhmm(raw.shiftReminders.lunch),
+      break2: hhmm(raw.shiftReminders.break2),
+      clockout: hhmm(raw.shiftReminders.clockout),
+    };
+  }
   if (raw.drillStats && typeof raw.drillStats === 'object' && !Array.isArray(raw.drillStats)) {
     base.drillStats = sanitizeDrillStats(raw.drillStats, base.drillStats);
   }

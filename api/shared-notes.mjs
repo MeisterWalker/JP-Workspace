@@ -1,9 +1,12 @@
 import {
   checkSameOrigin,
+  detectSharedNotePii,
   getSessionContext,
   getSupabaseConfig,
   normalizeAvatarKey,
   readJsonBody,
+  resolveProfileAvatarKey,
+  resolvePublicProfileName,
   sendJson,
   supabaseRequest,
 } from './_supabase.mjs';
@@ -29,10 +32,10 @@ function mapSharedNoteRow(row, profileById, currentUser) {
     isPinned: Boolean(row.is_pinned),
     directStatus: row.direct_status === 'accepted' ? 'accepted' : 'pending',
     authorId: row.author_id,
-    authorName: String(author?.display_name || 'Workspace Member').trim() || 'Workspace Member',
-    authorAvatarKey: normalizeAvatarKey(author?.avatar_key),
+    authorName: resolvePublicProfileName(author, 'Workspace Member'),
+    authorAvatarKey: resolveProfileAvatarKey(author),
     recipientId: row.recipient_id || null,
-    recipientName: recipient ? (String(recipient.display_name || 'Teammate').trim() || 'Teammate') : null,
+    recipientName: recipient ? resolvePublicProfileName(recipient, 'Teammate') : null,
     isOwn,
     isRecipient,
     canDelete: isOwn || isRecipient || isAdmin,
@@ -95,7 +98,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
           ),
           supabaseRequest(
             config,
-            '/rest/v1/profiles?status=eq.active&select=id,display_name,avatar_key,role&order=display_name.asc&limit=500',
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,avatar_key,role,workspace_prefs&order=display_name.asc&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -113,8 +116,8 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
             if (p.id !== user.id) {
               teammates.push({
                 id: p.id,
-                displayName: String(p.display_name || 'Teammate').trim() || 'Teammate',
-                avatarKey: normalizeAvatarKey(p.avatar_key),
+                displayName: resolvePublicProfileName(p, 'Teammate'),
+                avatarKey: resolveProfileAvatarKey(p),
                 role: p.role === 'admin' ? 'admin' : 'agent',
               });
             }
@@ -157,6 +160,13 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
       if (!title || !content) {
         return sendJson(res, 400, { error: 'Title and note content are required.' });
       }
+      const piiHits = detectSharedNotePii(`${title}\n${tag}\n${content}`);
+      if (piiHits.length) {
+        return sendJson(res, 400, {
+          error: `Potential customer PII detected (${piiHits.join(', ')}). Replace sensitive values with placeholders before sharing.`,
+          piiFields: piiHits,
+        });
+      }
 
       let recipientId = null;
       let recipientProfile = null;
@@ -169,7 +179,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         }
         const recRes = await supabaseRequest(
           config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(recipientIdRaw)}&status=eq.active&select=id,display_name,avatar_key&limit=1`,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(recipientIdRaw)}&status=eq.active&select=id,display_name,avatar_key,workspace_prefs&limit=1`,
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         );
@@ -209,7 +219,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
 
         const inserted = Array.isArray(insertRes.data) ? insertRes.data[0] : insertRes.data;
         const profileById = new Map([
-          [user.id, { display_name: user.displayName || user.email, avatar_key: user.avatarKey || null }],
+          [user.id, { display_name: user.displayName || user.email, nickname: user.nickname || null, avatar_key: user.avatarKey || null, workspace_prefs: user.workspacePrefs || {} }],
         ]);
         if (recipientProfile) profileById.set(recipientProfile.id, recipientProfile);
 
@@ -282,6 +292,13 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         if (Object.hasOwn(body, 'tag')) {
           patch.tag = String(body.tag || '').trim().slice(0, 32);
         }
+        const editPiiHits = detectSharedNotePii(`${patch.title || ''}\n${patch.tag || ''}\n${patch.body || ''}`);
+        if (editPiiHits.length) {
+          return sendJson(res, 400, {
+            error: `Potential customer PII detected (${editPiiHits.join(', ')}). Replace sensitive values with placeholders before saving.`,
+            piiFields: editPiiHits,
+          });
+        }
       }
 
       const patchRes = await supabaseRequest(
@@ -300,7 +317,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         return sendJson(res, 503, { error: 'Could not update shared note.' });
       }
       const profileById = new Map([
-        [user.id, { display_name: user.displayName || user.email, avatar_key: user.avatarKey || null }],
+        [user.id, { display_name: user.displayName || user.email, nickname: user.nickname || null, avatar_key: user.avatarKey || null, workspace_prefs: user.workspacePrefs || {} }],
       ]);
       return sendJson(res, 200, { note: mapSharedNoteRow(updated, profileById, user) });
     }

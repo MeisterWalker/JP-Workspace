@@ -607,6 +607,7 @@
       const data = await res.json().catch(() => null);
       if (!data) return false;
       if (!data.authenticated || !data.user) {
+        globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
         state.authenticated = false;
         state.user = null;
         state.activeAnnouncement = null;
@@ -1150,7 +1151,7 @@
       state.user = data.user;
       saveAuthHint(state.user);
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
       syncLockAndTopbarUI();
@@ -1188,7 +1189,7 @@
 
   function onViewShown(section) {
     if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1457,7 +1458,7 @@
     if (!isAuthEnforced() || typeof globalThis.fetch !== 'function') {
       state.sessionResolved = true;
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1483,7 +1484,7 @@
       state.sessionResolved = true;
       clearAuthHint();
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1521,7 +1522,7 @@
     }
 
     if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1616,7 +1617,7 @@
       saveAuthHint(state.user);
       if (el('auth-login-password')) el('auth-login-password').value = '';
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1713,7 +1714,7 @@
       if (el('auth-reg-password')) el('auth-reg-password').value = '';
       if (el('auth-reg-confirm')) el('auth-reg-confirm').value = '';
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -1752,6 +1753,7 @@
     closeDeskChooserModal();
     closePhoneDeskTour({ dismissForever: false });
     globalThis.JPShiftScratchpad?.clearAll?.();
+    globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
     try {
       globalThis.sessionStorage?.removeItem(DESK_CHOICE_SESSION_KEY);
     } catch {
@@ -1787,7 +1789,7 @@
     clearPendingRoute();
     syncUpdatesUnreadDot();
     if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -5408,7 +5410,7 @@
   function init() {
     bindEvents();
     if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();
@@ -5550,7 +5552,7 @@
     setTestState: patch => {
       Object.assign(state, patch);
       if (state.authenticated && state.user?.workspacePrefs) {
-      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs);
+      globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
     syncLockAndTopbarUI();

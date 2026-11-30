@@ -12904,6 +12904,37 @@ html[data-theme="light"] .phone-script-cue {
   color: var(--text-primary);
 }
 
+.phone-script-checklist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  max-width: 100%;
+}
+
+.phone-script-checklist {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phone-script-checklist li {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  padding-left: 4px;
+}
+
+.phone-script-checklist li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* Persistent Reading Key & Stepper Footer */
 .phone-scripts-stage-footer {
   display: flex;

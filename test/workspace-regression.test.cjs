@@ -3627,8 +3627,8 @@ test('Skip Payment auto-calculates Final Payment Amount from Last Regular Paymen
 
   els['dyn-field-0'].value = '2026-11-02';
   fire(els['dyn-field-0'], 'input');
-  els['dyn-field-2'].value = '2027-03-26';
-  fire(els['dyn-field-2'], 'input');
+  els['dyn-field-3'].value = '2027-03-26';
+  fire(els['dyn-field-3'], 'input');
   const skipYnGroups = createdNodes.filter(n => n.className === 'dynamic-yn-group');
   skipYnGroups.forEach(group => {
     const btnY = group.children[0];
@@ -3640,7 +3640,7 @@ test('Skip Payment auto-calculates Final Payment Amount from Last Regular Paymen
   els['skip-note-next-amt'].value = '89.66';
   fire(els['skip-note-next-amt'], 'input');
 
-  assert.equal(els['dyn-field-3'].value, '$1,200.00');
+  assert.equal(els['dyn-field-4'].value, '$1,200.00');
   assert.match(els['skip-note-calc-summary'].textContent, /Auto-sum: Last Reg \(\$1,110\.34\) \+ Next Scheduled \(\$89\.66\) = \$1,200\.00/);
   assert.match(els['note-output'].value, /^SKIP PAYMENT\nCustomer Requested to Skip Payment Date of: 11\/02\/26\./);
   assert.match(els['note-output'].value, /03\/26\/27 for the amount of \$1,200\.00/);
@@ -6280,6 +6280,13 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /First check to see if the customer has completed a Decision Logic\./);
   assert.match(scriptsSection, /confidential and secure link that will allow us to view a/);
   assert.match(scriptsSection, /Click this link to continue/);
+  assert.match(scriptsSection, /data-script-card="three-way-bank-call"/);
+  assert.match(scriptsSection, /3 Way Bank Call/);
+  assert.match(scriptsSection, /complete a 3-Way call with your bank\./);
+  assert.match(scriptsSection, /Routing and Account number information to provide to the bank representative\./);
+  assert.match(scriptsSection, /mutual customer on the line\. I am needing to verify some checking account information/);
+  assert.match(scriptsSection, /Open and Active Checking account with No ACH Restrictions\./);
+  assert.match(scriptsSection, /NSF Fees from a competitor loan\./);
   assert.match(scriptsSection, /data-script-card="rescind-loan"/);
   assert.match(scriptsSection, /Rescind a Loan/);
   assert.match(scriptsSection, /within the cancellation period of your loan, no interest will be applied\./);
@@ -6293,7 +6300,7 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
-  assert.match(scriptsSection, /Show All \(12\)/);
+  assert.match(scriptsSection, /Show All \(13\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -7178,7 +7185,7 @@ test('Chat Desk 1-click script dock renders slim pills, toggles Hide/Scripts(10)
   const getHotkeyText = tile => tile.children[2]?.textContent || '';
   assert.deepEqual(
     tiles.map(getHotkeyText),
-    ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5', 'Alt+6', 'Alt+7', 'Alt+8', 'Alt+9', 'Alt+0', '']
+    ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5', 'Alt+6', 'Alt+7', 'Alt+8', 'Alt+9', 'Alt+0', 'Alt+Shift+1']
   );
 
   // Clicking Skip Payment tile updates active script and inline compact preview info
@@ -7996,7 +8003,7 @@ test('US Address Guide reference tool exposes sidebar item, #us-addresses public
   const { context } = loadApp(els);
   const guide = context.JPAddressGuide;
   assert.ok(guide, 'JPAddressGuide should be exposed on globalThis');
-  assert.equal(guide.items.length, 54);
+  assert.equal(guide.items.length, 75);
   assert.match(els['address-guide-grid'].innerHTML, /Circle/);
   assert.match(els['address-guide-grid'].innerHTML, /Drive/);
 
@@ -8683,4 +8690,192 @@ test('Agent Warmup Drill prevents immediate repeats across runs, expands dynamic
     if (i < 15) fresh.next();
   }
   fresh.finish();
+});
+
+test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight shift clock, brand fixes, slot isolation, formatter, address & state edge cases', () => {
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /JPWorkspaceWipeSession\?\.\(\{\s*resetDrillLocal:\s*true\s*\}\)/, 'logout and session eviction must invoke JPWorkspaceWipeSession');
+
+  // 1) F2: Per-occurrence placeholders keep duplicate (Y/N) and (MM/DD/YY) completely independent while keeping Mil/BK/CCCS Y/N/NA unified
+  const { context, api, els } = (() => {
+    const createdNodes = [];
+    const e = {};
+    const listeners = {};
+    const makeNode = (id, tagName = 'DIV', extra = {}) => {
+      const classes = new Set();
+      const attrs = {};
+      const node = {
+        id, tagName, value: '', hidden: false, disabled: false, textContent: '', innerHTML: '',
+        dataset: {}, children: [], style: {},
+        classList: {
+          add: (...cs) => cs.forEach(c => classes.add(c)),
+          remove: (...cs) => cs.forEach(c => classes.delete(c)),
+          contains: c => classes.has(c),
+          toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false)),
+        },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k]; },
+        addEventListener(name, fn) { (listeners[node.id] ||= {})[name] = fn; },
+        appendChild(c) { node.children.push(c); return c; },
+        replaceChildren(...ns) { node.children.length = 0; node.children.push(...ns); },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        scrollTo() { },
+        add() { },
+        ...extra,
+      };
+      if (id) e[id] = node;
+      return node;
+    };
+    for (const id of [
+      'notes-dynamic-form', 'notes-pif-form', 'notes-browse-view', 'notes-input-pane', 'notes-output-pane',
+      'note-output', 'copy-note', 'copy-note-body', 'note-ready-status', 'note-output-subject', 'note-line-count',
+      'note-field-count', 'note-blocker-banner', 'note-structured-preview', 'note-progress-pill',
+      'fmt-summary-box', 'fmt-summary-output', 'raw', 'output', 'pay-brand', 'pay-phone', 'pay-name',
+      'qf-name', 'qf-last4', 'qf-amount', 'qf-pending-amount', 'qf-pay-date', 'qf-auth-date',
+      'chat-quickfill-btn', 'chat-quickfill-clear-inline', 'chat-session-tabs',
+      'phone-scripts-brand-dot', 'phone-scripts-brand-dba', 'phone-scripts-brand-phone', 'phone-scripts-brand-chips',
+      'payroll-raw', 'grammar-input', 'grammar-output',
+    ]) {
+      makeNode(id, id === 'note-output' || id === 'fmt-summary-output' || id === 'raw' ? 'TEXTAREA' : 'DIV');
+    }
+    e['fmt-summary-box'].hidden = true;
+    e['pay-brand'].value = 'Minto Money';
+    const h = loadApp(e);
+    h.context.document.getElementById = id => e[id] || createdNodes.find(n => n.id === id) || null;
+    h.context.document.createElement = tag => {
+      const n = makeNode('', tag.toUpperCase());
+      Object.defineProperty(n, 'id', {
+        get() { return this._id || ''; },
+        set(v) { this._id = v; if (v) e[v] = this; },
+      });
+      createdNodes.push(n);
+      return n;
+    };
+    return { context: h.context, api: h.api, els: e };
+  })();
+
+  // ACH REVOKE ALL PAYMENTS has 4 independent (Y/N) toggles
+  const achNote = api.availableEpicNotes.find(n => n.id === 'note-ach-revoke-all-payments');
+  const achPhs = api.parseTemplatePlaceholders(achNote.body);
+  const achYnPhs = achPhs.filter(p => p.raw === '(Y/N)');
+  assert.equal(achYnPhs.length, 4, 'ACH REVOKE must produce 4 independent (Y/N) controls');
+  assert.equal(new Set(achYnPhs.map(p => p.key)).size, 4);
+  for (const p of achPhs) {
+    if (p.raw !== '(Y/N)') {
+      api.setTemplateValue(achNote.id, p.key, p.type === 'date' ? '11/30/26' : 'Debit Card');
+    }
+  }
+  api.setTemplateValue(achNote.id, achYnPhs[0].key, 'Y');
+  api.setTemplateValue(achNote.id, achYnPhs[1].key, 'N');
+  api.setTemplateValue(achNote.id, achYnPhs[2].key, 'Y');
+  api.setTemplateValue(achNote.id, achYnPhs[3].key, 'N');
+  context.updateDynamicNote(achNote);
+  assert.match(els['note-output'].value, /ACH Authorization has been Revoked: Y/);
+  assert.match(els['note-output'].value, /Account Flagged as ACH Revocation: N/);
+  assert.match(els['note-output'].value, /ACH REVOKE EMAIL SENT: Y/);
+  assert.match(els['note-output'].value, /SUPERVISOR EMAILED: N/);
+
+  // LITE VERIFY keeps 2 distinct (MM/DD/YY) dates independent while unifying 3 Mil/BK/CCCS (Y/N/NA)
+  const lvNote = api.availableEpicNotes.find(n => n.id === 'note-lite-verify-stores-40-66');
+  const lvPhs = api.parseTemplatePlaceholders(lvNote.body);
+  const lvDates = lvPhs.filter(p => p.raw === '(MM/DD/YY)');
+  const lvYnna = lvPhs.filter(p => p.type === 'ynna');
+  assert.equal(lvDates.length, 2, 'Lite Verify must keep Last and Next Direct Deposit dates separate');
+  assert.notEqual(lvDates[0].key, lvDates[1].key);
+  assert.equal(lvYnna.length, 1, 'Military/BK/Debt Consolidation Y/N/NA stays unified');
+
+  // 2) F3: Overnight Shift Clock (21:00 -> 06:00, Sat/Sun off) handles midnight wrap + 5-min pre-warning
+  const pad = context.JPShiftScratchpad;
+  pad.setReminderSchedule({
+    enabled: true, sound: false, tone: 'alarm', daysOff: [0, 6],
+    start: '21:00', break1: '23:00', lunch: '01:00', break2: '03:30', clockout: '06:00',
+  });
+  // Friday 23:30 -> Next is Lunch at 01:00 (1h 30m), NOT "Done for today"
+  const friLate = new Date(2026, 10, 27, 23, 30, 0); // Fri Nov 27, 2026
+  const nextFriLate = pad.getNextShiftReminder(friLate);
+  assert.equal(nextFriLate.state, 'upcoming');
+  assert.equal(nextFriLate.slot.key, 'lunch');
+  assert.equal(nextFriLate.diffMin, 90);
+  // Saturday 00:55 AM (still Friday's overnight shift!) -> NOT Day Off, fires 5-min pre-warning for Lunch!
+  const satEarly = new Date(2026, 10, 28, 0, 55, 0); // Sat Nov 28, 2026 00:55
+  assert.equal(pad.isDayOff(satEarly), false, 'Post-midnight tail of Friday overnight shift must NOT flip to Day Off');
+  const preKey = pad.checkDueShiftReminders(satEarly);
+  assert.equal(preKey, 'pre5:lunch');
+  // Saturday 08:00 AM (past shift end + buffer) -> Day Off!
+  const satMorning = new Date(2026, 10, 28, 8, 0, 0);
+  assert.equal(pad.isDayOff(satMorning), true);
+
+  // 3) F4: Phone Scripts Brand Glance Bar uses primaryColor (never fallback var(--accent))
+  const testBrand = 'Green Arrow Loans';
+  const expectedBrandColor = context.getBrandQuickRef(testBrand).primaryColor;
+  context.JPPhoneScripts?.setActiveBrand?.(testBrand);
+  assert.equal(els['phone-scripts-brand-dot'].style.background, expectedBrandColor);
+  assert.notEqual(els['phone-scripts-brand-dot'].style.background, 'var(--accent)');
+
+  // 4) F5: 4-slot Chat AI Summary + Quick-Fill isolation, Global hotkey default collision guard, and Five9 3-speaker + disconnect formatter
+  els['fmt-summary-output'].value = 'Slot 1 Summary';
+  els['fmt-summary-box'].hidden = false;
+  context.applyChatQuickFill({ name: 'Jane Doe', last4: '1234', amount: '$300.00' });
+  api.switchChatSlot(1);
+  assert.equal(els['fmt-summary-output'].value, '', 'Slot 2 must not inherit Slot 1 AI summary');
+  assert.equal(els['fmt-summary-box'].hidden, true);
+  assert.equal(els['qf-name'].value, '', 'Slot 2 must not inherit Slot 1 Quick-Fill name');
+  api.switchChatSlot(0);
+  assert.equal(els['fmt-summary-output'].value, 'Slot 1 Summary', 'Switching back to Slot 1 restores its AI summary');
+  assert.equal(els['fmt-summary-box'].hidden, false);
+
+  // Global hotkey collision guard blocks shadowing an active default shortcut (Alt+S = Shift Scratchpad)
+  const blockedShadow = context.JPHotkeyDirectory.setGlobalHotkey('toggle-reminders', 'Alt+S');
+  assert.equal(blockedShadow, '', 'Must block binding to another action active default shortcut');
+
+  // Five9 formatter handles 3-speaker transfer and preserves disconnect notice when system=true
+  const xferRaw = 'DCL Chat Campaign8:16 am\nJane Doe8:17 am\nPayment question\nAgent One8:18 am\nThank you for contacting us, transferring you now.\nAgent Two8:19 am\nHello, I am taking over your chat.\nAgent TwoThe customer may have been disconnected so your messages will not be received by the customer.';
+  const xferParsed = context.parseTranscript(xferRaw);
+  const xferRoles = context.detectTranscriptRoles(xferParsed);
+  assert.equal(xferRoles.customer, 'Jane Doe');
+  assert.equal(xferRoles.agent, 'Agent One');
+  assert.deepEqual([...xferRoles.extraAgents], ['Agent Two']);
+  const xferOut = context.formatTranscript(xferParsed, {
+    customer: xferRoles.customer, agent: xferRoles.agent, extraAgents: xferRoles.extraAgents, label: 'Advice', system: true, timestamps: false,
+  });
+  assert.match(xferOut, /Advice: Hello, I am taking over your chat\./);
+  assert.match(xferOut, /System: The customer may have been disconnected/);
+
+  // 5) F7: Context-aware Address Guide (Miami FL != Floor, Fl 3 == Floor) & State Lookup Toll-Free / Territory
+  const guide = context.JPAddressGuide;
+  const miamiDecoded = guide.decodeAddressLine('123 Main St, Miami, FL 33101');
+  assert.equal(miamiDecoded.some(d => d.abbr === 'Fl'), false, 'Miami, FL 33101 must not decode FL as Floor');
+  const floorDecoded = guide.decodeAddressLine('123 Main St Fl 3');
+  assert.equal(floorDecoded.some(d => d.abbr === 'Fl'), true, 'Fl 3 must still decode as Floor');
+  const ctZipDecoded = guide.decodeAddressLine('45 Oak Rd, Hartford CT 06103');
+  assert.equal(ctZipDecoded.some(d => d.abbr === 'Ct'), false, 'Hartford CT 06103 must not decode CT as Court');
+
+  const stLookup = context.JPStateLookup;
+  const tf = stLookup.lookup('800-555-0199');
+  assert.equal(tf.matchType, 'toll-free');
+  const pr = stLookup.lookup('787');
+  assert.equal(pr.matchType, 'territory');
+  assert.equal(pr.state.code, 'PR');
+  assert.equal(pr.state.restricted, true);
+
+  // 6) F1: Shared-PC Logout Wipe clears chat slots, copy history, payroll, grammar, EPIC stores, and isolates Drill user switch
+  els['payroll-raw'].value = '11/01/26 PAYROLL $500.00';
+  els['grammar-input'].value = 'draft text';
+  context.JPWorkspaceCopyHistory.record('TEST', 'Sensitive note text');
+  context.JPAgentDrill.hydrateStats({ bestScore: 220, badges: ['first-spark', 'century-club'], equippedBadges: ['century-club'] }, 'user-A');
+  assert.equal(context.JPAgentDrill.getStats().bestScore, 220);
+
+  context.JPWorkspaceWipeSession({ resetDrillLocal: true });
+  assert.equal(els['fmt-summary-output'].value, '');
+  assert.equal(els['payroll-raw'].value, '');
+  assert.equal(els['grammar-input'].value, '');
+  assert.equal(context.JPWorkspaceCopyHistory.getItems().length, 0);
+  assert.equal(context.JPAgentDrill.getStats().bestScore, 0, 'Logout wipe must clear previous agent local Drill stats');
+
+  // Switching directly from User A to User B without wipe also prevents cross-user Math.max bleed
+  context.JPAgentDrill.hydrateStats({ bestScore: 190, badges: ['first-spark'] }, 'user-A');
+  assert.equal(context.JPAgentDrill.getStats().bestScore, 190);
+  context.JPAgentDrill.hydrateStats({ bestScore: 20, badges: [] }, 'user-B');
+  assert.equal(context.JPAgentDrill.getStats().bestScore, 20, 'User B must not inherit User A local bestScore');
 });

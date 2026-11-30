@@ -39,7 +39,7 @@ export function createUpdatesHandler({ env = process.env, fetchImpl = globalThis
         ),
         supabaseRequest(
           config,
-          '/rest/v1/profiles?select=id,display_name,avatar_key&limit=500',
+          '/rest/v1/profiles?select=id,display_name,avatar_key,workspace_prefs&limit=500',
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         ),

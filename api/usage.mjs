@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {extractClientNetworkInfo,getSupabaseConfig,supabaseRequest} from './_supabase.mjs';
+import {ACCESS_COOKIE,REFRESH_COOKIE,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,supabaseRequest} from './_supabase.mjs';
 
 const BOT_UA_RE=/bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|postman|insomnia|ahrefs|semrush|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vercel-screenshot|playwright|puppeteer|selenium/i;
 
@@ -25,11 +25,11 @@ function parseIdleSeconds(val){
  return Math.min(86400,Math.floor(n));
 }
 
-function normalizeUsageStats(rawStats,deployVersion=''){
+function normalizeUsageStats(rawStats,deployVersion='',{includeOnlineUsers=true}={}){
  const stats={...rawStats};
  if(Array.isArray(stats.noteCounts))stats.noteCounts={};
  if(!Array.isArray(stats.onlineUsers))stats.onlineUsers=[];
- stats.onlineUsers=stats.onlineUsers.map(u=>{
+ stats.onlineUsers=includeOnlineUsers?stats.onlineUsers.map(u=>{
   const item=u&&typeof u==='object'?{...u}:{};
   const rawSec=String(item.section||item.tool||'workspace');
   const m=rawSec.match(/^([a-z0-9_-]{2,32})__idle_(\d+)$/);
@@ -41,7 +41,7 @@ function normalizeUsageStats(rawStats,deployVersion=''){
    item.idleSec=parseIdleSeconds(item.idleSec);
   }
   return item;
- });
+ }):[];
  if(deployVersion)stats.deployVersion=deployVersion;
  return stats;
 }
@@ -209,6 +209,43 @@ async function bodyOf(req){
  const sbConfig=getSupabaseConfig(process.env);
  const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL||process.env.REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN||process.env.REDIS_REST_TOKEN;
  if(!sbConfig.configured&&(!url||!token))return send(res,503,{configured:false,message:'Usage counter is not connected yet.'});
+ let authUser=null;
+ let includeOnlineUsers=!sbConfig.configured;
+ if(sbConfig.configured){
+  const cookies=parseCookies(req);
+  if(cookies[ACCESS_COOKIE]||cookies[REFRESH_COOKIE]){
+   try{
+    const session=await getSessionContext(req,res,{env:process.env,fetchImpl:globalThis.fetch});
+    if(session?.authenticated&&session.user){
+     authUser=session.user;
+     includeOnlineUsers=true;
+    }
+   }catch{
+    authUser=null;
+   }
+  }
+  if(authUser){
+   const verifiedId='usr_'+String(authUser.id||'').replace(/[^a-zA-Z0-9_-]/g,'');
+   if(action==='heartbeat'){
+    if(verifiedId.length>=16&&verifiedId.length<=80)clientId=verifiedId;
+    cleanName=String(authUser.publicName||authUser.displayName||'Workspace Agent').trim().slice(0,48);
+    cleanRole=authUser.role==='admin'?'admin':'agent';
+    cleanAvatar=typeof authUser.avatarKey==='string'&&SHORT_KEY.test(authUser.avatarKey)?authUser.avatarKey:'';
+    userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});
+   }else if(action==='leave'&&verifiedId.length>=16&&verifiedId.length<=80){
+    clientId=verifiedId;
+   }
+  }else if(action==='heartbeat'||action==='leave'){
+   // Unauthenticated callers cannot spoof agent names, admin roles, or usr_ presence identities
+   cleanName='';
+   cleanRole='guest';
+   cleanAvatar='';
+   userMeta='';
+   if(typeof clientId==='string'&&clientId.startsWith('usr_')){
+    clientId='anon_'+clientId.slice(4);
+   }
+  }
+ }
  if(sbConfig.configured){
   try{
    const sbRes=await supabaseRequest(sbConfig,'/rest/v1/rpc/workspace_usage_sync',{
@@ -228,7 +265,7 @@ async function bodyOf(req){
     },
    });
    if(sbRes.ok&&sbRes.data&&typeof sbRes.data==='object'&&sbRes.data.configured){
-    return send(res,200,normalizeUsageStats(sbRes.data,deployVersion));
+    return send(res,200,normalizeUsageStats(sbRes.data,deployVersion,{includeOnlineUsers}));
    }
   }catch{
    // Fall through to Upstash Redis if configured
@@ -244,6 +281,6 @@ async function bodyOf(req){
   const response=await fetch(parsed.href.replace(/\/$/,''),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('upstream');const result=await response.json();if(result.error||typeof result.result!=='string')throw Error('upstream');const stats=JSON.parse(result.result);
   if(stats.limited)return send(res,429,{configured:true,error:'Too many requests'});
-  return send(res,200,normalizeUsageStats(stats,deployVersion));
+  return send(res,200,normalizeUsageStats(stats,deployVersion,{includeOnlineUsers}));
  }catch{return send(res,503,{configured:true,message:'Live usage is temporarily unavailable.'});}
 }
