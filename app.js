@@ -23335,6 +23335,88 @@ if (typeof module !== 'undefined' && module.exports) {
     { letters: ['E', 'I', 'O'], answer: 'Echo - India - Oscar', distractors: ['Edward - Ida - Ocean', 'Echo - Indigo - Oscar', 'Echo - India - Omega'], why: 'E = Echo, I = India, O = Oscar.' },
   ];
 
+  const NATO_ALPHA_POOL = [
+    ['A', 'Alfa', 'Adam'], ['B', 'Bravo', 'Beta'], ['C', 'Charlie', 'Charles'],
+    ['D', 'Delta', 'David'], ['E', 'Echo', 'Edward'], ['F', 'Foxtrot', 'Frank'],
+    ['G', 'Golf', 'George'], ['H', 'Hotel', 'Henry'], ['I', 'India', 'Ida'],
+    ['J', 'Juliet', 'John'], ['K', 'Kilo', 'King'], ['L', 'Lima', 'London'],
+    ['M', 'Mike', 'Mary'], ['N', 'November', 'Nancy'], ['O', 'Oscar', 'Ocean'],
+    ['P', 'Papa', 'Peter'], ['Q', 'Quebec', 'Queen'], ['R', 'Romeo', 'Robert'],
+    ['S', 'Sierra', 'Sam'], ['T', 'Tango', 'Thomas'], ['U', 'Uniform', 'Union'],
+    ['V', 'Victor', 'Violet'], ['W', 'Whiskey', 'William'], ['X', 'X-ray', 'Xylophone'],
+    ['Y', 'Yankee', 'Yellow'], ['Z', 'Zulu', 'Zebra'],
+  ];
+
+  // Session-wide anti-repeat & anti-memorization state (zero PII, in-memory only)
+  const recentAskedKeys = [];
+  const lastCorrectIdxByKey = new Map();
+  const lastPromptIdxByKey = new Map();
+  let askedKeysThisRun = new Set();
+
+  function recordQuestionExposure(q) {
+    if (!q || !q.key) return;
+    askedKeysThisRun.add(q.key);
+    const prevIdx = recentAskedKeys.indexOf(q.key);
+    if (prevIdx >= 0) recentAskedKeys.splice(prevIdx, 1);
+    recentAskedKeys.push(q.key);
+    if (recentAskedKeys.length > 48) recentAskedKeys.shift();
+    if (Number.isInteger(q.correctIdx) && q.correctIdx >= 0 && q.correctIdx <= 3) {
+      lastCorrectIdxByKey.set(q.key, q.correctIdx);
+    }
+    if (Number.isInteger(q.promptIdx) && q.promptIdx >= 0) {
+      lastPromptIdxByKey.set(q.key, q.promptIdx);
+    }
+  }
+
+  function pickFreshPromptVariant(key, prompts) {
+    if (!Array.isArray(prompts) || prompts.length === 0) return { prompt: '', promptIdx: 0 };
+    if (prompts.length === 1) return { prompt: prompts[0], promptIdx: 0 };
+    const prevIdx = lastPromptIdxByKey.has(key) ? lastPromptIdxByKey.get(key) : -1;
+    const validIndices = prompts.map((_, i) => i).filter(i => i !== prevIdx);
+    const chosenIdx = validIndices[Math.floor(Math.random() * validIndices.length)];
+    return { prompt: prompts[chosenIdx], promptIdx: chosenIdx };
+  }
+
+  function placeOptionsAntiRepeat(q, recentSlots) {
+    const prevSlotForKey = lastCorrectIdxByKey.has(q.key) ? lastCorrectIdxByKey.get(q.key) : -1;
+    const allSlots = [0, 1, 2, 3];
+    // Rule 1: Never reuse the exact same button position (0..3) that this question used last time
+    let candidates = allSlots.filter(idx => idx !== prevSlotForKey);
+    // Rule 2: Never place the correct answer in the same slot 3 times in a row
+    if (recentSlots.length >= 2 && recentSlots[recentSlots.length - 1] === recentSlots[recentSlots.length - 2]) {
+      const streakSlot = recentSlots[recentSlots.length - 1];
+      const noTriple = candidates.filter(idx => idx !== streakSlot);
+      if (noTriple.length) candidates = noTriple;
+    }
+    // Rule 3: Strongly vary away from the immediately preceding slot to prevent spatial rhythm memorization
+    if (recentSlots.length >= 1) {
+      const prevRunSlot = recentSlots[recentSlots.length - 1];
+      const nonAdjacent = candidates.filter(idx => idx !== prevRunSlot);
+      if (nonAdjacent.length >= 2 && Math.random() < 0.78) {
+        candidates = nonAdjacent;
+      }
+    }
+    const targetIdx = candidates[Math.floor(Math.random() * candidates.length)];
+    const seenChoices = new Set([q.correct]);
+    const wrongChoices = [];
+    for (const d of shuffleArr(q.distractors)) {
+      if (!seenChoices.has(d)) {
+        seenChoices.add(d);
+        wrongChoices.push(d);
+        if (wrongChoices.length === 3) break;
+      }
+    }
+    const options = wrongChoices.slice();
+    options.splice(targetIdx, 0, q.correct);
+    recentSlots.push(targetIdx);
+    if (recentSlots.length > 4) recentSlots.shift();
+    return {
+      ...q,
+      options,
+      correctIdx: targetIdx,
+    };
+  }
+
   function shuffleArr(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
@@ -23349,6 +23431,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function buildStateQuestions() {
     const out = [
       {
+        key: 'st-core-mn',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23358,6 +23441,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Minnesota (MN) is one of the 14 restricted states and observes Central Time.'
       },
       {
+        key: 'st-core-mi-mn',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23367,6 +23451,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Common lookalike trap: MN (Minnesota) is on the 14-state restricted list, while MI (Michigan) is eligible.'
       },
       {
+        key: 'st-core-az',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23376,6 +23461,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Arizona (AZ) is eligible (Alaska AK and Arkansas AR are the restricted "A" states), and most of Arizona stays on MST year-round with no DST.'
       },
       {
+        key: 'st-core-va-wv',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23385,6 +23471,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Both VA and WV are restricted. NC, SC, AL, and IN are eligible.'
       },
       {
+        key: 'st-core-ga',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23394,6 +23481,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Georgia (GA) is on the 14-state restricted list and observes Eastern Time.'
       },
       {
+        key: 'st-core-hi',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23403,6 +23491,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Hawaii (HI) is eligible and does not observe Daylight Saving Time. Alaska (AK) is the restricted non-contiguous state.'
       },
       {
+        key: 'st-core-de',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23412,6 +23501,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'MD, CT, DC, NJ, NY, PA, and VT are all restricted; Delaware (DE) is eligible.'
       },
       {
+        key: 'st-core-ar-al',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23421,6 +23511,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Among the "A" states, Alaska (AK) and Arkansas (AR) are restricted, while Alabama (AL) and Arizona (AZ) are eligible.'
       },
       {
+        key: 'st-core-il',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23430,6 +23521,7 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'Illinois (IL) is one of the 14 restricted states and observes Central Time.'
       },
       {
+        key: 'st-core-tcpa',
         topic: 'states',
         categoryLabel: 'States & Timezones',
         difficulty: 'Hard',
@@ -23439,31 +23531,89 @@ if (typeof module !== 'undefined' && module.exports) {
         why: 'TCPA calling hours apply to the customer\'s local time zone: 8:00 AM to 9:00 PM.'
       },
     ];
+
+    // Dynamically expand with additional customer-stated states from JPStateLookup so drills stay deep and fresh
+    const statesCatalog = globalThis.JPStateLookup?.STATES;
+    if (Array.isArray(statesCatalog) && statesCatalog.length) {
+      const coveredCodes = new Set(['MN', 'MI', 'AZ', 'VA', 'WV', 'GA', 'HI', 'DE', 'AR', 'AL', 'IL']);
+      const targetCodes = ['NY', 'NJ', 'PA', 'CT', 'MD', 'VT', 'AK', 'DC', 'TX', 'FL', 'CA', 'OH', 'NC', 'CO', 'WA', 'TN'];
+      const tzLabels = {
+        eastern: 'Eastern Time (ET)',
+        central: 'Central Time (CT)',
+        mountain: 'Mountain Time (MT)',
+        pacific: 'Pacific Time (PT)',
+      };
+      const altTzs = Object.values(tzLabels);
+      targetCodes.forEach(code => {
+        if (coveredCodes.has(code)) return;
+        const st = statesCatalog.find(item => item.code === code);
+        if (!st) return;
+        const tzText = code === 'AK' ? 'Alaska Time (AKT)' : (tzLabels[st.zoneGroup] || 'Central Time (CT)');
+        const statusText = st.restricted ? 'Restricted (Do Not Lend)' : 'Eligible State';
+        const oppositeStatus = st.restricted ? 'Eligible State' : 'Restricted (Do Not Lend)';
+        const wrongTzs = shuffleArr(altTzs.filter(t => t !== tzText));
+        const key = `st-dyn-${code.toLowerCase()}`;
+        const prompts = [
+          `During verification, the customer tells you they live in ${st.name} (${st.code}). What is ${st.name}'s lending status and primary time zone?`,
+          `A caller states their home address is in ${st.name} (${st.code}). Can we originate a loan there, and which time zone applies?`,
+        ];
+        const { prompt, promptIdx } = pickFreshPromptVariant(key, prompts);
+        out.push({
+          key,
+          promptIdx,
+          topic: 'states',
+          categoryLabel: 'States & Timezones',
+          difficulty: 'Hard',
+          prompt,
+          correct: `${statusText} - ${tzText}`,
+          distractors: [
+            `${oppositeStatus} - ${tzText}`,
+            `${statusText} - ${wrongTzs[0] || 'Pacific Time (PT)'}`,
+            `${oppositeStatus} - ${wrongTzs[1] || 'Mountain Time (MT)'}`,
+          ],
+          why: `${st.name} (${st.code}) is ${st.restricted ? 'one of the 14 Restricted (Do Not Lend) jurisdictions' : 'an Eligible lending state'} in ${tzText}.`,
+        });
+      });
+    }
     return out;
   }
 
   function buildBrandQuestions() {
     const out = [];
     const brands = Object.keys(defaultBrandPhones);
-    brands.forEach(brand => {
+    brands.forEach((brand, bIdx) => {
       const phone = defaultBrandPhones[brand];
       const otherPhones = shuffleArr(brands.filter(b => b !== brand).map(b => defaultBrandPhones[b])).slice(0, 3);
+      const csKey = `brand-cs-${bIdx}`;
+      const csChoice = pickFreshPromptVariant(csKey, [
+        `You are reading a verbal disclosure for ${brand} and need to state the Customer Service phone number. Which number is right?`,
+        `A ${brand} customer asks for the main Customer Care callback number before hanging up. Which line do you provide?`,
+      ]);
       out.push({
+        key: csKey,
+        promptIdx: csChoice.promptIdx,
         topic: 'brands',
         categoryLabel: 'Brand Numbers',
         difficulty: 'Standard',
-        prompt: `You are reading a verbal disclosure for ${brand} and need to state the Customer Service phone number. Which number is right?`,
+        prompt: csChoice.prompt,
         correct: phone,
         distractors: otherPhones,
         why: `${brand} Customer Service number is ${phone}.`
       });
 
       const otherBrands = shuffleArr(brands.filter(b => b !== brand)).slice(0, 3);
+      const revKey = `brand-rev-${bIdx}`;
+      const revChoice = pickFreshPromptVariant(revKey, [
+        `A customer reads back Customer Service number ${phone} from their loan agreement. Which brand are they calling about?`,
+        `You see toll-free line ${phone} listed on an inbound servicing note. Which lending brand does it route to?`,
+      ]);
       out.push({
+        key: revKey,
+        promptIdx: revChoice.promptIdx,
         topic: 'brands',
         categoryLabel: 'Brand Numbers',
         difficulty: 'Hard',
-        prompt: `A customer reads back Customer Service number ${phone} from their loan agreement. Which brand are they calling about?`,
+        prompt: revChoice.prompt,
         correct: brand,
         distractors: otherBrands,
         why: `${phone} is the Customer Service line for ${brand}.`
@@ -23472,7 +23622,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
     // Fraud & Collections tougher questions
     if (typeof brandQuickRefData !== 'undefined') {
-      ['Minto Money', 'Birch Lending', 'Three Sticks Lending', 'Willow Lake Lending', 'Deer Creek Lending', 'Desert Ridge Lending'].forEach(brand => {
+      ['Minto Money', 'Birch Lending', 'Three Sticks Lending', 'Willow Lake Lending', 'Deer Creek Lending', 'Desert Ridge Lending'].forEach((brand, fIdx) => {
         const info = brandQuickRefData[brand];
         if (!info?.fraudPhone) return;
         const otherFrauds = shuffleArr(
@@ -23482,6 +23632,7 @@ if (typeof module !== 'undefined' && module.exports) {
         ).slice(0, 3);
         if (otherFrauds.length === 3) {
           out.push({
+            key: `brand-fraud-${fIdx}`,
             topic: 'brands',
             categoryLabel: 'Brand Numbers',
             difficulty: 'Hard',
@@ -23498,8 +23649,10 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function buildScenarioQuestions() {
     return HARD_SCENARIO_BANK.map(item => {
-      const prompt = item.prompts[Math.floor(Math.random() * item.prompts.length)];
+      const { prompt, promptIdx } = pickFreshPromptVariant(item.id, item.prompts);
       return {
+        key: item.id,
+        promptIdx,
         topic: 'scenarios',
         categoryLabel: 'Customer Scenario',
         difficulty: 'Hard',
@@ -23512,7 +23665,8 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function buildAddressQuestions() {
-    return TRICKY_ADDRESS_CHALLENGES.map(item => ({
+    const out = TRICKY_ADDRESS_CHALLENGES.map((item, idx) => ({
+      key: `addr-core-${idx}`,
       topic: 'addresses',
       categoryLabel: 'US Address Reading',
       difficulty: 'Hard',
@@ -23521,10 +23675,52 @@ if (typeof module !== 'undefined' && module.exports) {
       distractors: item.distractors,
       why: item.why,
     }));
+
+    // Dynamically expand with fresh USPS abbreviation pairings from JPAddressGuide
+    const guideItems = globalThis.JPAddressGuide?.items;
+    if (Array.isArray(guideItems) && guideItems.length) {
+      const suffixes = shuffleArr(guideItems.filter(it => it.cat === 'suffix' && !['St', 'Ave', 'Rd', 'Dr'].includes(it.abbr)));
+      const units = shuffleArr(guideItems.filter(it => it.cat === 'unit'));
+      const dirs = shuffleArr(guideItems.filter(it => it.cat === 'direction'));
+      const streetNames = shuffleArr([
+        'Aspen', 'Birchwood', 'Canyon', 'Cypress', 'Falcon', 'Glendale', 'Harbor',
+        'Juniper', 'Kestrel', 'Laurel', 'Magnolia', 'Oakcrest', 'Prairie', 'Redwood',
+      ]);
+      const count = Math.min(14, suffixes.length, streetNames.length);
+      for (let i = 0; i < count; i++) {
+        const suf = suffixes[i];
+        const unit = units[i % units.length];
+        const dir = dirs[i % dirs.length];
+        const num = 110 + ((i * 237 + 41) % 880);
+        const unitNum = 10 + (i * 3);
+        const line = `${num} ${streetNames[i]} ${suf.abbr} ${dir.abbr}, ${unit.abbr} ${unitNum}`;
+        const correct = `${suf.full} ${dir.full}, ${unit.full}`;
+        const wrongSufs = shuffleArr(guideItems.filter(it => it.cat === 'suffix' && it.full !== suf.full));
+        const wrongUnits = shuffleArr(guideItems.filter(it => it.cat === 'unit' && it.full !== unit.full));
+        const wrongDirs = shuffleArr(guideItems.filter(it => it.cat === 'direction' && it.full !== dir.full));
+        const distractors = [
+          `${wrongSufs[0]?.full || 'Drive'} ${dir.full}, ${unit.full}`,
+          `${suf.full} ${wrongDirs[0]?.full || 'North'}, ${unit.full}`,
+          `${suf.full} ${dir.full}, ${wrongUnits[0]?.full || 'Suite'}`,
+        ];
+        out.push({
+          key: `addr-dyn-${suf.abbr.toLowerCase()}-${unit.abbr.toLowerCase()}`,
+          topic: 'addresses',
+          categoryLabel: 'US Address Reading',
+          difficulty: 'Hard',
+          prompt: `Read this customer address aloud accurately during billing verification: "${line}". How should the USPS abbreviations be spoken?`,
+          correct,
+          distractors,
+          why: `${suf.abbr} = ${suf.full}, ${dir.abbr} = ${dir.full}, ${unit.abbr} = ${unit.full}.`,
+        });
+      }
+    }
+    return out;
   }
 
   function buildPhoneticsQuestions() {
-    return NATO_CONFUSABLES.map(item => ({
+    const out = NATO_CONFUSABLES.map((item, idx) => ({
+      key: `nato-core-${idx}`,
       topic: 'phonetics',
       categoryLabel: 'NATO Phonetics',
       difficulty: 'Standard',
@@ -23533,9 +23729,37 @@ if (typeof module !== 'undefined' && module.exports) {
       distractors: item.distractors,
       why: item.why,
     }));
+
+    // Dynamically build 16 fresh 3-letter phonetic triplets across all 26 NATO letters
+    const seenTriplets = new Set(NATO_CONFUSABLES.map(item => item.letters.join('-')));
+    const shuffledAlpha = shuffleArr(NATO_ALPHA_POOL);
+    for (let i = 0; i < 16; i++) {
+      const a = shuffledAlpha[(i * 3) % shuffledAlpha.length];
+      const b = shuffledAlpha[(i * 3 + 7) % shuffledAlpha.length];
+      const c = shuffledAlpha[(i * 3 + 15) % shuffledAlpha.length];
+      if (a[0] === b[0] || b[0] === c[0] || a[0] === c[0]) continue;
+      const tripKey = `${a[0]}-${b[0]}-${c[0]}`;
+      if (seenTriplets.has(tripKey)) continue;
+      seenTriplets.add(tripKey);
+      out.push({
+        key: `nato-dyn-${tripKey}`,
+        topic: 'phonetics',
+        categoryLabel: 'NATO Phonetics',
+        difficulty: 'Standard',
+        prompt: `Spell the confirmation letters "${a[0]} - ${b[0]} - ${c[0]}" accurately using standard NATO military phonetics:`,
+        correct: `${a[1]} - ${b[1]} - ${c[1]}`,
+        distractors: [
+          `${a[2]} - ${b[1]} - ${c[1]}`,
+          `${a[1]} - ${b[2]} - ${c[1]}`,
+          `${a[1]} - ${b[1]} - ${c[2]}`,
+        ],
+        why: `${a[0]} = ${a[1]}, ${b[0]} = ${b[1]}, ${c[0]} = ${c[1]}.`,
+      });
+    }
+    return out;
   }
 
-  function generateDrillDeck(topic = 'mixed') {
+  function generateDrillDeck(topic = 'mixed', options = {}) {
     let pool = [];
     if (topic === 'scenarios') pool = buildScenarioQuestions();
     else if (topic === 'addresses') pool = buildAddressQuestions();
@@ -23545,20 +23769,44 @@ if (typeof module !== 'undefined' && module.exports) {
     else {
       pool = [
         ...buildScenarioQuestions(),
-        ...buildAddressQuestions().slice(0, 6),
-        ...buildStateQuestions(),
-        ...shuffleArr(buildBrandQuestions()).slice(0, 6),
-        ...buildPhoneticsQuestions().slice(0, 5),
+        ...shuffleArr(buildAddressQuestions()).slice(0, 8),
+        ...shuffleArr(buildStateQuestions()).slice(0, 10),
+        ...shuffleArr(buildBrandQuestions()).slice(0, 8),
+        ...shuffleArr(buildPhoneticsQuestions()).slice(0, 8),
       ];
     }
-    return shuffleArr(pool).map(q => {
-      const options = shuffleArr([q.correct, ...q.distractors]);
-      return {
-        ...q,
-        options,
-        correctIdx: options.indexOf(q.correct),
-      };
-    });
+
+    // Deduplicate by stable question key
+    const uniquePool = [];
+    const seenKeys = new Set();
+    for (const q of pool) {
+      const key = q.key || `${q.topic}:${q.prompt}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      uniquePool.push({ ...q, key });
+    }
+
+    // Prioritize unseen questions first, then least-recently-asked, avoiding immediate repeats across runs & refills
+    const excludeKeys = options.excludeKeys instanceof Set ? options.excludeKeys : new Set();
+    const recentTailGuard = new Set(recentAskedKeys.slice(-5));
+    const fresh = [];
+    const older = [];
+    const cooldown = [];
+    for (const q of uniquePool) {
+      if (excludeKeys.has(q.key) || recentTailGuard.has(q.key)) {
+        cooldown.push(q);
+      } else if (!recentAskedKeys.includes(q.key)) {
+        fresh.push(q);
+      } else {
+        older.push(q);
+      }
+    }
+    older.sort((a, b) => recentAskedKeys.indexOf(a.key) - recentAskedKeys.indexOf(b.key));
+    cooldown.sort((a, b) => recentAskedKeys.indexOf(a.key) - recentAskedKeys.indexOf(b.key));
+    const ordered = [...shuffleArr(fresh), ...older, ...cooldown];
+
+    const recentSlots = Array.isArray(options.initialSlots) ? options.initialSlots.slice(-2) : [];
+    return ordered.map(q => placeOptionsAntiRepeat(q, recentSlots));
   }
 
   const drillView = $('drillview');
@@ -24053,9 +24301,13 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function renderCurrentQuestion() {
     if (qIndex >= deck.length) {
-      deck = deck.concat(generateDrillDeck(drillTopic));
+      deck = deck.concat(generateDrillDeck(drillTopic, {
+        excludeKeys: askedKeysThisRun,
+        initialSlots: deck.slice(-2).map(item => item.correctIdx),
+      }));
     }
     const q = deck[qIndex];
+    recordQuestionExposure(q);
     answeredCurrent = false;
     if (qCatEl) qCatEl.textContent = q.categoryLabel;
     if (qDiffEl) {
@@ -24217,6 +24469,7 @@ if (typeof module !== 'undefined' && module.exports) {
     switchDrillView('play');
     stopDrillTimer();
     running = true;
+    askedKeysThisRun = new Set();
     deck = generateDrillDeck(drillTopic);
     qIndex = 0;
     answeredCurrent = false;

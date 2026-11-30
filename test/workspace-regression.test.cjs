@@ -8603,3 +8603,84 @@ test('Agent Warmup Drill removes area-code trivia, unlocks cute custom badges (8
   assert.match(els['drill-lb-list'].innerHTML, /Kitsune Ops/);
   assert.match(els['drill-lb-list'].innerHTML, /drill-lb-crown/);
 });
+
+test('Agent Warmup Drill prevents immediate repeats across runs, expands dynamic pools, rotates scenario prompts, and guarantees answer slot moves on revisit', () => {
+  const { context } = loadApp();
+  const drill = context.JPAgentDrill;
+
+  // 1. Expanded unique decks across all topics + zero duplicate keys + zero triple consecutive identical answer slots
+  const expectedMinSizes = {
+    scenarios: 16,
+    addresses: 20,
+    states: 20,
+    brands: 20,
+    phonetics: 20,
+    mixed: 40,
+  };
+  for (const [topic, minLen] of Object.entries(expectedMinSizes)) {
+    const deck = drill.generateDrillDeck(topic);
+    assert.ok(deck.length >= minLen, `Expected ${topic} deck >= ${minLen}, got ${deck.length}`);
+    const keys = new Set(deck.map(q => q.key));
+    assert.equal(keys.size, deck.length, `Topic ${topic} must have zero duplicate question keys inside one deck`);
+    for (let i = 0; i < deck.length; i++) {
+      assert.equal(new Set(deck[i].options).size, 4, `Question ${deck[i].key} must have 4 distinct options`);
+      assert.equal(deck[i].options[deck[i].correctIdx], deck[i].correct);
+      if (i >= 2) {
+        const sameThree = deck[i].correctIdx === deck[i - 1].correctIdx && deck[i - 1].correctIdx === deck[i - 2].correctIdx;
+        assert.equal(sameThree, false, `Topic ${topic} must not place correct answer in same slot 3x in a row`);
+      }
+    }
+  }
+
+  // 2. Cross-run anti-repeat: Run 2 prioritizes unseen questions instead of repeating Run 1 immediately
+  drill.start('scenarios', 'practice');
+  const run1Seen = new Map();
+  for (let i = 0; i < 6; i++) {
+    const q = drill.getState().currentQuestion;
+    run1Seen.set(q.key, { correctIdx: q.correctIdx, prompt: q.prompt });
+    drill.answer(q.correctIdx);
+    if (i < 5) drill.next();
+  }
+  drill.finish();
+
+  drill.start('scenarios', 'practice');
+  const run2FirstSixKeys = [];
+  for (let i = 0; i < 6; i++) {
+    const q = drill.getState().currentQuestion;
+    run2FirstSixKeys.push(q.key);
+    assert.equal(run1Seen.has(q.key), false, `Run 2 opening question ${q.key} must not immediately repeat Run 1`);
+    drill.answer(q.correctIdx);
+    if (i < 5) drill.next();
+  }
+
+  drill.finish();
+
+  // 3. Full wrap-around revisit: advance through all 16 scenarios + 16 wrapped scenarios in one untimed run
+  const fresh = loadApp().context.JPAgentDrill;
+  fresh.start('scenarios', 'practice');
+  const pass1Order = [];
+  const pass1Meta = new Map();
+  for (let i = 0; i < 16; i++) {
+    const q = fresh.getState().currentQuestion;
+    assert.equal(pass1Meta.has(q.key), false, `Pass 1 must not repeat ${q.key} before exhausting all 16 scenarios`);
+    pass1Order.push(q.key);
+    pass1Meta.set(q.key, { correctIdx: q.correctIdx, prompt: q.prompt });
+    fresh.answer(q.correctIdx);
+    fresh.next();
+  }
+
+  const lastFivePass1 = new Set(pass1Order.slice(-5));
+  for (let i = 0; i < 16; i++) {
+    const q = fresh.getState().currentQuestion;
+    const prev = pass1Meta.get(q.key);
+    assert.ok(prev, `Pass 2 question ${q.key} should exist from pass 1`);
+    if (i < 5) {
+      assert.equal(lastFivePass1.has(q.key), false, `Refill opening question ${q.key} must not repeat last 5 questions`);
+    }
+    assert.notEqual(q.correctIdx, prev.correctIdx, `Revisited ${q.key} must place correct answer in a different position than previous ${prev.correctIdx}`);
+    assert.notEqual(q.prompt, prev.prompt, `Revisited ${q.key} must rotate to an alternate paraphrased prompt wording`);
+    fresh.answer(q.correctIdx);
+    if (i < 15) fresh.next();
+  }
+  fresh.finish();
+});
