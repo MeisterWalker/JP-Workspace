@@ -15362,76 +15362,425 @@ if ($('tab-phone-brands')) $('tab-phone-brands').onclick = () => routeTo('phone'
 if ($('tab-phone-payroll')) $('tab-phone-payroll').onclick = () => routeTo('phone', 'payroll');
 if ($('tab-phone-worksheet')) $('tab-phone-worksheet').onclick = () => routeTo('phone', 'worksheet');
 
-// Phone Desk Quick-Read Scripts Split Reader, Accessibility & Copy wiring (read-only, zero inputs)
+// Phone Desk Quick-Read Scripts Split Reader, Search, Category Filter, Pinning & Accessibility wiring
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
   const PHONE_SCRIPTS_SIZE_KEY = 'jp-workspace.phone-scripts-size.v1';
+  const PHONE_SCRIPTS_PINS_KEY = 'jp-workspace.phone-scripts-pins.v1';
+  const scriptsSection = $('scriptsview');
   const scriptsShell = $('phone-scripts-shell');
   const scriptsLive = $('phone-scripts-live-status');
+  const countBadge = $('phone-scripts-count-badge');
+  const searchInput = $('phone-scripts-search');
+  const searchClearBtn = $('phone-scripts-search-clear');
+  const searchBox = searchInput?.closest?.('.phone-scripts-search-box') || null;
   const viewAllBtn = $('phone-scripts-view-all-btn');
+  const catChips = Array.from(document.querySelectorAll('#phone-scripts-cat-bar [data-script-cat-filter]'));
+  const pinnedChipCount = $('phone-scripts-pinned-count');
+  const pinnedGroup = $('phone-scripts-pinned-group');
+  const pinnedList = $('phone-scripts-pinned-list');
+  const pinnedGroupCount = $('phone-scripts-pinned-group-count');
+  const scriptGroups = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-group]'));
+  const navRows = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-row]'));
   const navTabs = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]'));
   const scriptCards = Array.from(document.querySelectorAll('#phone-scripts-grid [data-script-card]'));
   const sizeBtns = Array.from(document.querySelectorAll('#phone-scripts-size-group [data-script-size]'));
-  let activeScriptFilter = 'latency';
-  let lastSingleScript = 'latency';
+  const emptyBox = $('phone-scripts-empty');
+  const emptyTitle = $('phone-scripts-empty-title');
+  const emptyDesc = $('phone-scripts-empty-desc');
+  const emptyResetBtn = $('phone-scripts-empty-reset');
+  const stepperWrap = $('phone-scripts-stepper');
+  const prevBtn = $('phone-scripts-prev-btn');
+  const nextBtn = $('phone-scripts-next-btn');
+  const posLabel = $('phone-scripts-pos-label');
+
+  const totalScriptsCount = scriptCards.length;
+  const cardByKey = new Map();
+  const rowByKey = new Map();
+  const tabByKey = new Map();
+  const searchIndex = new Map();
+
+  scriptCards.forEach(card => {
+    const key = card.dataset?.scriptCard || '';
+    if (!key) return;
+    cardByKey.set(key, card);
+  });
+
+  navRows.forEach(row => {
+    const key = row.dataset?.scriptRow || '';
+    if (!key) return;
+    rowByKey.set(key, row);
+    const tab = row.querySelector?.('[data-script-filter]');
+    if (tab) tabByKey.set(key, tab);
+    const card = cardByKey.get(key);
+    const haystack = [
+      row.textContent || '',
+      card?.getAttribute?.('aria-label') || '',
+      card?.textContent || '',
+    ].join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+    searchIndex.set(key, haystack);
+  });
+
+  let pinnedScripts = [];
+  try {
+    const rawPins = localStorage.getItem(PHONE_SCRIPTS_PINS_KEY);
+    if (rawPins) {
+      const parsed = JSON.parse(rawPins);
+      if (Array.isArray(parsed)) {
+        pinnedScripts = parsed.filter(k => typeof k === 'string' && cardByKey.has(k));
+      }
+    }
+  } catch { }
+
+  let activeScriptCat = 'all';
+  let searchQuery = '';
+  let showAllMode = false;
+  let activeScriptKey = navTabs[0]?.dataset?.scriptFilter || 'terms-conditions';
+
+  function savePinnedScripts() {
+    try { localStorage.setItem(PHONE_SCRIPTS_PINS_KEY, JSON.stringify(pinnedScripts)); } catch { }
+  }
 
   function announceScriptStatus(msg) {
     if (scriptsLive) scriptsLive.textContent = msg;
   }
 
-  function applyPhoneScriptFilter(filter) {
-    const next = filter || 'latency';
-    activeScriptFilter = next;
-    if (next !== 'all') lastSingleScript = next;
-
-    navTabs.forEach((tab, idx) => {
-      const key = tab.dataset?.scriptFilter || '';
-      const isSelected = key === next;
-      tab.classList.toggle('active', isSelected);
-      tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      tab.tabIndex = next === 'all' ? (idx === 0 ? 0 : -1) : (isSelected ? 0 : -1);
+  function getOrderedVisibleTabs() {
+    return Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]')).filter(tab => {
+      const row = tab.closest?.('[data-script-row]');
+      return row ? !row.hidden : true;
     });
+  }
 
-    if (viewAllBtn) {
-      const isAll = next === 'all';
-      viewAllBtn.classList.toggle('active', isAll);
-      viewAllBtn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
-      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (10)';
+  function syncPinnedOrder() {
+    const pinSet = new Set(pinnedScripts);
+
+    // Move pinned rows into #phone-scripts-pinned-list in exact pin order; return unpinned rows to home group
+    if (pinnedList) {
+      pinnedScripts.forEach(key => {
+        const row = rowByKey.get(key);
+        if (row) {
+          pinnedList.appendChild(row);
+        }
+      });
     }
 
-    let matchedTitle = '';
-    scriptCards.forEach(card => {
-      const match = next === 'all' || card.dataset?.scriptCard === next;
-      card.hidden = !match;
-      if (match && next !== 'all') {
-        matchedTitle = card.getAttribute?.('aria-label') || next;
+    const homeGroups = new Map();
+    document.querySelectorAll('#phone-scripts-filter-bar [data-script-group-list]').forEach(list => {
+      const cat = list.dataset?.scriptGroupList;
+      if (cat) homeGroups.set(cat, list);
+    });
+
+    navRows
+      .filter(row => !pinSet.has(row.dataset?.scriptRow || ''))
+      .sort((a, b) => Number(a.dataset?.scriptOrder || 0) - Number(b.dataset?.scriptOrder || 0))
+      .forEach(row => {
+        const homeCat = row.dataset?.scriptCat || '';
+        const targetList = homeGroups.get(homeCat);
+        if (targetList) targetList.appendChild(row);
+      });
+
+    // Update all pin buttons (rail + reading card header)
+    document.querySelectorAll('#scriptsview [data-pin-script]').forEach(btn => {
+      const key = btn.dataset?.pinScript || '';
+      const isPinned = pinSet.has(key);
+      btn.classList.toggle('is-pinned', isPinned);
+      btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      const cardLabel = cardByKey.get(key)?.getAttribute?.('aria-label') || key;
+      if (btn.classList.contains('phone-script-card-pin-btn')) {
+        btn.textContent = isPinned ? 'Pinned' : 'Pin';
+        btn.title = isPinned ? `Unpin ${cardLabel}` : `Pin ${cardLabel} to top`;
+      } else {
+        btn.setAttribute('aria-label', isPinned ? `Unpin ${cardLabel}` : `Pin ${cardLabel}`);
+        btn.title = isPinned ? 'Unpin script' : 'Pin script to top';
       }
     });
 
-    announceScriptStatus(next === 'all' ? 'Showing all 10 call scripts.' : `Showing ${matchedTitle || next}.`);
+    if (pinnedChipCount) pinnedChipCount.textContent = String(pinnedScripts.length);
   }
 
-  navTabs.forEach((btn, idx) => {
+  // Sync static category chip totals dynamically from DOM so adding future scripts stays accurate
+  document.querySelectorAll('#phone-scripts-cat-bar [data-cat-count]').forEach(badge => {
+    const cat = badge.dataset?.catCount || '';
+    if (cat === 'all') badge.textContent = String(totalScriptsCount);
+    else if (cat && cat !== 'pinned') {
+      badge.textContent = String(scriptCards.filter(c => c.dataset?.scriptCat === cat).length);
+    }
+  });
+
+  function renderPhoneScriptsState(announce) {
+    const pinSet = new Set(pinnedScripts);
+    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matchingKeys = new Set();
+
+    navRows.forEach(row => {
+      const key = row.dataset?.scriptRow || '';
+      const cat = row.dataset?.scriptCat || '';
+      const passesCat = activeScriptCat === 'all'
+        ? true
+        : activeScriptCat === 'pinned'
+          ? pinSet.has(key)
+          : cat === activeScriptCat;
+      const hay = searchIndex.get(key) || '';
+      const passesQuery = !tokens.length || tokens.every(tok => hay.includes(tok));
+      const visible = passesCat && passesQuery;
+      row.hidden = !visible;
+      if (visible) matchingKeys.add(key);
+    });
+
+    // Update group visibility and visible counts
+    scriptGroups.forEach(group => {
+      const groupKey = group.dataset?.scriptGroup || '';
+      const rowsInGroup = Array.from(group.querySelectorAll('[data-script-row]'));
+      const visibleInGroup = rowsInGroup.filter(r => !r.hidden).length;
+      if (groupKey === 'pinned') {
+        group.hidden = visibleInGroup === 0;
+        if (pinnedGroupCount) pinnedGroupCount.textContent = String(visibleInGroup);
+      } else {
+        group.hidden = visibleInGroup === 0;
+        const countEl = group.querySelector('.phone-scripts-group-count');
+        if (countEl) countEl.textContent = String(visibleInGroup);
+      }
+    });
+
+    const visibleTabs = getOrderedVisibleTabs();
+    const visibleKeys = visibleTabs.map(t => t.dataset?.scriptFilter || '').filter(Boolean);
+
+    if (visibleKeys.length && !matchingKeys.has(activeScriptKey)) {
+      activeScriptKey = visibleKeys[0];
+    }
+
+    // Update category chips
+    catChips.forEach(chip => {
+      const cat = chip.dataset?.scriptCatFilter || 'all';
+      const isSelected = cat === activeScriptCat;
+      chip.classList.toggle('active', isSelected);
+      chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    });
+
+    // Update search UI chrome
+    if (searchBox) searchBox.classList.toggle('has-query', Boolean(searchQuery.trim()));
+    if (searchClearBtn) searchClearBtn.hidden = !searchQuery.trim();
+
+    // Update top count badge
+    if (countBadge) {
+      countBadge.textContent = visibleKeys.length === totalScriptsCount
+        ? `${totalScriptsCount} scripts`
+        : `${visibleKeys.length} of ${totalScriptsCount} scripts`;
+    }
+
+    // Empty state
+    if (emptyBox) {
+      const isEmpty = visibleKeys.length === 0;
+      emptyBox.hidden = !isEmpty;
+      if (isEmpty) {
+        if (activeScriptCat === 'pinned' && !tokens.length) {
+          if (emptyTitle) emptyTitle.textContent = 'No pinned scripts yet';
+          if (emptyDesc) emptyDesc.textContent = 'Click the star next to any script to keep it pinned at the top.';
+          if (emptyResetBtn) emptyResetBtn.textContent = 'Show all scripts';
+        } else {
+          if (emptyTitle) emptyTitle.textContent = 'No matching scripts';
+          if (emptyDesc) emptyDesc.textContent = `No call scripts matched "${searchQuery.trim()}".`;
+          if (emptyResetBtn) emptyResetBtn.textContent = 'Reset filters';
+        }
+      }
+    }
+
+    // Update tabs & active row states
+    navRows.forEach(row => {
+      const key = row.dataset?.scriptRow || '';
+      const tab = tabByKey.get(key);
+      const isSelected = !showAllMode && visibleKeys.length > 0 && key === activeScriptKey;
+      row.classList.toggle('is-active', isSelected);
+      if (tab) {
+        tab.classList.toggle('active', isSelected);
+        tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      }
+    });
+
+    visibleTabs.forEach((tab, idx) => {
+      const key = tab.dataset?.scriptFilter || '';
+      const isFocusTarget = showAllMode ? idx === 0 : key === activeScriptKey;
+      tab.tabIndex = isFocusTarget ? 0 : -1;
+    });
+
+    // Update Show All button
+    if (viewAllBtn) {
+      viewAllBtn.classList.toggle('active', showAllMode);
+      viewAllBtn.setAttribute('aria-pressed', showAllMode ? 'true' : 'false');
+      viewAllBtn.textContent = showAllMode ? 'Focused View' : `Show All (${visibleKeys.length})`;
+      viewAllBtn.disabled = visibleKeys.length === 0;
+    }
+
+    // Update Reading Stage cards
+    let matchedTitle = '';
+    scriptCards.forEach(card => {
+      const key = card.dataset?.scriptCard || '';
+      const isMatching = matchingKeys.has(key);
+      const showCard = isMatching && (showAllMode || key === activeScriptKey);
+      card.hidden = !showCard;
+      if (showCard && !showAllMode) {
+        matchedTitle = card.getAttribute?.('aria-label') || key;
+      }
+    });
+
+    // Update bottom stepper
+    if (stepperWrap) {
+      const hideStepper = showAllMode || visibleKeys.length === 0;
+      stepperWrap.hidden = hideStepper;
+      if (!hideStepper) {
+        const curIdx = Math.max(0, visibleKeys.indexOf(activeScriptKey));
+        if (posLabel) posLabel.textContent = `${curIdx + 1} of ${visibleKeys.length}`;
+        if (prevBtn) prevBtn.disabled = visibleKeys.length <= 1;
+        if (nextBtn) nextBtn.disabled = visibleKeys.length <= 1;
+      }
+    }
+
+    if (announce) {
+      if (visibleKeys.length === 0) {
+        announceScriptStatus('No call scripts match the current filter.');
+      } else if (showAllMode) {
+        announceScriptStatus(`Showing all ${visibleKeys.length} call scripts.`);
+      } else {
+        announceScriptStatus(`Showing ${matchedTitle || activeScriptKey}.`);
+      }
+    }
+  }
+
+  function applyPhoneScriptFilter(filter) {
+    if (filter === 'all') {
+      showAllMode = true;
+    } else if (filter && cardByKey.has(filter)) {
+      showAllMode = false;
+      activeScriptKey = filter;
+    }
+    renderPhoneScriptsState(true);
+  }
+
+  function stepPhoneScript(delta) {
+    const visibleTabs = getOrderedVisibleTabs();
+    if (visibleTabs.length <= 1) return;
+    const curIdx = Math.max(0, visibleTabs.findIndex(t => t.dataset?.scriptFilter === activeScriptKey));
+    const nextIdx = (curIdx + delta + visibleTabs.length) % visibleTabs.length;
+    const nextKey = visibleTabs[nextIdx]?.dataset?.scriptFilter;
+    if (nextKey) {
+      showAllMode = false;
+      activeScriptKey = nextKey;
+      renderPhoneScriptsState(true);
+    }
+  }
+
+  function togglePinPhoneScript(key) {
+    if (!key || !cardByKey.has(key)) return;
+    const idx = pinnedScripts.indexOf(key);
+    const cardLabel = cardByKey.get(key)?.getAttribute?.('aria-label') || key;
+    if (idx >= 0) {
+      pinnedScripts.splice(idx, 1);
+      announceScriptStatus(`Unpinned ${cardLabel}.`);
+    } else {
+      pinnedScripts.unshift(key);
+      announceScriptStatus(`Pinned ${cardLabel} to top.`);
+    }
+    savePinnedScripts();
+    syncPinnedOrder();
+    renderPhoneScriptsState(false);
+  }
+
+  navTabs.forEach(btn => {
     btn.addEventListener('click', () => {
-      applyPhoneScriptFilter(btn.dataset?.scriptFilter || 'latency');
+      applyPhoneScriptFilter(btn.dataset?.scriptFilter || 'terms-conditions');
     });
     btn.addEventListener('keydown', e => {
-      if (!navTabs.length) return;
+      const visibleTabs = getOrderedVisibleTabs();
+      if (!visibleTabs.length) return;
+      const curIdx = visibleTabs.indexOf(btn);
       let targetIdx = -1;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') targetIdx = (idx + 1) % navTabs.length;
-      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') targetIdx = (idx - 1 + navTabs.length) % navTabs.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') targetIdx = (curIdx + 1) % visibleTabs.length;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') targetIdx = (curIdx - 1 + visibleTabs.length) % visibleTabs.length;
       else if (e.key === 'Home') targetIdx = 0;
-      else if (e.key === 'End') targetIdx = navTabs.length - 1;
+      else if (e.key === 'End') targetIdx = visibleTabs.length - 1;
       if (targetIdx >= 0) {
         e.preventDefault();
-        const target = navTabs[targetIdx];
-        applyPhoneScriptFilter(target.dataset?.scriptFilter || 'latency');
+        const target = visibleTabs[targetIdx];
+        applyPhoneScriptFilter(target.dataset?.scriptFilter || 'terms-conditions');
         target.focus?.();
       }
     });
   });
 
+  document.querySelectorAll('#scriptsview [data-pin-script]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      togglePinPhoneScript(btn.dataset?.pinScript || '');
+    });
+  });
+
+  catChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      activeScriptCat = chip.dataset?.scriptCatFilter || 'all';
+      renderPhoneScriptsState(true);
+    });
+  });
+
+  searchInput?.addEventListener('input', () => {
+    searchQuery = searchInput.value || '';
+    renderPhoneScriptsState(false);
+  });
+
+  searchInput?.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (searchQuery) {
+        e.preventDefault();
+        searchQuery = '';
+        searchInput.value = '';
+        renderPhoneScriptsState(true);
+      } else {
+        searchInput.blur?.();
+      }
+    } else if (e.key === 'Enter') {
+      const visibleTabs = getOrderedVisibleTabs();
+      if (visibleTabs.length) {
+        e.preventDefault();
+        showAllMode = false;
+        activeScriptKey = visibleTabs[0].dataset?.scriptFilter || activeScriptKey;
+        renderPhoneScriptsState(true);
+        visibleTabs[0].focus?.();
+      }
+    }
+  });
+
+  searchClearBtn?.addEventListener('click', () => {
+    searchQuery = '';
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus?.();
+    }
+    renderPhoneScriptsState(true);
+  });
+
+  emptyResetBtn?.addEventListener('click', () => {
+    activeScriptCat = 'all';
+    searchQuery = '';
+    if (searchInput) searchInput.value = '';
+    renderPhoneScriptsState(true);
+  });
+
+  // Press "/" to focus script search when viewing Phone Desk Scripts
+  document.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!scriptsSection || scriptsSection.hidden || !searchInput) return;
+    const tag = (e.target?.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    e.preventDefault();
+    searchInput.focus?.();
+    searchInput.select?.();
+  });
+
+  prevBtn?.addEventListener('click', () => stepPhoneScript(-1));
+  nextBtn?.addEventListener('click', () => stepPhoneScript(1));
+
   viewAllBtn?.addEventListener('click', () => {
-    applyPhoneScriptFilter(activeScriptFilter === 'all' ? lastSingleScript : 'all');
+    showAllMode = !showAllMode;
+    renderPhoneScriptsState(true);
   });
 
   function applyPhoneScriptSize(size) {
@@ -15488,6 +15837,42 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       } catch { }
     });
   });
+
+  syncPinnedOrder();
+  renderPhoneScriptsState(false);
+
+  const phoneScriptsApi = {
+    selectScript: applyPhoneScriptFilter,
+    setCategory(cat) {
+      activeScriptCat = cat || 'all';
+      renderPhoneScriptsState(true);
+    },
+    setSearch(q) {
+      searchQuery = String(q || '');
+      if (searchInput) searchInput.value = searchQuery;
+      renderPhoneScriptsState(false);
+    },
+    togglePin: togglePinPhoneScript,
+    toggleShowAll() {
+      showAllMode = !showAllMode;
+      renderPhoneScriptsState(true);
+    },
+    step: stepPhoneScript,
+    getState() {
+      return {
+        activeScriptCat,
+        searchQuery,
+        showAllMode,
+        activeScriptKey,
+        pinnedScripts: [...pinnedScripts],
+        visibleCount: getOrderedVisibleTabs().length,
+      };
+    },
+  };
+  globalThis.JPPhoneScripts = phoneScriptsApi;
+  if (typeof window !== 'undefined') {
+    window.JPPhoneScripts = phoneScriptsApi;
+  }
 }
 
 // --- 10B. USER CUSTOM SCRIPTS & NOTES (PHONE DESK) ---

@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
-function loadApp(customEls = null, initialStorage = null) {
+function loadApp(customEls = null, initialStorage = null, extraDoc = null) {
   const stored = initialStorage ? { ...initialStorage } : {}, events = {}, windowListeners = {}, root = { dataset: {}, style: {} };
   const themeHandlers = [];
   const themeButton = { setAttribute() { }, addEventListener(name, fn) { if (name === 'click') themeHandlers.push(fn); } };
@@ -15,7 +15,8 @@ function loadApp(customEls = null, initialStorage = null) {
     document: {
       documentElement: root,
       getElementById: id => (customEls && customEls[id]) || (id === 'theme-toggle' ? themeButton : null),
-      querySelectorAll: () => [], querySelector: () => null, addEventListener() { }
+      querySelectorAll: () => [], querySelector: () => null, addEventListener() { },
+      ...(extraDoc || {}),
     },
     window: {
       addEventListener(name, fn) {
@@ -6223,7 +6224,15 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   const start = html.indexOf('<section id="scriptsview"');
   assert.ok(start > 0, '#scriptsview must exist');
   const scriptsSection = html.slice(start, html.indexOf('</section>', start));
-  assert.doesNotMatch(scriptsSection, /<(input|textarea|select)\b/i, 'Phone Desk Scripts must contain zero form input fields');
+  const stageStart = scriptsSection.indexOf('id="phone-scripts-grid"');
+  assert.ok(stageStart > 0, '#phone-scripts-grid reading stage must exist');
+  const stageSection = scriptsSection.slice(stageStart, scriptsSection.indexOf('<footer class="phone-scripts-stage-footer"', stageStart));
+  assert.doesNotMatch(stageSection, /<(input|textarea|select)\b/i, 'Phone Desk Script cards must remain read-only with zero customer form input fields');
+  assert.match(scriptsSection, /id="phone-scripts-search"[^>]*type="search"|type="search"[^>]*id="phone-scripts-search"/, 'Phone Desk Scripts must provide an accessible script directory searchbox');
+  assert.match(scriptsSection, /id="phone-scripts-cat-bar"/, 'Category filter chips bar must exist');
+  assert.match(scriptsSection, /id="phone-scripts-pinned-group"/, 'Dynamic Pinned favorites section must exist');
+  assert.match(scriptsSection, /data-pin-script="rescind-loan"/, 'Pin buttons must exist for scripts');
+  assert.match(scriptsSection, /id="phone-scripts-stepper"/, 'Prev/Next script stepper must exist');
 
   assert.match(scriptsSection, /Latency Script/);
   assert.match(scriptsSection, /we&rsquo;ve received word that we are currently having a system update/);
@@ -6263,7 +6272,13 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /First check to see if the customer has completed a Decision Logic\./);
   assert.match(scriptsSection, /confidential and secure link that will allow us to view a/);
   assert.match(scriptsSection, /Click this link to continue/);
-  assert.match(scriptsSection, /Show All \(10\)/);
+  assert.match(scriptsSection, /data-script-card="rescind-loan"/);
+  assert.match(scriptsSection, /Rescind a Loan/);
+  assert.match(scriptsSection, /within the cancellation period of your loan, no interest will be applied\./);
+  assert.match(scriptsSection, /\(Insert Customer's First and Last Name\)/);
+  assert.match(scriptsSection, /\(Pause - Wait for Customer Verbal Response\)/);
+  assert.match(scriptsSection, /\(Insert DBA Customer Service Phone Number\)/);
+  assert.match(scriptsSection, /Show All \(11\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -7987,4 +8002,234 @@ test('US Address Guide reference tool exposes sidebar item, #us-addresses public
   els['address-guide-clear-btn'].dispatch('click');
   guide.setCategory('direction');
   assert.equal(els['address-guide-count'].textContent, '8 abbreviations');
+});
+
+test('Phone Desk Scripts JPPhoneScripts supports search, category filters, pinned favorites, stepper, and Show All', () => {
+  const mkNode = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    const classes = new Set();
+    const children = [];
+    const node = {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      tabIndex: -1,
+      parentNode: null,
+      dataset: {},
+      children,
+      attrs,
+      classes,
+      listeners,
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c); else classes.add(c);
+          } else if (force) classes.add(c); else classes.delete(c);
+        },
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn({ preventDefault() {}, stopPropagation() {}, ...payload }));
+      },
+      appendChild(child) {
+        if (child.parentNode && Array.isArray(child.parentNode.children)) {
+          const idx = child.parentNode.children.indexOf(child);
+          if (idx >= 0) child.parentNode.children.splice(idx, 1);
+        }
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (sel === '[data-script-row]' && cur.dataset?.scriptRow) return cur;
+          if (sel === '.phone-scripts-search-box' && cur.classes?.has('phone-scripts-search-box')) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      },
+      querySelector(sel) {
+        return this.querySelectorAll(sel)[0] || null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = n => {
+          for (const ch of (n.children || [])) {
+            const match =
+              (sel === '[data-script-filter]' && ch.dataset?.scriptFilter) ||
+              (sel === '[data-script-row]' && ch.dataset?.scriptRow) ||
+              (sel === '.phone-scripts-group-count' && ch.classes?.has('phone-scripts-group-count'));
+            if (match) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      focus() {},
+      select() {},
+      ...extra,
+    };
+    return node;
+  };
+
+  const scriptDefs = [
+    { key: 'terms-conditions', cat: 'loans', label: 'Terms and Conditions', text: 'amount financed APR loan terms' },
+    { key: 'rescind-loan', cat: 'payments', label: 'Rescind a Loan', text: 'cancellation period principal loan amount ACH' },
+    { key: 'denial', cat: 'denials', label: 'Denial Script', text: 'Adverse Action Notice unable to extend' },
+  ];
+
+  const pinnedList = mkNode({ dataset: {} });
+  const pinnedGroup = mkNode({ dataset: { scriptGroup: 'pinned' }, hidden: true });
+  pinnedGroup.appendChild(pinnedList);
+
+  const groupLists = {};
+  const groups = [pinnedGroup];
+  for (const cat of ['loans', 'payments', 'denials']) {
+    const gCount = mkNode();
+    gCount.classList.add('phone-scripts-group-count');
+    const gList = mkNode({ dataset: { scriptGroupList: cat } });
+    const grp = mkNode({ dataset: { scriptGroup: cat } });
+    grp.appendChild(gCount);
+    grp.appendChild(gList);
+    groupLists[cat] = gList;
+    groups.push(grp);
+  }
+
+  const navRows = [];
+  const navTabs = [];
+  const pinBtns = [];
+  const cards = [];
+
+  scriptDefs.forEach((def, idx) => {
+    const row = mkNode({ dataset: { scriptRow: def.key, scriptCat: def.cat, scriptOrder: String(idx) }, textContent: def.label });
+    const tab = mkNode({ dataset: { scriptFilter: def.key, scriptCat: def.cat }, textContent: def.label });
+    const pinBtn = mkNode({ dataset: { pinScript: def.key } });
+    row.appendChild(tab);
+    row.appendChild(pinBtn);
+    groupLists[def.cat].appendChild(row);
+    navRows.push(row);
+    navTabs.push(tab);
+    pinBtns.push(pinBtn);
+
+    const card = mkNode({ dataset: { scriptCard: def.key, scriptCat: def.cat }, textContent: def.text, hidden: idx !== 0 });
+    card.setAttribute('aria-label', def.label);
+    cards.push(card);
+  });
+
+  const searchBox = mkNode();
+  searchBox.classList.add('phone-scripts-search-box');
+  const searchInput = mkNode();
+  searchBox.appendChild(searchInput);
+
+  const els = {
+    'scriptsview': mkNode({ hidden: false }),
+    'phone-scripts-shell': mkNode({ dataset: { scriptSize: 'standard' } }),
+    'phone-scripts-live-status': mkNode(),
+    'phone-scripts-count-badge': mkNode(),
+    'phone-scripts-search': searchInput,
+    'phone-scripts-search-clear': mkNode({ hidden: true }),
+    'phone-scripts-view-all-btn': mkNode(),
+    'phone-scripts-pinned-count': mkNode(),
+    'phone-scripts-pinned-group': pinnedGroup,
+    'phone-scripts-pinned-list': pinnedList,
+    'phone-scripts-pinned-group-count': mkNode(),
+    'phone-scripts-empty': mkNode({ hidden: true }),
+    'phone-scripts-empty-title': mkNode(),
+    'phone-scripts-empty-desc': mkNode(),
+    'phone-scripts-empty-reset': mkNode(),
+    'phone-scripts-stepper': mkNode(),
+    'phone-scripts-prev-btn': mkNode(),
+    'phone-scripts-next-btn': mkNode(),
+    'phone-scripts-pos-label': mkNode(),
+  };
+
+  const catChips = ['all', 'pinned', 'loans', 'payments', 'denials'].map(c =>
+    mkNode({ dataset: { scriptCatFilter: c } })
+  );
+
+  const selectorMap = {
+    '#phone-scripts-cat-bar [data-script-cat-filter]': () => catChips,
+    '#phone-scripts-filter-bar [data-script-group]': () => groups,
+    '#phone-scripts-filter-bar [data-script-group-list]': () => Object.values(groupLists),
+    '#phone-scripts-filter-bar [data-script-row]': () => navRows,
+    '#phone-scripts-filter-bar [data-script-filter]': () => {
+      const ordered = [];
+      for (const g of groups) {
+        ordered.push(...g.querySelectorAll('[data-script-filter]'));
+      }
+      return ordered;
+    },
+    '#phone-scripts-grid [data-script-card]': () => cards,
+    '#phone-scripts-size-group [data-script-size]': () => [],
+    '#scriptsview [data-pin-script]': () => pinBtns,
+    '#phone-scripts-cat-bar [data-cat-count]': () => [],
+    '#scriptsview .phone-script-body p': () => [],
+    '#scriptsview [data-copy-script]': () => [],
+  };
+
+  const { context } = loadApp(els, null, {
+    querySelectorAll(sel) {
+      return selectorMap[sel] ? selectorMap[sel]() : [];
+    },
+  });
+
+  const ps = context.JPPhoneScripts;
+  assert.ok(ps, 'JPPhoneScripts should be exposed on window');
+  assert.equal(ps.getState().visibleCount, 3);
+  assert.equal(els['phone-scripts-count-badge'].textContent, '3 scripts');
+  assert.equal(els['phone-scripts-pos-label'].textContent, '1 of 3');
+
+  // Search full-text body phrase inside Rescind a Loan
+  ps.setSearch('cancellation period');
+  assert.equal(ps.getState().visibleCount, 1);
+  assert.equal(ps.getState().activeScriptKey, 'rescind-loan');
+  assert.equal(cards[1].hidden, false);
+  assert.equal(cards[0].hidden, true);
+  assert.equal(els['phone-scripts-count-badge'].textContent, '1 of 3 scripts');
+
+  // Empty search state triggers cleanly and resets
+  ps.setSearch('nonexistent-xyz');
+  assert.equal(ps.getState().visibleCount, 0);
+  assert.equal(els['phone-scripts-empty'].hidden, false);
+  els['phone-scripts-empty-reset'].dispatch('click');
+  assert.equal(ps.getState().visibleCount, 3);
+  assert.equal(els['phone-scripts-empty'].hidden, true);
+
+  // Pinning moves script into #phone-scripts-pinned-list and updates Pinned category
+  ps.togglePin('rescind-loan');
+  assert.equal(pinnedList.children.length, 1);
+  assert.equal(pinnedList.children[0].dataset.scriptRow, 'rescind-loan');
+  assert.equal(pinnedGroup.hidden, false);
+  assert.equal(els['phone-scripts-pinned-count'].textContent, '1');
+
+  ps.setCategory('pinned');
+  assert.equal(ps.getState().visibleCount, 1);
+  assert.equal(ps.getState().activeScriptKey, 'rescind-loan');
+
+  // Show All mode shows all matching cards and hides stepper
+  ps.setCategory('all');
+  ps.toggleShowAll();
+  assert.equal(ps.getState().showAllMode, true);
+  assert.equal(els['phone-scripts-view-all-btn'].textContent, 'Focused View');
+  assert.equal(els['phone-scripts-stepper'].hidden, true);
+  assert.equal(cards.every(c => !c.hidden), true);
+
+  // Stepper advances cleanly in Focused View
+  ps.toggleShowAll();
+  assert.equal(els['phone-scripts-stepper'].hidden, false);
+  const beforeKey = ps.getState().activeScriptKey;
+  ps.step(1);
+  assert.notEqual(ps.getState().activeScriptKey, beforeKey);
 });
