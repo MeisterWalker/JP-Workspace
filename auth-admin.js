@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'grammar', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
     'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
@@ -110,6 +110,7 @@
     'bank-directory': { label: 'Bank Directory', desk: 'bank' },
     'bank-lookup': { label: 'Bank Lookup', desk: 'bank' },
     'military-phonetics': { label: 'Military Phonetics', desk: 'bank' },
+    'us-address-guide': { label: 'US Address Guide', desk: 'bank' },
     'grammar-checker': { label: 'Grammar Checker', desk: 'bank' },
     'chat-ai-summary': { label: 'Five9 AI Summary', desk: 'chat' },
     'scratchpad-epic-note': { label: 'Scratchpad EPIC Note', desk: 'phone' },
@@ -2731,7 +2732,7 @@
     const key = String(sec || '').trim().toLowerCase();
     if (['chat-formatter', 'pif-quote', 'pay-off', 'formatter', 'payoff', 'quote'].includes(key)) return 'chat';
     if (['notes', 'faqs', 'scripts', 'worksheet', 'payroll', 'payroll-deposits', 'custom-notes'].includes(key)) return 'phone';
-    if (['bank', 'bank-directory', 'brands', 'phonetics', 'grammar'].includes(key)) return 'bank';
+    if (['bank', 'bank-directory', 'brands', 'phonetics', 'address-guide', 'grammar'].includes(key)) return 'bank';
     return 'overview';
   }
 

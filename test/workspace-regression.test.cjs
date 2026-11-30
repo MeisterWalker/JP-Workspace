@@ -6246,6 +6246,14 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
 
   assert.match(scriptsSection, /States We Do Not Lend/);
   assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
+  assert.match(scriptsSection, /Denial Script/);
+  assert.match(scriptsSection, /Adverse Action Notice/);
+  assert.match(scriptsSection, /Before we disconnect, did you have any additional questions that I can answer for you\?/);
+  assert.match(scriptsSection, /Top Up Denial Script/);
+  assert.match(scriptsSection, /Script 1 &middot; Not Currently Eligible/);
+  assert.match(scriptsSection, /Script 2 &middot; Responded Yes to Verification Questions/);
+  assert.match(scriptsSection, /Script 3 &middot; Edge Denial/);
+  assert.match(scriptsSection, /Script 4 &middot; Pending Payment/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -7881,4 +7889,92 @@ test('Unified Hotkey Directory modal displays, filters, rebinds, prevents confli
   hk.resetAllHotkeys();
   assert.equal(hk.getShortcut('toggle-reminders'), 'Alt+B');
   assert.equal(hk.getShortcut('toggle-scratchpad'), 'Alt+S');
+});
+
+
+test('US Address Guide reference tool exposes sidebar item, #us-addresses public route, live USPS decoder, and filterable grid', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /id="desk-address-guide-btn"/);
+  assert.match(html, /id="addressguideview"/);
+  assert.match(html, /id="address-guide-input"/);
+  assert.match(html, /id="address-guide-decoder"/);
+  assert.match(html, /id="address-guide-grid"/);
+  assert.match(html, /data-action="open-address-guide"/);
+
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  assert.match(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'address-guide'/);
+
+  const mkEl = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    const classes = new Set();
+    return {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      attrs,
+      classes,
+      listeners,
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c); else classes.add(c);
+          } else if (force) classes.add(c); else classes.delete(c);
+        },
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      addEventListener: (ev, fn) => {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn(payload));
+      },
+      focus() {},
+      querySelectorAll: () => [],
+      ...extra,
+    };
+  };
+
+  const els = {
+    'addressguideview': mkEl({ hidden: true }),
+    'desk-address-guide-btn': mkEl(),
+    'address-guide-input': mkEl(),
+    'address-guide-clear-btn': mkEl({ disabled: true }),
+    'address-guide-decoder': mkEl(),
+    'address-guide-tabs': mkEl(),
+    'address-guide-count': mkEl(),
+    'address-guide-grid': mkEl(),
+  };
+
+  const { context } = loadApp(els);
+  const guide = context.JPAddressGuide;
+  assert.ok(guide, 'JPAddressGuide should be exposed on globalThis');
+  assert.equal(guide.items.length, 54);
+  assert.match(els['address-guide-grid'].innerHTML, /Circle/);
+  assert.match(els['address-guide-grid'].innerHTML, /Drive/);
+
+  // Decode multi-token street address line
+  const decoded = guide.decodeAddressLine('412 Oak Cir NE, Apt 3B');
+  assert.deepEqual(
+    Array.from(decoded, d => `${d.abbr}=${d.full}`),
+    ['Cir=Circle', 'NE=Northeast', 'Apt=Apartment']
+  );
+
+  // Typing into input updates decoder chips and filters grid
+  els['address-guide-input'].value = 'Dr';
+  els['address-guide-input'].dispatch('input');
+  assert.match(els['address-guide-decoder'].innerHTML, /Drive/);
+  assert.equal(els['address-guide-clear-btn'].disabled, false);
+
+  // Category filter switches cleanly
+  els['address-guide-clear-btn'].dispatch('click');
+  guide.setCategory('direction');
+  assert.equal(els['address-guide-count'].textContent, '8 abbreviations');
 });

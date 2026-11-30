@@ -13450,7 +13450,7 @@ updatePayroll(true);
 
   const authSeen = new Map();
   const PHONE_TRACK_TOOLS = new Set(['payroll-deposits', 'epic-notes', 'five9-mini-note']);
-  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics', 'grammar-checker']);
+  const BANK_TRACK_TOOLS = new Set(['bank-lookup', 'bank-directory', 'brand-directory', 'military-phonetics', 'us-address-guide', 'grammar-checker']);
 
   async function forwardAuthUsageEvent(eventType, toolKey, text = '', noteId = null, fixedEventId = null) {
     if (!available || !globalThis.JPAuth?.trackEvent) return;
@@ -14573,6 +14573,7 @@ function showSection(section) {
   const isBrands = section === 'brands';
   const isPayroll = section === 'payroll';
   const isPhonetics = section === 'phonetics';
+  const isAddressGuide = section === 'address-guide';
   const isGrammar = section === 'grammar';
   const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
@@ -14609,6 +14610,7 @@ function showSection(section) {
   if ($('brandsview')) $('brandsview').hidden = !isBrands;
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
   if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
+  if ($('addressguideview')) $('addressguideview').hidden = !isAddressGuide;
   if ($('grammarview')) $('grammarview').hidden = !isGrammar;
   if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
@@ -14927,6 +14929,10 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-phonetics-btn').classList.toggle('active', section === 'phonetics');
     $('desk-phonetics-btn').setAttribute('aria-pressed', section === 'phonetics' ? 'true' : 'false');
   }
+  if ($('desk-address-guide-btn')) {
+    $('desk-address-guide-btn').classList.toggle('active', section === 'address-guide');
+    $('desk-address-guide-btn').setAttribute('aria-pressed', section === 'address-guide' ? 'true' : 'false');
+  }
   if ($('desk-grammar-btn')) {
     $('desk-grammar-btn').classList.toggle('active', section === 'grammar');
     $('desk-grammar-btn').setAttribute('aria-pressed', section === 'grammar' ? 'true' : 'false');
@@ -14951,13 +14957,14 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'address-guide' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
     const isBrands = section === 'brands';
     const isPayroll = section === 'payroll';
     const isPhonetics = section === 'phonetics';
+    const isAddressGuide = section === 'address-guide';
     const isGrammar = section === 'grammar';
     const isLogin = section === 'login';
     const isProfile = section === 'profile';
@@ -14994,6 +15001,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? 'Payroll Deposit Finder \u2022 DecisionLogic Statement Parser'
                 : isPhonetics
                   ? 'Military Phonetics \u2022 NATO Phonetic Alphabet'
+                : isAddressGuide
+                  ? 'US Address Guide \u2022 USPS Street & Unit Abbreviations'
                 : isGrammar
                   ? 'Grammar Checker \u2022 AI Grammar & Tone Polish'
                 : pendingRestore
@@ -15023,7 +15032,7 @@ function routeTo(desk, section, pushHash = true) {
               ? 'Reference'
               : isPayroll
                 ? 'Reference'
-                : isPhonetics || isGrammar
+                : isPhonetics || isAddressGuide || isGrammar
                   ? 'Reference'
                 : isLogin
                   ? 'Account Access'
@@ -15053,6 +15062,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? 'Payroll Deposit Finder'
                 : isPhonetics
                   ? 'Military Phonetics'
+                : isAddressGuide
+                  ? 'US Address Guide'
                 : isGrammar
                   ? 'Grammar Checker'
                 : pendingRestoreTool
@@ -15092,6 +15103,8 @@ function routeTo(desk, section, pushHash = true) {
               ? '#payroll-deposits'
               : isPhonetics
                 ? '#military-phonetics'
+              : isAddressGuide
+                ? '#us-addresses'
               : isGrammar
                 ? '#grammar-checker'
               : isLogin
@@ -15154,6 +15167,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'bank-directory', false);
   } else if (hash === '#military-phonetics' || hash === '#phonetics') {
     routeTo(currentDesk, 'phonetics', false);
+  } else if (hash === '#us-addresses' || hash === '#address-guide') {
+    routeTo(currentDesk, 'address-guide', false);
   } else if (hash === '#grammar-checker' || hash === '#grammar') {
     routeTo(currentDesk, 'grammar', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
@@ -15234,6 +15249,7 @@ if ($('desk-payroll-btn')) $('desk-payroll-btn').onclick = () => routeTo(current
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(currentDesk, 'phonetics');
+if ($('desk-address-guide-btn')) $('desk-address-guide-btn').onclick = () => routeTo(currentDesk, 'address-guide');
 if ($('desk-grammar-btn')) $('desk-grammar-btn').onclick = () => routeTo(currentDesk, 'grammar');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
@@ -15379,7 +15395,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const isAll = next === 'all';
       viewAllBtn.classList.toggle('active', isAll);
       viewAllBtn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
-      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (6)';
+      viewAllBtn.textContent = isAll ? 'Focused View' : 'Show All (8)';
     }
 
     let matchedTitle = '';
@@ -15391,7 +15407,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       }
     });
 
-    announceScriptStatus(next === 'all' ? 'Showing all 6 call scripts.' : `Showing ${matchedTitle || next}.`);
+    announceScriptStatus(next === 'all' ? 'Showing all 8 call scripts.' : `Showing ${matchedTitle || next}.`);
   }
 
   navTabs.forEach((btn, idx) => {
@@ -17597,6 +17613,7 @@ function executeCommand(action) {
     case 'open-chat-quickfill': routeTo('chat', 'payoff'); openChatQuickFillModal(); break;
     case 'open-brands': routeTo('phone', 'brands'); break;
     case 'open-payroll': routeTo('phone', 'payroll'); break;
+    case 'open-address-guide': routeTo(currentDesk, 'address-guide'); $('address-guide-input')?.focus?.(); break;
     case 'toggle-theme': $('theme-toggle')?.click(); break;
     case 'toggle-activity': $('activity-pill-btn')?.click(); break;
   }
@@ -21843,5 +21860,201 @@ if (typeof module !== 'undefined' && module.exports) {
     getAllBindings: buildUnifiedItems,
     hydrateFromCloud: map => saveGlobalHotkeys(map, { syncCloud: false }),
     handleKeydown,
+  };
+})();
+
+
+// --- US ADDRESS GUIDE (USPS STREET, UNIT & DIRECTION ABBREVIATIONS) ---
+(() => {
+  const USPS_ADDRESS_ITEMS = Object.freeze([
+    // Street Suffixes (34)
+    { abbr: 'Aly', full: 'Alley', cat: 'suffix' },
+    { abbr: 'Ave', full: 'Avenue', cat: 'suffix' },
+    { abbr: 'Blvd', full: 'Boulevard', cat: 'suffix' },
+    { abbr: 'Br', full: 'Branch', cat: 'suffix' },
+    { abbr: 'Byp', full: 'Bypass', cat: 'suffix' },
+    { abbr: 'Cir', full: 'Circle', cat: 'suffix' },
+    { abbr: 'Ct', full: 'Court', cat: 'suffix' },
+    { abbr: 'Cv', full: 'Cove', cat: 'suffix' },
+    { abbr: 'Dr', full: 'Drive', cat: 'suffix' },
+    { abbr: 'Expy', full: 'Expressway', cat: 'suffix' },
+    { abbr: 'Fwy', full: 'Freeway', cat: 'suffix' },
+    { abbr: 'Gln', full: 'Glen', cat: 'suffix' },
+    { abbr: 'Grv', full: 'Grove', cat: 'suffix' },
+    { abbr: 'Hbr', full: 'Harbor', cat: 'suffix' },
+    { abbr: 'Hts', full: 'Heights', cat: 'suffix' },
+    { abbr: 'Hwy', full: 'Highway', cat: 'suffix' },
+    { abbr: 'Ln', full: 'Lane', cat: 'suffix' },
+    { abbr: 'Loop', full: 'Loop', cat: 'suffix' },
+    { abbr: 'Mnr', full: 'Manor', cat: 'suffix' },
+    { abbr: 'Pass', full: 'Pass', cat: 'suffix' },
+    { abbr: 'Path', full: 'Path', cat: 'suffix' },
+    { abbr: 'Pkwy', full: 'Parkway', cat: 'suffix' },
+    { abbr: 'Pl', full: 'Place', cat: 'suffix' },
+    { abbr: 'Plz', full: 'Plaza', cat: 'suffix' },
+    { abbr: 'Pt', full: 'Point', cat: 'suffix' },
+    { abbr: 'Rd', full: 'Road', cat: 'suffix' },
+    { abbr: 'Rdg', full: 'Ridge', cat: 'suffix' },
+    { abbr: 'Run', full: 'Run', cat: 'suffix' },
+    { abbr: 'Sq', full: 'Square', cat: 'suffix' },
+    { abbr: 'St', full: 'Street', cat: 'suffix' },
+    { abbr: 'Ter', full: 'Terrace', cat: 'suffix' },
+    { abbr: 'Trl', full: 'Trail', cat: 'suffix' },
+    { abbr: 'Way', full: 'Way', cat: 'suffix' },
+    { abbr: 'Xing', full: 'Crossing', cat: 'suffix' },
+    // Units & Secondary Designators (12)
+    { abbr: 'Apt', full: 'Apartment', cat: 'unit' },
+    { abbr: 'Bldg', full: 'Building', cat: 'unit' },
+    { abbr: 'Dept', full: 'Department', cat: 'unit' },
+    { abbr: 'Fl', full: 'Floor', cat: 'unit' },
+    { abbr: 'Frnt', full: 'Front', cat: 'unit' },
+    { abbr: 'Lot', full: 'Lot', cat: 'unit' },
+    { abbr: 'PO Box', full: 'Post Office Box', cat: 'unit' },
+    { abbr: 'Rm', full: 'Room', cat: 'unit' },
+    { abbr: 'Spc', full: 'Space', cat: 'unit' },
+    { abbr: 'Ste', full: 'Suite', cat: 'unit' },
+    { abbr: 'Trlr', full: 'Trailer', cat: 'unit' },
+    { abbr: 'Unit', full: 'Unit', cat: 'unit' },
+    // Cardinal Directions (8)
+    { abbr: 'N', full: 'North', cat: 'direction' },
+    { abbr: 'S', full: 'South', cat: 'direction' },
+    { abbr: 'E', full: 'East', cat: 'direction' },
+    { abbr: 'W', full: 'West', cat: 'direction' },
+    { abbr: 'NE', full: 'Northeast', cat: 'direction' },
+    { abbr: 'NW', full: 'Northwest', cat: 'direction' },
+    { abbr: 'SE', full: 'Southeast', cat: 'direction' },
+    { abbr: 'SW', full: 'Southwest', cat: 'direction' },
+  ]);
+
+  const CAT_LABELS = { suffix: 'Street', unit: 'Unit', direction: 'Direction' };
+  const ABBR_MAP = new Map(USPS_ADDRESS_ITEMS.map(item => [item.abbr.toLowerCase(), item]));
+
+  const inputEl = $('address-guide-input');
+  const clearBtn = $('address-guide-clear-btn');
+  const decoderEl = $('address-guide-decoder');
+  const tabsEl = $('address-guide-tabs');
+  const countEl = $('address-guide-count');
+  const gridEl = $('address-guide-grid');
+
+  let activeCat = 'all';
+  let query = '';
+
+  function decodeAddressLine(raw) {
+    const clean = String(raw || '').trim();
+    if (!clean) return [];
+    const matches = [];
+    const seen = new Set();
+    if (/\bp\.?\s*o\.?\s+box\b/i.test(clean)) {
+      const po = ABBR_MAP.get('po box');
+      if (po) {
+        matches.push(po);
+        seen.add('po box');
+      }
+    }
+    const tokens = clean.split(/[\s,;#]+/).map(t => t.replace(/\.+$/g, '').toLowerCase()).filter(Boolean);
+    for (const tok of tokens) {
+      const hit = ABBR_MAP.get(tok);
+      if (hit && !seen.has(tok)) {
+        seen.add(tok);
+        matches.push(hit);
+      }
+    }
+    return matches;
+  }
+
+  function renderDecoder() {
+    if (!decoderEl) return;
+    const trimmed = String(query || '').trim();
+    if (clearBtn) clearBtn.disabled = !trimmed;
+    if (!trimmed) {
+      decoderEl.innerHTML = '<span class="phonetics-placeholder">Type a USPS code or sample street line above to decode abbreviations instantly.</span>';
+      return;
+    }
+    const decoded = decodeAddressLine(trimmed);
+    if (!decoded.length) {
+      decoderEl.innerHTML = '<span class="phonetics-placeholder">No exact USPS abbreviation token found yet. Filtering directory below.</span>';
+      return;
+    }
+    decoderEl.innerHTML = decoded.map(item =>
+      `<span class="phonetics-chip"><strong>${escapeHtml(item.abbr)}</strong><span>${escapeHtml(item.full)}</span></span>`
+    ).join('');
+  }
+
+  function renderGrid() {
+    if (!gridEl) return;
+    const q = String(query || '').trim().toLowerCase();
+    const isMultiWord = q.includes(' ');
+    const decodedSet = isMultiWord ? new Set(decodeAddressLine(q).map(i => i.abbr.toLowerCase())) : null;
+
+    const filtered = USPS_ADDRESS_ITEMS.filter(item => {
+      if (activeCat !== 'all' && item.cat !== activeCat) return false;
+      if (!q) return true;
+      if (decodedSet && decodedSet.size > 0) return decodedSet.has(item.abbr.toLowerCase());
+      return item.abbr.toLowerCase().includes(q) || item.full.toLowerCase().includes(q);
+    });
+
+    if (countEl) {
+      countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'abbreviation' : 'abbreviations'}`;
+    }
+
+    if (!filtered.length) {
+      gridEl.innerHTML = '<div class="addr-guide-empty">No matching USPS address abbreviations found.</div>';
+      return;
+    }
+
+    gridEl.innerHTML = filtered.map(item => `
+      <button class="addr-guide-card" type="button" role="listitem" data-addr-abbr="${escapeHtml(item.abbr)}" data-addr-full="${escapeHtml(item.full)}" title="Click to copy ${escapeHtml(item.abbr)} = ${escapeHtml(item.full)}">
+        <div class="addr-guide-card-top">
+          <span class="addr-guide-abbr">${escapeHtml(item.abbr)}</span>
+          <span class="addr-guide-badge">${escapeHtml(CAT_LABELS[item.cat] || item.cat)}</span>
+        </div>
+        <span class="addr-guide-full">${escapeHtml(item.full)}</span>
+      </button>`).join('');
+  }
+
+  inputEl?.addEventListener('input', () => {
+    query = String(inputEl.value || '');
+    renderDecoder();
+    renderGrid();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    query = '';
+    if (inputEl) inputEl.value = '';
+    renderDecoder();
+    renderGrid();
+    inputEl?.focus?.();
+  });
+
+  tabsEl?.addEventListener('click', e => {
+    const tab = e.target?.closest?.('[data-addr-cat]');
+    if (!tab) return;
+    activeCat = tab.dataset?.addrCat || tab.getAttribute?.('data-addr-cat') || 'all';
+    tabsEl.querySelectorAll?.('[data-addr-cat]')?.forEach(t => {
+      const on = (t.dataset?.addrCat || t.getAttribute?.('data-addr-cat')) === activeCat;
+      t.classList?.toggle?.('active', on);
+      t.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    });
+    renderGrid();
+  });
+
+  gridEl?.addEventListener('click', async e => {
+    const card = e.target?.closest?.('.addr-guide-card');
+    if (!card) return;
+    const abbr = card.dataset?.addrAbbr || card.getAttribute?.('data-addr-abbr') || '';
+    const full = card.dataset?.addrFull || card.getAttribute?.('data-addr-full') || '';
+    if (!full) return;
+    try { await navigator.clipboard.writeText(full); } catch { }
+    globalThis.JPUsage?.trackCopy('us-address-guide', `${abbr} = ${full}`);
+    if (typeof showEpicLoanToast === 'function') showEpicLoanToast(`Copied: ${abbr} = ${full}`);
+  });
+
+  renderDecoder();
+  renderGrid();
+
+  globalThis.JPAddressGuide = {
+    items: USPS_ADDRESS_ITEMS,
+    decodeAddressLine,
+    setCategory: cat => { activeCat = cat || 'all'; renderGrid(); },
   };
 })();

@@ -17,7 +17,7 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 - **Documentation Sync**: After implementing any new feature, UI revamp, route, env var, or behavior change, always update `PROJECT_STATE.md` (and `AGENTS.md` if architecture, storage keys, or guardrails change) before concluding the task.
 
 ## 3. Key Routes & Environment Variables
-- **Hash Routes**: `#home`, `#about-jp`, `#bank-lookup`, `#bank-directory`, `#military-phonetics`, `#grammar-checker`, `#testimonials`, `#login`, `#register`, `#updates`, `#profile`, `#member/<userId>`, `#admin`, `#pay-off`, `#pif-quote`, `#chat-formatter`, `#custom-notes`, `#notes`, `#customer-faqs`, `#phone-scripts`, `#five9-worksheet`, `#brand-directory`, `#payroll-deposits`.
+- **Hash Routes**: `#home`, `#about-jp`, `#bank-lookup`, `#bank-directory`, `#military-phonetics`, `#us-addresses`, `#grammar-checker`, `#testimonials`, `#login`, `#register`, `#updates`, `#profile`, `#member/<userId>`, `#admin`, `#pay-off`, `#pif-quote`, `#chat-formatter`, `#custom-notes`, `#notes`, `#customer-faqs`, `#phone-scripts`, `#five9-worksheet`, `#brand-directory`, `#payroll-deposits`.
 - **AI Gateway (`api/ai-assist.mjs`)**: Defaults to `https://7api.st/v1` via `SEVENAPI_API_KEY` / `SEVENAPI_BASE_URL` (falls back to `RAUNAI_API_KEY` / `RAUNAI_BASE_URL`). Per-tool model routing is locked server-side (`MODE_MODEL_MAP`) with automatic retry fallback and `stripAiDashes()` filtering.
 
 ## 4. Verification Before Finishing Any Task

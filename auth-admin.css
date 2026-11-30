@@ -7230,3 +7230,91 @@ html[data-theme="light"] .shift-rem-field input[type="time"] {
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
 }
+
+
+/* ==========================================================================
+   US Address Guide (USPS Abbreviations Reference)
+   ========================================================================== */
+.addr-guide-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.addr-guide-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.addr-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+}
+
+.addr-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: border-color 140ms ease, transform 140ms ease, background 140ms ease;
+}
+
+.addr-guide-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-surface));
+  transform: translateY(-1px);
+}
+
+.addr-guide-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.addr-guide-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.addr-guide-abbr {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.addr-guide-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.addr-guide-full {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.addr-guide-empty {
+  grid-column: 1 / -1;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
