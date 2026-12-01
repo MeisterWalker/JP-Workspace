@@ -16728,6 +16728,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   function renderCustomNotes() {
     syncPrefControls();
     renderFolderTree();
+    globalThis.JPShiftScratchpad?.refreshCustomScripts?.();
     const listEl = $('custom-notes-list');
     const countEl = $('custom-notes-count');
     if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
@@ -17800,10 +17801,13 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const title = String(entry?.title || '').trim();
       const body = String(entry?.body || '').trim();
       if (!title || !body) return null;
+      const rawFolderId = String(entry?.folderId || '').trim();
+      const folderId = rawFolderId && folders.some(f => f.id === rawFolderId) ? rawFolderId : null;
       const created = {
         id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
         title,
         category: VALID_CATEGORIES.includes(entry?.category) ? entry.category : 'Script',
+        folderId,
         tag: String(entry?.tag || '').trim().slice(0, 32),
         body,
         pinned: Boolean(entry?.pinned),
@@ -21714,6 +21718,27 @@ if (typeof module !== 'undefined' && module.exports) {
   const polishedOutput = $('shift-polished-note-output');
   const polishedCopyBtn = $('shift-polished-copy-btn');
   const polishedCloseBtn = $('shift-polished-close-btn');
+  const tabPadBtn = $('shift-pad-tab-pad');
+  const tabCustomBtn = $('shift-pad-tab-custom');
+  const customCountPill = $('shift-custom-count-pill');
+  const panelPad = $('shift-pad-panel-pad');
+  const panelCustom = $('shift-pad-panel-custom');
+  const customSearchInput = $('shift-custom-search');
+  const customOpenFullBtn = $('shift-custom-open-full-btn');
+  const customCatChips = $('shift-custom-cat-chips');
+  const customListEl = $('shift-custom-list');
+  const polishedSaveBtn = $('shift-polished-save-custom-btn');
+  const polishedSavePanel = $('shift-polished-save-panel');
+  const polishedSaveTitle = $('shift-polished-save-title');
+  const polishedSaveCategory = $('shift-polished-save-category');
+  const polishedSaveFolder = $('shift-polished-save-folder');
+  const polishedSaveHint = $('shift-polished-save-hint');
+  const polishedSaveCancelBtn = $('shift-polished-save-cancel-btn');
+  const polishedSaveConfirmBtn = $('shift-polished-save-confirm-btn');
+
+  let activeTab = 'pad';
+  let customQuery = '';
+  let customCatFilter = 'all';
 
   // Local-only Personal Shift & Break Reminders (stores ONLY break times, zero customer data)
   const REMINDER_STORAGE_KEY = 'jp_workspace_shift_reminders_v1';
@@ -22292,6 +22317,150 @@ if (typeof module !== 'undefined' && module.exports) {
     if (padWipeBtn) padWipeBtn.disabled = !hasText && !(polishedOutput && polishedOutput.value.trim());
   }
 
+  function renderScratchpadCustomScripts() {
+    const customApi = globalThis.JPWorkspaceCustomNotes;
+    const allItems = Array.isArray(customApi?.getItems?.()) ? customApi.getItems() : [];
+    const allFolders = Array.isArray(customApi?.getFolders?.()) ? customApi.getFolders() : [];
+    const folderNameById = new Map(allFolders.map(f => [f.id, f.name]));
+
+    if (customCountPill) {
+      customCountPill.textContent = String(allItems.length);
+    }
+    if (!customListEl) return;
+
+    const queryLower = String(customQuery || '').trim().toLowerCase();
+    const filtered = allItems
+      .filter(item => {
+        if (customCatFilter !== 'all' && item.category !== customCatFilter) return false;
+        if (!queryLower) return true;
+        const hay = `${item.title || ''} ${item.category || ''} ${item.tag || ''} ${item.body || ''}`.toLowerCase();
+        return hay.includes(queryLower);
+      })
+      .sort((a, b) => Number(Boolean(b?.pinned)) - Number(Boolean(a?.pinned)));
+
+    if (!filtered.length) {
+      const msg = allItems.length === 0
+        ? 'No custom scripts or notes yet. Polish a note or create one in Custom Scripts & Notes.'
+        : 'No custom scripts match your search or category filter.';
+      customListEl.innerHTML = `<div class="shift-custom-empty">
+        <p>${escapeHtml(msg)}</p>
+        <button class="btn btn-sm btn-ghost" type="button" data-pad-custom-action="open-full">Open Custom Scripts &amp; Notes</button>
+      </div>`;
+      return;
+    }
+
+    customListEl.innerHTML = filtered.map(item => {
+      const folderLabel = item.folderId ? folderNameById.get(item.folderId) : '';
+      const rawBody = String(item.body || '').trim();
+      const preview = rawBody.length > 140 ? `${rawBody.slice(0, 140).trimEnd()}...` : rawBody;
+      return `
+        <article class="shift-custom-item${item.pinned ? ' is-pinned' : ''}" role="listitem">
+          <div class="shift-custom-item-head">
+            <strong class="shift-custom-item-title">${escapeHtml(item.title || 'Untitled')}</strong>
+            <div class="shift-custom-item-badges">
+              ${item.pinned ? '<span class="shift-custom-pin">Pinned</span>' : ''}
+              <span class="shift-custom-cat">${escapeHtml(item.category || 'Script')}</span>
+            </div>
+          </div>
+          ${folderLabel || item.tag ? `<div class="shift-custom-item-meta">${folderLabel ? `<span>Folder: ${escapeHtml(folderLabel)}</span>` : ''}${item.tag ? `<span>#${escapeHtml(item.tag)}</span>` : ''}</div>` : ''}
+          <p class="shift-custom-item-preview">${escapeHtml(preview)}</p>
+          <div class="shift-custom-item-actions">
+            <button class="btn btn-sm btn-ghost" type="button" data-pad-custom-action="copy" data-custom-id="${escapeHtml(item.id)}">Copy</button>
+            <button class="btn btn-sm btn-primary" type="button" data-pad-custom-action="insert" data-custom-id="${escapeHtml(item.id)}">Use in Pad</button>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function setDrawerTab(nextTab) {
+    activeTab = nextTab === 'custom' ? 'custom' : 'pad';
+    const isCustom = activeTab === 'custom';
+    if (tabPadBtn) {
+      tabPadBtn.classList?.toggle?.('active', !isCustom);
+      tabPadBtn.setAttribute?.('aria-selected', !isCustom ? 'true' : 'false');
+    }
+    if (tabCustomBtn) {
+      tabCustomBtn.classList?.toggle?.('active', isCustom);
+      tabCustomBtn.setAttribute?.('aria-selected', isCustom ? 'true' : 'false');
+    }
+    if (panelPad) panelPad.hidden = isCustom;
+    if (panelCustom) panelCustom.hidden = !isCustom;
+    if (isCustom) {
+      renderScratchpadCustomScripts();
+      customSearchInput?.focus?.();
+    } else {
+      padInput?.focus?.();
+    }
+  }
+
+  function populateSaveFolders() {
+    if (!polishedSaveFolder) return;
+    const prev = String(polishedSaveFolder.value || '');
+    const folders = globalThis.JPWorkspaceCustomNotes?.getFolders?.() || [];
+    const options = [{ id: '', label: 'Unfiled' }, ...folders.map(f => ({ id: f.id, label: f.name || 'Folder' }))];
+    polishedSaveFolder.innerHTML = options
+      .map(opt => `<option value="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</option>`)
+      .join('');
+    polishedSaveFolder.value = options.some(o => o.id === prev) ? prev : '';
+  }
+
+  function openSavePolishedForm() {
+    const rawBody = String(polishedOutput?.value || '').trim();
+    if (!rawBody) return false;
+    populateSaveFolders();
+    if (polishedSaveTitle && !String(polishedSaveTitle.value || '').trim()) {
+      const words = rawBody.replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ');
+      polishedSaveTitle.value = words.length > 54 ? words.slice(0, 54).trimEnd() : words;
+    }
+    if (polishedSaveCategory && !polishedSaveCategory.value) {
+      polishedSaveCategory.value = 'Script';
+    }
+    if (polishedSavePanel) {
+      polishedSavePanel.hidden = false;
+      polishedSavePanel.scrollIntoView?.({ block: 'nearest' });
+    }
+    polishedSaveTitle?.focus?.();
+    return true;
+  }
+
+  function savePolishedToCustom({ title, category, folderId } = {}) {
+    const rawBody = String(polishedOutput?.value || '').trim();
+    if (!rawBody) return null;
+    const redaction = typeof globalThis.JPRedactPii === 'function'
+      ? globalThis.JPRedactPii(rawBody)
+      : { clean: rawBody, maskedCount: 0 };
+    const safeBody = String(redaction?.clean || rawBody).trim();
+    const resolvedTitle = String(title ?? polishedSaveTitle?.value ?? '').trim() || 'Polished Note';
+    const resolvedCategory = String(category ?? polishedSaveCategory?.value ?? 'Script').trim() || 'Script';
+    const resolvedFolderId = String(folderId ?? polishedSaveFolder?.value ?? '').trim() || null;
+
+    const created = globalThis.JPWorkspaceCustomNotes?.addItem?.({
+      title: resolvedTitle.slice(0, 80),
+      category: resolvedCategory,
+      folderId: resolvedFolderId,
+      tag: 'Polished',
+      body: safeBody,
+    });
+    if (!created) return null;
+
+    if (polishedSavePanel) polishedSavePanel.hidden = true;
+    if (polishedSaveTitle) polishedSaveTitle.value = '';
+    renderScratchpadCustomScripts();
+    if (polishedSaveBtn) {
+      polishedSaveBtn.textContent = 'Saved!';
+      setTimeout(() => { if (polishedSaveBtn) polishedSaveBtn.textContent = 'Save to Custom'; }, 1400);
+    }
+    if (typeof showEpicLoanToast === 'function') {
+      const maskedCount = Number(redaction?.maskedCount || 0);
+      showEpicLoanToast(
+        maskedCount > 0
+          ? `Saved to Custom Scripts & Notes (${maskedCount} sensitive item${maskedCount === 1 ? '' : 's'} masked).`
+          : 'Saved to Custom Scripts & Notes!'
+      );
+    }
+    return created;
+  }
+
   function setDrawerOpen(open) {
     drawerOpen = Boolean(open);
     if (drawerEl) drawerEl.hidden = !drawerOpen;
@@ -22303,7 +22472,12 @@ if (typeof module !== 'undefined' && module.exports) {
       renderTally();
       syncPadUI();
       syncReminderUI();
-      padInput?.focus?.();
+      renderScratchpadCustomScripts();
+      if (activeTab === 'custom') {
+        customSearchInput?.focus?.();
+      } else {
+        padInput?.focus?.();
+      }
     }
   }
 
@@ -22357,6 +22531,8 @@ if (typeof module !== 'undefined' && module.exports) {
     if (padInput) padInput.value = '';
     if (polishedOutput) polishedOutput.value = '';
     if (polishedBox) polishedBox.hidden = true;
+    if (polishedSavePanel) polishedSavePanel.hidden = true;
+    if (polishedSaveTitle) polishedSaveTitle.value = '';
     syncPadUI();
   }
 
@@ -22473,7 +22649,82 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   polishedCloseBtn?.addEventListener('click', () => {
+    if (polishedSavePanel) polishedSavePanel.hidden = true;
     if (polishedBox) polishedBox.hidden = true;
+  });
+
+  polishedSaveBtn?.addEventListener('click', () => {
+    if (polishedSavePanel && !polishedSavePanel.hidden) {
+      polishedSavePanel.hidden = true;
+    } else {
+      openSavePolishedForm();
+    }
+  });
+
+  polishedSaveCancelBtn?.addEventListener('click', () => {
+    if (polishedSavePanel) polishedSavePanel.hidden = true;
+  });
+
+  polishedSaveConfirmBtn?.addEventListener('click', () => {
+    savePolishedToCustom();
+  });
+
+  tabPadBtn?.addEventListener('click', () => setDrawerTab('pad'));
+  tabCustomBtn?.addEventListener('click', () => setDrawerTab('custom'));
+
+  customSearchInput?.addEventListener('input', e => {
+    customQuery = String(e.target?.value || '');
+    renderScratchpadCustomScripts();
+  });
+
+  customCatChips?.addEventListener('click', e => {
+    const chip = e.target?.closest?.('[data-pad-custom-cat]');
+    if (!chip) return;
+    customCatFilter = String(chip.dataset?.padCustomCat || chip.getAttribute?.('data-pad-custom-cat') || 'all');
+    customCatChips.querySelectorAll?.('[data-pad-custom-cat]')?.forEach?.(btn => {
+      btn.classList?.toggle?.('active', btn === chip);
+    });
+    renderScratchpadCustomScripts();
+  });
+
+  function openFullCustomScripts() {
+    setDrawerOpen(false);
+    const desk = globalThis.JPWorkspaceRouter?.getCurrentDesk?.() || 'phone';
+    globalThis.JPWorkspaceRouter?.routeTo?.(desk, 'custom-notes');
+  }
+
+  customOpenFullBtn?.addEventListener('click', openFullCustomScripts);
+
+  customListEl?.addEventListener('click', async e => {
+    const btn = e.target?.closest?.('[data-pad-custom-action]');
+    if (!btn) return;
+    const action = btn.dataset?.padCustomAction || btn.getAttribute?.('data-pad-custom-action') || '';
+    if (action === 'open-full') {
+      openFullCustomScripts();
+      return;
+    }
+    const id = btn.dataset?.customId || btn.getAttribute?.('data-custom-id') || '';
+    const item = (globalThis.JPWorkspaceCustomNotes?.getItems?.() || []).find(x => x.id === id);
+    if (!item) return;
+
+    if (action === 'copy') {
+      try { await navigator.clipboard.writeText(item.body); } catch { }
+      globalThis.JPUsage?.trackCopy('custom-scripts-drawer', item.body);
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1300);
+      return;
+    }
+
+    if (action === 'insert') {
+      const existing = String(padText || '').trim();
+      padText = existing ? `${existing}\n\n${item.body}` : String(item.body || '');
+      if (padInput) padInput.value = padText;
+      syncPadUI();
+      setDrawerTab('pad');
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(`Inserted "${item.title}" into Shift Scratchpad.`);
+      }
+    }
   });
 
   remEnabledEl?.addEventListener('change', () => {
@@ -22590,6 +22841,7 @@ if (typeof module !== 'undefined' && module.exports) {
   renderTally();
   syncPadUI();
   syncReminderUI();
+  renderScratchpadCustomScripts();
 
   if (typeof setInterval === 'function' && (remNextPill || remToastEl)) {
     const remTimer = setInterval(() => {
@@ -22621,6 +22873,10 @@ if (typeof module !== 'undefined' && module.exports) {
     wipeScratchpad,
     resetTally,
     clearAll,
+    setTab: setDrawerTab,
+    refreshCustomScripts: renderScratchpadCustomScripts,
+    openSavePolishedForm,
+    savePolishedToCustom,
     getReminderSchedule: () => ({ ...reminderSchedule }),
     setReminderSchedule: next => {
       if (!next || typeof next !== 'object') return;

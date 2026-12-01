@@ -8911,3 +8911,157 @@ test('Pay in Full processing-date inputs use warm amber UI and helper instructio
     assert.ok(snippet.includes(hint), `Missing helper instruction near #${id}`);
   }
 });
+
+test('Shift Scratchpad accesses Custom Scripts directly, inserts/copies items, and saves polished notes to Custom Scripts with PII masking', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const id of [
+    'shift-pad-tab-pad', 'shift-pad-tab-custom', 'shift-custom-count-pill',
+    'shift-pad-panel-pad', 'shift-pad-panel-custom', 'shift-custom-search',
+    'shift-custom-open-full-btn', 'shift-custom-cat-chips', 'shift-custom-list',
+    'shift-polished-save-custom-btn', 'shift-polished-save-panel', 'shift-polished-save-title',
+    'shift-polished-save-category', 'shift-polished-save-folder', 'shift-polished-save-confirm-btn',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+
+  const mkEl = (init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    const el = {
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      children: [],
+      attributes: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: el, ...extra })); },
+      setAttribute: (k, v) => { el.attributes[k] = String(v); },
+      getAttribute: k => el.attributes[k] ?? null,
+      appendChild: child => { el.children.push(child); return child; },
+      replaceChildren: () => { el.children = []; },
+      focus: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  let routed = null;
+  const els = {
+    'topbar-scratchpad-btn': mkEl(),
+    'scratchpad-topbar-count': mkEl({ hidden: true }),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-scratchpad-close-btn': mkEl(),
+    'shift-pad-tab-pad': mkEl({ classList: (() => { const s = new Set(['active']); return { add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c), toggle: (c, f) => (f === undefined ? !s.has(c) : f) ? (s.add(c), true) : (s.delete(c), false) }; })() }),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-custom-count-pill': mkEl({ textContent: '0' }),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'shift-custom-search': mkEl(),
+    'shift-custom-open-full-btn': mkEl(),
+    'shift-custom-cat-chips': mkEl(),
+    'shift-custom-list': mkEl(),
+    'shift-tally-total': mkEl(),
+    'shift-tally-grid': mkEl(),
+    'shift-tally-copy-btn': mkEl(),
+    'shift-tally-reset-btn': mkEl(),
+    'shift-scratchpad-input': mkEl(),
+    'shift-scratchpad-meta': mkEl(),
+    'shift-scratchpad-polish-btn': mkEl({ disabled: true }),
+    'shift-scratchpad-copy-btn': mkEl({ disabled: true }),
+    'shift-scratchpad-wipe-btn': mkEl({ disabled: true }),
+    'shift-polished-note-box': mkEl({ hidden: true }),
+    'shift-polished-note-output': mkEl(),
+    'shift-polished-save-custom-btn': mkEl(),
+    'shift-polished-save-panel': mkEl({ hidden: true }),
+    'shift-polished-save-title': mkEl(),
+    'shift-polished-save-category': mkEl({ value: 'Script' }),
+    'shift-polished-save-folder': mkEl({ value: '' }),
+    'shift-polished-save-hint': mkEl(),
+    'shift-polished-save-cancel-btn': mkEl(),
+    'shift-polished-save-confirm-btn': mkEl(),
+    'shift-polished-copy-btn': mkEl(),
+    'shift-polished-close-btn': mkEl(),
+  };
+
+  const { context } = loadApp(els);
+  context.JPWorkspaceRouter = {
+    getCurrentDesk: () => 'phone',
+    getCurrentSection: () => 'notes',
+    routeTo: (d, s) => { routed = { desk: d, section: s }; },
+  };
+
+  const customApi = context.JPWorkspaceCustomNotes;
+  const pad = context.JPShiftScratchpad;
+  const initialCount = customApi.getItems().length;
+  const folder = customApi.createFolder('Callback Scripts', null);
+  const existing = customApi.addItem({
+    title: 'Warm Transfer Opening',
+    category: 'Script',
+    folderId: folder.id,
+    body: 'Thank you for holding. Connecting your call now.',
+  });
+
+  // 1) Switching to Custom Scripts tab renders existing scripts & updates badge count
+  pad.setTab('custom');
+  assert.equal(els['shift-pad-panel-pad'].hidden, true);
+  assert.equal(els['shift-pad-panel-custom'].hidden, false);
+  assert.equal(els['shift-custom-count-pill'].textContent, String(initialCount + 1));
+  assert.match(els['shift-custom-list'].innerHTML, /Warm Transfer Opening/);
+  assert.match(els['shift-custom-list'].innerHTML, /Folder: Callback Scripts/);
+
+  // 2) "Use in Pad" inserts custom script into scratchpad textarea and switches back to Scratchpad tab
+  els['shift-custom-list'].dispatch('click', {
+    target: {
+      closest: () => ({
+        dataset: { padCustomAction: 'insert', customId: existing.id },
+        getAttribute: () => null,
+      }),
+    },
+  });
+  assert.equal(els['shift-pad-panel-pad'].hidden, false);
+  assert.equal(els['shift-scratchpad-input'].value, 'Thank you for holding. Connecting your call now.');
+
+  // 3) "Open Full Tab" closes drawer and routes to custom-notes
+  pad.open();
+  assert.equal(els['shift-scratchpad-drawer'].hidden, false);
+  els['shift-custom-open-full-btn'].dispatch('click');
+  assert.equal(els['shift-scratchpad-drawer'].hidden, true);
+  assert.deepEqual(routed, { desk: 'phone', section: 'custom-notes' });
+
+  // 4) Saving a polished note masks PII, stores folderId & category, hides inline save panel, and refreshes Custom Scripts tab
+  els['shift-polished-note-box'].hidden = false;
+  els['shift-polished-note-output'].value = 'Customer: Jane Doe called about SSN ending in 4321 and $250.00 skip payment.';
+  assert.equal(pad.openSavePolishedForm(), true);
+  assert.equal(els['shift-polished-save-panel'].hidden, false);
+  assert.match(els['shift-polished-save-folder'].innerHTML, /Callback Scripts/);
+
+  const saved = pad.savePolishedToCustom({
+    title: 'Skip Payment Polish Template',
+    category: 'Script',
+    folderId: folder.id,
+  });
+  assert.ok(saved);
+  assert.equal(saved.title, 'Skip Payment Polish Template');
+  assert.equal(saved.category, 'Script');
+  assert.equal(saved.folderId, folder.id);
+  assert.doesNotMatch(saved.body, /Jane Doe|4321/);
+  assert.match(saved.body, /\[NAME\]/);
+  assert.match(saved.body, /\$250\.00/);
+  assert.equal(els['shift-polished-save-panel'].hidden, true);
+  assert.equal(els['shift-custom-count-pill'].textContent, String(initialCount + 2));
+  assert.match(els['shift-custom-list'].innerHTML, /Skip Payment Polish Template/);
+});
