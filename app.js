@@ -10318,9 +10318,11 @@ const EPIC_NOTE_TO_SCRIPT_MAP = {
   'note-rescind-pending': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-rescind-processed': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-reschedule-payment': { scriptKey: 'reschedule-payment', label: 'Reschedule Payment' },
+  'note-skip-payment': { scriptKey: 'skip-payment', label: 'Skip a Payment' },
   'note-ach-revoke-all-payments': { scriptKey: 'ach-revoke', label: 'ACH Revoke' },
   'note-ach-revoke-single-payment': { scriptKey: 'ach-revoke', label: 'ACH Revoke' },
   'note-denial': { scriptKey: 'denial', label: 'Denial Script' },
+  'note-credit-freeze-denial': { scriptKey: 'credit-freeze-denial', label: 'Credit Freeze Denial' },
   'note-top-up-denial-customer': { scriptKey: 'top-up-denial', label: 'Top Up Denial Script' },
   'note-top-up-denial-company': { scriptKey: 'top-up-denial', label: 'Top Up Denial Script' },
   'note-ghost-call': { scriptKey: 'ghost', label: 'Ghost Script' },
@@ -21816,9 +21818,11 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'pay-in-full-pending-disclosure', title: 'ACH/Debit Pay in Full + Pending Payment Disclosure', badge: 'Pay in Full + Pending' },
     { key: 'rescind-loan', title: 'Rescind a Loan', badge: 'Cancellation & ACH' },
     { key: 'reschedule-payment', title: 'Reschedule Payment', badge: 'Due Date Change' },
+    { key: 'skip-payment', title: 'Skip a Payment', badge: 'One-Time Courtesy' },
     { key: 'ach-revoke', title: 'ACH Revoke', badge: 'Payments & Banking' },
     { key: 'denial', title: 'Denial Script', badge: 'Loan Denial' },
     { key: 'top-up-denial', title: 'Top Up Denial Script', badge: 'Top Up Denial' },
+    { key: 'credit-freeze-denial', title: 'Credit Freeze Denial', badge: 'Credit Freeze' },
     { key: 'states', title: 'States We Do Not Lend', badge: 'Eligibility' },
     { key: 'latency', title: 'Latency Script', badge: 'System Update' },
     { key: 'ghost', title: 'Ghost Script', badge: 'Audio / Dead Air' },
@@ -23266,11 +23270,44 @@ if (typeof module !== 'undefined' && module.exports) {
     setRemindersPopoverOpen(false);
   });
 
+  function isClickTargetInEl(el, target, path) {
+    if (!el || !target) return false;
+    if (Array.isArray(path) && path.includes(el)) return true;
+    return target === el || (typeof el.contains === 'function' && el.contains(target));
+  }
+
+  let pointerStartedInsideDrawer = false;
+
   if (typeof document !== 'undefined') {
+    document.addEventListener('mousedown', e => {
+      if (!drawerOpen) {
+        pointerStartedInsideDrawer = false;
+        return;
+      }
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+      pointerStartedInsideDrawer = isClickTargetInEl(drawerEl, e.target, path);
+    });
     document.addEventListener('click', e => {
-      if (!remindersPopoverOpen) return;
-      if (remMenuEl && typeof remMenuEl.contains === 'function' && remMenuEl.contains(e.target)) return;
-      setRemindersPopoverOpen(false);
+      if (remindersPopoverOpen) {
+        if (!remMenuEl || typeof remMenuEl.contains !== 'function' || !remMenuEl.contains(e.target)) {
+          setRemindersPopoverOpen(false);
+        }
+      }
+      if (drawerOpen) {
+        const wasDragFromInside = pointerStartedInsideDrawer;
+        pointerStartedInsideDrawer = false;
+        if (!wasDragFromInside) {
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+          const noteScriptBtn = $('note-open-script-btn');
+          const insideDrawer = isClickTargetInEl(drawerEl, e.target, path);
+          const onTrigger = isClickTargetInEl(triggerBtn, e.target, path);
+          const onNoteScriptBtn = isClickTargetInEl(noteScriptBtn, e.target, path);
+          const detachedInside = Boolean(e.target && e.target.isConnected === false && !path);
+          if (!insideDrawer && !onTrigger && !onNoteScriptBtn && !detachedInside) {
+            setDrawerOpen(false);
+          }
+        }
+      }
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {

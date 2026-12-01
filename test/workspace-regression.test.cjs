@@ -6300,7 +6300,7 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
-  assert.match(scriptsSection, /Show All \(15\)/);
+  assert.match(scriptsSection, /Show All \(17\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -9235,7 +9235,7 @@ test('Phone Desk Call Scripts include ACH/Debit Pay in Full Payment Disclosures 
   assert.match(html, /7-10 business days for your payment to reach the payment mailbox/);
   assert.match(html, /data-jump-script="pay-in-full-pending-disclosure"/);
   assert.match(html, /data-jump-script="pay-in-full-disclosure"/);
-  assert.match(html, /id="phone-scripts-count-badge"[^>]*>15 scripts</);
+  assert.match(html, /id="phone-scripts-count-badge"[^>]*>17 scripts</);
 
   const { api } = loadApp({});
   assert.equal(api.getPairedScriptForNote('note-pay-in-full')?.scriptKey, 'pay-in-full-disclosure');
@@ -9349,4 +9349,96 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
 
   els['companion-script-copy-btn'].dispatch('click');
   assert.equal(copiedText, 'Make a payment to (Insert DBA Name) or call (Insert DBA Customer Service Phone Number).');
+});
+
+test('Call Companion minimizes immediately when clicking outside the drawer without blocking clicks inside, trigger buttons, or drag selections', () => {
+  const docListeners = {};
+  const insideNode = { isConnected: true };
+  const triggerBtn = {
+    attrs: {},
+    classes: new Set(),
+    hidden: false,
+    classList: {
+      add(c) { this.classes?.add?.(c); },
+      toggle(c, f) { if (f) triggerBtn.classes.add(c); else triggerBtn.classes.delete(c); },
+      contains(c) { return triggerBtn.classes.has(c); },
+    },
+    setAttribute(k, v) { triggerBtn.attrs[k] = String(v); },
+    getAttribute(k) { return triggerBtn.attrs[k] ?? null; },
+    addEventListener(ev, fn) { (docListeners[`btn:${ev}`] ||= []).push(fn); },
+    contains: n => n === triggerBtn,
+  };
+  const noteScriptBtn = {
+    dataset: { targetScript: 'reschedule-payment' },
+    hidden: false,
+    addEventListener() {},
+    contains: n => n === noteScriptBtn,
+  };
+  const drawerEl = {
+    hidden: true,
+    contains: n => n === drawerEl || n === insideNode,
+    addEventListener() {},
+  };
+  const outsideNode = { isConnected: true };
+
+  const { context } = loadApp({
+    'topbar-scratchpad-btn': triggerBtn,
+    'note-open-script-btn': noteScriptBtn,
+    'shift-scratchpad-drawer': drawerEl,
+  }, null, {
+    addEventListener(ev, fn) { (docListeners[ev] ||= []).push(fn); },
+  });
+
+  const dispatchDoc = (ev, target, extra = {}) => {
+    (docListeners[ev] || []).forEach(fn => fn({ target, ...extra }));
+  };
+
+  const pad = context.JPShiftScratchpad;
+  pad.open();
+  assert.equal(drawerEl.hidden, false);
+  assert.equal(triggerBtn.getAttribute('aria-expanded'), 'true');
+
+  // 1) Click inside drawer -> stays open
+  dispatchDoc('mousedown', insideNode);
+  dispatchDoc('click', insideNode);
+  assert.equal(drawerEl.hidden, false);
+
+  // 2) Click trigger button or note script button -> stays open (handled by trigger itself)
+  dispatchDoc('mousedown', triggerBtn);
+  dispatchDoc('click', triggerBtn);
+  assert.equal(drawerEl.hidden, false);
+  dispatchDoc('mousedown', noteScriptBtn);
+  dispatchDoc('click', noteScriptBtn);
+  assert.equal(drawerEl.hidden, false);
+
+  // 3) Drag selection starting inside drawer and releasing outside -> stays open
+  dispatchDoc('mousedown', insideNode);
+  dispatchDoc('click', outsideNode);
+  assert.equal(drawerEl.hidden, false);
+
+  // 4) Clicking outside drawer -> minimizes immediately
+  dispatchDoc('mousedown', outsideNode);
+  dispatchDoc('click', outsideNode);
+  assert.equal(drawerEl.hidden, true);
+  assert.equal(triggerBtn.getAttribute('aria-expanded'), 'false');
+});
+
+test('Phone Desk Call Scripts include Skip a Payment and Credit Freeze Denial and pair with EPIC Notes', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /data-script-row="skip-payment"/);
+  assert.match(html, /data-script-row="credit-freeze-denial"/);
+  assert.match(html, /data-script-card="skip-payment"/);
+  assert.match(html, /data-script-card="credit-freeze-denial"/);
+  assert.match(html, /As a one-time customer courtesy, I can offer to Skip this payment for you\./);
+  assert.match(html, /\(Insert Skipped Payment Date MM\/DD\/YY\)/);
+  assert.match(html, /\(Insert Maturity Date MM\/DD\/YY\)/);
+  assert.match(html, /\(Insert Final Payment Amount \$XXX\.XX\)/);
+  assert.match(html, /Clarity Services, Inc\./);
+  assert.match(html, /\(866\) 390-3118/);
+  assert.match(html, /Consumers@clarityservices\.com/);
+  assert.doesNotMatch(html, /\)Credit Freeze Denial/);
+
+  const { api } = loadApp({});
+  assert.equal(api.getPairedScriptForNote('note-skip-payment')?.scriptKey, 'skip-payment');
+  assert.equal(api.getPairedScriptForNote('note-credit-freeze-denial')?.scriptKey, 'credit-freeze-denial');
 });
