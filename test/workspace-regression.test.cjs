@@ -6372,7 +6372,8 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.match(html, /id="custom-folder-context-menu"/);
   assert.match(html, /id="custom-note-context-menu"/);
   assert.doesNotMatch(html, /data-folder-select="unfiled"/);
-  assert.match(html, /JP Desk v2\.5/);
+  assert.match(html, /JP Worksheet 2\.6/);
+  assert.doesNotMatch(html, /JP Desk v2\.5/);
   assert.equal(customApi.isTourDismissed(), false);
 
   const rootFolder = customApi.createFolder('Escalations', null);
@@ -8755,15 +8756,21 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
     return { context: h.context, api: h.api, els: e };
   })();
 
-  // ACH REVOKE ALL PAYMENTS has 4 independent (Y/N) toggles
+  // ACH REVOKE ALL PAYMENTS has 4 independent (Y/N) toggles + strict 3-option Payment Method dropdown
   const achNote = api.availableEpicNotes.find(n => n.id === 'note-ach-revoke-all-payments');
   const achPhs = api.parseTemplatePlaceholders(achNote.body);
   const achYnPhs = achPhs.filter(p => p.raw === '(Y/N)');
   assert.equal(achYnPhs.length, 4, 'ACH REVOKE must produce 4 independent (Y/N) controls');
   assert.equal(new Set(achYnPhs.map(p => p.key)).size, 4);
+  context.renderDynamicForm(achNote);
+  const achMethodSelect = els['dyn-field-3'];
+  assert.ok(achMethodSelect, 'ACH REVOKE Payment Method control must render at index 3');
+  assert.equal(achMethodSelect.tagName, 'SELECT', 'ACH REVOKE Payment Method must render as a dropdown');
+  const achMethodOptions = (achMethodSelect.children || []).map(o => o.value).filter(Boolean);
+  assert.deepEqual(achMethodOptions, ['Debit Card', 'Cashier Check', 'Money Order']);
   for (const p of achPhs) {
     if (p.raw !== '(Y/N)') {
-      api.setTemplateValue(achNote.id, p.key, p.type === 'date' ? '11/30/26' : 'Debit Card');
+      api.setTemplateValue(achNote.id, p.key, p.type === 'date' ? '11/30/26' : 'Cashier Check');
     }
   }
   api.setTemplateValue(achNote.id, achYnPhs[0].key, 'Y');
@@ -8773,6 +8780,7 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
   context.updateDynamicNote(achNote);
   assert.match(els['note-output'].value, /ACH Authorization has been Revoked: Y/);
   assert.match(els['note-output'].value, /Account Flagged as ACH Revocation: N/);
+  assert.match(els['note-output'].value, /New Payment Method: Cashier Check/);
   assert.match(els['note-output'].value, /ACH REVOKE EMAIL SENT: Y/);
   assert.match(els['note-output'].value, /SUPERVISOR EMAILED: N/);
 

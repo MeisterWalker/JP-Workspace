@@ -2099,7 +2099,7 @@
                 </label>
                 <label class="updates-inline-field">
                   <span>Version Tag</span>
-                  <input type="text" name="versionTag" maxlength="24" value="${escapeHtml(u.versionTag || '')}" placeholder="e.g. v2.5">
+                  <input type="text" name="versionTag" maxlength="24" value="${escapeHtml(u.versionTag || '')}" placeholder="e.g. v2.6">
                 </label>
                 <label class="updates-inline-field">
                   <span>Category</span>

@@ -9832,6 +9832,13 @@ const NOTE_CUSTOM_DROPDOWNS = {
       options: ['Yes', 'No'],
     },
   },
+  'note-ach-revoke-all-payments': {
+    '(Insert New Payment Method Debit, CC, or Money Order)': {
+      placeholder: 'Select payment method',
+      label: 'Payment Method',
+      options: ['Debit Card', 'Cashier Check', 'Money Order'],
+    },
+  },
   'note-take-a-payment': {
     '(Insert Payment Method ACH/Debit)': {
       placeholder: 'Select payment method',
