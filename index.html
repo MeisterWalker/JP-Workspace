@@ -279,9 +279,10 @@
 
     <!-- Topbar Right Controls -->
     <div class="topbar-right">
-      <button id="topbar-scratchpad-btn" class="customize-toggle-btn scratchpad-topbar-btn" type="button" aria-expanded="false" aria-controls="shift-scratchpad-drawer" title="Open Session-Only Shift Scratchpad &amp; Personal Tally (Alt+S)">
+      <button id="topbar-scratchpad-btn" class="customize-toggle-btn scratchpad-topbar-btn" type="button" aria-expanded="false" aria-controls="shift-scratchpad-drawer" title="Open Call Companion: Pad, Call Scripts &amp; Custom Scripts (Alt+S)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        <span class="customize-toggle-label">Shift Pad</span>
+        <span class="customize-toggle-label">Companion</span>
+        <span id="companion-script-ready-dot" class="companion-script-ready-dot" hidden aria-hidden="true"></span>
         <span id="scratchpad-topbar-count" class="scratchpad-topbar-badge" hidden>0</span>
       </button>
 
@@ -1921,10 +1922,6 @@
                 <span id="note-active-title-label">Pay in Full Parameters</span>
               </div>
               <div class="note-pane-toolbar-right">
-                <button class="btn btn-sm btn-ghost note-open-script-btn" id="note-open-script-btn" type="button" hidden title="Open matching verbatim Phone Desk call script">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                  <span id="note-open-script-label">Read Script</span>
-                </button>
                 <span class="field-hint-text" id="note-active-cat-label">Auto-generates EpicLoan notation</span>
               </div>
             </div>
@@ -1935,14 +1932,25 @@
               <span id="note-instruction-text"></span>
             </div>
 
-            <!-- KB Reference Link Pill -->
-            <div class="note-kb-row" id="note-kb-row" hidden>
-              <span class="kb-label">KB Reference:</span>
-              <a href="https://operations.helpdocsonline.com/set-up-pay-in-full-process" target="_blank" rel="noopener noreferrer" class="kb-link-pill" id="note-kb-link">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                <span id="note-kb-text">View Procedure Guide</span>
-              </a>
-              <span class="kb-na-badge" id="note-kb-na" hidden>N/A</span>
+            <!-- Reference Strip: KB Guide & Optional Side-by-Side Call Script -->
+            <div class="note-ref-strip" id="note-ref-strip" hidden>
+              <div class="note-kb-row" id="note-kb-row" hidden>
+                <span class="kb-label">KB Reference:</span>
+                <a href="https://operations.helpdocsonline.com/set-up-pay-in-full-process" target="_blank" rel="noopener noreferrer" class="kb-link-pill" id="note-kb-link">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  <span id="note-kb-text">View Procedure Guide</span>
+                </a>
+                <span class="kb-na-badge" id="note-kb-na" hidden>N/A</span>
+              </div>
+              <span class="note-ref-divider" id="note-ref-divider" hidden aria-hidden="true"></span>
+              <div class="note-ref-group" id="note-script-ref-group" hidden>
+                <span class="kb-label">Call Script:</span>
+                <button class="kb-link-pill note-open-script-btn" id="note-open-script-btn" type="button" hidden title="Open matching verbatim script side-by-side in Call Companion">
+                  <span class="note-script-live-dot" aria-hidden="true"></span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span id="note-open-script-label">Open Script</span>
+                </button>
+              </div>
             </div>
 
             <div class="notes-form-body" id="notes-pif-form">
@@ -2398,7 +2406,7 @@
             <div class="phone-scripts-head-copy">
               <div class="phone-scripts-title-row">
                 <h2 class="phone-scripts-title">Call Scripts</h2>
-                <span id="phone-scripts-count-badge" class="phone-scripts-count-pill">13 scripts</span>
+                <span id="phone-scripts-count-badge" class="phone-scripts-count-pill">15 scripts</span>
               </div>
               <p class="phone-scripts-sub">Find any verbatim script fast. Press <kbd>/</kbd> to search, pin frequent scripts, or click a line while reading.</p>
             </div>
@@ -2416,14 +2424,14 @@
                 <button class="phone-scripts-size-btn active" type="button" data-script-size="standard" aria-pressed="true" title="Standard text size">A</button>
                 <button class="phone-scripts-size-btn" type="button" data-script-size="large" aria-pressed="false" title="Large accessible text size">A+</button>
               </div>
-              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all visible scripts stacked together">Show All (13)</button>
+              <button class="btn btn-sm btn-ghost phone-scripts-all-btn" id="phone-scripts-view-all-btn" data-script-filter="all" type="button" aria-pressed="false" title="Show all visible scripts stacked together">Show All (15)</button>
             </div>
           </div>
 
           <div class="phone-scripts-cat-bar" id="phone-scripts-cat-bar" role="group" aria-label="Filter scripts by call category">
             <button class="phone-scripts-cat-chip active" type="button" data-script-cat-filter="all" aria-pressed="true">
               <span>All</span>
-              <span class="phone-scripts-chip-count" data-cat-count="all">13</span>
+              <span class="phone-scripts-chip-count" data-cat-count="all">15</span>
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="pinned" aria-pressed="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -2436,7 +2444,7 @@
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="payments" aria-pressed="false">
               <span>Payments &amp; Account</span>
-              <span class="phone-scripts-chip-count" data-cat-count="payments">3</span>
+              <span class="phone-scripts-chip-count" data-cat-count="payments">5</span>
             </button>
             <button class="phone-scripts-cat-chip" type="button" data-script-cat-filter="denials" aria-pressed="false">
               <span>Denials &amp; Eligibility</span>
@@ -2521,10 +2529,32 @@
               <div class="phone-scripts-group" data-script-group="payments">
                 <div class="phone-scripts-group-head">
                   <span class="phone-scripts-group-label">Payments &amp; Account</span>
-                  <span class="phone-scripts-group-count">3</span>
+                  <span class="phone-scripts-group-count">5</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="payments">
-                  <div class="phone-script-nav-row" data-script-row="rescind-loan" data-script-cat="payments" data-script-order="4">
+                  <div class="phone-script-nav-row" data-script-row="pay-in-full-disclosure" data-script-cat="payments" data-script-order="4">
+                    <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="pay-in-full-disclosure" data-script-cat="payments" type="button">
+                      <span class="phone-script-nav-copy">
+                        <strong class="phone-script-nav-title">ACH/Debit Pay in Full</strong>
+                        <span class="phone-script-nav-cat">Payment Disclosure</span>
+                      </span>
+                    </button>
+                    <button class="phone-script-pin-btn" type="button" data-pin-script="pay-in-full-disclosure" aria-pressed="false" aria-label="Pin ACH/Debit Pay in Full Payment Disclosure" title="Pin script to top">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    </button>
+                  </div>
+                  <div class="phone-script-nav-row" data-script-row="pay-in-full-pending-disclosure" data-script-cat="payments" data-script-order="5">
+                    <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="pay-in-full-pending-disclosure" data-script-cat="payments" type="button">
+                      <span class="phone-script-nav-copy">
+                        <strong class="phone-script-nav-title">ACH/Debit PIF + Pending</strong>
+                        <span class="phone-script-nav-cat">Pending PIF Disclosure</span>
+                      </span>
+                    </button>
+                    <button class="phone-script-pin-btn" type="button" data-pin-script="pay-in-full-pending-disclosure" aria-pressed="false" aria-label="Pin ACH/Debit Pay in Full + Pending Payment Disclosure" title="Pin script to top">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    </button>
+                  </div>
+                  <div class="phone-script-nav-row" data-script-row="rescind-loan" data-script-cat="payments" data-script-order="6">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="rescind-loan" data-script-cat="payments" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Rescind a Loan</strong>
@@ -2535,7 +2565,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="reschedule-payment" data-script-cat="payments" data-script-order="5">
+                  <div class="phone-script-nav-row" data-script-row="reschedule-payment" data-script-cat="payments" data-script-order="7">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="reschedule-payment" data-script-cat="payments" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Reschedule Payment</strong>
@@ -2546,7 +2576,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="ach-revoke" data-script-cat="payments" data-script-order="6">
+                  <div class="phone-script-nav-row" data-script-row="ach-revoke" data-script-cat="payments" data-script-order="8">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ach-revoke" data-script-cat="payments" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">ACH Revoke</strong>
@@ -2567,7 +2597,7 @@
                   <span class="phone-scripts-group-count">3</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="denials">
-                  <div class="phone-script-nav-row" data-script-row="denial" data-script-cat="denials" data-script-order="7">
+                  <div class="phone-script-nav-row" data-script-row="denial" data-script-cat="denials" data-script-order="9">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="denial" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Denial Script</strong>
@@ -2578,7 +2608,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="top-up-denial" data-script-cat="denials" data-script-order="8">
+                  <div class="phone-script-nav-row" data-script-row="top-up-denial" data-script-cat="denials" data-script-order="10">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="top-up-denial" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Top Up Denial Script</strong>
@@ -2589,7 +2619,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="states" data-script-cat="denials" data-script-order="9">
+                  <div class="phone-script-nav-row" data-script-row="states" data-script-cat="denials" data-script-order="11">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="states" data-script-cat="denials" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">States We Do Not Lend</strong>
@@ -2610,7 +2640,7 @@
                   <span class="phone-scripts-group-count">3</span>
                 </div>
                 <div class="phone-scripts-group-list" data-script-group-list="handling">
-                  <div class="phone-script-nav-row" data-script-row="latency" data-script-cat="handling" data-script-order="10">
+                  <div class="phone-script-nav-row" data-script-row="latency" data-script-cat="handling" data-script-order="12">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="latency" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Latency Script</strong>
@@ -2621,7 +2651,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="ghost" data-script-cat="handling" data-script-order="11">
+                  <div class="phone-script-nav-row" data-script-row="ghost" data-script-cat="handling" data-script-order="13">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="ghost" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Ghost Script</strong>
@@ -2632,7 +2662,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
                   </div>
-                  <div class="phone-script-nav-row" data-script-row="complaint" data-script-cat="handling" data-script-order="12">
+                  <div class="phone-script-nav-row" data-script-row="complaint" data-script-cat="handling" data-script-order="14">
                     <button class="phone-script-nav-item" role="tab" aria-selected="false" tabindex="-1" data-script-filter="complaint" data-script-cat="handling" type="button">
                       <span class="phone-script-nav-copy">
                         <strong class="phone-script-nav-title">Customer Complaint</strong>
@@ -2785,6 +2815,57 @@
                     <li>Verify if there are any ACH credits from any other loan companies.</li>
                     <li>Verify if there are any NSF Fees from a competitor loan.</li>
                   </ol>
+                </div>
+              </article>
+
+              <!-- Card: ACH/Debit Pay in Full Payment Disclosure -->
+              <article class="card phone-script-card" data-script-card="pay-in-full-disclosure" data-script-cat="payments" role="tabpanel" aria-label="ACH/Debit Pay in Full Payment Disclosure" hidden>
+                <div class="phone-script-card-head">
+                  <div class="phone-script-title-wrap">
+                    <span class="phone-script-badge">Pay in Full</span>
+                    <h3 class="phone-script-heading">ACH/Debit Pay in Full Payment Disclosure</h3>
+                  </div>
+                  <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-pay-in-full" title="Open PAY IN FULL EPIC Note">Open Note</button>
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-jump-script="pay-in-full-pending-disclosure" title="Switch to Pay in Full + Pending Payment Disclosure">+ Pending Payment</button>
+                    <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="pay-in-full-disclosure" aria-pressed="false" title="Pin script to top">Pin</button>
+                    <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="pay-in-full-disclosure">Copy Script</button>
+                  </div>
+                </div>
+                <div class="phone-script-body" id="phone-script-text-pay-in-full-disclosure">
+                  <p>Today I am scheduling your request to pay this loan in full. You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
+                  <div class="phone-script-step">
+                    <span class="phone-script-step-label">If Cashier&rsquo;s Check or Money Order:</span>
+                    <p><strong>Offer ACH Payment Method:</strong> For your convenience, we can set up payments to be drafted out of your checking account on your pay dates. Electronic payment is the fastest and easiest method to make payments and avoid late fees and penalties. Would you like us to ACH the payments out of the checking account that we have on file?</p>
+                    <p><span class="phone-script-cue">If Customer Does not Elect to ACH: Provide DBA specific mailing address.</span></p>
+                    <p><strong>Advise Customer:</strong> Please be advised that your payment must be received on or before your scheduled payment date and it may take 7-10 business days for your payment to reach the payment mailbox.</p>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Card: ACH/Debit Pay in Full + Pending Payment Disclosure -->
+              <article class="card phone-script-card" data-script-card="pay-in-full-pending-disclosure" data-script-cat="payments" role="tabpanel" aria-label="ACH/Debit Pay in Full + Pending Payment Disclosure" hidden>
+                <div class="phone-script-card-head">
+                  <div class="phone-script-title-wrap">
+                    <span class="phone-script-badge">Pay in Full + Pending</span>
+                    <h3 class="phone-script-heading">ACH/Debit Pay in Full + Pending Payment Disclosure</h3>
+                  </div>
+                  <div class="phone-script-head-actions">
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-open-epic-note="note-pay-in-full" title="Open PAY IN FULL EPIC Note">Open Note</button>
+                    <button class="btn btn-sm btn-ghost phone-script-note-link" type="button" data-jump-script="pay-in-full-disclosure" title="Switch to standard Pay in Full Payment Disclosure">Standard PIF</button>
+                    <button class="btn btn-sm btn-ghost phone-script-card-pin-btn" type="button" data-pin-script="pay-in-full-pending-disclosure" aria-pressed="false" title="Pin script to top">Pin</button>
+                    <button class="btn btn-sm btn-primary phone-script-copy-btn" type="button" data-copy-script="pay-in-full-pending-disclosure">Copy Script</button>
+                  </div>
+                </div>
+                <div class="phone-script-body" id="phone-script-text-pay-in-full-pending-disclosure">
+                  <p>Today I am scheduling your request to pay this loan in full. Please be advised there is currently a pending payment in the amount of <strong class="phone-script-var">(Insert Pending Payment Amount $XXX.XX)</strong>.</p>
+                  <p>You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
+                  <div class="phone-script-step">
+                    <span class="phone-script-step-label">If Cashier&rsquo;s Check or Money Order:</span>
+                    <p><strong>Offer ACH Payment Method:</strong> For your convenience, we can set up payments to be drafted out of your checking account on your pay dates. Electronic payment is the fastest and easiest method to make payments and avoid late fees and penalties. Would you like us to ACH the payments out of the checking account that we have on file?</p>
+                    <p><span class="phone-script-cue">If Customer Does not Elect to ACH: Provide DBA specific mailing address.</span></p>
+                    <p><strong>Advise Customer:</strong> Please be advised that your payment must be received on or before your scheduled payment date and it may take 7-10 business days for your payment to reach the payment mailbox.</p>
+                  </div>
                 </div>
               </article>
 
@@ -8696,23 +8777,27 @@
     </div>
   </div>
 
-  <!-- Session-Only Shift Scratchpad & Personal Tally Drawer (Chat Desk + Phone Desk) -->
-  <aside id="shift-scratchpad-drawer" class="shift-scratchpad-drawer" role="complementary" aria-label="Session-only shift scratchpad and tally" hidden>
+  <!-- Call Companion Drawer: Pad, Verbatim Call Scripts & Custom Scripts -->
+  <aside id="shift-scratchpad-drawer" class="shift-scratchpad-drawer" role="complementary" aria-label="Call Companion: scratchpad, call scripts, and custom scripts" hidden>
     <div class="shift-pad-head">
       <div class="shift-pad-title-wrap">
         <div class="shift-pad-title-row">
-          <h2>Shift Scratchpad</h2>
-          <span class="shift-pad-privacy-pill" title="Kept strictly in browser memory. Never saved to disk or cloud; cleared automatically on logout or tab close.">Session-Only</span>
+          <h2>Call Companion</h2>
+          <span class="shift-pad-privacy-pill" title="Pad notes are kept strictly in browser memory and cleared automatically on logout or tab close.">Session-Only Pad</span>
         </div>
         <p class="shift-pad-sub">Chat Desk &amp; Phone Desk &middot; Press <kbd class="kbd">Alt+S</kbd> anytime</p>
       </div>
-      <button id="shift-scratchpad-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close Shift Scratchpad">&times;</button>
+      <button id="shift-scratchpad-close-btn" class="btn btn-sm btn-ghost shift-pad-close" type="button" aria-label="Close Call Companion">&times;</button>
     </div>
 
-    <div class="shift-pad-tabs" role="tablist" aria-label="Shift Scratchpad modes">
-      <button id="shift-pad-tab-pad" class="shift-pad-tab active" type="button" role="tab" aria-selected="true" aria-controls="shift-pad-panel-pad" data-pad-tab="pad">Scratchpad</button>
+    <div class="shift-pad-tabs" role="tablist" aria-label="Call Companion tabs">
+      <button id="shift-pad-tab-pad" class="shift-pad-tab active" type="button" role="tab" aria-selected="true" aria-controls="shift-pad-panel-pad" data-pad-tab="pad">Pad</button>
+      <button id="shift-pad-tab-scripts" class="shift-pad-tab" type="button" role="tab" aria-selected="false" aria-controls="shift-pad-panel-scripts" data-pad-tab="scripts">
+        <span>Scripts</span>
+        <span id="shift-scripts-matched-dot" class="shift-tab-match-dot" hidden aria-hidden="true"></span>
+      </button>
       <button id="shift-pad-tab-custom" class="shift-pad-tab" type="button" role="tab" aria-selected="false" aria-controls="shift-pad-panel-custom" data-pad-tab="custom">
-        <span>Custom Scripts</span>
+        <span>Custom</span>
         <span id="shift-custom-count-pill" class="shift-custom-count-pill">0</span>
       </button>
     </div>
@@ -8783,6 +8868,47 @@
           </div>
         </div>
       </section>
+      </div>
+
+      <div id="shift-pad-panel-scripts" class="shift-pad-panel shift-scripts-panel" role="tabpanel" aria-labelledby="shift-pad-tab-scripts" hidden>
+        <div id="companion-script-context" class="companion-script-context" hidden>
+          <span class="companion-script-context-dot" aria-hidden="true"></span>
+          <span id="companion-script-context-text" class="companion-script-context-text">Paired with active EPIC note</span>
+          <button id="companion-script-return-paired-btn" class="btn btn-sm btn-ghost" type="button" hidden>Matched Script</button>
+        </div>
+
+        <div id="companion-script-brand-bar" class="companion-script-brand-bar" aria-label="Active brand DBA and customer care phone">
+          <div class="companion-script-brand-row">
+            <span id="companion-script-brand-dot" class="phone-scripts-brand-dot" aria-hidden="true"></span>
+            <select id="companion-script-brand-select" class="config-select companion-script-brand-select" aria-label="Active brand for call script"></select>
+            <span id="companion-script-brand-phone" class="companion-script-brand-phone"></span>
+            <button id="companion-script-brand-copy" class="btn btn-sm btn-ghost" type="button">Copy #</button>
+          </div>
+          <div class="companion-script-autofill-row">
+            <label class="companion-autofill-toggle" for="companion-script-autofill-toggle">
+              <input id="companion-script-autofill-toggle" type="checkbox" checked>
+              <span class="companion-autofill-track" aria-hidden="true"></span>
+              <span class="companion-autofill-label">Auto-fill DBA &amp; CS # in script</span>
+            </label>
+            <span id="companion-script-autofill-status" class="companion-autofill-status">Auto-filled</span>
+          </div>
+        </div>
+
+        <div class="companion-script-picker-row">
+          <select id="companion-script-select" class="config-select companion-script-select" aria-label="Select Phone Desk verbatim call script"></select>
+          <button id="companion-script-open-full-btn" class="btn btn-sm btn-ghost" type="button" title="Open the full Call Scripts page">Full Page</button>
+        </div>
+
+        <article id="companion-script-reader" class="companion-script-reader" aria-label="Selected verbatim call script">
+          <div class="companion-script-reader-head">
+            <div class="companion-script-reader-title">
+              <span id="companion-script-badge" class="phone-script-badge">Script</span>
+              <strong id="companion-script-title" class="companion-script-title">Call Script</strong>
+            </div>
+            <button id="companion-script-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Script</button>
+          </div>
+          <div id="companion-script-body" class="companion-script-body phone-script-body"></div>
+        </article>
       </div>
 
       <div id="shift-pad-panel-custom" class="shift-pad-panel shift-custom-panel" role="tabpanel" aria-labelledby="shift-pad-tab-custom" hidden>

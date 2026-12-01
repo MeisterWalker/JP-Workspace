@@ -6492,6 +6492,7 @@ mark.search-highlight {
 }
 
 .note-instruction-card[hidden],
+.note-ref-strip[hidden],
 .note-kb-row[hidden] {
   display: none !important;
 }
@@ -6505,13 +6506,42 @@ mark.search-highlight {
   opacity: 0.9;
 }
 
-/* KB Reference Row */
-.note-kb-row {
+/* Reference Strip: KB Guide & Optional Side-by-Side Call Script */
+.note-ref-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin: 4px 16px 8px 16px;
   font-size: 11px;
+}
+
+.note-kb-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+}
+
+.note-ref-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.note-ref-group[hidden],
+.note-ref-divider[hidden] {
+  display: none !important;
+}
+
+.note-ref-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-line);
+  flex-shrink: 0;
 }
 
 .kb-label {
@@ -17756,21 +17786,32 @@ html[data-theme="light"] .phone-script-cue {
 
 .note-open-script-btn,
 .phone-script-note-link {
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border-line));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border-line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
   color: var(--accent);
   font-weight: 650;
+  cursor: pointer;
 }
 
 .note-open-script-btn:hover,
 .phone-script-note-link:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-line));
-  background: color-mix(in srgb, var(--accent) 15%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border-line));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface));
   color: var(--accent);
+  text-decoration: none;
 }
 
 .note-open-script-btn[hidden] {
   display: none;
+}
+
+.note-script-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  flex-shrink: 0;
 }
 
 /* Optional Non-Blocking QA Micro-Checklist */

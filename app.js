@@ -10312,6 +10312,9 @@ const EPIC_NOTE_TO_SCRIPT_MAP = {
   'note-loan-origination': { scriptKey: 'terms-conditions', label: 'Terms & Conditions' },
   'note-top-up-agent-portal': { scriptKey: 'top-up', label: 'Top Up Script' },
   'note-top-up-manual': { scriptKey: 'top-up', label: 'Top Up Script' },
+  'note-banking-verification-manual-3way': { scriptKey: 'three-way-bank-call', label: '3 Way Bank Call' },
+  'note-banking-verification-payment-3way': { scriptKey: 'three-way-bank-call', label: '3 Way Bank Call' },
+  'note-pay-in-full': { scriptKey: 'pay-in-full-disclosure', label: 'Pay in Full Disclosure' },
   'note-rescind-pending': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-rescind-processed': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-reschedule-payment': { scriptKey: 'reschedule-payment', label: 'Reschedule Payment' },
@@ -10351,20 +10354,63 @@ function getQaChecklistForNote(noteId) {
   return NOTE_QA_CHECKLISTS[noteId] ? [...NOTE_QA_CHECKLISTS[noteId]] : [];
 }
 
+let currentNoteKbHref = '';
+
+function syncNoteReferenceStrip(kbHref, pair) {
+  const refStrip = $('note-ref-strip');
+  const kbRow = $('note-kb-row');
+  const kbLink = $('note-kb-link');
+  const kbNa = $('note-kb-na');
+  const divider = $('note-ref-divider');
+  const scriptGroup = $('note-script-ref-group');
+  const hasKb = Boolean(kbHref);
+  const hasScript = Boolean(pair);
+
+  if (kbLink && kbNa) {
+    if (hasKb) {
+      kbLink.href = kbHref;
+      kbLink.hidden = false;
+      kbNa.hidden = true;
+    } else {
+      kbLink.hidden = true;
+      kbNa.hidden = true;
+    }
+  }
+  if (kbRow) kbRow.hidden = !hasKb;
+  if (scriptGroup) scriptGroup.hidden = !hasScript;
+  if (divider) divider.hidden = !(hasKb && hasScript);
+  if (refStrip) refStrip.hidden = !(hasKb || hasScript);
+}
+
 function syncNoteScriptPairing(noteId) {
   const btn = $('note-open-script-btn');
   const labelEl = $('note-open-script-label');
-  if (!btn) return;
   const pair = getPairedScriptForNote(noteId);
-  if (!pair) {
-    btn.hidden = true;
-    delete btn.dataset.targetScript;
-    return;
+  const activeNote = noteId ? availableEpicNotes.find(n => n.id === noteId) : null;
+  if (noteId === null || noteId === undefined || noteId === '') {
+    currentNoteKbHref = '';
+  } else if (activeNote) {
+    currentNoteKbHref = (activeNote.kbUrl || activeNote.kbLink || '').trim();
   }
-  btn.hidden = false;
-  btn.dataset.targetScript = pair.scriptKey;
-  btn.title = `Read ${pair.label} verbatim script`;
-  if (labelEl) labelEl.textContent = `Read ${pair.label}`;
+
+  if (btn) {
+    if (!pair) {
+      btn.hidden = true;
+      delete btn.dataset.targetScript;
+    } else {
+      btn.hidden = false;
+      btn.dataset.targetScript = pair.scriptKey;
+      btn.title = `Open ${pair.label} verbatim script side-by-side in Call Companion`;
+      if (labelEl) labelEl.textContent = `Open ${pair.label}`;
+    }
+  }
+
+  syncNoteReferenceStrip(currentNoteKbHref, pair);
+  const activeNoteTitle = activeNote?.title || (noteId ? ($('note-active-title-label')?.textContent || '') : '');
+  globalThis.JPShiftScratchpad?.setPairedNoteScript?.(pair, {
+    noteId: noteId || '',
+    noteTitle: activeNoteTitle,
+  });
 }
 
 function renderNoteQaStrip(noteId, resetChecked = false) {
@@ -10420,6 +10466,13 @@ if ($('note-open-script-btn')) {
   $('note-open-script-btn').addEventListener('click', () => {
     const scriptKey = $('note-open-script-btn')?.dataset?.targetScript;
     if (!scriptKey) return;
+    if (typeof globalThis.JPShiftScratchpad?.openScript === 'function') {
+      globalThis.JPShiftScratchpad.openScript(scriptKey, {
+        noteId: currentEpicNoteId || '',
+        noteTitle: $('note-active-title-label')?.textContent || '',
+      });
+      return;
+    }
     routeTo('phone', 'scripts');
     if (globalThis.JPPhoneScripts) {
       globalThis.JPPhoneScripts.setCategory?.('all');
@@ -10476,6 +10529,7 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('note-active-title-label')) $('note-active-title-label').textContent = note.title;
   if ($('note-active-cat-label')) $('note-active-cat-label').textContent = note.category;
   if ($('note-output-subject')) $('note-output-subject').textContent = note.title;
+  currentNoteKbHref = (note.kbUrl || note.kbLink || '').trim();
   syncNoteScriptPairing(note.id);
   renderNoteQaStrip(note.id, true);
 
@@ -10488,24 +10542,6 @@ function selectEpicNote(noteId, preserveSearch = false) {
       instrCard.hidden = false;
     } else {
       instrCard.hidden = true;
-    }
-  }
-
-  // KB link pill (hide row completely when template has no KB link)
-  const kbRow = $('note-kb-row');
-  const kbLink = $('note-kb-link');
-  const kbNa = $('note-kb-na');
-  const kbHref = (note.kbUrl || note.kbLink || '').trim();
-  if (kbRow && kbLink && kbNa) {
-    if (kbHref) {
-      kbLink.href = kbHref;
-      kbLink.hidden = false;
-      kbNa.hidden = true;
-      kbRow.hidden = false;
-    } else {
-      kbLink.hidden = true;
-      kbNa.hidden = true;
-      kbRow.hidden = true;
     }
   }
 
@@ -11646,6 +11682,8 @@ function showNotesBrowseView(notes) {
 
 function returnToNotesBrowse() {
   currentEpicNoteId = null;
+  currentNoteKbHref = '';
+  syncNoteScriptPairing(null);
   activeEpicPinNoteId = '';
   syncActiveNotePinButtons();
   notesSearchTerm = '';
@@ -16349,6 +16387,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         brandChipsWrap.appendChild(chip);
       });
     }
+    globalThis.JPShiftScratchpad?.syncBrand?.(chosen);
   }
 
   brandCopyBtn?.addEventListener('click', async () => {
@@ -21702,6 +21741,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let drawerOpen = false;
 
   const triggerBtn = $('topbar-scratchpad-btn');
+  const topbarScriptDot = $('companion-script-ready-dot');
   const topbarBadge = $('scratchpad-topbar-count');
   const drawerEl = $('shift-scratchpad-drawer');
   const closeBtn = $('shift-scratchpad-close-btn');
@@ -21719,10 +21759,28 @@ if (typeof module !== 'undefined' && module.exports) {
   const polishedCopyBtn = $('shift-polished-copy-btn');
   const polishedCloseBtn = $('shift-polished-close-btn');
   const tabPadBtn = $('shift-pad-tab-pad');
+  const tabScriptsBtn = $('shift-pad-tab-scripts');
+  const scriptsMatchDot = $('shift-scripts-matched-dot');
   const tabCustomBtn = $('shift-pad-tab-custom');
   const customCountPill = $('shift-custom-count-pill');
   const panelPad = $('shift-pad-panel-pad');
+  const panelScripts = $('shift-pad-panel-scripts');
   const panelCustom = $('shift-pad-panel-custom');
+  const scriptContextBox = $('companion-script-context');
+  const scriptContextText = $('companion-script-context-text');
+  const scriptReturnPairedBtn = $('companion-script-return-paired-btn');
+  const scriptBrandDot = $('companion-script-brand-dot');
+  const scriptBrandSelect = $('companion-script-brand-select');
+  const scriptBrandPhone = $('companion-script-brand-phone');
+  const scriptBrandCopyBtn = $('companion-script-brand-copy');
+  const scriptSelect = $('companion-script-select');
+  const scriptOpenFullBtn = $('companion-script-open-full-btn');
+  const scriptBadgeEl = $('companion-script-badge');
+  const scriptTitleEl = $('companion-script-title');
+  const scriptCopyBtn = $('companion-script-copy-btn');
+  const scriptBodyEl = $('companion-script-body');
+  const scriptAutofillToggle = $('companion-script-autofill-toggle');
+  const scriptAutofillStatus = $('companion-script-autofill-status');
   const customSearchInput = $('shift-custom-search');
   const customOpenFullBtn = $('shift-custom-open-full-btn');
   const customCatChips = $('shift-custom-cat-chips');
@@ -21736,9 +21794,36 @@ if (typeof module !== 'undefined' && module.exports) {
   const polishedSaveCancelBtn = $('shift-polished-save-cancel-btn');
   const polishedSaveConfirmBtn = $('shift-polished-save-confirm-btn');
 
+  const COMPANION_AUTOFILL_KEY = 'jp-workspace.companion-autofill-brand.v1';
   let activeTab = 'pad';
+  let activeCompanionScriptKey = 'reschedule-payment';
+  let activeCompanionBrand = (typeof payoffBrands !== 'undefined' && payoffBrands[0]) || 'Minto Money';
+  let autoFillBrandInScript = true;
+  try {
+    const savedAutofill = globalThis.localStorage?.getItem?.(COMPANION_AUTOFILL_KEY);
+    if (savedAutofill === 'false' || savedAutofill === '0') autoFillBrandInScript = false;
+  } catch { }
+  let pairedNoteScript = null;
   let customQuery = '';
   let customCatFilter = 'all';
+
+  const FALLBACK_COMPANION_SCRIPTS = [
+    { key: 'terms-conditions', title: 'Terms & Conditions', badge: 'Loan Terms' },
+    { key: 'top-up', title: 'Top Up Script', badge: 'Terms & Conditions' },
+    { key: 'decision-logic', title: 'Decision Logic', badge: 'Bank Verification' },
+    { key: 'three-way-bank-call', title: '3 Way Bank Call', badge: 'Bank Verification' },
+    { key: 'pay-in-full-disclosure', title: 'ACH/Debit Pay in Full Payment Disclosure', badge: 'Pay in Full' },
+    { key: 'pay-in-full-pending-disclosure', title: 'ACH/Debit Pay in Full + Pending Payment Disclosure', badge: 'Pay in Full + Pending' },
+    { key: 'rescind-loan', title: 'Rescind a Loan', badge: 'Cancellation & ACH' },
+    { key: 'reschedule-payment', title: 'Reschedule Payment', badge: 'Due Date Change' },
+    { key: 'ach-revoke', title: 'ACH Revoke', badge: 'Payments & Banking' },
+    { key: 'denial', title: 'Denial Script', badge: 'Loan Denial' },
+    { key: 'top-up-denial', title: 'Top Up Denial Script', badge: 'Top Up Denial' },
+    { key: 'states', title: 'States We Do Not Lend', badge: 'Eligibility' },
+    { key: 'latency', title: 'Latency Script', badge: 'System Update' },
+    { key: 'ghost', title: 'Ghost Script', badge: 'Audio / Dead Air' },
+    { key: 'complaint', title: 'Customer Complaint Script', badge: 'Escalation' },
+  ];
 
   // Local-only Personal Shift & Break Reminders (stores ONLY break times, zero customer data)
   const REMINDER_STORAGE_KEY = 'jp_workspace_shift_reminders_v1';
@@ -22372,25 +22457,298 @@ if (typeof module !== 'undefined' && module.exports) {
     }).join('');
   }
 
-  function setDrawerTab(nextTab) {
-    activeTab = nextTab === 'custom' ? 'custom' : 'pad';
+  function getCompanionScriptCatalog() {
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      const cards = Array.from(document.querySelectorAll('#phone-scripts-grid [data-script-card]'));
+      if (cards.length) {
+        return cards
+          .map(card => {
+            const key = card.dataset?.scriptCard || card.getAttribute?.('data-script-card') || '';
+            if (!key) return null;
+            const title = (
+              card.querySelector?.('.phone-script-heading')?.textContent
+              || card.getAttribute?.('aria-label')
+              || key
+            ).trim();
+            const badge = (card.querySelector?.('.phone-script-badge')?.textContent || 'Script').trim();
+            return { key, title, badge, card };
+          })
+          .filter(Boolean);
+      }
+    }
+    return FALLBACK_COMPANION_SCRIPTS.map(s => ({ ...s, card: null }));
+  }
+
+  function getActiveCompanionBrandInfo() {
+    const brands = (typeof payoffBrands !== 'undefined' && Array.isArray(payoffBrands) && payoffBrands.length)
+      ? payoffBrands
+      : Object.keys(typeof defaultBrandPhones !== 'undefined' ? defaultBrandPhones : {});
+    const fromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
+    const candidate = activeCompanionBrand || fromMain || brands[0] || 'Minto Money';
+    const brand = brands.length ? (brands.includes(candidate) ? candidate : brands[0]) : candidate;
+    const phone = (typeof brandPhones !== 'undefined' && brandPhones[brand])
+      || (typeof defaultBrandPhones !== 'undefined' && defaultBrandPhones[brand])
+      || '';
+    return { brand, phone };
+  }
+
+  function applyCompanionBrandAutofill(html, { brand, phone, enabled } = {}) {
+    const raw = String(html || '');
+    if (!enabled || (!brand && !phone)) return { html: raw, replacedCount: 0 };
+    let replacedCount = 0;
+    const updatedHtml = raw.replace(
+      /<strong class="phone-script-var">([\s\S]*?)<\/strong>/gi,
+      (full, inner) => {
+        const cleaned = String(inner || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (cleaned === '(insert dba customer service phone number)' && phone) {
+          replacedCount += 1;
+          return `<strong class="phone-script-var is-brand-filled" data-autofilled="phone" title="Auto-filled from selected brand">${escapeHtml(phone)}</strong>`;
+        }
+        if ((cleaned === '(insert dba name)' || cleaned === '(company name)') && brand) {
+          replacedCount += 1;
+          return `<strong class="phone-script-var is-brand-filled" data-autofilled="brand" title="Auto-filled from selected brand">${escapeHtml(brand)}</strong>`;
+        }
+        return full;
+      }
+    );
+    return { html: updatedHtml, replacedCount };
+  }
+
+  function applyCompanionBrandAutofillText(text, { brand, phone, enabled } = {}) {
+    let out = String(text || '');
+    if (!enabled) return out;
+    if (phone) {
+      out = out.replace(/\(Insert DBA Customer Service Phone Number\)/gi, phone);
+    }
+    if (brand) {
+      out = out.replace(/\(Insert DBA Name\)/gi, brand);
+      out = out.replace(/\(Company Name\)/gi, brand);
+    }
+    return out;
+  }
+
+  function extractCompanionScriptPlainText(key) {
+    const bodyEl = $(`phone-script-text-${key}`);
+    const brandInfo = getActiveCompanionBrandInfo();
+    if (bodyEl && typeof bodyEl.querySelectorAll === 'function') {
+      const paragraphs = Array.from(bodyEl.querySelectorAll('p'))
+        .map(p => p.textContent.trim())
+        .filter(Boolean);
+      let text = paragraphs.join('\n\n');
+      if (key === 'states' && typeof document.querySelectorAll === 'function') {
+        const states = Array.from(document.querySelectorAll('#scriptsview .phone-script-states-grid li'))
+          .map(li => li.textContent.trim());
+        if (states.length) text += `\n\n${states.join('\n')}`;
+      }
+      const cardEl = bodyEl.closest?.('.phone-script-card');
+      const checklistItems = cardEl && typeof cardEl.querySelectorAll === 'function'
+        ? Array.from(cardEl.querySelectorAll('.phone-script-checklist li')).map((li, idx) => `${idx + 1}. ${li.textContent.trim()}`)
+        : [];
+      if (checklistItems.length) {
+        text += `\n\nInformation agent will need to verify with the teller:\n${checklistItems.join('\n')}`;
+      }
+      if (text) {
+        return applyCompanionBrandAutofillText(text, { ...brandInfo, enabled: autoFillBrandInScript });
+      }
+    }
+    const entry = getCompanionScriptCatalog().find(item => item.key === key);
+    return entry ? `${entry.title} script ready.` : '';
+  }
+
+  function renderCompanionBrandBar(brandName) {
+    const brands = (typeof payoffBrands !== 'undefined' && Array.isArray(payoffBrands) && payoffBrands.length)
+      ? payoffBrands
+      : Object.keys(typeof defaultBrandPhones !== 'undefined' ? defaultBrandPhones : {});
+    if (!brands.length) return;
+
+    const currentFromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
+    const requested = brandName || currentFromMain || activeCompanionBrand || scriptBrandSelect?.value || brands[0];
+    const chosen = brands.includes(requested) ? requested : brands[0];
+    activeCompanionBrand = chosen;
+    const phone = (typeof brandPhones !== 'undefined' && brandPhones[chosen])
+      || (typeof defaultBrandPhones !== 'undefined' && defaultBrandPhones[chosen])
+      || '';
+    const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
+
+    if (scriptBrandSelect) {
+      if (!scriptBrandSelect.options?.length && typeof scriptBrandSelect.innerHTML === 'string') {
+        scriptBrandSelect.innerHTML = brands
+          .map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`)
+          .join('');
+      }
+      scriptBrandSelect.value = chosen;
+    }
+    if (scriptBrandPhone) scriptBrandPhone.textContent = phone;
+    if (scriptBrandDot && scriptBrandDot.style) {
+      scriptBrandDot.style.background = info?.primaryColor || info?.color || 'var(--accent)';
+    }
+    if (scriptAutofillToggle) {
+      scriptAutofillToggle.checked = autoFillBrandInScript;
+    }
+    if (drawerOpen && activeTab === 'scripts') {
+      renderCompanionScript();
+    }
+  }
+
+  function renderCompanionScript(scriptKeyOverride) {
+    const catalog = getCompanionScriptCatalog();
+    if (!catalog.length) return;
+
+    const requested = scriptKeyOverride || activeCompanionScriptKey;
+    const entry = catalog.find(item => item.key === requested) || catalog[0];
+    activeCompanionScriptKey = entry.key;
+
+    if (scriptSelect) {
+      if (!scriptSelect.options?.length && typeof scriptSelect.innerHTML === 'string') {
+        scriptSelect.innerHTML = catalog
+          .map(item => `<option value="${escapeHtml(item.key)}">${escapeHtml(item.title)}</option>`)
+          .join('');
+      }
+      scriptSelect.value = entry.key;
+    }
+
+    if (scriptBadgeEl) scriptBadgeEl.textContent = entry.badge || 'Script';
+    if (scriptTitleEl) scriptTitleEl.textContent = entry.title || 'Call Script';
+
+    if (scriptContextBox) {
+      if (pairedNoteScript) {
+        scriptContextBox.hidden = false;
+        if (scriptContextText) {
+          scriptContextText.textContent = `Paired with ${pairedNoteScript.noteTitle || pairedNoteScript.label}`;
+        }
+        if (scriptReturnPairedBtn) {
+          const isViewingPaired = entry.key === pairedNoteScript.scriptKey;
+          scriptReturnPairedBtn.hidden = isViewingPaired;
+          if (!isViewingPaired) {
+            scriptReturnPairedBtn.textContent = `Back to ${pairedNoteScript.label}`;
+          }
+        }
+      } else {
+        scriptContextBox.hidden = true;
+      }
+    }
+
+    let filledCount = 0;
+    if (scriptBodyEl) {
+      const sourceBody = $(`phone-script-text-${entry.key}`);
+      if (sourceBody && typeof sourceBody.innerHTML === 'string') {
+        let html = sourceBody.innerHTML;
+        const cardEl = entry.card || sourceBody.closest?.('.phone-script-card');
+        if (cardEl && typeof cardEl.querySelector === 'function') {
+          const checklistWrap = cardEl.querySelector('.phone-script-checklist-wrap');
+          const statesWrap = cardEl.querySelector('.phone-script-states-wrap');
+          const jumpBtn = cardEl.querySelector('[data-jump-script]');
+          if (jumpBtn) {
+            const jumpKey = jumpBtn.getAttribute('data-jump-script') || '';
+            const jumpText = (jumpBtn.textContent || 'Related Script').trim();
+            html += `<div class="companion-script-jump-row"><button class="btn btn-sm btn-ghost" type="button" data-jump-script="${escapeHtml(jumpKey)}">Switch to ${escapeHtml(jumpText)}</button></div>`;
+          }
+          if (checklistWrap?.outerHTML) html += checklistWrap.outerHTML;
+          if (statesWrap?.outerHTML) html += statesWrap.outerHTML;
+        }
+        const filled = applyCompanionBrandAutofill(html, {
+          ...getActiveCompanionBrandInfo(),
+          enabled: autoFillBrandInScript,
+        });
+        filledCount = filled.replacedCount;
+        scriptBodyEl.innerHTML = filled.html;
+      } else {
+        scriptBodyEl.innerHTML = `<p>Verbatim <strong>${escapeHtml(entry.title)}</strong> reference loaded.</p>`;
+      }
+    }
+
+    if (scriptAutofillToggle) {
+      scriptAutofillToggle.checked = autoFillBrandInScript;
+    }
+    if (scriptAutofillStatus) {
+      if (!autoFillBrandInScript) {
+        scriptAutofillStatus.textContent = 'Off';
+        scriptAutofillStatus.classList?.remove?.('is-active');
+      } else if (filledCount > 0) {
+        scriptAutofillStatus.textContent = `Filled (${filledCount})`;
+        scriptAutofillStatus.classList?.add?.('is-active');
+      } else {
+        scriptAutofillStatus.textContent = 'No brand fields';
+        scriptAutofillStatus.classList?.remove?.('is-active');
+      }
+    }
+  }
+
+  function setPairedNoteScript(pair, meta = {}) {
+    if (pair && pair.scriptKey) {
+      pairedNoteScript = {
+        scriptKey: pair.scriptKey,
+        label: pair.label || pair.scriptKey,
+        noteId: meta.noteId || '',
+        noteTitle: meta.noteTitle || '',
+      };
+      activeCompanionScriptKey = pairedNoteScript.scriptKey;
+    } else {
+      pairedNoteScript = null;
+    }
+
+    const hasPaired = Boolean(pairedNoteScript);
+    if (topbarScriptDot) topbarScriptDot.hidden = !hasPaired;
+    if (scriptsMatchDot) scriptsMatchDot.hidden = !hasPaired;
+    if (triggerBtn) {
+      triggerBtn.classList?.toggle?.('has-paired-script', hasPaired);
+      const padKey = globalThis.JPHotkeys?.getGlobalShortcut?.('toggle-scratchpad') || 'Alt+S';
+      triggerBtn.setAttribute?.(
+        'title',
+        hasPaired
+          ? `Call Companion \u00b7 ${pairedNoteScript.label} script ready (${padKey})`
+          : `Open Call Companion: Pad, Call Scripts & Custom Scripts (${padKey})`
+      );
+    }
+
+    if (drawerOpen && activeTab === 'scripts') {
+      renderCompanionBrandBar();
+      renderCompanionScript();
+    }
+  }
+
+  function setDrawerTab(nextTab, { skipFocus = false } = {}) {
+    activeTab = nextTab === 'custom' ? 'custom' : (nextTab === 'scripts' ? 'scripts' : 'pad');
+    const isPad = activeTab === 'pad';
+    const isScripts = activeTab === 'scripts';
     const isCustom = activeTab === 'custom';
+
     if (tabPadBtn) {
-      tabPadBtn.classList?.toggle?.('active', !isCustom);
-      tabPadBtn.setAttribute?.('aria-selected', !isCustom ? 'true' : 'false');
+      tabPadBtn.classList?.toggle?.('active', isPad);
+      tabPadBtn.setAttribute?.('aria-selected', isPad ? 'true' : 'false');
+    }
+    if (tabScriptsBtn) {
+      tabScriptsBtn.classList?.toggle?.('active', isScripts);
+      tabScriptsBtn.setAttribute?.('aria-selected', isScripts ? 'true' : 'false');
     }
     if (tabCustomBtn) {
       tabCustomBtn.classList?.toggle?.('active', isCustom);
       tabCustomBtn.setAttribute?.('aria-selected', isCustom ? 'true' : 'false');
     }
-    if (panelPad) panelPad.hidden = isCustom;
+    if (panelPad) panelPad.hidden = !isPad;
+    if (panelScripts) panelScripts.hidden = !isScripts;
     if (panelCustom) panelCustom.hidden = !isCustom;
-    if (isCustom) {
+
+    if (isScripts) {
+      renderCompanionBrandBar();
+      renderCompanionScript();
+      if (!skipFocus) scriptSelect?.focus?.();
+    } else if (isCustom) {
       renderScratchpadCustomScripts();
-      customSearchInput?.focus?.();
-    } else {
+      if (!skipFocus) customSearchInput?.focus?.();
+    } else if (!skipFocus) {
       padInput?.focus?.();
     }
+  }
+
+  function openScript(scriptKey, meta = {}) {
+    if (meta?.noteId && scriptKey && (!pairedNoteScript || pairedNoteScript.noteId !== meta.noteId || pairedNoteScript.scriptKey !== scriptKey)) {
+      const entry = getCompanionScriptCatalog().find(item => item.key === scriptKey);
+      setPairedNoteScript({ scriptKey, label: entry?.title || scriptKey }, meta);
+    }
+    if (scriptKey) activeCompanionScriptKey = scriptKey;
+    setDrawerTab('scripts', { skipFocus: true });
+    setDrawerOpen(true);
   }
 
   function populateSaveFolders() {
@@ -22473,7 +22831,11 @@ if (typeof module !== 'undefined' && module.exports) {
       syncPadUI();
       syncReminderUI();
       renderScratchpadCustomScripts();
-      if (activeTab === 'custom') {
+      if (activeTab === 'scripts') {
+        renderCompanionBrandBar();
+        renderCompanionScript();
+        scriptSelect?.focus?.();
+      } else if (activeTab === 'custom') {
         customSearchInput?.focus?.();
       } else {
         padInput?.focus?.();
@@ -22670,7 +23032,88 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   tabPadBtn?.addEventListener('click', () => setDrawerTab('pad'));
+  tabScriptsBtn?.addEventListener('click', () => setDrawerTab('scripts'));
   tabCustomBtn?.addEventListener('click', () => setDrawerTab('custom'));
+
+  scriptSelect?.addEventListener('change', () => {
+    renderCompanionScript(scriptSelect.value);
+  });
+
+  scriptReturnPairedBtn?.addEventListener('click', () => {
+    if (pairedNoteScript?.scriptKey) {
+      renderCompanionScript(pairedNoteScript.scriptKey);
+    }
+  });
+
+  function setAutoFillBrand(enabled) {
+    autoFillBrandInScript = Boolean(enabled);
+    try {
+      globalThis.localStorage?.setItem?.(COMPANION_AUTOFILL_KEY, autoFillBrandInScript ? 'true' : 'false');
+    } catch { }
+    if (scriptAutofillToggle) scriptAutofillToggle.checked = autoFillBrandInScript;
+    if (drawerOpen && activeTab === 'scripts') {
+      renderCompanionScript();
+    } else if (scriptAutofillStatus) {
+      scriptAutofillStatus.textContent = autoFillBrandInScript ? 'Auto-filled' : 'Off';
+      scriptAutofillStatus.classList?.toggle?.('is-active', autoFillBrandInScript);
+    }
+  }
+
+  scriptBrandSelect?.addEventListener('change', () => {
+    const brandName = String(scriptBrandSelect.value || '').trim();
+    if (!brandName) return;
+    globalThis.JPPhoneScripts?.setActiveBrand?.(brandName);
+    renderCompanionBrandBar(brandName);
+    renderCompanionScript();
+  });
+
+  scriptAutofillToggle?.addEventListener('change', () => {
+    setAutoFillBrand(Boolean(scriptAutofillToggle.checked));
+  });
+
+  scriptBrandCopyBtn?.addEventListener('click', async () => {
+    const phone = String(scriptBrandPhone?.textContent || '').trim();
+    if (!phone) return;
+    try { await navigator.clipboard.writeText(phone); } catch { }
+    scriptBrandCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (scriptBrandCopyBtn) scriptBrandCopyBtn.textContent = 'Copy #'; }, 1300);
+  });
+
+  scriptCopyBtn?.addEventListener('click', async () => {
+    const text = extractCompanionScriptPlainText(activeCompanionScriptKey);
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    globalThis.JPUsage?.trackCopy?.('companion-script', text);
+    scriptCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (scriptCopyBtn) scriptCopyBtn.textContent = 'Copy Script'; }, 1300);
+  });
+
+  scriptOpenFullBtn?.addEventListener('click', () => {
+    const targetKey = activeCompanionScriptKey;
+    setDrawerOpen(false);
+    routeTo('phone', 'scripts');
+    if (globalThis.JPPhoneScripts && targetKey) {
+      globalThis.JPPhoneScripts.setCategory?.('all');
+      globalThis.JPPhoneScripts.setSearch?.('');
+      globalThis.JPPhoneScripts.selectScript?.(targetKey);
+    }
+  });
+
+  scriptBodyEl?.addEventListener('click', e => {
+    const jumpBtn = e.target?.closest?.('[data-jump-script]');
+    if (jumpBtn) {
+      const targetKey = jumpBtn.dataset?.jumpScript || jumpBtn.getAttribute?.('data-jump-script') || '';
+      if (targetKey) renderCompanionScript(targetKey);
+      return;
+    }
+    const p = e.target?.closest?.('p');
+    if (!p) return;
+    const wasActive = p.classList?.contains?.('is-reading-line');
+    scriptBodyEl.querySelectorAll?.('p.is-reading-line')?.forEach?.(el => {
+      el.classList?.remove?.('is-reading-line');
+    });
+    if (!wasActive) p.classList?.add?.('is-reading-line');
+  });
 
   customSearchInput?.addEventListener('input', e => {
     customQuery = String(e.target?.value || '');
@@ -22874,6 +23317,14 @@ if (typeof module !== 'undefined' && module.exports) {
     resetTally,
     clearAll,
     setTab: setDrawerTab,
+    openScript,
+    setPairedNoteScript,
+    syncBrand: renderCompanionBrandBar,
+    setAutoFillBrand,
+    getAutoFillBrand: () => autoFillBrandInScript,
+    getActiveTab: () => activeTab,
+    getActiveScriptKey: () => activeCompanionScriptKey,
+    getPairedNoteScript: () => (pairedNoteScript ? { ...pairedNoteScript } : null),
     refreshCustomScripts: renderScratchpadCustomScripts,
     openSavePolishedForm,
     savePolishedToCustom,
@@ -22914,7 +23365,7 @@ if (typeof module !== 'undefined' && module.exports) {
     { id: 'open-command-palette', cat: 'global', title: 'Command Palette', desc: 'Search all tools, FAQs, brands, and templates', defaultKey: 'Ctrl+K', fixed: true },
     { id: 'open-hotkeys', cat: 'global', title: 'Hotkey Directory', desc: 'View and customize all workspace shortcuts', defaultKey: 'Ctrl+/', fixed: true },
     { id: 'copy-active-output', cat: 'global', title: 'Copy Output / Run Grammar', desc: 'Copy active notation/script or polish Grammar draft', defaultKey: 'Ctrl+Enter', fixed: true },
-    { id: 'toggle-scratchpad', cat: 'global', title: 'Shift Scratchpad & Tally', desc: 'Open or close the session-only Shift Pad drawer', defaultKey: 'Alt+S', fixed: false },
+    { id: 'toggle-scratchpad', cat: 'global', title: 'Call Companion (Shift Scratchpad & Scripts)', desc: 'Open or close the Call Companion drawer (Pad, Scripts, Custom)', defaultKey: 'Alt+S', fixed: false },
     { id: 'toggle-reminders', cat: 'global', title: 'Shift Clock & Break Reminders', desc: 'Open or close your shift countdown and breaks widget', defaultKey: 'Alt+B', fixed: false },
     { id: 'switch-desk', cat: 'global', title: 'Switch Desk (Phone / Chat)', desc: 'Toggle quickly between Phone Desk and Chat Desk', defaultKey: 'Alt+D', fixed: false },
     { id: 'toggle-theme', cat: 'global', title: 'Toggle Dark / Light Mode', desc: 'Switch between Night Mode and Day Mode', defaultKey: 'Alt+T', fixed: false },
@@ -22983,7 +23434,13 @@ if (typeof module !== 'undefined' && module.exports) {
     const remKey = getGlobalShortcut('toggle-reminders') || 'Alt+B';
     const padBtn = $('topbar-scratchpad-btn');
     if (padBtn) {
-      padBtn.setAttribute?.('title', `Open Session-Only Shift Scratchpad & Personal Tally (${padKey})`);
+      const paired = globalThis.JPShiftScratchpad?.getPairedNoteScript?.();
+      padBtn.setAttribute?.(
+        'title',
+        paired
+          ? `Call Companion \u00b7 ${paired.label} script ready (${padKey})`
+          : `Open Call Companion: Pad, Call Scripts & Custom Scripts (${padKey})`
+      );
     }
     const padSub = document?.querySelector?.('#shift-scratchpad-drawer .shift-pad-sub kbd');
     if (padSub) padSub.textContent = padKey;

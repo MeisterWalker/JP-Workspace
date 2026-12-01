@@ -6300,7 +6300,7 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(scriptsSection, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
   assert.match(scriptsSection, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
-  assert.match(scriptsSection, /Show All \(13\)/);
+  assert.match(scriptsSection, /Show All \(15\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -9064,4 +9064,289 @@ test('Shift Scratchpad accesses Custom Scripts directly, inserts/copies items, a
   assert.equal(els['shift-polished-save-panel'].hidden, true);
   assert.equal(els['shift-custom-count-pill'].textContent, String(initialCount + 2));
   assert.match(els['shift-custom-list'].innerHTML, /Skip Payment Polish Template/);
+});
+
+test('Call Companion 3-tab drawer opens paired Phone Desk scripts side-by-side without forcing popup on EPIC Note selection', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const id of [
+    'companion-script-ready-dot', 'shift-pad-tab-scripts', 'shift-scripts-matched-dot',
+    'shift-pad-panel-scripts', 'companion-script-context', 'companion-script-context-text',
+    'companion-script-return-paired-btn', 'companion-script-brand-bar', 'companion-script-brand-select',
+    'companion-script-brand-phone', 'companion-script-brand-copy', 'companion-script-select',
+    'companion-script-open-full-btn', 'companion-script-badge', 'companion-script-title',
+    'companion-script-copy-btn', 'companion-script-body', 'note-ref-strip',
+    'note-ref-divider', 'note-script-ref-group',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+  assert.match(html, /<h2>Call Companion<\/h2>/);
+  assert.doesNotMatch(html, /\u2014|&mdash;/, 'Must not contain em dashes');
+
+  const mkEl = (init = {}) => {
+    const classes = new Set(init._classes || []);
+    const listeners = {};
+    const attrs = {};
+    const el = {
+      hidden: false,
+      disabled: false,
+      value: '',
+      href: '',
+      title: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      children: [],
+      options: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: el, ...extra })); },
+      setAttribute: (k, v) => { attrs[k] = String(v); if (k === 'title') el.title = String(v); },
+      getAttribute: k => attrs[k] ?? null,
+      appendChild: child => { el.children.push(child); return child; },
+      replaceChildren: () => { el.children = []; },
+      focus: () => {},
+      scrollTo: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  const els = {
+    'topbar-scratchpad-btn': mkEl(),
+    'companion-script-ready-dot': mkEl({ hidden: true }),
+    'scratchpad-topbar-count': mkEl({ hidden: true }),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-scratchpad-close-btn': mkEl(),
+    'shift-pad-tab-pad': mkEl({ _classes: ['active'] }),
+    'shift-pad-tab-scripts': mkEl(),
+    'shift-scripts-matched-dot': mkEl({ hidden: true }),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-custom-count-pill': mkEl({ textContent: '0' }),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-scripts': mkEl({ hidden: true }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'companion-script-context': mkEl({ hidden: true }),
+    'companion-script-context-text': mkEl(),
+    'companion-script-return-paired-btn': mkEl({ hidden: true }),
+    'companion-script-brand-dot': mkEl(),
+    'companion-script-brand-select': mkEl(),
+    'companion-script-brand-phone': mkEl(),
+    'companion-script-brand-copy': mkEl(),
+    'companion-script-select': mkEl(),
+    'companion-script-open-full-btn': mkEl(),
+    'companion-script-badge': mkEl(),
+    'companion-script-title': mkEl(),
+    'companion-script-copy-btn': mkEl(),
+    'companion-script-body': mkEl(),
+    'note-open-script-btn': mkEl({ hidden: true }),
+    'note-open-script-label': mkEl(),
+    'note-ref-strip': mkEl({ hidden: true }),
+    'note-kb-row': mkEl({ hidden: true }),
+    'note-kb-link': mkEl({ hidden: true }),
+    'note-kb-na': mkEl({ hidden: true }),
+    'note-ref-divider': mkEl({ hidden: true }),
+    'note-script-ref-group': mkEl({ hidden: true }),
+    'note-active-title-label': mkEl(),
+    'note-qa-strip': mkEl({ hidden: true }),
+    'note-qa-items': mkEl(),
+    'note-qa-count': mkEl(),
+    'note-qa-toggle-btn': mkEl(),
+    'notes-browse-view': mkEl(),
+    'notes-input-pane': mkEl(),
+    'notes-output-pane': mkEl(),
+    'notes-pif-form': mkEl(),
+    'notes-dynamic-form': mkEl(),
+    'copy-note': mkEl(),
+    'phone-script-text-reschedule-payment': mkEl({
+      innerHTML: '<p>Verbatim reschedule script for <strong class="phone-script-var">(Customer)</strong>.</p>',
+    }),
+    'phone-script-text-three-way-bank-call': mkEl({
+      innerHTML: '<p>Step 1: Prepare customer for 3-Way Call.</p>',
+    }),
+  };
+
+  const { api, context } = loadApp(els, null, {
+    createElement: () => mkEl(),
+  });
+
+  // 1) Check 3-way pairing + Reschedule pairing
+  assert.equal(api.getPairedScriptForNote('note-banking-verification-manual-3way').scriptKey, 'three-way-bank-call');
+  assert.equal(api.getPairedScriptForNote('note-banking-verification-payment-3way').scriptKey, 'three-way-bank-call');
+
+  // 2) Selecting RESCHEDULE PAYMENT reveals Reference Strip pill + topbar dot, does NOT force drawer open
+  api.selectEpicNote('note-reschedule-payment');
+  assert.equal(els['shift-scratchpad-drawer'].hidden, true, 'Drawer must stay closed until agent chooses to open it');
+  assert.equal(els['note-ref-strip'].hidden, false);
+  assert.equal(els['note-kb-row'].hidden, false);
+  assert.equal(els['note-script-ref-group'].hidden, false);
+  assert.equal(els['note-open-script-btn'].hidden, false);
+  assert.equal(els['note-open-script-label'].textContent, 'Open Reschedule Payment');
+  assert.equal(els['companion-script-ready-dot'].hidden, false);
+  assert.equal(els['shift-scripts-matched-dot'].hidden, false);
+  assert.equal(els['topbar-scratchpad-btn'].classList.contains('has-paired-script'), true);
+
+  // 3) Clicking Open Reschedule Payment opens Call Companion straight to Scripts tab side-by-side
+  els['note-open-script-btn'].dispatch('click');
+  assert.equal(els['shift-scratchpad-drawer'].hidden, false);
+  assert.equal(context.JPShiftScratchpad.getActiveTab(), 'scripts');
+  assert.equal(els['shift-pad-panel-scripts'].hidden, false);
+  assert.equal(els['shift-pad-panel-pad'].hidden, true);
+  assert.equal(context.JPShiftScratchpad.getActiveScriptKey(), 'reschedule-payment');
+  assert.equal(els['companion-script-title'].textContent, 'Reschedule Payment');
+  assert.equal(els['companion-script-context'].hidden, false);
+  assert.match(els['companion-script-body'].innerHTML, /Verbatim reschedule script/);
+
+  // 4) Switching to another script inside the drawer reveals "Back to Reschedule Payment" quick-return button
+  els['companion-script-select'].value = 'three-way-bank-call';
+  els['companion-script-select'].dispatch('change');
+  assert.equal(context.JPShiftScratchpad.getActiveScriptKey(), 'three-way-bank-call');
+  assert.equal(els['companion-script-return-paired-btn'].hidden, false);
+  assert.equal(els['companion-script-return-paired-btn'].textContent, 'Back to Reschedule Payment');
+
+  // 5) Returning to browse grid clears the paired indicators cleanly
+  api.returnToNotesBrowse();
+  assert.equal(els['note-open-script-btn'].hidden, true);
+  assert.equal(els['note-script-ref-group'].hidden, true);
+  assert.equal(els['companion-script-ready-dot'].hidden, true);
+  assert.equal(els['shift-scripts-matched-dot'].hidden, true);
+  assert.equal(els['topbar-scratchpad-btn'].classList.contains('has-paired-script'), false);
+});
+
+test('Phone Desk Call Scripts include ACH/Debit Pay in Full Payment Disclosures and pair cleanly with PAY IN FULL EPIC Note', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /data-script-row="pay-in-full-disclosure"/);
+  assert.match(html, /data-script-row="pay-in-full-pending-disclosure"/);
+  assert.match(html, /data-script-card="pay-in-full-disclosure"/);
+  assert.match(html, /data-script-card="pay-in-full-pending-disclosure"/);
+  assert.match(html, /ACH\/Debit Pay in Full Payment Disclosure/);
+  assert.match(html, /ACH\/Debit Pay in Full \+ Pending Payment Disclosure/);
+  assert.match(html, /currently a pending payment in the amount of/);
+  assert.match(html, /processing may take up to 3 business days/);
+  assert.match(html, /Offer ACH Payment Method:/);
+  assert.match(html, /7-10 business days for your payment to reach the payment mailbox/);
+  assert.match(html, /data-jump-script="pay-in-full-pending-disclosure"/);
+  assert.match(html, /data-jump-script="pay-in-full-disclosure"/);
+  assert.match(html, /id="phone-scripts-count-badge"[^>]*>15 scripts</);
+
+  const { api } = loadApp({});
+  assert.equal(api.getPairedScriptForNote('note-pay-in-full')?.scriptKey, 'pay-in-full-disclosure');
+});
+
+test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dynamically in script reader and Copy Script output', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="companion-script-autofill-toggle"/);
+  assert.match(html, /id="companion-script-autofill-status"/);
+
+  const mkEl = (init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    const el = {
+      hidden: false,
+      disabled: false,
+      checked: true,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      options: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: el, ...extra })); },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      focus: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  let copiedText = '';
+  const sampleHtml = '<p>Make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> or call <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>';
+  const samplePlainParagraph = {
+    textContent: 'Make a payment to (Insert DBA Name) or call (Insert DBA Customer Service Phone Number).',
+  };
+
+  const els = {
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-pad-tab-pad': mkEl(),
+    'shift-pad-tab-scripts': mkEl(),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-scripts': mkEl({ hidden: true }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'companion-script-brand-dot': mkEl(),
+    'companion-script-brand-select': mkEl({ value: 'Minto Money' }),
+    'companion-script-brand-phone': mkEl(),
+    'companion-script-select': mkEl(),
+    'companion-script-badge': mkEl(),
+    'companion-script-title': mkEl(),
+    'companion-script-copy-btn': mkEl(),
+    'companion-script-body': mkEl(),
+    'companion-script-autofill-toggle': mkEl({ checked: true }),
+    'companion-script-autofill-status': mkEl(),
+    'phone-script-text-pay-in-full-disclosure': mkEl({
+      innerHTML: sampleHtml,
+      querySelectorAll: sel => (sel === 'p' ? [samplePlainParagraph] : []),
+    }),
+  };
+
+  const { context, stored } = loadApp(els);
+  context.navigator = {
+    clipboard: {
+      writeText: text => {
+        copiedText = text;
+        return Promise.resolve();
+      },
+    },
+  };
+
+  const pad = context.JPShiftScratchpad;
+  assert.equal(pad.getAutoFillBrand(), true);
+
+  // 1) Open pay-in-full-disclosure -> default Minto Money auto-fills both DBA and phone
+  pad.openScript('pay-in-full-disclosure', { noteId: 'note-pay-in-full', noteTitle: 'PAY IN FULL' });
+  assert.match(els['companion-script-body'].innerHTML, />Minto Money</);
+  assert.match(els['companion-script-body'].innerHTML, />\(844\) 456-4686</);
+  assert.equal(els['companion-script-autofill-status'].textContent, 'Filled (2)');
+  assert.equal(els['companion-script-autofill-status'].classList.contains('is-active'), true);
+
+  // 2) Switch brand dropdown to Birch Lending -> live-updates HTML & Copy Script text
+  els['companion-script-brand-select'].value = 'Birch Lending';
+  els['companion-script-brand-select'].dispatch('change');
+  assert.match(els['companion-script-body'].innerHTML, />Birch Lending</);
+  assert.match(els['companion-script-body'].innerHTML, />\(833\) 742-4724</);
+  assert.equal(els['companion-script-brand-phone'].textContent, '(833) 742-4724');
+
+  els['companion-script-copy-btn'].dispatch('click');
+  assert.equal(copiedText, 'Make a payment to Birch Lending or call (833) 742-4724.');
+
+  // 3) Toggle auto-fill OFF -> restores raw placeholders and persists preference
+  els['companion-script-autofill-toggle'].checked = false;
+  els['companion-script-autofill-toggle'].dispatch('change');
+  assert.equal(pad.getAutoFillBrand(), false);
+  assert.equal(stored['jp-workspace.companion-autofill-brand.v1'], 'false');
+  assert.equal(els['companion-script-autofill-status'].textContent, 'Off');
+  assert.match(els['companion-script-body'].innerHTML, /\(Insert DBA Name\)/);
+  assert.match(els['companion-script-body'].innerHTML, /\(Insert DBA Customer Service Phone Number\)/);
+
+  els['companion-script-copy-btn'].dispatch('click');
+  assert.equal(copiedText, 'Make a payment to (Insert DBA Name) or call (Insert DBA Customer Service Phone Number).');
 });
