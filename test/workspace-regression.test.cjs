@@ -9325,7 +9325,7 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
   pad.openScript('pay-in-full-disclosure', { noteId: 'note-pay-in-full', noteTitle: 'PAY IN FULL' });
   assert.match(els['companion-script-body'].innerHTML, />Minto Money</);
   assert.match(els['companion-script-body'].innerHTML, />\(844\) 456-4686</);
-  assert.equal(els['companion-script-autofill-status'].textContent, 'Filled (2)');
+  assert.equal(els['companion-script-autofill-status'].textContent, 'Synced (2)');
   assert.equal(els['companion-script-autofill-status'].classList.contains('is-active'), true);
 
   // 2) Switch brand dropdown to Birch Lending -> live-updates HTML & Copy Script text
@@ -9441,4 +9441,167 @@ test('Phone Desk Call Scripts include Skip a Payment and Credit Freeze Denial an
   const { api } = loadApp({});
   assert.equal(api.getPairedScriptForNote('note-skip-payment')?.scriptKey, 'skip-payment');
   assert.equal(api.getPairedScriptForNote('note-credit-freeze-denial')?.scriptKey, 'credit-freeze-denial');
+});
+
+test('Call Companion live-syncs EPIC Note dates, amounts, and payment method into script body, Copy Script output, and header jump button', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="companion-script-jump-btn"/);
+  assert.match(html, /id="phone-script-text-pay-in-full-disclosure"[\s\S]*<\/p>\s*<p>Please note that processing may take up to 3 business days\./);
+
+  const mkEl = (init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    return {
+      hidden: false,
+      disabled: false,
+      checked: true,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      options: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: init, ...extra })); },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      focus: () => {},
+      scrollTo: () => {},
+      appendChild: () => {},
+      replaceChildren: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+  };
+
+  let copiedText = '';
+  const jumpSource = {
+    getAttribute: k => (k === 'data-jump-script' ? 'pay-in-full-pending-disclosure' : null),
+    textContent: '+ Pending Payment',
+  };
+  const pifCard = mkEl({
+    querySelector: sel => (sel === '[data-jump-script]' ? jumpSource : null),
+  });
+  const pifHtml = '<p>Make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Call <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>';
+  const reschedHtml = '<p>Reschedule from <strong class="phone-script-var">(Insert Original Payment Date MM/DD/YY)</strong> to <strong class="phone-script-var">(Insert Rescheduled Payment Date MM/DD/YY)</strong>. Next due <strong class="phone-script-var">(Insert Next Scheduled Due Date MM/DD/YY)</strong>.</p>';
+  const skipHtml = '<p>Skip <strong class="phone-script-var">(Insert Skipped Payment Date MM/DD/YY)</strong> maturity <strong class="phone-script-var">(Insert Maturity Date MM/DD/YY)</strong> final <strong class="phone-script-var">(Insert Final Payment Amount $XXX.XX)</strong>.</p>';
+
+  const els = {
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-pad-tab-pad': mkEl(),
+    'shift-pad-tab-scripts': mkEl(),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-scripts': mkEl({ hidden: true }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'companion-script-brand-dot': mkEl(),
+    'companion-script-brand-select': mkEl({ value: 'Desert Ridge Lending' }),
+    'companion-script-brand-phone': mkEl(),
+    'companion-script-select': mkEl(),
+    'companion-script-badge': mkEl(),
+    'companion-script-title': mkEl(),
+    'companion-script-jump-btn': mkEl({ hidden: true }),
+    'companion-script-copy-btn': mkEl(),
+    'companion-script-body': mkEl(),
+    'companion-script-autofill-toggle': mkEl({ checked: true }),
+    'companion-script-autofill-status': mkEl(),
+    'note-reqdate': mkEl({ value: '12/01/2026' }),
+    'note-procdate': mkEl({ value: '12/02/2026' }),
+    'note-pifamount': mkEl({ value: '$3,472.08' }),
+    'note-epicamount': mkEl({ value: '$3,515.00' }),
+    'note-paymethod': mkEl({ value: 'ACH' }),
+    'note-dc-dispute': mkEl({ value: 'NA' }),
+    'note-ach-policy': mkEl({ value: 'NA' }),
+    'note-disclosure': mkEl({ value: 'Y' }),
+    'note-pendingnotify': mkEl({ value: 'NA' }),
+    'note-authemail': mkEl({ value: 'Y' }),
+    'notes-browse-view': mkEl(),
+    'notes-input-pane': mkEl(),
+    'notes-output-pane': mkEl(),
+    'notes-pif-form': mkEl(),
+    'notes-dynamic-form': mkEl(),
+    'copy-note': mkEl(),
+    'phone-script-text-pay-in-full-disclosure': mkEl({
+      innerHTML: pifHtml,
+      closest: () => pifCard,
+      querySelectorAll: () => [{ textContent: 'Make a payment to (Insert DBA Name) in the amount of (Insert Payment Amount $XXX.XX) on (Insert Date Account will be Debited) via your (Insert Payment Type - Bank Account, Debit Card, Cashier’s Check or Money Order). You are authorizing this transaction on (Insert Today’s Date MM/DD/YY). Call (Insert DBA Customer Service Phone Number).' }],
+    }),
+    'phone-script-text-pay-in-full-pending-disclosure': mkEl({
+      innerHTML: '<p>Pending disclosure loaded.</p>',
+    }),
+    'phone-script-text-reschedule-payment': mkEl({ innerHTML: reschedHtml }),
+    'phone-script-text-skip-payment': mkEl({ innerHTML: skipHtml }),
+  };
+
+  const { api, context } = loadApp(els, null, {
+    createElement: () => mkEl(),
+  });
+  context.navigator = {
+    clipboard: {
+      writeText: text => {
+        copiedText = text;
+        return Promise.resolve();
+      },
+    },
+  };
+
+  const pad = context.JPShiftScratchpad;
+  pad.syncBrand('Desert Ridge Lending');
+
+  // 1) PAY IN FULL syncs request date, processing date, PIF amount, Bank Account method, DBA & CS #
+  api.selectEpicNote('note-pay-in-full');
+  pad.openScript('pay-in-full-disclosure', { noteId: 'note-pay-in-full', noteTitle: 'PAY IN FULL' });
+  assert.equal(els['companion-script-jump-btn'].hidden, false);
+  assert.equal(els['companion-script-jump-btn'].textContent, '+ Pending Payment');
+  assert.match(els['companion-script-body'].innerHTML, />Desert Ridge Lending</);
+  assert.match(els['companion-script-body'].innerHTML, />\(877\) 380-3778</);
+  assert.match(els['companion-script-body'].innerHTML, />\$3,472\.08</);
+  assert.match(els['companion-script-body'].innerHTML, />12\/02\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />Bank Account</);
+  assert.match(els['companion-script-body'].innerHTML, />12\/01\/26</);
+  assert.equal(els['companion-script-autofill-status'].textContent, 'Synced (6)');
+
+  // Live update when processing date or payment method changes
+  els['note-procdate'].value = '12/05/2026';
+  els['note-paymethod'].value = 'Debit Card';
+  els['note-procdate'].dispatch('input');
+  assert.match(els['companion-script-body'].innerHTML, />12\/05\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />Debit Card</);
+
+  // Copy Script includes live-synced note dates & amounts
+  els['companion-script-copy-btn'].dispatch('click');
+  assert.match(copiedText, /Desert Ridge Lending in the amount of \$3,472\.08 on 12\/05\/26 via your Debit Card\. You are authorizing this transaction on 12\/01\/26\. Call \(877\) 380-3778\./);
+
+  // 2) Header jump button switches smoothly to pending PIF disclosure
+  els['companion-script-jump-btn'].dispatch('click');
+  assert.equal(pad.getActiveScriptKey(), 'pay-in-full-pending-disclosure');
+  assert.equal(els['companion-script-jump-btn'].hidden, true);
+
+  // 3) RESCHEDULE PAYMENT syncs all 3 dates from template values
+  api.setTemplateValue('note-reschedule-payment', '(Insert Original Date MM/DD/YY)', '12/04/2026');
+  api.setTemplateValue('note-reschedule-payment', '(Insert Rescheduled Date MM/DD/YY)', '12/11/2026');
+  api.setTemplateValue('note-reschedule-payment', '(Insert Next Payment Date MM/DD/YY)', '12/18/2026');
+  api.selectEpicNote('note-reschedule-payment');
+  pad.openScript('reschedule-payment', { noteId: 'note-reschedule-payment', noteTitle: 'RESCHEDULE PAYMENT' });
+  assert.match(els['companion-script-body'].innerHTML, />12\/04\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />12\/11\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />12\/18\/26</);
+
+  // 4) SKIP PAYMENT syncs skipped date, maturity date, and final payment amount
+  api.setTemplateValue('note-skip-payment', '(Insert Date of Payment Requested to Skip MM/DD/YY)', '12/06/2026');
+  api.setTemplateValue('note-skip-payment', '(Insert Final Payment Date MM/DD/YY)', '02/14/2027');
+  api.setTemplateValue('note-skip-payment', '(Insert Total of Final Payment $XXX.XX)', '$412.50');
+  api.selectEpicNote('note-skip-payment');
+  pad.openScript('skip-payment', { noteId: 'note-skip-payment', noteTitle: 'SKIP PAYMENT' });
+  assert.match(els['companion-script-body'].innerHTML, />12\/06\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />02\/14\/27</);
+  assert.match(els['companion-script-body'].innerHTML, />\$412\.50</);
 });

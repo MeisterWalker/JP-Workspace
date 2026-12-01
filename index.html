@@ -2855,7 +2855,8 @@
                   </div>
                 </div>
                 <div class="phone-script-body" id="phone-script-text-pay-in-full-disclosure">
-                  <p>Today I am scheduling your request to pay this loan in full. You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
+                  <p>Today I am scheduling your request to pay this loan in full. You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>.</p>
+                  <p>Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
                   <div class="phone-script-step">
                     <span class="phone-script-step-label">If Cashier&rsquo;s Check or Money Order:</span>
                     <p><strong>Offer ACH Payment Method:</strong> For your convenience, we can set up payments to be drafted out of your checking account on your pay dates. Electronic payment is the fastest and easiest method to make payments and avoid late fees and penalties. Would you like us to ACH the payments out of the checking account that we have on file?</p>
@@ -2881,7 +2882,8 @@
                 </div>
                 <div class="phone-script-body" id="phone-script-text-pay-in-full-pending-disclosure">
                   <p>Today I am scheduling your request to pay this loan in full. Please be advised there is currently a pending payment in the amount of <strong class="phone-script-var">(Insert Pending Payment Amount $XXX.XX)</strong>.</p>
-                  <p>You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>. Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
+                  <p>You <strong class="phone-script-var">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class="phone-script-var">(Insert DBA Name)</strong> in the amount of <strong class="phone-script-var">(Insert Payment Amount $XXX.XX)</strong> on <strong class="phone-script-var">(Insert Date Account will be Debited)</strong> via your <strong class="phone-script-var">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class="phone-script-var">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class="phone-script-var">(Yes)</strong> if you agree to this payment <span class="phone-script-cue">(Pause - Wait for Customer Verbal Response)</span>.</p>
+                  <p>Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our customer care team at <strong class="phone-script-var">(Insert DBA Customer Service Phone Number)</strong>.</p>
                   <div class="phone-script-step">
                     <span class="phone-script-step-label">If Cashier&rsquo;s Check or Money Order:</span>
                     <p><strong>Offer ACH Payment Method:</strong> For your convenience, we can set up payments to be drafted out of your checking account on your pay dates. Electronic payment is the fastest and easiest method to make payments and avoid late fees and penalties. Would you like us to ACH the payments out of the checking account that we have on file?</p>
@@ -8935,6 +8937,11 @@
       </div>
 
       <div id="shift-pad-panel-scripts" class="shift-pad-panel shift-scripts-panel" role="tabpanel" aria-labelledby="shift-pad-tab-scripts" hidden>
+        <div class="companion-script-picker-row">
+          <select id="companion-script-select" class="config-select companion-script-select" aria-label="Select Phone Desk verbatim call script"></select>
+          <button id="companion-script-open-full-btn" class="btn btn-sm btn-ghost" type="button" title="Open the full Call Scripts page">Full Page</button>
+        </div>
+
         <div id="companion-script-context" class="companion-script-context" hidden>
           <span class="companion-script-context-dot" aria-hidden="true"></span>
           <span id="companion-script-context-text" class="companion-script-context-text">Paired with active EPIC note</span>
@@ -8952,15 +8959,10 @@
             <label class="companion-autofill-toggle" for="companion-script-autofill-toggle">
               <input id="companion-script-autofill-toggle" type="checkbox" checked>
               <span class="companion-autofill-track" aria-hidden="true"></span>
-              <span class="companion-autofill-label">Auto-fill DBA &amp; CS # in script</span>
+              <span class="companion-autofill-label">Auto-fill Brand &amp; Note fields</span>
             </label>
             <span id="companion-script-autofill-status" class="companion-autofill-status">Auto-filled</span>
           </div>
-        </div>
-
-        <div class="companion-script-picker-row">
-          <select id="companion-script-select" class="config-select companion-script-select" aria-label="Select Phone Desk verbatim call script"></select>
-          <button id="companion-script-open-full-btn" class="btn btn-sm btn-ghost" type="button" title="Open the full Call Scripts page">Full Page</button>
         </div>
 
         <article id="companion-script-reader" class="companion-script-reader" aria-label="Selected verbatim call script">
@@ -8969,7 +8971,10 @@
               <span id="companion-script-badge" class="phone-script-badge">Script</span>
               <strong id="companion-script-title" class="companion-script-title">Call Script</strong>
             </div>
-            <button id="companion-script-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Script</button>
+            <div class="companion-script-reader-actions">
+              <button id="companion-script-jump-btn" class="btn btn-sm btn-ghost" type="button" hidden></button>
+              <button id="companion-script-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Script</button>
+            </div>
           </div>
           <div id="companion-script-body" class="companion-script-body phone-script-body"></div>
         </article>

@@ -11538,6 +11538,7 @@ function updateDynamicNote(note) {
     filledCount: fields.length - missing.length,
     blocked
   });
+  globalThis.JPShiftScratchpad?.syncActiveNoteFields?.();
 }
 
 function scoreNoteSearch(note, query) {
@@ -12159,6 +12160,7 @@ function updateNotes() {
     filledCount: pifReqTotal - pifMissing.length,
     blocked: pifBlocked
   });
+  globalThis.JPShiftScratchpad?.syncActiveNoteFields?.();
 }
 
 // Event Listeners for PIF inputs
@@ -21779,6 +21781,7 @@ if (typeof module !== 'undefined' && module.exports) {
   const scriptOpenFullBtn = $('companion-script-open-full-btn');
   const scriptBadgeEl = $('companion-script-badge');
   const scriptTitleEl = $('companion-script-title');
+  const scriptJumpBtn = $('companion-script-jump-btn');
   const scriptCopyBtn = $('companion-script-copy-btn');
   const scriptBodyEl = $('companion-script-body');
   const scriptAutofillToggle = $('companion-script-autofill-toggle');
@@ -22496,37 +22499,124 @@ if (typeof module !== 'undefined' && module.exports) {
     return { brand, phone };
   }
 
-  function applyCompanionBrandAutofill(html, { brand, phone, enabled } = {}) {
+  function mapNotePaymentTypeForScript(rawMethod) {
+    const clean = String(rawMethod || '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (lower === 'ach' || lower === 'bank account') return 'Bank Account';
+    if (lower === 'debit' || lower === 'debit card') return 'Debit Card';
+    if (lower === 'cc' || lower === 'cashier check' || lower === "cashier's check" || lower === 'cashiers check') {
+      return "Cashier's Check";
+    }
+    if (lower === 'money order') return 'Money Order';
+    return clean;
+  }
+
+  function getActiveEpicNoteSyncFields() {
+    const out = Object.create(null);
+    const todayFallback = typeof responseDate === 'function' && typeof localDateValue === 'function'
+      ? responseDate(localDateValue())
+      : '';
+    if (todayFallback) out.todayDate = todayFallback;
+
+    const noteId = typeof currentEpicNoteId !== 'undefined' ? String(currentEpicNoteId || '') : '';
+    if (!noteId) return out;
+
+    if (noteId === 'note-pay-in-full') {
+      const req = typeof responseDate === 'function' ? responseDate($('note-reqdate')?.value) : '';
+      const proc = typeof responseDate === 'function' ? responseDate($('note-procdate')?.value) : '';
+      const amt = typeof responseAmount === 'function' ? responseAmount($('note-pifamount')?.value) : '';
+      const method = mapNotePaymentTypeForScript($('note-paymethod')?.value);
+      if (req) out.todayDate = req;
+      if (proc) out.debitDate = proc;
+      if (amt) out.paymentAmount = amt;
+      if (method) out.paymentType = method;
+    } else if (noteId === 'note-reschedule-payment' && typeof getTemplateValue === 'function') {
+      const orig = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Original Date MM/DD/YY)')) : '';
+      const resched = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Rescheduled Date MM/DD/YY)')) : '';
+      const nextDue = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Next Payment Date MM/DD/YY)')) : '';
+      if (orig) out.originalDate = orig;
+      if (resched) out.rescheduledDate = resched;
+      if (nextDue) out.nextDueDate = nextDue;
+    } else if (noteId === 'note-skip-payment' && typeof getTemplateValue === 'function') {
+      const skipped = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Date of Payment Requested to Skip MM/DD/YY)')) : '';
+      const maturity = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Final Payment Date MM/DD/YY)')) : '';
+      const finalAmt = typeof responseAmount === 'function' ? responseAmount(getTemplateValue(noteId, '(Insert Total of Final Payment $XXX.XX)')) : '';
+      if (skipped) out.skippedDate = skipped;
+      if (maturity) out.maturityDate = maturity;
+      if (finalAmt) out.finalPaymentAmount = finalAmt;
+    }
+    return out;
+  }
+
+  function normalizePlaceholderKey(raw) {
+    return String(raw || '')
+      .replace(/&rsquo;|&#39;|&#x27;|\u2019|\u2018/gi, "'")
+      .replace(/&amp;/gi, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function resolveAutofillReplacement(key, { brand, phone, noteFields }) {
+    const nf = noteFields || {};
+    if (key === '(insert dba customer service phone number)' && phone) return { kind: 'phone', value: phone };
+    if ((key === '(insert dba name)' || key === '(company name)') && brand) return { kind: 'brand', value: brand };
+    if (key === "(insert today's date mm/dd/yy)" && nf.todayDate) return { kind: 'note', value: nf.todayDate };
+    if (key === '(insert date account will be debited)' && nf.debitDate) return { kind: 'note', value: nf.debitDate };
+    if (key === '(insert payment amount $xxx.xx)' && nf.paymentAmount) return { kind: 'note', value: nf.paymentAmount };
+    if (key === "(insert payment type - bank account, debit card, cashier's check or money order)" && nf.paymentType) {
+      return { kind: 'note', value: nf.paymentType };
+    }
+    if (key === '(insert original payment date mm/dd/yy)' && nf.originalDate) return { kind: 'note', value: nf.originalDate };
+    if (key === '(insert rescheduled payment date mm/dd/yy)' && nf.rescheduledDate) return { kind: 'note', value: nf.rescheduledDate };
+    if (key === '(insert next scheduled due date mm/dd/yy)' && nf.nextDueDate) return { kind: 'note', value: nf.nextDueDate };
+    if (key === '(insert skipped payment date mm/dd/yy)' && nf.skippedDate) return { kind: 'note', value: nf.skippedDate };
+    if (key === '(insert maturity date mm/dd/yy)' && nf.maturityDate) return { kind: 'note', value: nf.maturityDate };
+    if (key === '(insert final payment amount $xxx.xx)' && nf.finalPaymentAmount) return { kind: 'note', value: nf.finalPaymentAmount };
+    return null;
+  }
+
+  function applyCompanionBrandAutofill(html, { brand, phone, noteFields, enabled } = {}) {
     const raw = String(html || '');
-    if (!enabled || (!brand && !phone)) return { html: raw, replacedCount: 0 };
+    if (!enabled) return { html: raw, replacedCount: 0 };
     let replacedCount = 0;
     const updatedHtml = raw.replace(
       /<strong class="phone-script-var">([\s\S]*?)<\/strong>/gi,
       (full, inner) => {
-        const cleaned = String(inner || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (cleaned === '(insert dba customer service phone number)' && phone) {
-          replacedCount += 1;
-          return `<strong class="phone-script-var is-brand-filled" data-autofilled="phone" title="Auto-filled from selected brand">${escapeHtml(phone)}</strong>`;
-        }
-        if ((cleaned === '(insert dba name)' || cleaned === '(company name)') && brand) {
-          replacedCount += 1;
-          return `<strong class="phone-script-var is-brand-filled" data-autofilled="brand" title="Auto-filled from selected brand">${escapeHtml(brand)}</strong>`;
-        }
-        return full;
+        const cleaned = normalizePlaceholderKey(inner);
+        const match = resolveAutofillReplacement(cleaned, { brand, phone, noteFields });
+        if (!match) return full;
+        replacedCount += 1;
+        const extraCls = match.kind === 'note' ? ' is-brand-filled is-note-synced' : ' is-brand-filled';
+        const tip = match.kind === 'note' ? 'Auto-synced from EPIC Note' : 'Auto-filled from selected brand';
+        return `<strong class="phone-script-var${extraCls}" data-autofilled="${escapeHtml(match.kind)}" title="${tip}">${escapeHtml(match.value)}</strong>`;
       }
     );
     return { html: updatedHtml, replacedCount };
   }
 
-  function applyCompanionBrandAutofillText(text, { brand, phone, enabled } = {}) {
+  function applyCompanionBrandAutofillText(text, { brand, phone, noteFields, enabled } = {}) {
     let out = String(text || '');
     if (!enabled) return out;
-    if (phone) {
-      out = out.replace(/\(Insert DBA Customer Service Phone Number\)/gi, phone);
-    }
-    if (brand) {
-      out = out.replace(/\(Insert DBA Name\)/gi, brand);
-      out = out.replace(/\(Company Name\)/gi, brand);
+    const nf = noteFields || {};
+    const pairs = [
+      [/\(Insert DBA Customer Service Phone Number\)/gi, phone],
+      [/\(Insert DBA Name\)/gi, brand],
+      [/\(Company Name\)/gi, brand],
+      [/\(Insert Today[\u2019']s Date MM\/DD\/YY\)/gi, nf.todayDate],
+      [/\(Insert Date Account will be Debited\)/gi, nf.debitDate],
+      [/\(Insert Payment Amount \$XXX\.XX\)/gi, nf.paymentAmount],
+      [/\(Insert Payment Type - Bank Account, Debit Card, Cashier[\u2019']s Check or Money Order\)/gi, nf.paymentType],
+      [/\(Insert Original Payment Date MM\/DD\/YY\)/gi, nf.originalDate],
+      [/\(Insert Rescheduled Payment Date MM\/DD\/YY\)/gi, nf.rescheduledDate],
+      [/\(Insert Next Scheduled Due Date MM\/DD\/YY\)/gi, nf.nextDueDate],
+      [/\(Insert Skipped Payment Date MM\/DD\/YY\)/gi, nf.skippedDate],
+      [/\(Insert Maturity Date MM\/DD\/YY\)/gi, nf.maturityDate],
+      [/\(Insert Final Payment Amount \$XXX\.XX\)/gi, nf.finalPaymentAmount],
+    ];
+    for (const [pattern, val] of pairs) {
+      if (val) out = out.replace(pattern, val);
     }
     return out;
   }
@@ -22534,6 +22624,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function extractCompanionScriptPlainText(key) {
     const bodyEl = $(`phone-script-text-${key}`);
     const brandInfo = getActiveCompanionBrandInfo();
+    const noteFields = getActiveEpicNoteSyncFields();
     if (bodyEl && typeof bodyEl.querySelectorAll === 'function') {
       const paragraphs = Array.from(bodyEl.querySelectorAll('p'))
         .map(p => p.textContent.trim())
@@ -22552,7 +22643,7 @@ if (typeof module !== 'undefined' && module.exports) {
         text += `\n\nInformation agent will need to verify with the teller:\n${checklistItems.join('\n')}`;
       }
       if (text) {
-        return applyCompanionBrandAutofillText(text, { ...brandInfo, enabled: autoFillBrandInScript });
+        return applyCompanionBrandAutofillText(text, { ...brandInfo, noteFields, enabled: autoFillBrandInScript });
       }
     }
     const entry = getCompanionScriptCatalog().find(item => item.key === key);
@@ -22566,7 +22657,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!brands.length) return;
 
     const currentFromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
-    const requested = brandName || currentFromMain || activeCompanionBrand || scriptBrandSelect?.value || brands[0];
+    const requested = brandName || activeCompanionBrand || currentFromMain || scriptBrandSelect?.value || brands[0];
     const chosen = brands.includes(requested) ? requested : brands[0];
     activeCompanionBrand = chosen;
     const phone = (typeof brandPhones !== 'undefined' && brandPhones[chosen])
@@ -22633,6 +22724,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
 
     let filledCount = 0;
+    let jumpBtnCfg = null;
     if (scriptBodyEl) {
       const sourceBody = $(`phone-script-text-${entry.key}`);
       if (sourceBody && typeof sourceBody.innerHTML === 'string') {
@@ -22645,19 +22737,31 @@ if (typeof module !== 'undefined' && module.exports) {
           if (jumpBtn) {
             const jumpKey = jumpBtn.getAttribute('data-jump-script') || '';
             const jumpText = (jumpBtn.textContent || 'Related Script').trim();
-            html += `<div class="companion-script-jump-row"><button class="btn btn-sm btn-ghost" type="button" data-jump-script="${escapeHtml(jumpKey)}">Switch to ${escapeHtml(jumpText)}</button></div>`;
+            if (jumpKey) jumpBtnCfg = { key: jumpKey, label: jumpText };
           }
           if (checklistWrap?.outerHTML) html += checklistWrap.outerHTML;
           if (statesWrap?.outerHTML) html += statesWrap.outerHTML;
         }
         const filled = applyCompanionBrandAutofill(html, {
           ...getActiveCompanionBrandInfo(),
+          noteFields: getActiveEpicNoteSyncFields(),
           enabled: autoFillBrandInScript,
         });
         filledCount = filled.replacedCount;
         scriptBodyEl.innerHTML = filled.html;
       } else {
         scriptBodyEl.innerHTML = `<p>Verbatim <strong>${escapeHtml(entry.title)}</strong> reference loaded.</p>`;
+      }
+    }
+
+    if (scriptJumpBtn) {
+      if (jumpBtnCfg) {
+        scriptJumpBtn.hidden = false;
+        scriptJumpBtn.dataset.jumpScript = jumpBtnCfg.key;
+        scriptJumpBtn.textContent = jumpBtnCfg.label;
+      } else {
+        scriptJumpBtn.hidden = true;
+        delete scriptJumpBtn.dataset.jumpScript;
       }
     }
 
@@ -22669,12 +22773,18 @@ if (typeof module !== 'undefined' && module.exports) {
         scriptAutofillStatus.textContent = 'Off';
         scriptAutofillStatus.classList?.remove?.('is-active');
       } else if (filledCount > 0) {
-        scriptAutofillStatus.textContent = `Filled (${filledCount})`;
+        scriptAutofillStatus.textContent = `Synced (${filledCount})`;
         scriptAutofillStatus.classList?.add?.('is-active');
       } else {
-        scriptAutofillStatus.textContent = 'No brand fields';
+        scriptAutofillStatus.textContent = 'No synced fields';
         scriptAutofillStatus.classList?.remove?.('is-active');
       }
+    }
+  }
+
+  function syncActiveNoteFields() {
+    if (drawerOpen && activeTab === 'scripts') {
+      renderCompanionScript();
     }
   }
 
@@ -23049,6 +23159,11 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   });
 
+  scriptJumpBtn?.addEventListener('click', () => {
+    const targetKey = scriptJumpBtn.dataset?.jumpScript || scriptJumpBtn.getAttribute?.('data-jump-script') || '';
+    if (targetKey) renderCompanionScript(targetKey);
+  });
+
   function setAutoFillBrand(enabled) {
     autoFillBrandInScript = Boolean(enabled);
     try {
@@ -23357,6 +23472,7 @@ if (typeof module !== 'undefined' && module.exports) {
     openScript,
     setPairedNoteScript,
     syncBrand: renderCompanionBrandBar,
+    syncActiveNoteFields,
     setAutoFillBrand,
     getAutoFillBrand: () => autoFillBrandInScript,
     getActiveTab: () => activeTab,
