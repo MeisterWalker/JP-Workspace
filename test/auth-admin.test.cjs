@@ -1956,18 +1956,159 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
   assert.match(authSrc, /PRIVATE_SECTIONS\s*=\s*new Set\([\s\S]*?'brands'[\s\S]*?'payroll'/);
 });
 
-test('Unread update popup locks skip for 3 seconds before allowing dismissal and marks updates seen', () => {
+test('Unread update popup opens on login even over Desk Chooser, locks skip for 5 seconds, blocks early close, and marks updates seen per user', async () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /id="update-popup-modal"/);
-  assert.match(html, /id="update-popup-close-btn"[^>]*disabled/);
+  assert.match(html, /id="update-popup-close-btn"[^>]*disabled[^>]*>Skip \(5s\)/);
   assert.match(html, /id="update-popup-view-all-btn"[^>]*disabled/);
+  assert.match(html, /id="update-popup-timer-pill"[^>]*>Please read \(5s\)/);
+  assert.match(html, /id="update-popup-progress-bar"/);
 
   const authJs = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
   assert.match(authJs, /function openUpdatePopup\(/);
   assert.match(authJs, /Skip \(\$\{updatePopupRemaining\}s\)/);
-  assert.match(authJs, /countdownSeconds = 3/);
+  assert.match(authJs, /countdownSeconds = 5/);
   assert.match(authJs, /maybeShowUnreadUpdatePopup\(\)/);
+  assert.doesNotMatch(authJs, /getLastSeenUpdateId/, 'Must use getSeenUpdateId() rather than undefined getLastSeenUpdateId()');
   assert.match(authJs, /data-update-action="edit-update"/);
+
+  // Runtime verification: login with Desk Chooser open + unread update shows centered modal locked for 5s
+  const els = {};
+  const listeners = {};
+  const makeEl = id => {
+    const classes = new Set();
+    return {
+      id,
+      hidden: id === 'update-popup-modal' || id === 'desk-chooser-modal' || id === 'update-popup-version',
+      disabled: id === 'update-popup-close-btn' || id === 'update-popup-view-all-btn',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false),
+      },
+      setAttribute() {},
+      getAttribute: () => null,
+      addEventListener(ev, fn) { (listeners[id] ||= {})[ev] = fn; },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+    };
+  };
+  [
+    'update-popup-modal', 'update-popup-title', 'update-popup-summary', 'update-popup-category',
+    'update-popup-version', 'update-popup-timer-pill', 'update-popup-progress-bar',
+    'update-popup-close-btn', 'update-popup-view-all-btn', 'desk-chooser-modal',
+    'desk-choice-phone-btn', 'desk-updates-dot', 'updates-feed-list',
+    'topbar-login-btn', 'topbar-account-wrap', 'auth-checking-shell', 'auth-split-shell',
+  ].forEach(id => { els[id] = makeEl(id); });
+
+  const localStored = {};
+  let intervalCb = null;
+  let intervalCleared = false;
+  const docListeners = {};
+
+  const ctx = {
+    console, Math, Date, Intl, URLSearchParams, URL, Object, Array, Set, Map, JSON, Promise, Number, String, Boolean, Error, RegExp,
+    localStorage: {
+      getItem: k => (Object.hasOwn(localStored, k) ? localStored[k] : null),
+      setItem: (k, v) => { localStored[k] = String(v); },
+      removeItem: k => { delete localStored[k]; },
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', pathname: '/', search: '', hash: '#pay-off' },
+    document: {
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener(ev, fn) { (docListeners[ev] ||= []).push(fn); },
+    },
+    JPWorkspaceRouter: { getCurrentSection: () => 'payoff', getCurrentDesk: () => 'chat', routeTo() {} },
+    setInterval: fn => { intervalCb = fn; return 77; },
+    clearInterval: () => { intervalCleared = true; intervalCb = null; },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    fetch: async url => {
+      if (String(url).includes('/api/updates')) {
+        return makeResponse(200, {
+          updates: [{
+            id: 8,
+            title: 'Phone Scripts, State Lookup, Warmup Leaderboard & Desk Upgrades',
+            summary: 'Here is what is new:\n\n- Users can now read the new 3 Way Bank Call script.\n- Users can now climb the public leaderboard.',
+            category: 'feature',
+            versionTag: 'v2.6',
+            isPinned: true,
+            authorName: 'JP',
+            createdAt: '2026-12-01T11:00:00Z',
+          }],
+        });
+      }
+      return makeResponse(200, {});
+    },
+    module: { exports: {} },
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(authJs, ctx);
+  const authApi = ctx.module.exports;
+
+  // Sign in user A while Desk Chooser is open (simulating fresh login)
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'user-a', displayName: 'Agent A', email: 'a@example.com', role: 'agent', status: 'active' },
+  });
+  authApi.openDeskChooserModal();
+  assert.equal(els['desk-chooser-modal'].hidden, false);
+
+  await authApi.loadUpdates({ silent: true });
+
+  // Popup must appear immediately over Desk Chooser and be locked for 5 seconds
+  assert.equal(els['update-popup-modal'].hidden, false);
+  assert.equal(els['update-popup-close-btn'].disabled, true);
+  assert.equal(els['update-popup-view-all-btn'].disabled, true);
+  assert.equal(els['update-popup-close-btn'].textContent, 'Skip (5s)');
+  assert.equal(els['update-popup-timer-pill'].textContent, 'Please read (5s)');
+  assert.match(els['update-popup-summary'].innerHTML, /<ul class="update-summary-list">/);
+  assert.match(els['update-popup-summary'].innerHTML, /Users can now read the new 3 Way Bank Call script/);
+
+  // Attempt to close early (both direct call and after 4 ticks) must stay locked
+  assert.equal(authApi.closeUpdatePopup({ markSeen: true }), false);
+  assert.equal(els['update-popup-modal'].hidden, false);
+  for (let i = 0; i < 4; i++) intervalCb();
+  assert.equal(els['update-popup-close-btn'].disabled, true);
+  assert.equal(els['update-popup-close-btn'].textContent, 'Skip (1s)');
+  assert.equal(authApi.closeUpdatePopup({ markSeen: true }), false);
+
+  // 5th second unlocks skip button and marks Ready
+  intervalCb();
+  assert.equal(intervalCleared, true);
+  assert.equal(els['update-popup-close-btn'].disabled, false);
+  assert.equal(els['update-popup-view-all-btn'].disabled, false);
+  assert.equal(els['update-popup-close-btn'].textContent, 'Got it');
+  assert.equal(els['update-popup-timer-pill'].textContent, 'Ready');
+
+  // Closing now succeeds and persists seen update ID for user A
+  assert.equal(authApi.closeUpdatePopup({ markSeen: true }), true);
+  assert.equal(els['update-popup-modal'].hidden, true);
+  assert.equal(localStored['jp-workspace.updates-seen.v1'], '8');
+  assert.equal(localStored['jp-workspace.updates-seen.v1:user-a'], '8');
+
+  // Another user signing in on the same shared PC still gets the unread popup!
+  await authApi.logout();
+  authApi.setTestState({
+    configured: true,
+    authenticated: true,
+    sessionResolved: true,
+    user: { id: 'user-b', displayName: 'Agent B', email: 'b@example.com', role: 'agent', status: 'active' },
+  });
+  await authApi.loadUpdates({ silent: true });
+  assert.equal(els['update-popup-modal'].hidden, false, 'Second user on shared browser must still see unread update popup');
+  assert.equal(els['update-popup-close-btn'].textContent, 'Skip (5s)');
 });
 
 test('POST /api/admin edit-update lets admin edit workspace updates directly', async () => {

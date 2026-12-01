@@ -8312,7 +8312,7 @@
     <button id="custom-note-ctx-delete" class="custom-ctx-item is-danger" type="button" role="menuitem">Delete</button>
   </div>
 
-  <!-- What's New Update Popup Modal (3-second mandatory read countdown) -->
+  <!-- What's New Update Popup Modal (5-second mandatory read countdown) -->
   <div id="update-popup-modal" class="update-popup-modal" role="dialog" aria-modal="true" aria-labelledby="update-popup-title" aria-describedby="update-popup-summary" hidden>
     <div class="update-popup-backdrop"></div>
     <div class="update-popup-card">
@@ -8322,13 +8322,16 @@
           <span id="update-popup-version" class="updates-version-badge" hidden></span>
           <span id="update-popup-category" class="updates-cat-badge">Feature</span>
         </div>
-        <span id="update-popup-timer-pill" class="update-popup-timer-pill" aria-live="polite">Please read (3s)</span>
+        <span id="update-popup-timer-pill" class="update-popup-timer-pill" aria-live="polite">Please read (5s)</span>
       </div>
       <h2 id="update-popup-title" class="update-popup-title">Workspace Update</h2>
-      <p id="update-popup-summary" class="update-popup-summary"></p>
+      <div id="update-popup-summary" class="update-popup-summary"></div>
+      <div class="update-popup-progress-track" aria-hidden="true">
+        <span id="update-popup-progress-bar" class="update-popup-progress-bar"></span>
+      </div>
       <div class="update-popup-foot">
         <button id="update-popup-view-all-btn" class="btn btn-sm btn-ghost" type="button" disabled>View All Updates</button>
-        <button id="update-popup-close-btn" class="btn btn-sm btn-primary" type="button" disabled>Skip (3s)</button>
+        <button id="update-popup-close-btn" class="btn btn-sm btn-primary" type="button" disabled>Skip (5s)</button>
       </div>
     </div>
   </div>

@@ -18,6 +18,8 @@
   const DESK_CHOICE_SESSION_KEY = 'jp-workspace.desk-chosen.v1';
   const PHONE_TOUR_DISMISS_STORAGE_KEY = 'jp-workspace.phone-tour-dismissed.v1';
   const UPDATES_SEEN_STORAGE_KEY = 'jp-workspace.updates-seen.v1';
+  const UPDATES_SEEN_OWNER_STORAGE_KEY = 'jp-workspace.updates-seen-owner.v1';
+  const UPDATE_POPUP_COUNTDOWN_SECONDS = 5;
   const BANNER_DISMISSED_STORAGE_KEY = 'jp-workspace.dismissed-banner-id.v1';
   const ADMIN_MOBILE_COMPANION_STORAGE_KEY = 'jp-workspace.admin-mobile-companion.v1';
   const SESSION_STARTED_STORAGE_KEY = 'jp-workspace.session-started-at.v1';
@@ -1452,6 +1454,7 @@
     clearPhoneTourHighlights();
     const overlay = el('phone-tour-overlay');
     if (overlay) overlay.hidden = true;
+    maybeShowUnreadUpdatePopup();
   }
 
   async function initSession() {
@@ -1620,10 +1623,9 @@
       globalThis.JPWorkspaceCloudSync?.hydrate?.(state.user.workspacePrefs, state.user.id);
     }
 
-    syncLockAndTopbarUI();
+      syncLockAndTopbarUI();
       syncAuthViewShell();
       globalThis.JPUsage?.refresh?.();
-      loadUpdates({ silent: true });
       ensureSessionStartedAt({ reset: true });
       showWelcomeBackToast(state.user, { force: true });
 
@@ -1634,6 +1636,7 @@
       globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
       startLiveAccessSync();
       openDeskChooserModal();
+      loadUpdates({ silent: true });
     } catch {
       setAuthAlert('Network error while signing in. Please try again.');
     } finally {
@@ -1721,7 +1724,6 @@
       syncAuthViewShell();
 
       if (state.authenticated) {
-        loadUpdates({ silent: true });
         const pending = consumePendingRoute();
         const defaultTarget = data.bootstrappedAdmin
           ? { desk: 'chat', section: 'admin' }
@@ -1731,6 +1733,7 @@
         if (!data.bootstrappedAdmin) {
           openDeskChooserModal();
         }
+        loadUpdates({ silent: true });
       } else {
         setAuthTab('login', { preserveAlert: true });
         setAuthAlert('Account created. Sign in with your nickname and password.', 'success');
@@ -1752,6 +1755,8 @@
     closeAvatarPickerModal({ restoreFocus: false });
     closeDeskChooserModal();
     closePhoneDeskTour({ dismissForever: false });
+    closeUpdatePopup({ markSeen: false, force: true });
+    updatePopupShownForId = null;
     globalThis.JPShiftScratchpad?.clearAll?.();
     globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
     try {
@@ -1824,8 +1829,26 @@
   }
 
   // --- SITE UPDATES & ADMIN CONTROL CENTER ---
+  function getUserScopedUpdatesSeenKey() {
+    const uid = String(state.user?.id || '').trim();
+    return uid ? `${UPDATES_SEEN_STORAGE_KEY}:${uid}` : '';
+  }
+
   function getSeenUpdateId() {
     try {
+      const uid = String(state.user?.id || '').trim();
+      const scopedKey = getUserScopedUpdatesSeenKey();
+      if (scopedKey) {
+        const scopedRaw = globalThis.localStorage?.getItem(scopedKey);
+        if (scopedRaw !== null && scopedRaw !== undefined && scopedRaw !== '') {
+          const scopedVal = Number(scopedRaw || 0);
+          return Number.isFinite(scopedVal) && scopedVal > 0 ? scopedVal : 0;
+        }
+        const owner = String(globalThis.localStorage?.getItem(UPDATES_SEEN_OWNER_STORAGE_KEY) || '').trim();
+        if (owner && owner !== uid) {
+          return 0;
+        }
+      }
       const n = Number(globalThis.localStorage?.getItem(UPDATES_SEEN_STORAGE_KEY) || 0);
       return Number.isFinite(n) && n > 0 ? n : 0;
     } catch {
@@ -1859,6 +1882,12 @@
     if (maxId > 0) {
       try {
         globalThis.localStorage?.setItem(UPDATES_SEEN_STORAGE_KEY, String(maxId));
+        const uid = String(state.user?.id || '').trim();
+        const scopedKey = getUserScopedUpdatesSeenKey();
+        if (scopedKey && uid) {
+          globalThis.localStorage?.setItem(scopedKey, String(maxId));
+          globalThis.localStorage?.setItem(UPDATES_SEEN_OWNER_STORAGE_KEY, uid);
+        }
       } catch {
         // Ignore storage errors
       }
@@ -1866,9 +1895,44 @@
     syncUpdatesUnreadDot();
   }
 
+  function formatUpdateSummaryHtml(summary) {
+    const lines = String(summary || '').replace(/\r\n/g, '\n').split('\n');
+    const blocks = [];
+    let listItems = [];
+
+    const flushList = () => {
+      if (!listItems.length) return;
+      blocks.push(`<ul class="update-summary-list">${listItems.join('')}</ul>`);
+      listItems = [];
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushList();
+        continue;
+      }
+      const bulletMatch = trimmed.match(/^(?:-|\*|•)\s+(.+)$/);
+      if (bulletMatch) {
+        listItems.push(`<li>${escapeHtml(bulletMatch[1])}</li>`);
+      } else {
+        flushList();
+        blocks.push(`<p class="update-summary-lead">${escapeHtml(trimmed)}</p>`);
+      }
+    }
+    flushList();
+    return blocks.join('');
+  }
+
   let updatePopupShownForId = null;
   let updatePopupTimerId = null;
   let updatePopupRemaining = 0;
+  let updatePopupTotalSeconds = UPDATE_POPUP_COUNTDOWN_SECONDS;
+
+  function isUpdatePopupOpen() {
+    const modal = el('update-popup-modal');
+    return Boolean(modal && !modal.hidden);
+  }
 
   function clearUpdatePopupTimer() {
     if (updatePopupTimerId) {
@@ -1878,10 +1942,15 @@
   }
 
   function syncUpdatePopupButtons() {
+    const modal = el('update-popup-modal');
     const closeBtn = el('update-popup-close-btn');
     const viewAllBtn = el('update-popup-view-all-btn');
     const timerPill = el('update-popup-timer-pill');
+    const progressBar = el('update-popup-progress-bar');
     const locked = updatePopupRemaining > 0;
+    if (modal?.dataset) {
+      modal.dataset.locked = locked ? 'true' : 'false';
+    }
     if (closeBtn) {
       closeBtn.disabled = locked;
       closeBtn.textContent = locked ? `Skip (${updatePopupRemaining}s)` : 'Got it';
@@ -1891,10 +1960,18 @@
     }
     if (timerPill) {
       timerPill.textContent = locked ? `Please read (${updatePopupRemaining}s)` : 'Ready';
+      timerPill.classList?.toggle?.('is-ready', !locked);
+    }
+    if (progressBar?.style) {
+      const total = Math.max(1, Number(updatePopupTotalSeconds) || UPDATE_POPUP_COUNTDOWN_SECONDS);
+      const pct = locked
+        ? Math.max(0, Math.min(100, Math.round(((total - updatePopupRemaining) / total) * 100)))
+        : 100;
+      progressBar.style.width = `${pct}%`;
     }
   }
 
-  function openUpdatePopup(update, { countdownSeconds = 3 } = {}) {
+  function openUpdatePopup(update, { countdownSeconds = 5 } = {}) {
     const modal = el('update-popup-modal');
     if (!modal || !update) return;
     clearUpdatePopupTimer();
@@ -1907,8 +1984,13 @@
       announcement: 'Announcement',
     };
     const cat = String(update.category || 'feature').toLowerCase();
+    const summaryText = String(update.summary || '');
     if (el('update-popup-title')) el('update-popup-title').textContent = String(update.title || 'Workspace Update');
-    if (el('update-popup-summary')) el('update-popup-summary').textContent = String(update.summary || '');
+    const summaryEl = el('update-popup-summary');
+    if (summaryEl) {
+      summaryEl.textContent = summaryText;
+      summaryEl.innerHTML = formatUpdateSummaryHtml(summaryText);
+    }
     if (el('update-popup-category')) el('update-popup-category').textContent = catMap[cat] || 'Update';
     const verEl = el('update-popup-version');
     if (verEl) {
@@ -1917,6 +1999,7 @@
       verEl.hidden = !ver;
     }
 
+    updatePopupTotalSeconds = Math.max(1, Number(countdownSeconds) || UPDATE_POPUP_COUNTDOWN_SECONDS);
     updatePopupRemaining = Math.max(0, Number(countdownSeconds) || 0);
     syncUpdatePopupButtons();
     modal.hidden = false;
@@ -1938,23 +2021,29 @@
     clearUpdatePopupTimer();
     updatePopupRemaining = 0;
     const modal = el('update-popup-modal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      if (modal.dataset) modal.dataset.locked = 'false';
+    }
     if (markSeen) markUpdatesSeen();
+    if (!force && state.deskChooserOpen) {
+      el('desk-choice-phone-btn')?.focus?.();
+    }
     return true;
   }
 
   function maybeShowUnreadUpdatePopup() {
-    if (!isAuthenticated() || state.deskChooserOpen || state.phoneTourOpen) return;
+    if (!isAuthenticated() || state.phoneTourOpen) return;
     const activeSection = globalThis.JPWorkspaceRouter?.getCurrentSection?.() || '';
     if (activeSection === 'updates' || activeSection === 'login') return;
     if (getUnreadUpdatesCount() <= 0) return;
-    const seenId = getLastSeenUpdateId();
+    const seenId = getSeenUpdateId();
     const unread = (state.updates || []).filter(u => Number(u?.id || 0) > seenId);
     if (!unread.length) return;
     unread.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
     const latest = unread[0];
     if (!latest || Number(latest.id || 0) === updatePopupShownForId) return;
-    openUpdatePopup(latest);
+    openUpdatePopup(latest, { countdownSeconds: UPDATE_POPUP_COUNTDOWN_SECONDS });
   }
 
   function setUpdateAdminAlert(msg = '', tone = 'error') {
@@ -2060,7 +2149,7 @@
             </div>
           </div>
           <h2 class="updates-entry-title">${escapeHtml(u.title)}</h2>
-          <p class="updates-entry-body">${escapeHtml(u.summary)}</p>
+          <div class="updates-entry-body">${formatUpdateSummaryHtml(u.summary)}</div>
           <div class="updates-entry-author">
             ${authorAvatar}
             <span>Published by ${escapeHtml(authorName)}</span>
@@ -5180,7 +5269,10 @@
       });
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
-          if (managedAdminUserId) {
+          if (isUpdatePopupOpen()) {
+            e.preventDefault?.();
+            closeUpdatePopup({ markSeen: true });
+          } else if (managedAdminUserId) {
             closeAdminManageUserModal();
           } else if (state.phoneTourOpen) {
             closePhoneDeskTour({ dismissForever: false });
@@ -5326,6 +5418,7 @@
 
     el('update-popup-view-all-btn')?.addEventListener('click', () => {
       if (!closeUpdatePopup({ markSeen: true })) return;
+      closeDeskChooserModal();
       globalThis.JPWorkspaceRouter?.routeTo?.('phone', 'updates');
     });
 
