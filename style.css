@@ -14625,7 +14625,7 @@ html[data-theme="light"] .phone-script-cue {
 }
 
 .epic-ach-red-label {
-  color: #ef4444 !important;
+  color: #f5b942 !important;
   font-weight: 700 !important;
   display: flex;
   align-items: center;
@@ -14633,13 +14633,38 @@ html[data-theme="light"] .phone-script-cue {
   gap: 8px;
 }
 
+:root[data-theme="light"] .epic-ach-red-label {
+  color: #b45309 !important;
+}
+
 .epic-ach-red-input {
-  border-color: rgba(239, 68, 68, 0.55) !important;
+  border-color: rgba(245, 185, 66, 0.52) !important;
+  background-color: rgba(245, 185, 66, 0.04) !important;
+}
+
+:root[data-theme="light"] .epic-ach-red-input {
+  border-color: rgba(217, 119, 6, 0.56) !important;
+  background-color: rgba(245, 158, 11, 0.045) !important;
 }
 
 .epic-ach-red-input:focus {
-  border-color: #ef4444 !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18) !important;
+  border-color: #f5b942 !important;
+  box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.22) !important;
+}
+
+:root[data-theme="light"] .epic-ach-red-input:focus {
+  border-color: #d97706 !important;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2) !important;
+}
+
+.epic-ach-hint {
+  color: #e5b857 !important;
+  opacity: 0.95 !important;
+  line-height: 1.38;
+}
+
+:root[data-theme="light"] .epic-ach-hint {
+  color: #92400e !important;
 }
 
 .epic-ach-inline-meta {

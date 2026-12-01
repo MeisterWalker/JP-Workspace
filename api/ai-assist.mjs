@@ -26,6 +26,8 @@ export const MODE_MODEL_MAP = Object.freeze({
   paraphrase: 'gpt-6-sol',
   humanize: 'gpt-6-sol',
 });
+export const SUMMARY_MODEL = 'gpt-5.6-sol';
+export const SUMMARY_FALLBACK_MODEL = 'gpt-6-sol';
 const ALLOWED_GRAMMAR_MODELS = new Set([
   'gpt-6-luna',
   'glm-5.3-flash',
@@ -236,6 +238,54 @@ function extractCorrectedText(content, fallbackText) {
   };
 }
 
+async function pipeUpstreamSseStream(res, aiRes, { activeModel, emptyFallbackText = '' } = {}) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  const reader = aiRes.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let emittedText = false;
+  let finalModel = activeModel;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nlIdx;
+    while ((nlIdx = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, nlIdx).trim();
+      buffer = buffer.slice(nlIdx + 1);
+      if (!line.startsWith('data:')) continue;
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === '[DONE]') continue;
+      try {
+        const chunk = JSON.parse(dataStr);
+        const rawDelta = chunk?.choices?.[0]?.delta?.content;
+        if (typeof rawDelta === 'string' && rawDelta.length > 0) {
+          const delta = rawDelta.replace(/[\u2014\u2013]/g, ',');
+          if (delta.trim()) emittedText = true;
+          res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+        }
+      } catch {
+        // ignore malformed keep-alive or partial chunk
+      }
+    }
+  }
+
+  if (!emittedText && emptyFallbackText) {
+    finalModel = 'local-fallback';
+    res.write(`data: ${JSON.stringify({ delta: emptyFallbackText })}\n\n`);
+  }
+
+  res.write(`data: ${JSON.stringify({ done: true, model: finalModel })}\n\n`);
+  return res.end();
+}
+
 async function callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload }) {
   const headers = {
     'Content-Type': 'application/json',
@@ -364,41 +414,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
 
           const contentType = String(aiRes.headers?.get?.('content-type') || '').toLowerCase();
           if (contentType.includes('text/event-stream') && aiRes.body && typeof aiRes.body.getReader === 'function') {
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-cache, no-transform');
-            res.setHeader('Connection', 'keep-alive');
-            res.setHeader('X-Accel-Buffering', 'no');
-            if (typeof res.flushHeaders === 'function') res.flushHeaders();
-
-            const reader = aiRes.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buffer += decoder.decode(value, { stream: true });
-              let nlIdx;
-              while ((nlIdx = buffer.indexOf('\n')) !== -1) {
-                const line = buffer.slice(0, nlIdx).trim();
-                buffer = buffer.slice(nlIdx + 1);
-                if (!line.startsWith('data:')) continue;
-                const dataStr = line.slice(5).trim();
-                if (!dataStr || dataStr === '[DONE]') continue;
-                try {
-                  const chunk = JSON.parse(dataStr);
-                  const rawDelta = chunk?.choices?.[0]?.delta?.content;
-                  if (typeof rawDelta === 'string' && rawDelta.length > 0) {
-                    const delta = rawDelta.replace(/[\u2014\u2013]/g, ',');
-                    res.write(`data: ${JSON.stringify({ delta })}\n\n`);
-                  }
-                } catch {
-                  // ignore malformed keep-alive or partial chunk
-                }
-              }
-            }
-            res.write(`data: ${JSON.stringify({ done: true, model: activeModel })}\n\n`);
-            return res.end();
+            return pipeUpstreamSseStream(res, aiRes, { activeModel });
           }
 
           const data = await aiRes.json().catch(() => ({}));
@@ -461,24 +477,29 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       const safeTranscript = redactSensitivePii(rawText);
-      const summaryFallbackModel = model === 'gpt-6-luna' ? 'gpt-6-sol' : 'gpt-6-luna';
+      const summaryPrimaryModel = explicitEnvModel || SUMMARY_MODEL;
+      const summaryFallbackModel = summaryPrimaryModel === 'gpt-6-sol' ? 'gpt-6-luna' : SUMMARY_FALLBACK_MODEL;
+      const wantStream = body?.stream === true;
       const makeSummaryPayload = targetModel => {
         const p = {
           model: targetModel,
           temperature: 0.15,
-          max_tokens: 500,
+          max_tokens: 360,
           messages: [
             { role: 'system', content: buildSummarySystemPrompt() },
             { role: 'user', content: safeTranscript },
           ],
         };
+        if (wantStream) {
+          p.stream = true;
+        }
         if (supportsReasoningEffort(targetModel)) {
           p.reasoning_effort = reasoningEffort;
         }
         return p;
       };
       try {
-        let activeSummaryModel = model;
+        let activeSummaryModel = summaryPrimaryModel;
         let aiRes;
         try {
           aiRes = await callUpstreamChat(fetchImpl, {
@@ -498,8 +519,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           });
         }
 
-        const data = await aiRes.json().catch(() => ({}));
-        if (!aiRes.ok) {
+        if (!aiRes?.ok) {
           return sendJson(res, 200, {
             summary: buildLocalFallbackSummary(rawText),
             model: 'local-fallback',
@@ -507,6 +527,15 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           });
         }
 
+        const contentType = String(aiRes.headers?.get?.('content-type') || '').toLowerCase();
+        if (wantStream && contentType.includes('text/event-stream') && aiRes.body && typeof aiRes.body.getReader === 'function') {
+          return pipeUpstreamSseStream(res, aiRes, {
+            activeModel: activeSummaryModel,
+            emptyFallbackText: buildLocalFallbackSummary(rawText),
+          });
+        }
+
+        const data = await aiRes.json().catch(() => ({}));
         const summary = stripAiDashes(String(data?.choices?.[0]?.message?.content || '').trim());
         return sendJson(res, 200, {
           summary: summary || buildLocalFallbackSummary(rawText),

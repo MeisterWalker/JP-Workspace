@@ -250,7 +250,7 @@
       </nav>
 
       <div class="sidebar-foot">
-        <span class="sidebar-version-tag">JP Worksheet 2.6</span>
+        <span class="sidebar-version-tag">JP Workspace 2.6</span>
       </div>
     </aside>
 
@@ -1979,11 +1979,10 @@
                 </div>
                 <div class="form-group">
                   <label for="note-epicamount" class="epic-ach-red-label">
-                    <span>Payment Processing Date ($)</span>
-                    <span class="req-star">*</span>
+                    <span>Payment Processing Date ($) <span class="req-star">*</span></span>
                   </label>
                   <input id="note-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
-                  <span class="field-hint-text">Amount entered into EpicLoan</span>
+                  <span class="field-hint-text epic-ach-hint">Enter the next processing date amount here to calculate the difference</span>
                 </div>
               </div>
 
@@ -3563,8 +3562,9 @@
                   <span class="diff-badge" id="pay-diff-badge">$0.00</span>
                 </label>
                 <input id="pay-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span class="field-hint-text epic-ach-hint">Enter the next processing date amount here to calculate the difference</span>
                 <div class="epic-ach-inline-meta">
-                  <span id="pay-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
+                  <span id="pay-diff-calc-note" class="field-hint-text">Amounts match</span>
                   <button id="pay-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
                 </div>
               </div>
@@ -5367,8 +5367,9 @@
                   <span class="diff-badge" id="pp-diff-badge">$0.00</span>
                 </label>
                 <input id="pp-epicamount" class="epic-ach-red-input" type="text" inputmode="decimal" value="$" placeholder="$0.00" autocomplete="off">
+                <span class="field-hint-text epic-ach-hint">Enter the next processing date amount here to calculate the difference</span>
                 <div class="epic-ach-inline-meta">
-                  <span id="pp-diff-calc-note" class="field-hint-text">Optional: enter if EpicLoan shows a different amount</span>
+                  <span id="pp-diff-calc-note" class="field-hint-text">Enter amounts above</span>
                   <button id="pp-calc-fee-jump" class="diff-jump-btn" type="button" hidden title="Open and focus Original EpicLoan Interest Fee">Calculate Fee &rarr;</button>
                 </div>
               </div>
@@ -8058,7 +8059,7 @@
         <kbd class="kbd">Ctrl Enter</kbd> Copy Output
       </span>
       <span class="statusbar-item" style="color: var(--text-muted);">
-        JP Worksheet 2.6
+        JP Workspace 2.6
       </span>
     </div>
   </footer>

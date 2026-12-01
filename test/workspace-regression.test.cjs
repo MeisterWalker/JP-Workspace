@@ -6372,8 +6372,9 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.match(html, /id="custom-folder-context-menu"/);
   assert.match(html, /id="custom-note-context-menu"/);
   assert.doesNotMatch(html, /data-folder-select="unfiled"/);
-  assert.match(html, /JP Worksheet 2\.6/);
+  assert.match(html, /JP Workspace 2\.6/);
   assert.doesNotMatch(html, /JP Desk v2\.5/);
+  assert.doesNotMatch(html, /JP Worksheet 2\.6/);
   assert.equal(customApi.isTourDismissed(), false);
 
   const rootFolder = customApi.createFolder('Escalations', null);
@@ -8886,4 +8887,27 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
   assert.equal(context.JPAgentDrill.getStats().bestScore, 190);
   context.JPAgentDrill.hydrateStats({ bestScore: 20, badges: [] }, 'user-B');
   assert.equal(context.JPAgentDrill.getStats().bestScore, 20, 'User B must not inherit User A local bestScore');
+});
+
+test('Pay in Full processing-date inputs use warm amber UI and helper instruction across Phone Desk and Chat Desk', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+
+  // CSS rules for .epic-ach-red-label and .epic-ach-red-input use warm amber/yellow instead of #ef4444
+  const achBlockMatch = css.match(/\.epic-ach-red-label\s*\{[\s\S]*?\.epic-ach-inline-meta\s*\{/);
+  assert.ok(achBlockMatch, 'Missing .epic-ach-red-label CSS block');
+  const achBlock = achBlockMatch[0];
+  assert.match(achBlock, /#f5b942/);
+  assert.match(achBlock, /#b45309/);
+  assert.match(achBlock, /\.epic-ach-hint/);
+  assert.doesNotMatch(achBlock, /#ef4444/i);
+
+  // All 3 processing-date inputs include the amber helper instruction
+  const hint = 'Enter the next processing date amount here to calculate the difference';
+  for (const id of ['note-epicamount', 'pay-epicamount', 'pp-epicamount']) {
+    const idx = html.indexOf(`id="${id}"`);
+    assert.ok(idx !== -1, `Missing #${id} in index.html`);
+    const snippet = html.slice(idx, idx + 450);
+    assert.ok(snippet.includes(hint), `Missing helper instruction near #${id}`);
+  }
 });

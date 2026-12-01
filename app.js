@@ -21582,11 +21582,28 @@ if (typeof module !== 'undefined' && module.exports) {
     setTimeout(() => { if (fmtSummaryCopyBtn) fmtSummaryCopyBtn.textContent = 'Copy Summary'; }, 1400);
   });
 
+  function applySummaryResultToSlot(slotIdx, summaryText) {
+    const clean = String(summaryText || '').trim();
+    if (!clean) return;
+    const stillOnSlot = typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === slotIdx;
+    if (stillOnSlot) {
+      if (fmtSummaryOutput) fmtSummaryOutput.value = clean;
+      if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+      autosizeFmtSummary();
+      if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+    } else if (typeof chatSessionSlots !== 'undefined' && Array.isArray(chatSessionSlots) && chatSessionSlots[slotIdx]) {
+      chatSessionSlots[slotIdx].fmtSummary = clean;
+      chatSessionSlots[slotIdx].fmtSummaryOpen = true;
+    }
+    globalThis.JPUsage?.trackCopy('chat-ai-summary', clean);
+  }
+
   fmtSummaryBtn?.addEventListener('click', async () => {
     const transcript = String($('output')?.value || $('raw')?.value || '').trim();
     if (!transcript) return;
     const customerName = String($('customer')?.value || '').trim();
     const { clean: safeTranscript } = redactPiiClientSide(transcript, customerName);
+    const startSlotIdx = typeof activeChatSlotIndex === 'number' ? activeChatSlotIndex : -1;
     fmtSummaryBtn.disabled = true;
     fmtSummaryBtn.textContent = 'Summarizing...';
     fmtSummaryBtn.classList?.add?.('is-loading');
@@ -21596,15 +21613,56 @@ if (typeof module !== 'undefined' && module.exports) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'chat-summary', text: safeTranscript }),
+        body: JSON.stringify({ action: 'chat-summary', text: safeTranscript, stream: true }),
       });
+
+      const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
+      if (res.ok && contentType.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        let streamedSummary = '';
+        if (typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === startSlotIdx) {
+          if (fmtSummaryOutput) fmtSummaryOutput.value = '';
+          if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+        }
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          let nlIdx;
+          while ((nlIdx = sseBuffer.indexOf('\n')) !== -1) {
+            const line = sseBuffer.slice(0, nlIdx).trim();
+            sseBuffer = sseBuffer.slice(nlIdx + 1);
+            if (!line.startsWith('data:')) continue;
+            const rawData = line.slice(5).trim();
+            if (!rawData || rawData === '[DONE]') continue;
+            try {
+              const ev = JSON.parse(rawData);
+              if (typeof ev.delta === 'string' && ev.delta.length > 0) {
+                streamedSummary += ev.delta;
+                if (typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === startSlotIdx) {
+                  if (fmtSummaryOutput) fmtSummaryOutput.value = streamedSummary;
+                  if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+                  autosizeFmtSummary();
+                }
+              }
+            } catch {
+              // ignore partial SSE event
+            }
+          }
+        }
+        if (streamedSummary.trim()) {
+          applySummaryResultToSlot(startSlotIdx, streamedSummary);
+        } else if (typeof showEpicLoanToast === 'function') {
+          showEpicLoanToast('Could not generate summary right now.');
+        }
+        return;
+      }
+
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.summary) {
-        if (fmtSummaryOutput) fmtSummaryOutput.value = data.summary;
-        if (fmtSummaryBox) fmtSummaryBox.hidden = false;
-        autosizeFmtSummary();
-        if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
-        globalThis.JPUsage?.trackCopy('chat-ai-summary', data.summary);
+        applySummaryResultToSlot(startSlotIdx, data.summary);
       } else if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(data.error || 'Could not generate summary right now.');
       }

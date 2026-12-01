@@ -4872,6 +4872,102 @@ test('POST /api/ai-assist scratchpad-note masks PII, routes to fast glm-5.3-flas
   assert.match(fbRes.json().note, /\$145/);
 });
 
+test('POST /api/ai-assist chat-summary defaults to fast gpt-5.6-sol, falls back to gpt-6-sol, and streams SSE deltas', async () => {
+  const { createAiAssistHandler, SUMMARY_MODEL, SUMMARY_FALLBACK_MODEL } = await import('../api/ai-assist.mjs');
+  assert.equal(SUMMARY_MODEL, 'gpt-5.6-sol');
+  assert.equal(SUMMARY_FALLBACK_MODEL, 'gpt-6-sol');
+
+  const seenModels = [];
+  let failPrimary = false;
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-7api-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-1', email: 'agent@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.agent-1')) {
+        return makeResponse(200, [{ id: 'agent-1', email: 'agent@example.com', display_name: 'Agent One', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        const parsed = JSON.parse(init.body || '{}');
+        seenModels.push({ model: parsed.model, reasoningEffort: parsed.reasoning_effort, maxTokens: parsed.max_tokens, stream: Boolean(parsed.stream) });
+        if (failPrimary && parsed.model === 'gpt-5.6-sol') {
+          return makeResponse(502, { error: { message: 'primary unavailable' } });
+        }
+        if (parsed.stream) {
+          const encoder = new TextEncoder();
+          const chunks = [
+            encoder.encode('data: {"choices":[{"delta":{"content":"The customer asked for a payoff "}}]}\n\n'),
+            encoder.encode('data: {"choices":[{"delta":{"content":"\u2014 I confirmed $1,200.00."}}]}\n\n'),
+            encoder.encode('data: [DONE]\n\n'),
+          ];
+          let idx = 0;
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'text/event-stream' }),
+            body: {
+              getReader() {
+                return {
+                  async read() {
+                    if (idx < chunks.length) return { value: chunks[idx++], done: false };
+                    return { value: undefined, done: true };
+                  },
+                };
+              },
+            },
+          };
+        }
+        return makeResponse(200, {
+          choices: [{ message: { content: 'The customer inquired about a payoff amount and I confirmed $1,200.00.' } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Default JSON call uses gpt-5.6-sol with reasoning_effort=none and tight 360 max_tokens
+  const jsonRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'chat-summary', text: 'Customer: What is my payoff? Agent: $1,200.00.' },
+  }), jsonRes);
+  assert.equal(jsonRes.statusCode, 200);
+  assert.equal(jsonRes.json().model, 'gpt-5.6-sol');
+  assert.equal(jsonRes.json().fallback, false);
+  assert.equal(seenModels[0].model, 'gpt-5.6-sol');
+  assert.equal(seenModels[0].reasoningEffort, 'none');
+  assert.equal(seenModels[0].maxTokens, 360);
+
+  // 2) SSE streaming strips em dashes and emits done with model=gpt-5.6-sol
+  const sseWritten = [];
+  const sseRes = makeMockRes();
+  sseRes.write = chunk => { sseWritten.push(String(chunk)); };
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'chat-summary', text: 'Customer: What is my payoff? Agent: $1,200.00.', stream: true },
+  }), sseRes);
+  assert.equal(sseRes.statusCode, 200);
+  const sseCombined = sseWritten.join('');
+  assert.match(sseCombined, /The customer asked for a payoff /);
+  assert.match(sseCombined, /, I confirmed \$1,200\.00\./);
+  assert.doesNotMatch(sseCombined, /\u2014/);
+  assert.match(sseCombined, /"done":true,"model":"gpt-5\.6-sol"/);
+
+  // 3) When gpt-5.6-sol fails, falls back to fast gpt-6-sol
+  failPrimary = true;
+  const fbRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-agent' },
+    body: { action: 'chat-summary', text: 'Customer: What is my payoff? Agent: $1,200.00.' },
+  }), fbRes);
+  assert.equal(fbRes.statusCode, 200);
+  assert.equal(fbRes.json().model, 'gpt-6-sol');
+  assert.equal(fbRes.json().fallback, false);
+});
+
 test('Public GET /api/auth?view=drill-leaderboard, drillStats workspace_prefs sanitization, profile-stats drillStats, and profile flex badges', async () => {
   const { createAuthHandler, sanitizeDrillStats, VALID_DRILL_BADGE_IDS } = await import('../api/auth.mjs');
   assert.equal(VALID_DRILL_BADGE_IDS.size, 8);
