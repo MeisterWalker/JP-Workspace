@@ -21,18 +21,54 @@
   // --------------------------------------------------------------------------
   // 1. PUBLIC TOP NAVIGATION HEADER & SIDEBAR-FREE PUBLIC SHELL MODE
   // --------------------------------------------------------------------------
+  const PUBLIC_SHOWCASE_SECTIONS = new Set([
+    'home', 'bank', 'bank-directory', 'phonetics', 'address-guide',
+    'state-lookup', 'drill', 'grammar', 'about', 'testimonials', 'login'
+  ]);
+
+  function isSessionAuthOrPendingHint() {
+    const authApi = root.JPAuth;
+    if (authApi?.isAuthenticated?.()) return true;
+    const authState = authApi?.getState?.();
+    if (authState?.authenticated) return true;
+    if (authApi?.isSessionPending?.() && authState?.sessionHint) return true;
+    try {
+      if (!authApi && typeof root.localStorage !== 'undefined' && root.localStorage.getItem('jp-workspace.auth-hint.v1')) {
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function resolveCurrentSection(explicitSection) {
+    if (explicitSection) return explicitSection;
+    if (typeof root.JPWorkspaceRouter?.getCurrentSection === 'function') {
+      const sec = root.JPWorkspaceRouter.getCurrentSection();
+      if (sec) return sec;
+    }
+    if (typeof root.JPWorkspaceRouter?.getState === 'function') {
+      const sec = root.JPWorkspaceRouter.getState()?.section;
+      if (sec) return sec;
+    }
+    return 'home';
+  }
+
   function syncShellMode({ section, authenticated } = {}) {
     if (!doc?.body) return;
     const isAuth = typeof authenticated === 'boolean'
       ? authenticated
-      : Boolean(root.JPAuth?.getState?.()?.authenticated);
-    const activeSection = section || root.JPWorkspaceRouter?.getState?.()?.section || 'home';
+      : isSessionAuthOrPendingHint();
+    const activeSection = resolveCurrentSection(section);
     const isHome = activeSection === 'home';
+    const isPublicSection = PUBLIC_SHOWCASE_SECTIONS.has(activeSection);
 
-    // Hide left sidebar across the entire public experience (when signed out) and on Overview
-    const usePublicShowcase = !isAuth || isHome;
+    // Preserve the full signed-in dashboard (sidebar, topbar, subnav, statusbar)
+    // whenever authenticated OR viewing any desk/workspace module.
+    // Only engage sidebar-free public showcase mode for signed-out public pages.
+    const usePublicShowcase = !isAuth && isPublicSection;
+    const useHomeCinema = isHome && !isAuth;
     doc.body.classList?.toggle?.('jp-public-showcase-mode', usePublicShowcase);
-    doc.body.classList?.toggle?.('jp-home-cinema-active', isHome);
+    doc.body.classList?.toggle?.('jp-home-cinema-active', useHomeCinema);
 
     const pubHeader = doc.getElementById?.('public-showcase-header');
     if (pubHeader) {
@@ -95,7 +131,10 @@
       if (!target) return;
       e.preventDefault?.();
       const route = target.dataset?.pubRoute || 'home';
-      const desk = target.dataset?.pubDesk || (root.JPWorkspaceRouter?.getState?.()?.desk || 'phone');
+      const desk = target.dataset?.pubDesk
+        || root.JPWorkspaceRouter?.getCurrentDesk?.()
+        || root.JPWorkspaceRouter?.getState?.()?.desk
+        || 'phone';
       closeMenus();
       if (typeof root.JPWorkspaceRouter?.routeTo === 'function') {
         root.JPWorkspaceRouter.routeTo(desk, route);

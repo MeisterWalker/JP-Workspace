@@ -10507,4 +10507,86 @@ test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes 
   for (const rc of statesMod.RESTRICTED_CODES) {
     assert.ok(uniqueCodes.has(rc), `Restricted state ${rc} must be on the 3D U.S. map`);
   }
+
+  // Signed-in dashboard preservation test: sidebar/topbar MUST stay visible once authenticated
+  // AND on any private desk route, while signed-out public pages show the floating public header.
+  const showcaseSrc = fs.readFileSync(path.resolve(__dirname, '../home-showcase.js'), 'utf8');
+  const bodyClasses = new Set();
+  const pubHeader = { hidden: false, dataset: {}, querySelectorAll: () => [] };
+  const signInBtn = { hidden: false };
+  const openDeskBtn = { hidden: true };
+  let mockSection = 'home';
+  let mockAuthed = false;
+  const mockCtx = {
+    document: {
+      readyState: 'complete',
+      body: {
+        classList: {
+          toggle(cls, force) {
+            if (force) bodyClasses.add(cls);
+            else bodyClasses.delete(cls);
+          },
+          contains: cls => bodyClasses.has(cls)
+        }
+      },
+      getElementById(id) {
+        if (id === 'public-showcase-header') return pubHeader;
+        if (id === 'pub-nav-signin-btn') return signInBtn;
+        if (id === 'pub-nav-open-desk-btn') return openDeskBtn;
+        return null;
+      },
+      addEventListener() { }
+    },
+    JPWorkspaceRouter: {
+      getCurrentSection: () => mockSection,
+      getCurrentDesk: () => 'phone'
+    },
+    JPAuth: {
+      isAuthenticated: () => mockAuthed,
+      isSessionPending: () => false,
+      getState: () => ({ authenticated: mockAuthed, sessionHint: null })
+    },
+    addEventListener() { },
+    matchMedia: () => ({ matches: false }),
+    scrollY: 0,
+    module: { exports: {} }
+  };
+  mockCtx.globalThis = mockCtx;
+  vm.createContext(mockCtx);
+  vm.runInContext(showcaseSrc, mockCtx);
+  const shell = mockCtx.JPHomeShowcase;
+
+  // 1. Signed-out on Overview (#home) -> public showcase mode ON
+  shell.syncShellMode();
+  assert.equal(bodyClasses.has('jp-public-showcase-mode'), true);
+  assert.equal(bodyClasses.has('jp-home-cinema-active'), true);
+  assert.equal(pubHeader.hidden, false);
+
+  // 2. Signed-out on public Banks (#bank) -> public showcase mode ON, cinema mode OFF
+  mockSection = 'bank';
+  shell.syncShellMode({ section: 'bank' });
+  assert.equal(bodyClasses.has('jp-public-showcase-mode'), true);
+  assert.equal(bodyClasses.has('jp-home-cinema-active'), false);
+  assert.equal(pubHeader.hidden, false);
+
+  // 3. Signed-in on Phone Desk (#notes) even when called WITHOUT section -> full dashboard preserved!
+  mockSection = 'notes';
+  mockAuthed = true;
+  shell.syncShellMode({ authenticated: true });
+  assert.equal(bodyClasses.has('jp-public-showcase-mode'), false, 'Signed-in #notes must never hide sidebar/topbar');
+  assert.equal(bodyClasses.has('jp-home-cinema-active'), false);
+  assert.equal(pubHeader.hidden, true, 'Public floating header must stay hidden once signed in');
+
+  // 4. Signed-in on Banks (#bank) or About JP (#about) -> full signed-in dashboard preserved!
+  mockSection = 'bank';
+  shell.syncShellMode({ section: 'bank' });
+  assert.equal(bodyClasses.has('jp-public-showcase-mode'), false, 'Signed-in public tools must keep full signed-in dashboard');
+  assert.equal(pubHeader.hidden, true);
+
+  // 5. Local file:// (signed out) opening private desk (#notes) -> full workspace dashboard shown!
+  mockAuthed = false;
+  mockSection = 'notes';
+  shell.syncShellMode({ section: 'notes' });
+  assert.equal(bodyClasses.has('jp-public-showcase-mode'), false, 'Private desk routes must always show workspace sidebar/topbar');
+  assert.equal(pubHeader.hidden, true);
 });

@@ -942,7 +942,10 @@
     if (topLoginBtn) {
       topLoginBtn.hidden = uiAuthed;
     }
-    globalThis.JPHomeShowcase?.syncShellMode?.({ authenticated: uiAuthed });
+    globalThis.JPHomeShowcase?.syncShellMode?.({
+      authenticated: uiAuthed,
+      section: globalThis.JPWorkspaceRouter?.getCurrentSection?.()
+    });
 
     const accountWrap = el('topbar-account-wrap');
     if (accountWrap) {
