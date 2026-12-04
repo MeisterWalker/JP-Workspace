@@ -13699,6 +13699,7 @@ function showSection(section) {
     (!authApi && hasStoredAuthHint)
   );
   if ($('homeview')) $('homeview').hidden = !isHome || suppressHomeForAuth;
+  globalThis.JPHomeShowcase?.syncShellMode?.({ section });
   if (typeof document !== 'undefined' && !suppressHomeForAuth) {
     document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');
   }
@@ -17451,8 +17452,7 @@ function launchSituationBundle(situationId, branchId = '', opts = {}) {
 
   return false;
 }
-
-// Inline Situation Finder inside Phone Desk EPIC Notes Browse View
+globalThis.JPLaunchSituation = launchSituationBundle;
 (() => {
   const sitInput = $('notes-situation-input');
   const sitClear = $('notes-situation-clear');
@@ -18537,49 +18537,105 @@ const HOME_SANDBOX_CHAT_SCENARIOS = {
   }
 };
 
+const HOME_SANDBOX_PAYOFF_PRESETS = {
+  pending: {
+    label: 'PIF + Pending ACH',
+    customer: 'Alex Morgan',
+    quote: '1245.50',
+    pending: '320.00',
+    acct: '4821',
+    method: 'ACH Debit'
+  },
+  sameDay: {
+    label: 'Same-Day Full PIF',
+    customer: 'Jordan Taylor',
+    quote: '845.00',
+    pending: '0.00',
+    acct: '4210',
+    method: 'Debit Card'
+  },
+  split: {
+    label: 'Split Payoff',
+    customer: 'Sam Patel',
+    quote: '1580.75',
+    pending: '415.25',
+    acct: '7719',
+    method: 'ACH Debit'
+  }
+};
+
+const HOME_SANDBOX_COMPANION_PRESETS = {
+  'payoff-pending': {
+    label: 'Payoff + Pending',
+    customer: 'Jordan Taylor (Sample)',
+    rawText: 'cx jordan taylor called, wants to pay off loan today, quote 845.00, has 210.00 pending ach on 11/15, wants remaining 635.00 drafted from acct 4210, asked abt confirmation email',
+    polishedNote: 'EPIC CALL NOTE | PAYOFF WITH PENDING PAYMENT\nCustomer Jordan Taylor called requesting a full loan payoff today. Verified PIF quote of $845.00 with a $210.00 scheduled ACH payment currently pending (11/15). Customer authorized the remaining payoff balance of $635.00 from account ending ****4210 to debit on the next U.S. business day. Confirmed payoff confirmation email will be issued once both payments clear.',
+    scriptTitle: 'Payoff + Pending Authorization Disclosure',
+    scriptText: '"Thank you, Jordan. Your full payoff quote today is $845.00. Because your $210.00 payment is already pending, do you authorize us to draft the remaining payoff balance of $635.00 from your account ending in 4210 on the next U.S. business day? Please note that if the pending payment does not clear, the remaining balance would still be due."'
+  },
+  'due-date': {
+    label: 'Due Date Move',
+    customer: 'Sam Patel (Sample)',
+    rawText: 'cx sam patel payday moved from fri to mon, wants to push 11/20 pmt to 11/24, verified last 4 ssn + dob, confirmed no extra late fee',
+    polishedNote: 'EPIC CALL NOTE | PAYMENT DUE DATE ADJUSTMENT\nCustomer Sam Patel called to request moving their upcoming 11/20 payment to 11/24 due to an employer payroll shift from Friday to Monday. Identity verified via last 4 of SSN and date of birth. Updated scheduled debit date to 11/24 and confirmed no late fee applies to this approved adjustment.',
+    scriptTitle: 'Due Date Adjustment Confirmation Script',
+    scriptText: '"Thank you for verifying your details, Sam. I have updated your scheduled payment date from November 20 to November 24 to align with your new Monday pay schedule. There is no late fee for this adjustment, and your confirmation summary will arrive shortly by email."'
+  },
+  'ach-auth': {
+    label: 'ACH Authorization',
+    customer: 'Alex Morgan (Sample)',
+    rawText: 'cx alex morgan updating bank to chase acct ending 7719, authorized one-time 340.00 ach debit for next biz day, read ach opt-in',
+    polishedNote: 'EPIC CALL NOTE | ONE-TIME ACH AUTHORIZATION\nCustomer Alex Morgan updated banking details to account ending ****7719 and provided verbal authorization for a one-time ACH debit of $340.00 scheduled for the next U.S. business day. Read mandatory ACH authorization disclosure verbatim and confirmed customer acceptance.',
+    scriptTitle: 'One-Time ACH Debit Verbatim Script',
+    scriptText: '"Alex, to finalize your request, do you authorize a one-time electronic ACH debit of $340.00 from your checking account ending in 7719 on the next U.S. business day? You may revoke this authorization by contacting us at least three business days prior to the scheduled debit date."'
+  }
+};
+
 const HOME_SANDBOX_PHONE_SCENARIOS = {
-  biweekly: {
+  'payoff-calc': {
+    leftTitle: 'LIVE PAYOFF INPUTS',
+    rightTitle: 'AUTO-CALCULATED PAYOFF & NOTE',
+    rightBadge: 'Exact Cents',
+    employer: 'Alex Morgan (Sample)',
+    meta: 'Live integer-cent payoff subtraction + instant EPIC note'
+  },
+  'companion-script': {
+    leftTitle: 'CALL COMPANION JOTTINGS',
+    rightTitle: 'POLISHED NOTE & VERBATIM SCRIPT',
+    rightBadge: 'Paired Output',
+    employer: 'Jordan Taylor (Sample)',
+    meta: 'Turns messy live-call shorthand into audit-ready EPIC notes + compliance scripts'
+  },
+  payroll: {
     leftTitle: 'SYNTHETIC TRANSACTION ROWS',
     rightTitle: '4-DEPOSIT PAYROLL SUMMARY',
+    rightBadge: 'Exact Cents',
     employer: 'Northwind Logistics',
-    meta: 'Biweekly payroll schedule | Exact integer-cent 4-deposit average',
-    rows: [
-      { label: '11/15/2026 Payroll Deposit', cents: 142500 },
-      { label: '11/01/2026 Payroll Deposit', cents: 138000 },
-      { label: '10/18/2026 Payroll Deposit', cents: 144500 },
-      { label: '10/04/2026 Payroll Deposit', cents: 140500 }
-    ]
-  },
-  semimonthly: {
-    leftTitle: 'SYNTHETIC TRANSACTION ROWS',
-    rightTitle: '4-DEPOSIT PAYROLL SUMMARY',
-    employer: 'Brightleaf Services',
-    meta: 'Semi-monthly schedule (1st & 15th) | Exact integer-cent 4-deposit average',
-    rows: [
-      { label: '11/15/2026 Payroll Deposit', cents: 164000 },
-      { label: '11/01/2026 Payroll Deposit', cents: 161000 },
-      { label: '10/15/2026 Payroll Deposit', cents: 163500 },
-      { label: '10/01/2026 Payroll Deposit', cents: 161500 }
-    ]
-  },
-  'payoff-note': {
-    leftTitle: 'SYNTHETIC PAYOFF INPUTS',
-    rightTitle: 'STRUCTURED NOTATION PREVIEW',
-    employer: 'Jordan Taylor (Sample Profile)',
-    meta: 'Structured notation checklist using synthetic placeholder fields',
-    fields: [
-      ['Customer Name', 'Jordan Taylor'],
-      ['Payoff Quote Amount', '$845.00'],
-      ['Authorization Date', 'Next U.S. Business Day'],
-      ['Account Ending', '****4210'],
-      ['Pending Payment', 'NA']
-    ],
-    outputLines: [
-      ['Document Type', 'Structured Payoff Summary'],
-      ['Required Gate', 'All required fields present'],
-      ['Business-Day Check', 'Skips weekends and U.S. federal holidays'],
-      ['Processing Mode', 'Browser tab only | Zero server uploads']
-    ]
+    meta: 'Exact integer-cent 4-deposit average across biweekly & semi-monthly schedules',
+    schedules: {
+      biweekly: {
+        label: 'Biweekly',
+        employer: 'Northwind Logistics',
+        meta: 'Biweekly payroll schedule | Exact integer-cent 4-deposit average',
+        rows: [
+          { label: '11/15/2026 Payroll Deposit', cents: 142500 },
+          { label: '11/01/2026 Payroll Deposit', cents: 138000 },
+          { label: '10/18/2026 Payroll Deposit', cents: 144500 },
+          { label: '10/04/2026 Payroll Deposit', cents: 140500 }
+        ]
+      },
+      semimonthly: {
+        label: 'Semi-Monthly',
+        employer: 'Brightleaf Services',
+        meta: 'Semi-monthly schedule (1st & 15th) | Exact integer-cent 4-deposit average',
+        rows: [
+          { label: '11/15/2026 Payroll Deposit', cents: 164000 },
+          { label: '11/01/2026 Payroll Deposit', cents: 161000 },
+          { label: '10/15/2026 Payroll Deposit', cents: 163500 },
+          { label: '10/01/2026 Payroll Deposit', cents: 161500 }
+        ]
+      }
+    }
   }
 };
 
@@ -18589,7 +18645,13 @@ let homeEnvPhoneShowNote = false;
 let activeHomeSandboxDesk = 'chat';
 let activeHomeSandboxChatScenario = 'payment';
 let activeHomeSandboxChatOpts = { timestamps: false, concern: true, termination: true };
-let activeHomeSandboxPhoneScenario = 'biweekly';
+let activeHomeSandboxPhoneScenario = 'payoff-calc';
+let homeSandboxPayoffState = { ...HOME_SANDBOX_PAYOFF_PRESETS.pending, preset: 'pending' };
+let homeSandboxCompanionState = {
+  preset: 'payoff-pending',
+  rawText: HOME_SANDBOX_COMPANION_PRESETS['payoff-pending'].rawText
+};
+let activeHomeSandboxPayrollSchedule = 'biweekly';
 let sandboxCopyTimer = null;
 
 function setHomeProblemView(focus = 'both') {
@@ -18736,8 +18798,239 @@ function renderHomeSandboxChat() {
   }
 }
 
+function parseHomeSandboxCents(raw) {
+  const cleaned = String(raw ?? '').replace(/[^0-9.]/g, '');
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num * 100);
+}
+
+function computeHomeSandboxPayoff(state = homeSandboxPayoffState) {
+  const quoteCents = parseHomeSandboxCents(state?.quote);
+  const pendingCents = parseHomeSandboxCents(state?.pending);
+  const rawDiff = quoteCents - pendingCents;
+  const exceedsQuote = pendingCents > quoteCents && quoteCents > 0;
+  const remainingCents = Math.max(0, rawDiff);
+  const hasPending = pendingCents > 0;
+  const acctDigits = String(state?.acct || '4821').replace(/\D/g, '').slice(-4) || '4821';
+  const method = state?.method === 'Debit Card' ? 'Debit Card' : 'ACH Debit';
+  const customer = String(state?.customer || 'Alex Morgan').trim() || 'Alex Morgan';
+
+  const quoteFormatted = formatCurrency(quoteCents);
+  const pendingFormatted = hasPending ? formatCurrency(pendingCents) : '$0.00 (NA)';
+  const remainingFormatted = formatCurrency(remainingCents);
+
+  const noteText = exceedsQuote
+    ? `HOLD | Pending payment (${formatCurrency(pendingCents)}) exceeds PIF quote (${quoteFormatted}). Verify ledger before authorizing additional debit.`
+    : hasPending
+      ? `Cx ${customer} authorized remaining payoff balance of ${remainingFormatted} via ${method} from account ending ****${acctDigits} after ${formatCurrency(pendingCents)} pending payment clears (PIF quote: ${quoteFormatted}). Debit date: Next U.S. Business Day. Verbatim payoff disclosure read & accepted.`
+      : `Cx ${customer} authorized full PIF payoff of ${remainingFormatted} via ${method} from account ending ****${acctDigits} (No pending payment). Debit date: Next U.S. Business Day. Verbatim payoff disclosure read & accepted.`;
+
+  const scriptText = exceedsQuote
+    ? '"Before we process anything today, let me double-check your pending payment against your current payoff balance so you are never overcharged."'
+    : hasPending
+      ? `"Your full payoff quote today is ${quoteFormatted}. After subtracting your pending ${formatCurrency(pendingCents)} payment, do you authorize a ${method} of ${remainingFormatted} from account ending in ${acctDigits} for the next U.S. business day?"`
+      : `"Your full payoff quote today is ${remainingFormatted}. Do you authorize a one-time ${method} of ${remainingFormatted} from account ending in ${acctDigits} on the next U.S. business day?"`;
+
+  return {
+    quoteCents,
+    pendingCents,
+    remainingCents,
+    hasPending,
+    exceedsQuote,
+    acctDigits,
+    method,
+    customer,
+    quoteFormatted,
+    pendingFormatted,
+    remainingFormatted,
+    noteText,
+    scriptText
+  };
+}
+
+function polishHomeSandboxCompanionNote(rawText = '', presetKey = 'payoff-pending') {
+  const preset = HOME_SANDBOX_COMPANION_PRESETS[presetKey] || HOME_SANDBOX_COMPANION_PRESETS['payoff-pending'];
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed || trimmed === preset.rawText.trim()) {
+    return {
+      polishedNote: preset.polishedNote,
+      scriptTitle: preset.scriptTitle,
+      scriptText: preset.scriptText,
+      isCustom: false
+    };
+  }
+
+  let polished = trimmed
+    .replace(/\bcx\b/gi, 'Customer')
+    .replace(/\bpmt\b/gi, 'payment')
+    .replace(/\bpif\b/gi, 'paid-in-full payoff')
+    .replace(/\babt\b/gi, 'about')
+    .replace(/\bacct\b/gi, 'account')
+    .replace(/\bbiz\b/gi, 'business')
+    .replace(/\bach\b/gi, 'ACH')
+    .replace(/\bssn\b/gi, 'SSN')
+    .replace(/\bdob\b/gi, 'DOB')
+    .replace(/\bw\//gi, 'with ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  polished = polished.charAt(0).toUpperCase() + polished.slice(1);
+  if (!/[.!?]$/.test(polished)) polished += '.';
+
+  const lower = trimmed.toLowerCase();
+  let matchedPreset = preset;
+  let tag = 'GENERAL CALL SUMMARY';
+  if (/pay\s*off|pif|quote|pending/.test(lower)) {
+    matchedPreset = HOME_SANDBOX_COMPANION_PRESETS['payoff-pending'];
+    tag = 'PAYOFF & PENDING FOLLOW-UP';
+  } else if (/due\s*date|payday|push|move|resched|extension/.test(lower)) {
+    matchedPreset = HOME_SANDBOX_COMPANION_PRESETS['due-date'];
+    tag = 'PAYMENT DUE DATE ADJUSTMENT';
+  } else if (/ach|bank|debit|routing|chase|checking/.test(lower)) {
+    matchedPreset = HOME_SANDBOX_COMPANION_PRESETS['ach-auth'];
+    tag = 'ACH AUTHORIZATION';
+  }
+
+  return {
+    polishedNote: `EPIC CALL NOTE | ${tag}\n${polished}\nVerification & required disclosures completed in session.`,
+    scriptTitle: matchedPreset.scriptTitle,
+    scriptText: matchedPreset.scriptText,
+    isCustom: true
+  };
+}
+
+function copyHomeSandboxText(text, btn, defaultLabel) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text);
+    }
+  } catch { /* fallback no-op in sandboxed tests */ }
+  if (btn) {
+    btn.textContent = 'Copied!';
+    clearTimeout(sandboxCopyTimer);
+    sandboxCopyTimer = setTimeout(() => {
+      btn.textContent = defaultLabel;
+    }, 1500);
+  }
+}
+
+function renderHomeSandboxPayoffOutput(outputEl) {
+  if (!outputEl || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  outputEl.replaceChildren();
+  const calc = computeHomeSandboxPayoff(homeSandboxPayoffState);
+
+  const summaryRows = [
+    ['PIF Quote Total', calc.quoteFormatted, false],
+    ['Less Pending Payment', calc.hasPending ? `-${formatCurrency(calc.pendingCents)}` : '$0.00 (NA)', false],
+    ['Remaining Payoff Balance', calc.exceedsQuote ? 'Check Pending > Quote' : calc.remainingFormatted, true],
+    ['Scheduled Debit Date', 'Next U.S. Business Day (Holiday-safe)', false]
+  ];
+  summaryRows.forEach(([k, v, isTotal]) => {
+    const row = document.createElement('div');
+    row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
+    const s = document.createElement('span');
+    s.textContent = k;
+    const st = document.createElement('strong');
+    st.textContent = v;
+    row.appendChild(s);
+    row.appendChild(st);
+    outputEl.appendChild(row);
+  });
+
+  const noteCard = document.createElement('div');
+  noteCard.className = 'home-sandbox-output-card';
+  const noteHead = document.createElement('div');
+  noteHead.className = 'home-sandbox-output-head';
+  const noteLabel = document.createElement('span');
+  noteLabel.textContent = 'AUTO-GENERATED EPIC PAYOFF NOTE';
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'home-mini-action';
+  copyBtn.textContent = 'Copy Note';
+  copyBtn.addEventListener('click', () => copyHomeSandboxText(calc.noteText, copyBtn, 'Copy Note'));
+  noteHead.appendChild(noteLabel);
+  noteHead.appendChild(copyBtn);
+  const noteBody = document.createElement('pre');
+  noteBody.className = 'home-sandbox-output-body';
+  noteBody.textContent = calc.noteText;
+  noteCard.appendChild(noteHead);
+  noteCard.appendChild(noteBody);
+  outputEl.appendChild(noteCard);
+
+  const scriptCard = document.createElement('div');
+  scriptCard.className = 'home-sandbox-output-card is-script';
+  const scriptHead = document.createElement('div');
+  scriptHead.className = 'home-sandbox-output-head';
+  const scriptBadge = document.createElement('span');
+  scriptBadge.className = 'home-sandbox-script-badge';
+  scriptBadge.textContent = 'PAIRED VERBATIM DISCLOSURE';
+  scriptHead.appendChild(scriptBadge);
+  const scriptBody = document.createElement('p');
+  scriptBody.className = 'home-sandbox-script-text';
+  scriptBody.textContent = calc.scriptText;
+  scriptCard.appendChild(scriptHead);
+  scriptCard.appendChild(scriptBody);
+  outputEl.appendChild(scriptCard);
+}
+
+function renderHomeSandboxCompanionOutput(outputEl) {
+  if (!outputEl || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  outputEl.replaceChildren();
+  const result = polishHomeSandboxCompanionNote(homeSandboxCompanionState.rawText, homeSandboxCompanionState.preset);
+
+  const noteCard = document.createElement('div');
+  noteCard.className = 'home-sandbox-output-card';
+  const noteHead = document.createElement('div');
+  noteHead.className = 'home-sandbox-output-head';
+  const noteLabel = document.createElement('span');
+  noteLabel.textContent = result.isCustom ? 'POLISHED EPIC NOTE (LIVE)' : 'POLISHED EPIC CALL NOTE';
+  const copyNoteBtn = document.createElement('button');
+  copyNoteBtn.type = 'button';
+  copyNoteBtn.className = 'home-mini-action';
+  copyNoteBtn.textContent = 'Copy Note';
+  copyNoteBtn.addEventListener('click', () => copyHomeSandboxText(result.polishedNote, copyNoteBtn, 'Copy Note'));
+  noteHead.appendChild(noteLabel);
+  noteHead.appendChild(copyNoteBtn);
+  const noteBody = document.createElement('pre');
+  noteBody.className = 'home-sandbox-output-body';
+  noteBody.textContent = result.polishedNote;
+  noteCard.appendChild(noteHead);
+  noteCard.appendChild(noteBody);
+  outputEl.appendChild(noteCard);
+
+  const scriptCard = document.createElement('div');
+  scriptCard.className = 'home-sandbox-output-card is-script';
+  const scriptHead = document.createElement('div');
+  scriptHead.className = 'home-sandbox-output-head';
+  const scriptBadge = document.createElement('span');
+  scriptBadge.className = 'home-sandbox-script-badge';
+  scriptBadge.textContent = `VERBATIM SCRIPT: ${result.scriptTitle}`;
+  const copyScriptBtn = document.createElement('button');
+  copyScriptBtn.type = 'button';
+  copyScriptBtn.className = 'home-mini-action';
+  copyScriptBtn.textContent = 'Copy Script';
+  copyScriptBtn.addEventListener('click', () => copyHomeSandboxText(result.scriptText, copyScriptBtn, 'Copy Script'));
+  scriptHead.appendChild(scriptBadge);
+  scriptHead.appendChild(copyScriptBtn);
+  const scriptBody = document.createElement('p');
+  scriptBody.className = 'home-sandbox-script-text';
+  scriptBody.textContent = result.scriptText;
+  scriptCard.appendChild(scriptHead);
+  scriptCard.appendChild(scriptBody);
+  outputEl.appendChild(scriptCard);
+}
+
+function setHomeSandboxPhoneScenario(scenario = 'payoff-calc') {
+  const safe = HOME_SANDBOX_PHONE_SCENARIOS[scenario] ? scenario : 'payoff-calc';
+  activeHomeSandboxPhoneScenario = safe;
+  renderHomeSandboxPhone();
+  return safe;
+}
+
 function renderHomeSandboxPhone() {
-  const spec = HOME_SANDBOX_PHONE_SCENARIOS[activeHomeSandboxPhoneScenario] || HOME_SANDBOX_PHONE_SCENARIOS.biweekly;
+  const spec = HOME_SANDBOX_PHONE_SCENARIOS[activeHomeSandboxPhoneScenario] || HOME_SANDBOX_PHONE_SCENARIOS['payoff-calc'];
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('[data-sandbox-phone-scenario]').forEach(btn => {
       const match = btn.dataset?.sandboxPhoneScenario === activeHomeSandboxPhoneScenario;
@@ -18747,8 +19040,7 @@ function renderHomeSandboxPhone() {
   }
   if ($('sandbox-phone-left-title')) $('sandbox-phone-left-title').textContent = spec.leftTitle;
   if ($('sandbox-phone-right-title')) $('sandbox-phone-right-title').textContent = spec.rightTitle;
-  if ($('sandbox-phone-employer')) $('sandbox-phone-employer').textContent = spec.employer;
-  if ($('sandbox-phone-meta')) $('sandbox-phone-meta').textContent = spec.meta;
+  if ($('sandbox-phone-right-badge')) $('sandbox-phone-right-badge').textContent = spec.rightBadge || 'Exact Cents';
 
   const inputEl = $('sandbox-phone-input');
   const outputEl = $('sandbox-phone-output');
@@ -18757,60 +19049,174 @@ function renderHomeSandboxPhone() {
   inputEl.replaceChildren();
   outputEl.replaceChildren();
 
-  if (spec.rows) {
-    const totalCents = spec.rows.reduce((sum, r) => sum + r.cents, 0);
-    const avgCents = Math.round(totalCents / spec.rows.length);
-    spec.rows.forEach(item => {
-      const row = document.createElement('div');
-      row.className = 'home-mini-ledger-row';
-      const s = document.createElement('span');
-      s.textContent = item.label;
-      const st = document.createElement('strong');
-      st.textContent = formatCurrency(item.cents);
-      row.appendChild(s);
-      row.appendChild(st);
-      inputEl.appendChild(row);
+  if (activeHomeSandboxPhoneScenario === 'payoff-calc') {
+    if ($('sandbox-phone-employer')) $('sandbox-phone-employer').textContent = `${homeSandboxPayoffState.customer} (Sample)`;
+    if ($('sandbox-phone-meta')) $('sandbox-phone-meta').textContent = spec.meta;
+
+    const presetBar = document.createElement('div');
+    presetBar.className = 'home-sandbox-preset-bar';
+    Object.entries(HOME_SANDBOX_PAYOFF_PRESETS).forEach(([key, preset]) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `home-sandbox-subchip${homeSandboxPayoffState.preset === key ? ' active' : ''}`;
+      chip.textContent = preset.label;
+      chip.addEventListener('click', () => {
+        homeSandboxPayoffState = { ...preset, preset: key };
+        renderHomeSandboxPhone();
+      });
+      presetBar.appendChild(chip);
     });
-    const outSummary = [
-      ['Total across 4 deposits', formatCurrency(totalCents), false],
-      ['Average net deposit', formatCurrency(avgCents), true],
-      ['Calculation precision', 'Exact integer cents (zero float drift)', false]
-    ];
-    outSummary.forEach(([k, v, isTotal]) => {
+    inputEl.appendChild(presetBar);
+
+    const makeField = (labelText, value, key, placeholder) => {
       const row = document.createElement('div');
-      row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
-      const s = document.createElement('span');
-      s.textContent = k;
-      const st = document.createElement('strong');
-      st.textContent = v;
-      row.appendChild(s);
-      row.appendChild(st);
-      outputEl.appendChild(row);
+      row.className = 'home-mini-ledger-row home-sandbox-field-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = labelText;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'home-sandbox-num-input';
+      inp.value = value;
+      inp.placeholder = placeholder;
+      inp.setAttribute('aria-label', labelText);
+      inp.addEventListener('input', () => {
+        homeSandboxPayoffState[key] = inp.value;
+        homeSandboxPayoffState.preset = 'custom';
+        renderHomeSandboxPayoffOutput(outputEl);
+      });
+      row.appendChild(lbl);
+      row.appendChild(inp);
+      return row;
+    };
+
+    inputEl.appendChild(makeField('PIF Quote Amount ($)', homeSandboxPayoffState.quote, 'quote', '1245.50'));
+    inputEl.appendChild(makeField('Pending Payment ($)', homeSandboxPayoffState.pending, 'pending', '0.00'));
+    inputEl.appendChild(makeField('Account Ending (4 digits)', homeSandboxPayoffState.acct, 'acct', '4821'));
+
+    const methodRow = document.createElement('div');
+    methodRow.className = 'home-mini-ledger-row home-sandbox-field-row';
+    const mLbl = document.createElement('span');
+    mLbl.textContent = 'Payment Method';
+    const mGroup = document.createElement('div');
+    mGroup.className = 'home-sandbox-method-group';
+    ['ACH Debit', 'Debit Card'].forEach(method => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `home-sandbox-subchip${homeSandboxPayoffState.method === method ? ' active' : ''}`;
+      btn.textContent = method;
+      btn.addEventListener('click', () => {
+        homeSandboxPayoffState.method = method;
+        renderHomeSandboxPhone();
+      });
+      mGroup.appendChild(btn);
     });
-  } else {
-    spec.fields.forEach(([k, v]) => {
-      const row = document.createElement('div');
-      row.className = 'home-mini-ledger-row';
-      const s = document.createElement('span');
-      s.textContent = k;
-      const st = document.createElement('strong');
-      st.textContent = v;
-      row.appendChild(s);
-      row.appendChild(st);
-      inputEl.appendChild(row);
-    });
-    spec.outputLines.forEach(([k, v], i) => {
-      const row = document.createElement('div');
-      row.className = i === 1 ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
-      const s = document.createElement('span');
-      s.textContent = k;
-      const st = document.createElement('strong');
-      st.textContent = v;
-      row.appendChild(s);
-      row.appendChild(st);
-      outputEl.appendChild(row);
-    });
+    methodRow.appendChild(mLbl);
+    methodRow.appendChild(mGroup);
+    inputEl.appendChild(methodRow);
+
+    renderHomeSandboxPayoffOutput(outputEl);
+    return;
   }
+
+  if (activeHomeSandboxPhoneScenario === 'companion-script') {
+    const activePreset = HOME_SANDBOX_COMPANION_PRESETS[homeSandboxCompanionState.preset] || HOME_SANDBOX_COMPANION_PRESETS['payoff-pending'];
+    if ($('sandbox-phone-employer')) $('sandbox-phone-employer').textContent = activePreset.customer;
+    if ($('sandbox-phone-meta')) $('sandbox-phone-meta').textContent = spec.meta;
+
+    const presetBar = document.createElement('div');
+    presetBar.className = 'home-sandbox-preset-bar';
+    Object.entries(HOME_SANDBOX_COMPANION_PRESETS).forEach(([key, preset]) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `home-sandbox-subchip${homeSandboxCompanionState.preset === key ? ' active' : ''}`;
+      chip.textContent = preset.label;
+      chip.addEventListener('click', () => {
+        homeSandboxCompanionState = { preset: key, rawText: preset.rawText };
+        renderHomeSandboxPhone();
+      });
+      presetBar.appendChild(chip);
+    });
+    inputEl.appendChild(presetBar);
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'home-sandbox-textarea';
+    textarea.rows = 5;
+    textarea.value = homeSandboxCompanionState.rawText;
+    textarea.placeholder = 'Type messy call shorthand (e.g., cx called abt pif quote 900, 200 pending ach)...';
+    textarea.setAttribute('aria-label', 'Raw Call Companion shorthand notes');
+    textarea.addEventListener('input', () => {
+      homeSandboxCompanionState.rawText = textarea.value;
+      renderHomeSandboxCompanionOutput(outputEl);
+    });
+    inputEl.appendChild(textarea);
+
+    const actionRow = document.createElement('div');
+    actionRow.className = 'home-sandbox-companion-actions';
+    const hint = document.createElement('span');
+    hint.className = 'home-sandbox-hint';
+    hint.textContent = 'Edit shorthand above to see live EPIC note polishing + script pairing.';
+    const polishBtn = document.createElement('button');
+    polishBtn.type = 'button';
+    polishBtn.className = 'home-sandbox-polish-btn';
+    polishBtn.textContent = 'Polish + Pair Script';
+    polishBtn.addEventListener('click', () => renderHomeSandboxCompanionOutput(outputEl));
+    actionRow.appendChild(hint);
+    actionRow.appendChild(polishBtn);
+    inputEl.appendChild(actionRow);
+
+    renderHomeSandboxCompanionOutput(outputEl);
+    return;
+  }
+
+  // Payroll Averager (consolidated with Biweekly / Semi-Monthly switcher)
+  const sched = spec.schedules[activeHomeSandboxPayrollSchedule] || spec.schedules.biweekly;
+  if ($('sandbox-phone-employer')) $('sandbox-phone-employer').textContent = sched.employer;
+  if ($('sandbox-phone-meta')) $('sandbox-phone-meta').textContent = sched.meta;
+
+  const schedBar = document.createElement('div');
+  schedBar.className = 'home-sandbox-preset-bar';
+  Object.entries(spec.schedules).forEach(([key, entry]) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `home-sandbox-subchip${activeHomeSandboxPayrollSchedule === key ? ' active' : ''}`;
+    chip.textContent = entry.label;
+    chip.addEventListener('click', () => {
+      activeHomeSandboxPayrollSchedule = key;
+      renderHomeSandboxPhone();
+    });
+    schedBar.appendChild(chip);
+  });
+  inputEl.appendChild(schedBar);
+
+  const totalCents = sched.rows.reduce((sum, r) => sum + r.cents, 0);
+  const avgCents = Math.round(totalCents / sched.rows.length);
+  sched.rows.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'home-mini-ledger-row';
+    const s = document.createElement('span');
+    s.textContent = item.label;
+    const st = document.createElement('strong');
+    st.textContent = formatCurrency(item.cents);
+    row.appendChild(s);
+    row.appendChild(st);
+    inputEl.appendChild(row);
+  });
+  const outSummary = [
+    ['Total across 4 deposits', formatCurrency(totalCents), false],
+    ['Average net deposit', formatCurrency(avgCents), true],
+    ['Calculation precision', 'Exact integer cents (zero float drift)', false]
+  ];
+  outSummary.forEach(([k, v, isTotal]) => {
+    const row = document.createElement('div');
+    row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
+    const s = document.createElement('span');
+    s.textContent = k;
+    const st = document.createElement('strong');
+    st.textContent = v;
+    row.appendChild(s);
+    row.appendChild(st);
+    outputEl.appendChild(row);
+  });
 }
 
 function validateHomeSandboxRouting(rawValue = '') {
@@ -19012,7 +19418,13 @@ function initHomeExperience() {
     };
   }
   if ($('sandbox-open-chat')) $('sandbox-open-chat').onclick = () => routeTo('chat', 'formatter');
-  if ($('sandbox-open-phone')) $('sandbox-open-phone').onclick = () => routeTo('phone', 'payroll');
+  if ($('sandbox-open-phone')) {
+    $('sandbox-open-phone').onclick = () => {
+      if (activeHomeSandboxPhoneScenario === 'companion-script') return routeTo('phone', 'scripts');
+      if (activeHomeSandboxPhoneScenario === 'payroll') return routeTo('phone', 'payroll');
+      return routeTo('phone', 'notes');
+    };
+  }
   if ($('sandbox-open-bank')) $('sandbox-open-bank').onclick = () => routeTo(currentDesk, 'bank');
 
   if ($('sandbox-bank-validate')) {
@@ -19061,8 +19473,7 @@ function initHomeExperience() {
     });
     document.querySelectorAll('[data-sandbox-phone-scenario]').forEach(btn => {
       btn.addEventListener('click', () => {
-        activeHomeSandboxPhoneScenario = btn.dataset.sandboxPhoneScenario;
-        renderHomeSandboxPhone();
+        setHomeSandboxPhoneScenario(btn.dataset.sandboxPhoneScenario);
       });
     });
     document.querySelectorAll('[data-sandbox-routing]').forEach(btn => {
@@ -19274,6 +19685,9 @@ if (typeof module !== 'undefined' && module.exports) {
     toggleHomeDemoOption,
     setHomeProblemView,
     setHomeSandboxDesk,
+    setHomeSandboxPhoneScenario,
+    computeHomeSandboxPayoff,
+    polishHomeSandboxCompanionNote,
     validateHomeSandboxRouting,
     STORY_CHAPTER_ORDER,
     setStoryChapter,

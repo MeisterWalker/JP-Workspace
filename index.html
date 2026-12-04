@@ -29,9 +29,75 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bank-lookup.css">
   <link rel="stylesheet" href="auth-admin.css">
+  <link rel="stylesheet" href="home-showcase.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
+
+  <!-- Public Floating Top Navigation Header (Sidebar-Free Public Experience) -->
+  <header id="public-showcase-header" class="public-showcase-header" aria-label="Public Workspace Navigation">
+    <div class="pub-header-inner">
+      <a href="#home" class="pub-brand-link" data-pub-route="home" aria-label="JP Workspace Home">
+        <span class="pub-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+          </svg>
+        </span>
+        <span>JP Workspace</span>
+      </a>
+
+      <nav class="pub-nav-links" aria-label="Public free tools">
+        <a href="#bank-lookup" class="pub-nav-link" data-pub-route="bank">Banks</a>
+        <div class="pub-nav-dropdown">
+          <button id="pub-nav-ref-btn" class="pub-nav-dropdown-btn" type="button" aria-expanded="false" aria-controls="pub-nav-ref-menu">
+            <span>Reference</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="pub-nav-ref-menu" class="pub-nav-dropdown-menu" role="menu" hidden>
+            <a href="#state-lookup" class="pub-dropdown-item" data-pub-route="state-lookup" role="menuitem">
+              <strong>State &amp; Local Time</strong>
+              <span>51 jurisdictions, 14 restricted states &amp; TCPA</span>
+            </a>
+            <a href="#us-addresses" class="pub-dropdown-item" data-pub-route="address-guide" role="menuitem">
+              <strong>US Address Guide</strong>
+              <span>54 USPS street, unit &amp; direction codes</span>
+            </a>
+            <a href="#military-phonetics" class="pub-dropdown-item" data-pub-route="phonetics" role="menuitem">
+              <strong>Military Phonetics</strong>
+              <span>NATO A-Z grid &amp; live spell-out converter</span>
+            </a>
+            <a href="#bank-directory" class="pub-dropdown-item" data-pub-route="bank-directory" role="menuitem">
+              <strong>Bank CS Directory</strong>
+              <span>183 U.S. banks &amp; credit union hotlines</span>
+            </a>
+          </div>
+        </div>
+        <a href="#about-jp" class="pub-nav-link" data-pub-route="about">About JP</a>
+        <a href="#testimonials" class="pub-nav-link" data-pub-route="testimonials">Testimonials</a>
+      </nav>
+
+      <div class="pub-header-actions">
+        <button id="pub-nav-signin-btn" class="pub-cta-pill" type="button" data-pub-route="login">Sign In</button>
+        <button id="pub-nav-open-desk-btn" class="pub-cta-pill" type="button" data-pub-route="notes" data-pub-desk="phone" hidden>Open Desk</button>
+        <button id="pub-nav-mobile-btn" class="pub-mobile-menu-btn" type="button" aria-label="Open public tools menu" aria-expanded="false" aria-controls="pub-nav-mobile-drawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="pub-nav-mobile-drawer" class="pub-mobile-drawer" aria-label="Mobile public navigation" hidden>
+      <a href="#home" data-pub-route="home">Home Showcase</a>
+      <a href="#bank-lookup" data-pub-route="bank">Banks (Routing # Lookup)</a>
+      <a href="#bank-directory" data-pub-route="bank-directory">Banks (CS Directory)</a>
+      <a href="#state-lookup" data-pub-route="state-lookup">State &amp; Local Time Lookup</a>
+      <a href="#us-addresses" data-pub-route="address-guide">US Address Guide</a>
+      <a href="#military-phonetics" data-pub-route="phonetics">Military Phonetics</a>
+      <a href="#about-jp" data-pub-route="about">About JP</a>
+      <a href="#testimonials" data-pub-route="testimonials">Testimonials</a>
+    </nav>
+  </header>
 
   <!-- User-Initiated Workstation Boot / Loading Overlay -->
   <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace" hidden>
@@ -617,695 +683,951 @@
     <!-- ====================================================================
          VIEW 0: JP Workspace Homepage (Interactive Product Introduction)
          ==================================================================== -->
-    <section id="homeview" class="workspace-panel homeview-panel" aria-label="Workspace home">
-      <!-- Compact Operational Header Bar: Live U.S. Time Zones + Section Navigation -->
-      <div class="home-utility-bar">
-        <div class="dashboard-clocks-strip home-clocks-compact" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
-          <div class="dashboard-clock-card" id="clock-card-et">
-            <div class="dashboard-clock-meta">
-              <div class="dashboard-clock-title-group">
-                <span class="dashboard-clock-code">ET</span>
-                <span class="dashboard-clock-name">EASTERN TIME</span>
-              </div>
-              <span class="dashboard-clock-abbr" id="clock-et-abbr">EST</span>
-            </div>
-            <div class="dashboard-clock-time" id="clock-et-time">--:--:-- --</div>
-            <div class="dashboard-clock-date" id="clock-et-date">Loading date...</div>
+    <section id="homeview" class="workspace-panel homeview-panel showcase-root" aria-label="Workspace home">
+
+      <!-- ==================================================================
+           BAND 01: OBSIDIAN HERO WITH WEBGL VOLUMETRIC BEAM + CIRCUIT HUB
+           ================================================================== -->
+      <section class="sc-hero" id="home-hero-section" aria-labelledby="home-hero-heading">
+        <canvas id="showcase-hero-canvas" class="sc-hero-canvas" aria-hidden="true"></canvas>
+
+        <div class="sc-hero-content">
+          <div class="sc-eyebrow">
+            <span class="sc-eyebrow-dot" aria-hidden="true"></span>
+            <span>JP Workspace 2.7 &middot; Zero-PII Agent Workstation</span>
           </div>
 
-          <div class="dashboard-clock-card" id="clock-card-ct">
-            <div class="dashboard-clock-meta">
-              <div class="dashboard-clock-title-group">
-                <span class="dashboard-clock-code">CT</span>
-                <span class="dashboard-clock-name">CENTRAL TIME</span>
-              </div>
-              <span class="dashboard-clock-abbr" id="clock-ct-abbr">CST</span>
-            </div>
-            <div class="dashboard-clock-time" id="clock-ct-time">--:--:-- --</div>
-            <div class="dashboard-clock-date" id="clock-ct-date">Loading date...</div>
+          <h1 id="home-hero-heading" class="sc-hero-title">
+            Operations at <span>full speed.</span>
+          </h1>
+
+          <p class="sc-hero-sub">
+            One browser-native command center uniting Five9 chat formatting, 51 EPIC call notes, 17 verbatim disclosures, live Situation Finder, and instant public reference tools.
+          </p>
+
+          <div class="sc-hero-ctas">
+            <a class="sc-btn-primary" href="#workspace-destinations" id="home-hero-explore-btn">
+              <span>Explore the Workspace</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+            <a class="sc-btn-ghost" href="#home-problem" id="home-hero-discover-btn">
+              <span>Discover What It Does</span>
+            </a>
+            <button type="button" class="sc-btn-ghost" id="home-hero-cmd-btn" title="Open Command Palette (Ctrl+K)">
+              <span>Ctrl + K</span>
+            </button>
           </div>
 
-          <div class="dashboard-clock-card" id="clock-card-pt">
-            <div class="dashboard-clock-meta">
-              <div class="dashboard-clock-title-group">
-                <span class="dashboard-clock-code">PT</span>
-                <span class="dashboard-clock-name">PACIFIC TIME</span>
-              </div>
-              <span class="dashboard-clock-abbr" id="clock-pt-abbr">PST</span>
+          <!-- Live U.S. Time Zones Strip (preserved IDs) -->
+          <div class="sc-hero-clocks" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
+            <div class="sc-hero-clock-pill" id="clock-card-et">
+              <strong>ET</strong>
+              <span id="clock-et-time">--:--:-- --</span>
+              <span id="clock-et-abbr">EST</span>
+              <span id="clock-et-date" class="sr-only">Loading date...</span>
             </div>
-            <div class="dashboard-clock-time" id="clock-pt-time">--:--:-- --</div>
-            <div class="dashboard-clock-date" id="clock-pt-date">Loading date...</div>
+            <div class="sc-hero-clock-pill" id="clock-card-ct">
+              <strong>CT</strong>
+              <span id="clock-ct-time">--:--:-- --</span>
+              <span id="clock-ct-abbr">CST</span>
+              <span id="clock-ct-date" class="sr-only">Loading date...</span>
+            </div>
+            <div class="sc-hero-clock-pill" id="clock-card-pt">
+              <strong>PT</strong>
+              <span id="clock-pt-time">--:--:-- --</span>
+              <span id="clock-pt-abbr">PST</span>
+              <span id="clock-pt-date" class="sr-only">Loading date...</span>
+            </div>
+            <button id="home-replay-boot-btn" class="sc-hero-clock-pill" type="button" style="cursor:pointer;">Watch Intro</button>
           </div>
         </div>
 
-        <nav class="home-jump-nav" aria-label="Homepage sections">
-          <a href="#home-problem" data-home-jump="home-problem">The Problem</a>
-          <a href="#workspace-destinations" data-home-jump="workspace-destinations">Workspace</a>
-          <a href="#home-preview-section" data-home-jump="home-preview-section">Live Preview</a>
-          <a href="#home-philosophy" data-home-jump="home-philosophy">Philosophy</a>
-          <a href="#about-jp" id="home-about-link" class="home-jump-about">About JP</a>
-          <button id="home-replay-boot-btn" class="btn btn-sm btn-ghost home-replay-boot-btn" type="button">Watch Intro</button>
-        </nav>
-      </div>
+        <!-- Animated Hub-and-Circuit Processor Visual -->
+        <div class="sc-circuit-stage" aria-label="JP Workspace architecture hub">
+          <svg class="sc-circuit-svg" viewBox="0 0 980 240" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sc-pulse-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="rgba(255,77,36,0)"/>
+                <stop offset="50%" stop-color="#ff8a47"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+              </linearGradient>
+            </defs>
+            <path class="sc-circuit-trace" d="M 490 120 L 380 120 L 320 55 L 180 55"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 380 120 L 320 185 L 180 185"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 600 120 L 660 55 L 800 55"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 600 120 L 660 185 L 800 185"/>
+            <path class="sc-circuit-pulse" d="M 490 120 L 380 120 L 320 55 L 180 55"/>
+            <path class="sc-circuit-pulse delay-1" d="M 490 120 L 380 120 L 320 185 L 180 185"/>
+            <path class="sc-circuit-pulse delay-2" d="M 490 120 L 600 120 L 660 55 L 800 55"/>
+            <path class="sc-circuit-pulse delay-3" d="M 490 120 L 600 120 L 660 185 L 800 185"/>
+          </svg>
 
-      <!-- SECTION 01: HERO -->
-      <section class="home-hero-stage" id="home-hero-section" aria-labelledby="home-hero-heading">
-        <div class="home-stage-grid-bg" aria-hidden="true"></div>
-        <div class="home-hero">
-          <div class="home-hero-text">
-            <div class="home-hero-brandline">
-              <span class="home-hero-logo" aria-hidden="true">
-                <svg class="home-mark-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-hero)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+          <div class="sc-circuit-col is-left">
+            <button type="button" class="sc-circuit-node" id="home-shortcut-notes">
+              <span class="sc-circuit-node-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+              <span class="sc-circuit-node-copy"><strong>Phone Desk</strong><span>51 EPIC Notes &amp; 17 Scripts</span></span>
+            </button>
+            <button type="button" class="sc-circuit-node" id="home-shortcut-formatter">
+              <span class="sc-circuit-node-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+              <span class="sc-circuit-node-copy"><strong>4-Slot Chat Desk</strong><span>Formatter, PIF &amp; Auto-Draft</span></span>
+            </button>
+          </div>
+
+          <div class="sc-circuit-core">
+            <svg class="home-mark-svg" viewBox="0 0 36 36" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-hero)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <defs>
+                <linearGradient id="jp-logo-grad-hero" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="100%" stop-color="#d43518"/>
+                </linearGradient>
+              </defs>
+            </svg>
+            <span class="sc-circuit-core-label">JP CORE</span>
+          </div>
+
+          <div class="sc-circuit-col is-right">
+            <button type="button" class="sc-circuit-node" id="home-shortcut-grammar">
+              <span class="sc-circuit-node-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span>
+              <span class="sc-circuit-node-copy"><strong>AI Reply Co-Pilot</strong><span>7 Modes + PII Shield</span></span>
+            </button>
+            <button type="button" class="sc-circuit-node" id="home-shortcut-bank">
+              <span class="sc-circuit-node-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg></span>
+              <span class="sc-circuit-node-copy"><strong>Public Banks &amp; Tools</strong><span>18,198+ FedACH &amp; Reference</span></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 02: CRISP WHITE "WHAT IS IT?" WORD REVEAL + SPLIT + MARQUEE
+           ================================================================== -->
+      <section class="sc-band sc-band-light home-reveal" id="home-problem" aria-labelledby="home-problem-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow">What is it?</span>
+            <h2 id="home-problem-heading" class="sc-word-reveal">
+              <span id="showcase-word-reveal">
+                <span class="sw-word is-lit">Handle</span>
+                <span class="sw-word is-lit">calls</span>
+                <span class="sw-word">and</span>
+                <span class="sw-word">chats</span>
+                <span class="sw-word">faster</span>
+                <span class="sw-word">right</span>
+                <span class="sw-word">in</span>
+                <span class="sw-word">your</span>
+                <span class="sw-word">browser.</span>
+              </span>
+            </h2>
+          </div>
+
+          <div class="sc-what-split">
+            <div class="sc-what-visual-card">
+              <div class="sc-what-visual-top">
+                <span class="sc-what-visual-pill">UNIFIED AGENT WORKSPACE</span>
+                <span class="sc-what-visual-pill is-subtle">100% Client-Side</span>
+              </div>
+              <div class="sc-what-visual-body">
+                <h3>Replace scattered Sticky Notes, Knowledgebase tabs, and Google Routing Lookup.</h3>
+                <p>One clean browser tab holds Phone Desk, 4-slot Chat Desk, Call Companion, Banks, and all 8 lending brands with zero PII ever stored.</p>
+                <div class="sc-what-metrics" aria-label="Key workspace metrics">
+                  <div class="sc-what-metric"><strong>27</strong><span>Built-In Tools</span></div>
+                  <div class="sc-what-metric"><strong>18,198+</strong><span>FedACH Banks</span></div>
+                  <div class="sc-what-metric"><strong>0</strong><span>PII Stored</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sc-what-copy">
+              <div class="sc-what-copy-head">
+                <p>JP Workspace removes mid-call tab hunting and manual math so agents spend their attention on the customer, not juggling five open windows.</p>
+                <p class="sc-what-sub">Compare the fragmented floor workflow against one unified browser workspace below:</p>
+              </div>
+
+              <div class="sc-compare-controls" role="group" aria-label="Workflow comparison filter">
+                <button type="button" class="sc-compare-btn active" id="home-problem-toggle-both" aria-pressed="true">Compare Both</button>
+                <button type="button" class="sc-compare-btn" id="home-problem-toggle-fragmented" aria-pressed="false">Before</button>
+                <button type="button" class="sc-compare-btn" id="home-problem-toggle-unified" aria-pressed="false">With JP Workspace</button>
+              </div>
+
+              <div class="sc-compare-grid" id="home-problem-grid" data-compare-focus="both">
+                <div class="sc-compare-card sc-compare-before">
+                  <h4>Traditional Floor Setup (5-8 Tabs)</h4>
+                  <ul>
+                    <li>Sticky Notes &amp; Notepad drafts where customer details get mixed across calls</li>
+                    <li>Hunting through Knowledgebase PDFs while the customer waits on hold</li>
+                    <li>Windows Calculator &amp; manual penny math prone to PIF and payroll errors</li>
+                    <li>Manual Google Routing Lookup, state time zones, and bank hotline searches</li>
+                    <li>Typing raw Five9 wrap-ups and rewriting tough chat replies from scratch</li>
+                  </ul>
+                </div>
+                <div class="sc-compare-card sc-compare-after">
+                  <h4>JP Workspace 2.7 (One Built-for-Floor Tab)</h4>
+                  <ul>
+                    <li>4 isolated Chat Slots + Call Companion that wipe cleanly between customers</li>
+                    <li>1-click Situation Finder launches the exact EPIC Note + verbatim script together</li>
+                    <li>Exact integer-cent PIF Fee Calculator &amp; 4-deposit Payroll Finder (zero drift)</li>
+                    <li>18,198+ FedACH Banks, 183 CS Hotlines &amp; 51-state live 3D map built right in</li>
+                    <li>Instant Five9 Formatter, streaming AI Summary, Auto-Draft Note &amp; Reply Co-Pilot</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width Hard-Sell Workflow Comparison Strip -->
+          <div class="sc-vs-matrix" aria-label="Traditional tools versus JP Workspace comparison">
+            <div class="sc-vs-row sc-vs-head">
+              <span>Daily Floor Task</span>
+              <span>Traditional Tools (5-8 Tabs)</span>
+              <span>With JP Workspace 2.7</span>
+            </div>
+            <div class="sc-vs-row">
+              <strong>Finding Note + Script</strong>
+              <span class="sc-vs-old">Open 3 KB tabs &amp; scroll PDFs (30-60s)</span>
+              <span class="sc-vs-new">Type situation -&gt; 1-click paired launch (2s)</span>
+            </div>
+            <div class="sc-vs-row">
+              <strong>4 Live Five9 Chats</strong>
+              <span class="sc-vs-old">4 Notepad windows, high cross-paste risk</span>
+              <span class="sc-vs-new">4 isolated slots + live Quick-Fill + V1/V2 scripts</span>
+            </div>
+            <div class="sc-vs-row">
+              <strong>PIF &amp; Payroll Math</strong>
+              <span class="sc-vs-old">Manual calculator &amp; calendar counting</span>
+              <span class="sc-vs-new">Exact integer-cent math + business-day dates</span>
+            </div>
+            <div class="sc-vs-row">
+              <strong>Brand &amp; Bank Checks</strong>
+              <span class="sc-vs-old">Google search + copy phone #s by hand</span>
+              <span class="sc-vs-new">8-brand auto-sync + 18,198+ live FedACH records</span>
+            </div>
+            <div class="sc-vs-row">
+              <strong>Chat Wrap-Ups &amp; Replies</strong>
+              <span class="sc-vs-old">Manual timestamp cleanup &amp; blank-page typing</span>
+              <span class="sc-vs-new">Auto-Formatter, Auto-Draft Note &amp; 3-reply Co-Pilot</span>
+            </div>
+          </div>
+
+          <!-- Full-Width 2-Row Capability Pill Marquee -->
+          <div class="sc-marquee-wrap sc-marquee-wide" aria-label="Workspace capabilities">
+            <div class="sc-marquee-track">
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 EPIC Notes</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Call Companion</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>4-Slot Chat Desk</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Situation Finder</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Reply Co-Pilot</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Auto-Draft Note</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 EPIC Notes</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Call Companion</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>4-Slot Chat Desk</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Situation Finder</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Reply Co-Pilot</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Auto-Draft Note</span>
+            </div>
+            <div class="sc-marquee-track is-reverse">
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>18,198+ FedACH Banks</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>17 Verbatim Scripts</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>8 Lending Brands</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 US Jurisdictions</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Warmup Drill</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Military Phonetics</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>18,198+ FedACH Banks</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>17 Verbatim Scripts</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>8 Lending Brands</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 US Jurisdictions</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Warmup Drill</span>
+              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Military Phonetics</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 03: OBSIDIAN DARK ASYMMETRIC BENTO GRID (DESTINATIONS)
+           ================================================================== -->
+      <section class="sc-band sc-band-dark home-reveal" id="workspace-destinations" aria-labelledby="home-bento-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Core Architecture</span>
+            <h2 id="home-bento-heading" class="sc-h2">Unleash your desk's full potential.</h2>
+            <p class="sc-lead">Purpose-built modules for Phone Desk, Chat Desk, and public reference tools, engineered to work together in one fast tab.</p>
+          </div>
+
+          <div class="sc-bento-top">
+            <article class="sc-bento-card has-glow" id="home-card-chat">
+              <div>
+                <h3>4-Slot Chat Desk &amp; Live Quick-Fill</h3>
+                <p>Run four isolated customer sessions simultaneously with V1/V2 disclosures, instant PIF fee calculators, live Quick-Fill sync, and Five9 Chat Formatter + Auto-Draft EPIC Notes.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <button type="button" class="sc-mini-badge is-hot" id="home-open-chat">Open Chat Desk</button>
+                <button type="button" class="sc-mini-badge" id="home-open-chat-formatter">Five9 Formatter</button>
+                <button type="button" class="sc-mini-badge" id="home-env-chat-toggle" aria-expanded="false">Chat Details</button>
+              </div>
+            </article>
+
+            <article class="sc-bento-card" id="home-card-phone">
+              <div>
+                <h3>Phone Desk &amp; Call Companion</h3>
+                <p>51 structured EPIC Notes paired 1-click with 17 verbatim call scripts, live DBA/CS # auto-fill, Five9 Worksheet, and plain-English Situation Finder.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <button type="button" class="sc-mini-badge is-hot" id="home-open-phone">Open Phone Desk</button>
+                <button type="button" class="sc-mini-badge" id="home-open-phone-payroll">Payroll Finder</button>
+                <button type="button" class="sc-mini-badge" id="home-env-phone-toggle" aria-expanded="false">Phone Details</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="sc-bento-mid">
+            <article class="sc-bento-card">
+              <div>
+                <h3>Double-Shield PII Privacy</h3>
+                <p>Customer names, amounts, dates, and last-4 digits stay strictly in memory. AI tools auto-mask SSNs, banking numbers, phones, and names before leaving your browser.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <span class="sc-mini-badge">In-Memory Only</span>
+                <span class="sc-mini-badge">Client + Server Shield</span>
+              </div>
+            </article>
+
+            <article class="sc-bento-card">
+              <div>
+                <h3>AI Reply Co-Pilot &amp; Writing Studio</h3>
+                <p>Paste a tough customer message and draft 3 calm, ready-to-send replies (Warm, Policy-Clear, Short &amp; Direct), plus 7 humanizer and grammar modes.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <span class="sc-mini-badge is-hot">3 Calm Replies</span>
+                <span class="sc-mini-badge">Zero Em Dashes</span>
+              </div>
+            </article>
+
+            <article class="sc-bento-card" id="home-card-bank">
+              <div>
+                <span class="sc-tool-roster-kicker" style="display:block;margin-bottom:6px;color:var(--sc-subtle-bright);">FEDERAL RESERVE FEDACH DIRECTORY</span>
+                <h3>Unified Public Banks Hub</h3>
+                <p>Verify any 9-digit ABA routing number against 18,198+ FedACH records or search 183 U.S. Bank &amp; Credit Union customer service hotlines freely without signing in.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <button type="button" class="sc-mini-badge is-hot" id="home-open-bank">By Routing #</button>
+                <button type="button" class="sc-mini-badge" id="home-open-bank-dir">CS Directory</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="sc-bento-bot">
+            <article class="sc-bento-card">
+              <div>
+                <h3>8 Lending Brands, One State</h3>
+                <p>Switch brands once across Phone Scripts, Call Companion, Five9 Worksheet, and Brand Directory with instant DBA and Customer Service line sync.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <button type="button" class="sc-mini-badge" id="home-shortcut-brands">Brand Directory</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-faqs">Customer FAQs</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-quote">PIF Quote</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-payroll">Payroll Finder</button>
+              </div>
+            </article>
+
+            <article class="sc-bento-card has-glow">
+              <div>
+                <h3>Custom Scripts, Team Library &amp; Warmup Drill</h3>
+                <p>Save your favorite scripts, share with teammates, and sharpen policy recall in 60-second sprints with 8 collectible badges and a public leaderboard.</p>
+              </div>
+              <div class="sc-bento-visual">
+                <button type="button" class="sc-mini-badge" id="home-shortcut-custom">Custom Notes</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-phonetics">Phonetics</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-bank-dir">Bank Directory</button>
+                <button type="button" class="sc-mini-badge" id="home-shortcut-testimonials">Testimonials</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- Complete Master Inventory of Every Tool Available in JP Workspace -->
+          <div class="sc-all-tools-block" aria-labelledby="sc-all-tools-heading">
+            <div class="sc-all-tools-head">
+              <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Complete Toolset</span>
+              <h3 id="sc-all-tools-heading">Every tool built into JP Workspace</h3>
+              <p>Everything an agent needs across Phone Desk, Chat Desk, AI assistance, and live public reference tools, unified in one zero-build browser app.</p>
+            </div>
+
+            <div class="sc-all-tools-grid">
+              <div class="sc-tool-roster-card">
+                <span class="sc-tool-roster-kicker">PHONE DESK (8 TOOLS)</span>
+                <ul class="sc-tool-roster-list">
+                  <li><strong>EPIC Notes Library</strong><span>51 active templates, Row-1 pinning &amp; QA micro-checklists</span></li>
+                  <li><strong>17 Verbatim Call Scripts</strong><span>Split reader, teleprompter highlight &amp; DBA/CS # sync</span></li>
+                  <li><strong>Call Companion Drawer</strong><span>Side-by-side Pad, Scripts, Custom &amp; session Recent Copies</span></li>
+                  <li><strong>Plain-English Situation Finder</strong><span>Intent search with branching Note + Script launch</span></li>
+                  <li><strong>Five9 Call Worksheet</strong><span>Guided Inbound/Outbound Steps 1-12 &amp; 16-18</span></li>
+                  <li><strong>Customer FAQs Reference</strong><span>Searchable floor Q&amp;A catalog</span></li>
+                  <li><strong>Payroll Deposit Finder</strong><span>Exact integer-cent 4-deposit DecisionLogic average</span></li>
+                  <li><strong>Brand Directory (8 Brands)</strong><span>CS, Fraud, Collections lines, portals &amp; mailing addresses</span></li>
+                </ul>
+              </div>
+
+              <div class="sc-tool-roster-card">
+                <span class="sc-tool-roster-kicker">CHAT DESK (7 TOOLS)</span>
+                <ul class="sc-tool-roster-list">
+                  <li><strong>4-Slot Chat Session Tabs</strong><span>4 isolated live customer slots with instant clear</span></li>
+                  <li><strong>10-Script 1-Click Slim Dock</strong><span>Drag-to-reorder pills with Alt+1..Alt+0 hotkeys</span></li>
+                  <li><strong>Payoff / PIF &amp; Pending + PIF</strong><span>Preserved V1 &amp; V2 scripts, Debit Card logic &amp; Fee Calc</span></li>
+                  <li><strong>Live Per-Slot Quick-Fill</strong><span>Type once and sync customer details across scripts</span></li>
+                  <li><strong>Five9 Chat Formatter</strong><span>Clean EpicLoan transcripts, speaker &amp; termination tags</span></li>
+                  <li><strong>Streaming AI Wrap-Up Summary</strong><span>First-person anonymized summary with exact amounts/dates</span></li>
+                  <li><strong>Transcript -> Auto-Draft EPIC Note</strong><span>Auto-detects workflow, extracts fields &amp; loads Chat Script</span></li>
+                </ul>
+              </div>
+
+              <div class="sc-tool-roster-card">
+                <span class="sc-tool-roster-kicker">AI &amp; PRODUCTIVITY (6 TOOLS)</span>
+                <ul class="sc-tool-roster-list">
+                  <li><strong>Chat Desk Reply Co-Pilot</strong><span>3 calm replies (Warm, Policy-Clear, Short) per message</span></li>
+                  <li><strong>Grammar &amp; Writing Studio</strong><span>7 modes (Fix, Pro, Concise, Empathetic, Humanizer, Tone)</span></li>
+                  <li><strong>Double-Shield PII Redaction</strong><span>Auto-masks SSNs, banks, phones &amp; names before AI</span></li>
+                  <li><strong>Custom Scripts &amp; Team Library</strong><span>Personal folders, team publishing &amp; Direct Share</span></li>
+                  <li><strong>Shift Clock &amp; Break Reminders</strong><span>Mon-Sun Days Off mute, shift ring &amp; audio alarms</span></li>
+                  <li><strong>Command Palette &amp; Hotkeys</strong><span>Ctrl+K jump bar + Ctrl+/ customizable hotkey manager</span></li>
+                </ul>
+              </div>
+
+              <div class="sc-tool-roster-card">
+                <span class="sc-tool-roster-kicker">PUBLIC REFERENCE &amp; TRAINING (6 TOOLS)</span>
+                <ul class="sc-tool-roster-list">
+                  <li><strong>Unified Banks Hub (Routing #)</strong><span>18,198+ live FedACH records &amp; ABA mod-10 validation</span></li>
+                  <li><strong>Bank CS Hotline Directory</strong><span>183 U.S. banks &amp; credit unions searchable by region</span></li>
+                  <li><strong>51-State &amp; Local Time Lookup</strong><span>335+ area codes, 14 restricted states &amp; TCPA hours</span></li>
+                  <li><strong>US Address Guide (USPS)</strong><span>54 street suffix, unit &amp; direction decoders</span></li>
+                  <li><strong>Military Phonetics (NATO A-Z)</strong><span>Live name/email spell-out &amp; click-to-copy grid</span></li>
+                  <li><strong>Agent Warmup Drill</strong><span>60-second hard scenario sprints, 8 badges &amp; leaderboard</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 04: 3D INTERACTIVE U.S. STATES MAP (ALL 50 STATES + DC)
+           ================================================================== -->
+      <section class="sc-band sc-band-dark sc-usmap-band home-reveal" id="home-philosophy" aria-labelledby="home-globe-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Interactive U.S. Coverage Map</span>
+            <h2 id="home-globe-heading" class="sc-h2">All 50 states and D.C. in live 3D.</h2>
+            <p class="sc-lead">Hover or click any state to inspect live local time, TCPA calling hours, area codes, and lending eligibility across all 51 U.S. jurisdictions.</p>
+          </div>
+
+          <div class="sc-usmap-toolbar">
+            <div class="sc-usmap-filters" id="us-map-filters" role="group" aria-label="Filter U.S. map by eligibility or time zone">
+              <button type="button" class="sc-usmap-filter active" data-usmap-filter="all" aria-pressed="true">All (51)</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="eligible" aria-pressed="false">Eligible (37)</button>
+              <button type="button" class="sc-usmap-filter is-restricted-filter" data-usmap-filter="restricted" aria-pressed="false">Restricted (14)</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="eastern" aria-pressed="false">Eastern</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="central" aria-pressed="false">Central</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="mountain" aria-pressed="false">Mountain</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="pacific" aria-pressed="false">Pacific</button>
+              <button type="button" class="sc-usmap-filter" data-usmap-filter="nodst" aria-pressed="false">No DST (AZ/HI)</button>
+            </div>
+            <button type="button" class="sc-usmap-3d-btn active" id="us-map-3d-toggle" aria-pressed="true" title="Toggle 3D perspective tilt">3D Tilt: ON</button>
+          </div>
+
+          <div class="sc-usmap-workspace">
+            <div class="sc-usmap-stage is-3d" id="showcase-us-map-stage">
+              <div class="sc-usmap-corona" aria-hidden="true"></div>
+              <div class="sc-usmap-tilt-plane" id="showcase-us-map-plane">
+                <div class="sc-usmap-grid-floor" aria-hidden="true"></div>
+                <div class="sc-usmap-grid" id="showcase-us-map-grid" role="group" aria-label="Interactive 3D United States map with all 50 states and District of Columbia"></div>
+              </div>
+              <div class="sc-usmap-legend" aria-label="Map legend">
+                <span class="sc-usmap-legend-item"><i class="leg-dot is-eligible"></i>Eligible (37)</span>
+                <span class="sc-usmap-legend-item"><i class="leg-dot is-restricted"></i>Restricted - Do Not Lend (14)</span>
+                <span class="sc-usmap-legend-item"><i class="leg-dot is-selected"></i>Selected State</span>
+              </div>
+            </div>
+
+            <aside class="sc-usmap-hud" id="us-map-hud" aria-live="polite" aria-label="Selected state telemetry">
+              <div class="sc-usmap-hud-head">
+                <div>
+                  <span class="sc-usmap-hud-code" id="us-map-hud-code">TX</span>
+                  <h3 class="sc-usmap-hud-name" id="us-map-hud-name">Texas</h3>
+                </div>
+                <span class="sc-usmap-hud-status is-eligible" id="us-map-hud-status">Eligible to Lend</span>
+              </div>
+
+              <div class="sc-usmap-hud-clock-box">
+                <span class="sc-usmap-hud-kicker">LIVE LOCAL TIME</span>
+                <strong class="sc-usmap-hud-time" id="us-map-hud-time">--:-- --</strong>
+                <span class="sc-usmap-hud-tcpa" id="us-map-hud-tcpa">Within TCPA Hours (8 AM - 9 PM)</span>
+              </div>
+
+              <dl class="sc-usmap-hud-meta">
+                <div>
+                  <dt>Time Zone</dt>
+                  <dd id="us-map-hud-tz">Central (CT)</dd>
+                </div>
+                <div>
+                  <dt>DST / Notes</dt>
+                  <dd id="us-map-hud-note">Standard Daylight Saving Time</dd>
+                </div>
+              </dl>
+
+              <div class="sc-usmap-hud-codes-wrap">
+                <span class="sc-usmap-hud-kicker">AREA CODES</span>
+                <div class="sc-usmap-hud-codes" id="us-map-hud-codes"></div>
+              </div>
+
+              <button type="button" class="sc-btn-primary sc-usmap-open-btn" id="us-map-open-lookup-btn">
+                <span>Open in State &amp; Time Lookup</span>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 05: CRISP WHITE "EXPERIENCE IT NOW" LIVE PLAYGROUND & SANDBOX
+           ================================================================== -->
+      <section class="sc-band sc-band-light home-reveal" id="home-preview-section" aria-labelledby="home-preview-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow">Experience it now</span>
+            <h2 id="home-preview-heading" class="sc-h2">Try public tools and Situation Finder right now.</h2>
+            <p class="sc-lead">No login needed to explore public reference tools or test how Situation Finder pairs customer requests to the right note and script.</p>
+          </div>
+
+          <div class="sc-public-tool-pills" aria-label="Open free public tools">
+            <a href="#bank-lookup" class="sc-public-tool-pill" data-pub-route="bank">Banks Routing #</a>
+            <a href="#bank-directory" class="sc-public-tool-pill" data-pub-route="bank-directory">Bank CS Directory</a>
+            <a href="#state-lookup" class="sc-public-tool-pill" data-pub-route="state-lookup">State &amp; Local Time</a>
+            <a href="#us-addresses" class="sc-public-tool-pill" data-pub-route="address-guide">US Address Guide</a>
+            <a href="#military-phonetics" class="sc-public-tool-pill" data-pub-route="phonetics">Military Phonetics</a>
+            <a href="#agent-drill" class="sc-public-tool-pill" data-pub-route="drill">Warmup Drill</a>
+          </div>
+
+          <!-- Interactive Situation Finder Playground Card (Gcore "Discover the AI Realm" style) -->
+          <div class="sc-playground-card">
+            <div class="sc-playground-header">
+              <span class="pub-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                </svg>
+              </span>
+              <h3>Try JP Situation Finder Live</h3>
+            </div>
+
+            <div class="sc-playground-prompts" id="showcase-play-prompts">
+              <button type="button" class="sc-play-prompt-btn" data-play-prompt="cx wants to cancel payment from yesterday">
+                <strong>Cancel Recent Loan / Rescind</strong>
+                <span>"cx wants to cancel payment from yesterday"</span>
+              </button>
+              <button type="button" class="sc-play-prompt-btn" data-play-prompt="pay off with pending">
+                <strong>Pay Off with Pending Payment</strong>
+                <span>"pay off with pending"</span>
+              </button>
+              <button type="button" class="sc-play-prompt-btn" data-play-prompt="frozen credit">
+                <strong>Active Credit Freeze Denial</strong>
+                <span>"frozen credit"</span>
+              </button>
+              <button type="button" class="sc-play-prompt-btn" data-play-prompt="move due date">
+                <strong>Reschedule Scheduled Due Date</strong>
+                <span>"move due date"</span>
+              </button>
+            </div>
+
+            <div id="showcase-play-result" class="sc-play-result" aria-live="polite" hidden></div>
+
+            <div class="sc-play-input-bar">
+              <label for="showcase-play-input" class="sr-only">Describe any customer situation</label>
+              <input id="showcase-play-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type any customer situation (e.g. skip payment, stop ach, ghost call, top up)...">
+              <button id="showcase-play-submit" class="sc-play-submit" type="button" aria-label="Find matching bundle">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Preserved Live Interactive Preview & Synthetic Sandbox (Chat, Phone, ABA Bank) -->
+          <div class="sc-live-demos-grid">
+            <div class="sc-demo-panel">
+              <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
+                <header>
+                  <div class="home-demo-chrome">
+                    <span class="home-chrome-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <div class="home-demo-tabs" id="home-demo-tabs" role="tablist" aria-label="Homepage preview modes">
+                      <button type="button" class="home-demo-tab active" data-home-demo="formatter" role="tab" aria-selected="true">Chat Formatter</button>
+                      <button type="button" class="home-demo-tab" data-home-demo="pif" role="tab" aria-selected="false">PIF &amp; Fee Calc</button>
+                      <button type="button" class="home-demo-tab" data-home-demo="notes" role="tab" aria-selected="false">EPIC Notes</button>
+                      <button type="button" class="home-demo-tab" data-home-demo="bank" role="tab" aria-selected="false">Bank Lookup</button>
+                    </div>
+                  </div>
+                  <span class="home-example-tag" id="home-demo-tag">FIVE9 / EPICLOAN</span>
+                </header>
+                <div class="home-demo-toolbar">
+                  <p class="example-caption" id="home-demo-caption">A clean record, ready to paste.</p>
+                  <button type="button" class="home-demo-option-btn" id="home-demo-option-btn">Timestamps: OFF</button>
+                </div>
+                <div class="example-convo" id="home-demo-convo" aria-live="polite">
+                  <p><b>Customer:</b> Can you check my payment?</p>
+                  <p><b>Advice:</b> I can help with that.</p>
+                  <p><b>System:</b> Chat terminated by the agent</p>
+                </div>
+                <footer>
+                  <span id="home-demo-status">Original message order preserved</span>
+                  <button type="button" class="home-demo-launch-btn" id="home-demo-launch-btn">Open Chat Formatter</button>
+                </footer>
+              </div>
+            </div>
+
+            <div class="sc-demo-panel">
+              <div class="home-sandbox" id="home-sandbox">
+                <div class="home-sandbox-header">
+                  <div class="home-sandbox-tabs" id="home-sandbox-tabs" role="tablist" aria-label="Interactive workspace preview selector">
+                    <button type="button" class="home-sandbox-tab active" data-sandbox-desk="chat" role="tab" aria-selected="true" aria-controls="home-sandbox-chat">Chat Desk</button>
+                    <button type="button" class="home-sandbox-tab" data-sandbox-desk="phone" role="tab" aria-selected="false" aria-controls="home-sandbox-phone">Phone Desk</button>
+                    <button type="button" class="home-sandbox-tab" data-sandbox-desk="bank" role="tab" aria-selected="false" aria-controls="home-sandbox-bank">Bank Lookup</button>
+                  </div>
+                  <span class="home-sandbox-badge">SYNTHETIC DEMO</span>
+                </div>
+
+                <div class="home-sandbox-panel" id="home-sandbox-chat" role="tabpanel" aria-label="Chat Desk interactive demo">
+                  <div class="home-sandbox-controls">
+                    <div class="home-sandbox-scenarios" role="group" aria-label="Chat sample scenarios">
+                      <button type="button" class="home-chip-btn active" data-sandbox-chat-scenario="payment" aria-pressed="true">Payment Check</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="payoff" aria-pressed="false">Payoff Quote</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="verify" aria-pressed="false">Verification</button>
+                    </div>
+                    <div class="home-sandbox-toggles" role="group" aria-label="Formatting toggles">
+                      <button type="button" class="home-toggle-chip" id="sandbox-chat-ts" aria-pressed="false">Timestamps: OFF</button>
+                      <button type="button" class="home-toggle-chip active" id="sandbox-chat-concern" aria-pressed="true">Extract Concern: ON</button>
+                      <button type="button" class="home-toggle-chip active" id="sandbox-chat-term" aria-pressed="true">Termination Tag: ON</button>
+                    </div>
+                  </div>
+                  <div class="home-sandbox-grid">
+                    <div class="home-sandbox-pane">
+                      <div class="home-sandbox-pane-head"><span>RAW CHAT LOG</span><span>Sample</span></div>
+                      <pre class="home-sandbox-code" id="sandbox-chat-raw"></pre>
+                    </div>
+                    <div class="home-sandbox-pane is-output">
+                      <div class="home-sandbox-pane-head"><span>FORMATTED OUTPUT</span><button type="button" class="home-mini-action" id="sandbox-chat-copy">Copy</button></div>
+                      <pre class="home-sandbox-code" id="sandbox-chat-formatted"></pre>
+                      <div class="home-sandbox-concern" id="sandbox-chat-concern-box"></div>
+                    </div>
+                  </div>
+                  <div class="home-sandbox-footer">
+                    <span>Local Five9 transcript formatting with fictional sample text.</span>
+                    <button type="button" class="home-sandbox-launch" id="sandbox-open-chat">Open Chat Desk</button>
+                  </div>
+                </div>
+
+                <div class="home-sandbox-panel" id="home-sandbox-phone" role="tabpanel" aria-label="Phone Desk interactive demo" hidden>
+                  <div class="home-sandbox-controls">
+                    <div class="home-sandbox-scenarios" role="group" aria-label="Phone Desk scenarios">
+                      <button type="button" class="home-chip-btn active" data-sandbox-phone-scenario="payoff-calc" aria-pressed="true">Payoff Auto-Calc</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="companion-script" aria-pressed="false">Companion &amp; Scripts</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="payroll" aria-pressed="false">Payroll Averager</button>
+                    </div>
+                    <span class="home-sandbox-meta" id="sandbox-phone-meta">Live integer-cent payoff subtraction + instant EPIC note</span>
+                  </div>
+                  <div class="home-sandbox-grid">
+                    <div class="home-sandbox-pane">
+                      <div class="home-sandbox-pane-head"><span id="sandbox-phone-left-title">LIVE PAYOFF INPUTS</span><span id="sandbox-phone-employer">Alex Morgan (Sample)</span></div>
+                      <div class="home-sandbox-list" id="sandbox-phone-input"></div>
+                    </div>
+                    <div class="home-sandbox-pane is-output">
+                      <div class="home-sandbox-pane-head"><span id="sandbox-phone-right-title">AUTO-CALCULATED PAYOFF &amp; NOTE</span><span id="sandbox-phone-right-badge">Exact Cents</span></div>
+                      <div class="home-sandbox-result" id="sandbox-phone-output"></div>
+                    </div>
+                  </div>
+                  <div class="home-sandbox-footer">
+                    <span>Live payoff auto-calculation, Call Companion note polishing, paired verbatim scripts &amp; payroll averaging.</span>
+                    <button type="button" class="home-sandbox-launch" id="sandbox-open-phone">Open Phone Desk</button>
+                  </div>
+                </div>
+
+                <div class="home-sandbox-panel" id="home-sandbox-bank" role="tabpanel" aria-label="Bank Lookup interactive demo" hidden>
+                  <div class="home-sandbox-controls home-bank-controls">
+                    <div class="home-bank-input-row">
+                      <label class="sr-only" for="sandbox-bank-input">Nine-digit ABA routing number</label>
+                      <input id="sandbox-bank-input" class="home-bank-input" type="text" inputmode="numeric" maxlength="9" value="121000358" placeholder="Enter 9-digit ABA routing #">
+                      <button type="button" class="home-bank-submit" id="sandbox-bank-validate">Validate ABA</button>
+                    </div>
+                    <div class="home-sandbox-samples" role="group" aria-label="Sample routing numbers">
+                      <button type="button" class="home-chip-btn active" data-sandbox-routing="121000358">121000358 (Valid)</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-routing="021000021">021000021 (Valid)</button>
+                      <button type="button" class="home-chip-btn" data-sandbox-routing="121000359">121000359 (Invalid)</button>
+                    </div>
+                  </div>
+                  <div class="home-sandbox-bank-output" id="sandbox-bank-output" aria-live="polite"></div>
+                  <div class="home-sandbox-footer">
+                    <span>Local mod-10 ABA checksum validation.</span>
+                    <button type="button" class="home-sandbox-launch" id="sandbox-open-bank">Open Banks Hub</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 06: CRISP WHITE 3x2 WORKFLOW USE CASES
+           ================================================================== -->
+      <section class="sc-band sc-band-light" style="padding-top: 24px;" aria-labelledby="home-usecases-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow">Built for every floor role</span>
+            <h2 id="home-usecases-heading" class="sc-h2">A flexible workstation for diverse support workflows.</h2>
+          </div>
+
+          <div class="sc-usecase-grid">
+            <article class="sc-usecase-card">
+              <h3>Phone Representatives</h3>
+              <ul>
+                <li>51 structured EPIC Notes with instant pinning</li>
+                <li>17 verbatim scripts in side-by-side Call Companion</li>
+                <li>Five9 Worksheet Steps 1-12 &amp; 16-18</li>
+              </ul>
+            </article>
+            <article class="sc-usecase-card">
+              <h3>Chat Representatives</h3>
+              <ul>
+                <li>4 isolated customer session slots</li>
+                <li>Preserved V1 &amp; V2 canned scripts + live Quick-Fill</li>
+                <li>Five9 Formatter, streaming AI Summary &amp; Auto-Draft Note</li>
+              </ul>
+            </article>
+            <article class="sc-usecase-card">
+              <h3>Banks &amp; Routing Verification</h3>
+              <ul>
+                <li>18,198+ live FedACH routing directory records</li>
+                <li>Instant 9-digit ABA checksum verification</li>
+                <li>183 U.S. bank &amp; credit union CS hotlines</li>
+              </ul>
+            </article>
+            <article class="sc-usecase-card">
+              <h3>State &amp; Compliance Checks</h3>
+              <ul>
+                <li>All 51 US jurisdictions + 335+ area codes</li>
+                <li>Unified 14 restricted lending states alert</li>
+                <li>Live local time &amp; TCPA calling-hours badge</li>
+              </ul>
+            </article>
+            <article class="sc-usecase-card">
+              <h3>Writing &amp; De-Escalation</h3>
+              <ul>
+                <li>Reply Co-Pilot: 3 calm chat replies in 1 click</li>
+                <li>7 writing modes with double-shield PII masking</li>
+                <li>Agent shorthand expansion (Cx, BD, LA, CUHU)</li>
+              </ul>
+            </article>
+            <article class="sc-usecase-card">
+              <h3>Training &amp; Shift Warmup</h3>
+              <ul>
+                <li>60-second sprint &amp; untimed policy drills</li>
+                <li>8 collectible badges &amp; public leaderboard</li>
+                <li>US Address Guide &amp; Military Phonetics A-Z</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 07: DARK 3-COLUMN ACCESS TIERS
+           ================================================================== -->
+      <section class="sc-band sc-band-dark" aria-labelledby="home-tiers-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Access &amp; Desks</span>
+            <h2 id="home-tiers-heading" class="sc-h2">Start freely on the public side, or sign in to unlock both desks.</h2>
+          </div>
+
+          <div class="sc-tiers-grid">
+            <article class="sc-tier-card">
+              <span class="sc-tier-kicker">PUBLIC SIDE &middot; FREE</span>
+              <h3 class="sc-tier-title">Open Tools</h3>
+              <ul class="sc-tier-list">
+                <li>Banks (FedACH Routing # &amp; 183 CS Hotlines)</li>
+                <li>State, Area Code &amp; Local Time Lookup</li>
+                <li>US Address Guide &amp; Military Phonetics</li>
+                <li>Agent Warmup Drill &amp; Public Leaderboard</li>
+              </ul>
+              <button type="button" class="sc-btn-ghost" data-pub-route="bank">Explore Free Tools</button>
+            </article>
+
+            <article class="sc-tier-card is-featured">
+              <span class="sc-tier-kicker">INVITE ACCESS &middot; FULL WORKSTATION</span>
+              <h3 class="sc-tier-title">Agent Desk</h3>
+              <ul class="sc-tier-list">
+                <li>Phone Desk: 51 EPIC Notes + 17 Scripts + Companion</li>
+                <li>Chat Desk: 4 Isolated Slots + V1/V2 + Quick-Fill</li>
+                <li>Five9 Formatter + Streaming Summary + Auto-Draft</li>
+                <li>AI Writing Studio, Reply Co-Pilot &amp; Custom Notes</li>
+              </ul>
+              <button type="button" class="sc-btn-primary" id="home-final-enter-btn">Sign In / Enter Desk</button>
+            </article>
+
+            <article class="sc-tier-card">
+              <span class="sc-tier-kicker">TEAM &amp; FLOOR OPS</span>
+              <h3 class="sc-tier-title">Team Hub</h3>
+              <ul class="sc-tier-list">
+                <li>Shared Team Script Library &amp; Direct Share</li>
+                <li>Live Floor Presence &amp; 30-Day Tool Analytics</li>
+                <li>Workspace Updates &amp; Announcement Banners</li>
+                <li>Personal Streaks, Profiles &amp; 15 Avatars</li>
+              </ul>
+              <button type="button" class="sc-btn-ghost" id="home-final-about-btn">Read About JP</button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           BAND 08: FAQ ACCORDION + FIERY HORIZON CTA + MULTI-COLUMN FOOTER
+           ================================================================== -->
+      <section class="sc-band sc-band-dark" style="padding-top: 24px;" aria-labelledby="home-faq-heading">
+        <div class="sc-wrap">
+          <div class="sc-section-head">
+            <h2 id="home-faq-heading" class="sc-h2">Frequently asked questions</h2>
+          </div>
+
+          <div class="sc-faq-list" id="showcase-faq-list">
+            <div class="showcase-faq-item is-open">
+              <button type="button" class="showcase-faq-trigger" aria-expanded="true">
+                <span>Which JP Workspace tools are free to use without signing in?</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="showcase-faq-body">
+                Banks (Routing # Lookup &amp; Bank CS Directory), State &amp; Local Time Lookup, US Address Guide, Military Phonetics, Agent Warmup Drill &amp; Leaderboard, About JP, and Team Testimonials are all freely accessible directly from the top header.
+              </div>
+            </div>
+            <div class="showcase-faq-item">
+              <button type="button" class="showcase-faq-trigger" aria-expanded="false">
+                <span>Is customer personal or financial information ever stored on a server?</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="showcase-faq-body">
+                Never. Customer names, loan amounts, last-4 digits, Call Companion scratchpad notes, and Recent Copies stay strictly in browser memory and clear automatically on logout or reset. AI features apply double-layer PII masking before leaving your browser.
+              </div>
+            </div>
+            <div class="showcase-faq-item">
+              <button type="button" class="showcase-faq-trigger" aria-expanded="false">
+                <span>How do Phone Desk and Chat Desk stay separate?</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="showcase-faq-body">
+                Phone Desk runs EPIC Notes, 17 verbatim Call Scripts, Call Companion, and the Five9 Worksheet. Chat Desk runs 4 completely isolated customer slots, preserved V1/V2 canned scripts, live per-slot Quick-Fill, and the Five9 Chat Formatter.
+              </div>
+            </div>
+            <div class="showcase-faq-item">
+              <button type="button" class="showcase-faq-trigger" aria-expanded="false">
+                <span>How do I get access to the full Agent Workstation?</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="showcase-faq-body">
+                Click Sign In in the top header to log in with your team nickname or redeem a workspace invite code from your administrator. Once signed in, the full workspace sidebar unlocks automatically.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dramatic Fiery Molten-Orange Horizon Band -->
+      <section class="sc-horizon-cta" id="home-final-cta" aria-labelledby="home-final-heading">
+        <div class="sc-horizon-inner">
+          <svg class="home-mark-svg" viewBox="0 0 36 36" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-finale)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+            <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+            <defs>
+              <linearGradient id="jp-logo-grad-finale" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ff6647"/>
+                <stop offset="100%" stop-color="#d43518"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <h2 id="home-final-heading" class="sc-h2">Make room for a faster shift.</h2>
+          <p class="sc-lead" style="color: rgba(255,255,255,0.82);">Sign in to launch Phone Desk and Chat Desk, or explore our public banking and reference tools immediately.</p>
+          <div class="sc-hero-ctas">
+            <button type="button" class="sc-horizon-btn" id="home-final-phone-btn">Open Phone Desk</button>
+            <button type="button" class="sc-btn-ghost" id="home-final-bank-btn">Open Public Banks</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Multi-Column Dark Footer -->
+      <footer class="sc-footer">
+        <div class="sc-footer-grid">
+          <div class="sc-footer-col">
+            <div class="pub-brand-link" style="margin-bottom: 12px;">
+              <span class="pub-brand-mark" aria-hidden="true">
+                <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
                   <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
                   <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
                   <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
                   <defs>
-                    <linearGradient id="jp-logo-grad-hero" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
                       <stop offset="0%" stop-color="#ff6647"/>
                       <stop offset="100%" stop-color="#d43518"/>
                     </linearGradient>
                   </defs>
                 </svg>
               </span>
-              <span class="home-step-coord">01 / 06</span>
-              <span class="home-byline">ONE WORKSPACE &middot; LESS SWITCHING</span>
+              <span>JP Workspace</span>
             </div>
-
-            <h1 id="home-hero-heading" class="home-hero-headline">
-              Less switching.
-              <span class="home-serif-accent">Better workflow.</span>
-            </h1>
-
-            <p class="home-intro">A centralized workspace for everyday support operations. Bring essential tools, resources, and workflows together in one organized environment.</p>
-
-            <div class="home-hero-actions">
-              <a class="home-primary-link" href="#workspace-destinations" id="home-hero-explore-btn">
-                <span>Explore the Workspace</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-              </a>
-              <a class="home-secondary-link" href="#home-problem" id="home-hero-discover-btn">
-                <span>Discover What It Does</span>
-              </a>
-            </div>
-
-            <button type="button" class="home-hero-keybar" id="home-hero-cmd-btn">
-              <span class="home-keycap-cluster" aria-hidden="true">
-                <kbd class="home-keycap">Ctrl</kbd>
-                <kbd class="home-keycap">K</kbd>
-              </span>
-              <span class="home-keybar-copy">Command palette across every desk &amp; tool</span>
-            </button>
+            <p style="margin:0; font-size:13px; line-height:1.6; max-width:300px; color:rgba(255,255,255,0.58);">
+              Client-side agent workstation created by John Paul Lacaron for fast, accurate, zero-PII support operations.
+            </p>
           </div>
 
-          <!-- Layered Application Preview Window -->
-          <div class="home-hero-preview-shell">
-            <div class="home-preview-backdrop-card" aria-hidden="true">
-              <span>Chat Desk</span>
-              <span>Phone Desk</span>
-              <span>Bank Lookup</span>
-            </div>
-
-            <div class="home-example" id="home-interactive-demo" aria-label="Interactive workstation preview">
-              <header>
-                <div class="home-demo-chrome">
-                  <span class="home-chrome-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <div class="home-demo-tabs" id="home-demo-tabs" role="tablist" aria-label="Homepage preview modes">
-                    <button type="button" class="home-demo-tab active" data-home-demo="formatter" role="tab" aria-selected="true">Chat Formatter</button>
-                    <button type="button" class="home-demo-tab" data-home-demo="pif" role="tab" aria-selected="false">PIF &amp; Fee Calc</button>
-                    <button type="button" class="home-demo-tab" data-home-demo="notes" role="tab" aria-selected="false">EPIC Notes</button>
-                    <button type="button" class="home-demo-tab" data-home-demo="bank" role="tab" aria-selected="false">Bank Lookup</button>
-                  </div>
-                </div>
-                <span class="home-example-tag" id="home-demo-tag">FIVE9 / EPICLOAN</span>
-              </header>
-              <div class="home-demo-toolbar">
-                <p class="example-caption" id="home-demo-caption">A clean record, ready to paste.</p>
-                <button type="button" class="home-demo-option-btn" id="home-demo-option-btn">Timestamps: OFF</button>
-              </div>
-              <div class="example-convo" id="home-demo-convo" aria-live="polite">
-                <p><b>Customer:</b> Can you check my payment?</p>
-                <p><b>Advice:</b> I can help with that.</p>
-                <p><b>System:</b> Chat terminated by the agent</p>
-              </div>
-              <footer>
-                <span id="home-demo-status">Original message order preserved</span>
-                <button type="button" class="home-demo-launch-btn" id="home-demo-launch-btn">Open Chat Formatter</button>
-              </footer>
-            </div>
-
-            <div class="home-preview-layer-footer">
-              <span>Synthetic demonstration data</span>
-              <span aria-hidden="true">&middot;</span>
-              <span>100% in-browser execution</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECTION 02: THE PROBLEM -->
-      <section class="home-section home-problem-section home-reveal" id="home-problem" aria-labelledby="home-problem-heading">
-        <div class="home-section-head">
-          <div class="home-section-meta">
-            <span class="home-step-coord">02 / 06</span>
-            <span class="home-section-eyebrow">THE PROBLEM</span>
-          </div>
-          <div class="home-section-title-row">
-            <div>
-              <h2 id="home-problem-heading" class="home-section-headline">
-                Too many tools.
-                <span class="home-serif-accent">Too much switching.</span>
-              </h2>
-              <p class="home-section-lead">Everyday support operations often involve jumping between browser tabs, searching for information, and repeating tasks across disconnected resources. JP Workspace was created to make that workflow more organized.</p>
-            </div>
-            <div class="home-segmented-control" role="group" aria-label="Compare fragmented and centralized workflows">
-              <button type="button" class="home-seg-btn active" id="home-problem-toggle-both" aria-pressed="true">Compare Both</button>
-              <button type="button" class="home-seg-btn" id="home-problem-toggle-fragmented" aria-pressed="false">Fragmented</button>
-              <button type="button" class="home-seg-btn" id="home-problem-toggle-unified" aria-pressed="false">Centralized</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="home-problem-grid" id="home-problem-grid" data-compare-focus="both">
-          <!-- Left Visual: Fragmented Disconnected Browser Resources -->
-          <article class="home-problem-card home-problem-fragmented" aria-label="Fragmented workflow comparison">
-            <div class="home-problem-card-head">
-              <span class="home-problem-badge is-muted">FRAGMENTED WORKFLOW</span>
-              <span class="home-problem-sub">Disconnected tabs &amp; scratchpads</span>
-            </div>
-            <div class="home-scattered-stage" aria-hidden="true">
-              <svg class="home-scattered-lines" viewBox="0 0 420 220" preserveAspectRatio="none">
-                <path d="M55 48 L210 105 L340 42" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
-                <path d="M90 170 L210 105 L355 162" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
-                <path d="M185 28 L210 105 L165 186" stroke="currentColor" stroke-dasharray="4 5" fill="none"/>
-              </svg>
-              <span class="home-tab-chip chip-a">Five9 Chat Tab</span>
-              <span class="home-tab-chip chip-b">Sticky Notes</span>
-              <span class="home-tab-chip chip-c">Knowledgebase</span>
-              <span class="home-tab-chip chip-d">Google Routing Lookup</span>
-              <span class="home-tab-chip chip-e">Transaction History</span>
-              <span class="home-tab-chip chip-f">Brand Phone List</span>
-            </div>
-            <ul class="home-problem-points">
-              <li>Multiple disconnected browser tabs and static text files open side by side</li>
-              <li>Repeating routine formatting, date checks, and lookup steps across windows</li>
-              <li>Context switching between chat queues, phone calls, and reference lookup</li>
-            </ul>
-          </article>
-
-          <!-- Right Visual: One Centralized Workspace Hub -->
-          <article class="home-problem-card home-problem-centralized" aria-label="One centralized workspace comparison">
-            <div class="home-problem-card-head">
-              <span class="home-problem-badge is-accent">ONE CENTRALIZED WORKSPACE</span>
-              <span class="home-problem-sub">Organized inside a single tab</span>
-            </div>
-            <div class="home-hub-stage" aria-hidden="true">
-              <svg class="home-hub-lines" viewBox="0 0 420 220" preserveAspectRatio="none">
-                <path class="home-hub-path" d="M210 52 L210 110 L96 110 L96 156" fill="none"/>
-                <path class="home-hub-path" d="M210 52 L210 156" fill="none"/>
-                <path class="home-hub-path" d="M210 52 L210 110 L324 110 L324 156" fill="none"/>
-                <circle class="home-hub-pulse" cx="210" cy="110" r="3.5"/>
-              </svg>
-              <div class="home-hub-core">
-                <span class="home-hub-core-dot"></span>
-                <strong>JP Workspace</strong>
-                <small>Ctrl + K Unified Navigation</small>
-              </div>
-              <div class="home-hub-spokes">
-                <div class="home-hub-node">
-                  <strong>Chat Desk</strong>
-                  <small>Transcripts &amp; Quotes</small>
-                </div>
-                <div class="home-hub-node">
-                  <strong>Phone Desk</strong>
-                  <small>Payroll &amp; Notes</small>
-                </div>
-                <div class="home-hub-node">
-                  <strong>Bank Lookup</strong>
-                  <small>ABA &amp; Bank Directory</small>
-                </div>
-              </div>
-            </div>
-            <ul class="home-problem-points">
-              <li>Chat Desk, Phone Desk, and Bank Lookup reachable from one persistent header</li>
-              <li>Client-side browser execution keeps entered details inside the active session</li>
-              <li>Consistent Night and Day interfaces tailored for extended daily use</li>
-            </ul>
-          </article>
-        </div>
-      </section>
-
-      <!-- SECTION 03: THE WORKSPACE (Three Core Environments) -->
-      <section class="home-section home-workspace-section home-reveal" id="workspace-destinations" aria-labelledby="home-workspace-heading">
-        <div class="home-section-head">
-          <div class="home-section-meta">
-            <span class="home-step-coord">03 / 06</span>
-            <span class="home-section-eyebrow">THE WORKSPACE</span>
-          </div>
-          <h2 id="home-workspace-heading" class="home-section-headline">
-            Three focused environments,
-            <span class="home-serif-accent">one workspace.</span>
-          </h2>
-          <p class="home-section-lead">Each area in JP Workspace is structured around the real operational tasks handled on a support shift, using actual tools built into the application.</p>
-        </div>
-
-        <div class="home-env-stack">
-          <!-- Environment 1: Chat Desk -->
-          <article class="home-env-band" id="home-card-chat">
-            <div class="home-env-copy">
-              <div class="home-env-label-row">
-                <span class="home-desk-icon-badge chat-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                </span>
-                <span class="home-desk-tag">FIVE9 QUEUE HUB</span>
-              </div>
-              <h3>Chat Desk</h3>
-              <p class="home-env-desc">A dedicated environment bringing everyday chat support utilities together cleanly inside one browser workspace.</p>
-              <ul class="home-env-features">
-                <li>Five9 chat transcript formatter with AI wrap-up summary &amp; speaker formatting</li>
-                <li>Payoff / PIF scripts, Take a Payment, Pending + PIF, Skip Payment &amp; fee calculations</li>
-                <li>4-slot concurrent chat session tabs with isolated customer details</li>
-                <li>Custom Scripts &amp; Notes with Team Library &amp; direct teammate sharing</li>
-              </ul>
-              <div class="home-env-actions">
-                <button class="home-desk-btn" id="home-open-chat" type="button">
-                  <span>Open Chat Desk</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </button>
-                <button class="home-env-secondary-btn" id="home-open-chat-formatter" type="button">Launch Chat Formatter</button>
-              </div>
-            </div>
-
-            <div class="home-env-preview" aria-label="Chat Desk synthetic interface preview">
-              <div class="home-env-preview-bar">
-                <span class="home-env-preview-title">Five9 Formatter &middot; Synthetic Sample</span>
-                <button type="button" class="home-env-mini-toggle" id="home-env-chat-toggle" aria-pressed="false">View: Concern Extract</button>
-              </div>
-              <div class="home-env-preview-body" id="home-env-chat-preview">
-                <div class="home-mini-line"><span>Customer (Jordan Taylor):</span><span>Hi, can I request a payoff quote for Friday?</span></div>
-                <div class="home-mini-line"><span>Agent:</span><span>I would be glad to help review your payoff quote.</span></div>
-                <div class="home-mini-line"><span>System:</span><span>Chat terminated by the agent</span></div>
-              </div>
-            </div>
-          </article>
-
-          <!-- Environment 2: Phone Desk -->
-          <article class="home-env-band home-env-band-reverse" id="home-card-phone">
-            <div class="home-env-copy">
-              <div class="home-env-label-row">
-                <span class="home-desk-icon-badge phone-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                </span>
-                <span class="home-desk-tag">ACTIVE CALL HUB</span>
-              </div>
-              <h3>Phone Desk</h3>
-              <p class="home-env-desc">A structured call environment supporting DecisionLogic-style payroll review, verification workflow steps, and notation generation.</p>
-              <ul class="home-env-features">
-                <li>Structured EPIC notation templates with required-field checks &amp; 1-click copy</li>
-                <li>Quick-read Phone Scripts, Customer FAQs &amp; Payroll Deposit Finder</li>
-                <li>Integrated Five9 guided call worksheet</li>
-                <li>Custom Scripts &amp; Notes with OneNote/Notepad import &amp; Team Library sharing</li>
-              </ul>
-              <div class="home-env-actions">
-                <button class="home-desk-btn" id="home-open-phone" type="button">
-                  <span>Open Phone Desk</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </button>
-                <button class="home-env-secondary-btn" id="home-open-phone-payroll" type="button">Open Payroll Finder</button>
-              </div>
-            </div>
-
-            <div class="home-env-preview" aria-label="Phone Desk synthetic interface preview">
-              <div class="home-env-preview-bar">
-                <span class="home-env-preview-title">Payroll Deposit Finder &middot; Synthetic Rows</span>
-                <button type="button" class="home-env-mini-toggle" id="home-env-phone-toggle" aria-pressed="false">View: Payoff Note</button>
-              </div>
-              <div class="home-env-preview-body" id="home-env-phone-preview">
-                <div class="home-mini-ledger-row"><span>11/01/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,350.00</strong></div>
-                <div class="home-mini-ledger-row"><span>10/18/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,400.00</strong></div>
-                <div class="home-mini-ledger-row"><span>10/04/2026 &middot; NORTHWIND LOGISTICS</span><strong>$1,360.00</strong></div>
-                <div class="home-mini-ledger-total"><span>4-Deposit Synthetic Average</span><strong>$1,375.00</strong></div>
-              </div>
-            </div>
-          </article>
-
-          <!-- Environment 3: Bank Lookup -->
-          <article class="home-env-band" id="home-card-bank">
-            <div class="home-env-copy">
-              <div class="home-env-label-row">
-                <span class="home-desk-icon-badge bank-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
-                </span>
-                <span class="home-desk-tag">FEDERAL RESERVE FEDACH DIRECTORY</span>
-              </div>
-              <h3>Bank Lookup</h3>
-              <p class="home-env-desc">An instant 9-digit U.S. ABA routing lookup and bank customer service reference built for live calls and chats.</p>
-              <ul class="home-env-features">
-                <li>18,198+ Federal Reserve FedACH bank records with instant auto-lookup on the 9th digit</li>
-                <li>Real-time ABA mod-10 checksum validation with preserved leading zeros</li>
-                <li>Automatic Customer Service phone matching, bank logo badges &amp; 1-click copy</li>
-                <li>Searchable U.S. Bank &amp; Credit Union Customer Service Directory</li>
-              </ul>
-              <div class="home-env-actions">
-                <button class="home-desk-btn" id="home-open-bank" type="button">
-                  <span>Open Bank Lookup</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </button>
-                <button class="home-env-secondary-btn" id="home-open-bank-dir" type="button">Open Bank Directory</button>
-              </div>
-            </div>
-
-            <div class="home-env-preview" aria-label="Bank Lookup interface preview">
-              <div class="home-env-preview-bar">
-                <span class="home-env-preview-title">ABA Routing Directory</span>
-                <span class="home-mock-pill">FEDACH DIRECTORY</span>
-              </div>
-              <div class="home-env-preview-body">
-                <div class="home-mini-ledger-row"><span>Routing Number</span><strong>121000358 (Checksum Valid)</strong></div>
-                <div class="home-mini-ledger-row"><span>Institution</span><strong>BANK OF AMERICA, N.A.</strong></div>
-                <div class="home-mini-ledger-row"><span>Customer Service</span><strong>1-800-432-1000</strong></div>
-                <div class="home-mini-ledger-total"><span>ACH Status</span><strong>Active ACH Participant</strong></div>
-              </div>
-            </div>
-          </article>
-        </div>
-
-        <!-- Compact Quick Direct Tool Shortcuts Rail -->
-        <div class="home-shortcuts">
-          <h3>Direct Tool Access</h3>
-          <button id="home-shortcut-notes" type="button">
-            <span>EPIC Notes<small>Structured notation library</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-faqs" type="button">
-            <span>Customer FAQs<small>Searchable FAQ reference</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-formatter" type="button">
-            <span>Chat Formatter<small>Five9 transcript cleanup</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-quote" type="button">
-            <span>PIF Quote<small>Payoff quote and quote date</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-brands" type="button">
-            <span>Brand Directory<small>Brand phone routing directory</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-payroll" type="button">
-            <span>Payroll Finder<small>4-deposit average calculator</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-grammar" type="button">
-            <span>Grammar Checker<small>Polish tone &amp; fix grammar</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-phonetics" type="button">
-            <span>Military Phonetics<small>NATO A-Z &amp; live spell-out</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-bank" type="button">
-            <span>Bank Lookup<small>ABA routing &amp; CS lookup</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-bank-dir" type="button">
-            <span>Bank Directory<small>U.S. bank customer service</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-custom" type="button">
-            <span>Custom &amp; Team Notes<small>Personal &amp; shared scripts</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-          <button id="home-shortcut-testimonials" type="button">
-            <span>Team Testimonials<small>Agent ratings &amp; feedback</small></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-        </div>
-      </section>
-
-      <!-- SECTION 04: INTERACTIVE PRODUCT PREVIEW SANDBOX -->
-      <section class="home-section home-sandbox-section home-reveal" id="home-preview-section" aria-labelledby="home-preview-heading">
-        <div class="home-section-head home-section-head-centered">
-          <div class="home-section-meta">
-            <span class="home-step-coord">04 / 06</span>
-            <span class="home-section-eyebrow">INTERACTIVE PRODUCT PREVIEW</span>
-          </div>
-          <h2 id="home-preview-heading" class="home-section-headline">
-            Try the workspace
-            <span class="home-serif-accent">before you enter.</span>
-          </h2>
-          <p class="home-section-lead">Switch between Chat Desk, Phone Desk, and Bank Lookup below. All previews run locally using synthetic demonstration inputs.</p>
-        </div>
-
-        <div class="home-sandbox" id="home-sandbox">
-          <div class="home-sandbox-header">
-            <div class="home-sandbox-tabs" id="home-sandbox-tabs" role="tablist" aria-label="Interactive workspace preview selector">
-              <button type="button" class="home-sandbox-tab active" data-sandbox-desk="chat" role="tab" aria-selected="true" aria-controls="home-sandbox-chat">Chat Desk</button>
-              <button type="button" class="home-sandbox-tab" data-sandbox-desk="phone" role="tab" aria-selected="false" aria-controls="home-sandbox-phone">Phone Desk</button>
-              <button type="button" class="home-sandbox-tab" data-sandbox-desk="bank" role="tab" aria-selected="false" aria-controls="home-sandbox-bank">Bank Lookup</button>
-            </div>
-            <span class="home-sandbox-badge">SYNTHETIC DEMO &middot; CLIENT-SIDE</span>
-          </div>
-
-          <!-- Sandbox Panel 1: Chat Desk -->
-          <div class="home-sandbox-panel" id="home-sandbox-chat" role="tabpanel" aria-label="Chat Desk interactive demo">
-            <div class="home-sandbox-controls">
-              <div class="home-sandbox-scenarios" role="group" aria-label="Chat sample scenarios">
-                <button type="button" class="home-chip-btn active" data-sandbox-chat-scenario="payment" aria-pressed="true">Payment Check</button>
-                <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="payoff" aria-pressed="false">Payoff Quote</button>
-                <button type="button" class="home-chip-btn" data-sandbox-chat-scenario="verify" aria-pressed="false">Account Verification</button>
-              </div>
-              <div class="home-sandbox-toggles" role="group" aria-label="Formatting toggles">
-                <button type="button" class="home-toggle-chip" id="sandbox-chat-ts" aria-pressed="false">Timestamps: OFF</button>
-                <button type="button" class="home-toggle-chip active" id="sandbox-chat-concern" aria-pressed="true">Extract Concern: ON</button>
-                <button type="button" class="home-toggle-chip active" id="sandbox-chat-term" aria-pressed="true">Termination Tag: ON</button>
-              </div>
-            </div>
-            <div class="home-sandbox-grid">
-              <div class="home-sandbox-pane">
-                <div class="home-sandbox-pane-head">
-                  <span>SYNTHETIC RAW CHAT LOG</span>
-                  <span>Alex Morgan (Sample)</span>
-                </div>
-                <pre class="home-sandbox-code" id="sandbox-chat-raw"></pre>
-              </div>
-              <div class="home-sandbox-pane is-output">
-                <div class="home-sandbox-pane-head">
-                  <span>FORMATTED WORKSPACE OUTPUT</span>
-                  <button type="button" class="home-mini-action" id="sandbox-chat-copy">Copy Output</button>
-                </div>
-                <pre class="home-sandbox-code" id="sandbox-chat-formatted"></pre>
-                <div class="home-sandbox-concern" id="sandbox-chat-concern-box"></div>
-              </div>
-            </div>
-            <div class="home-sandbox-footer">
-              <span>Reproduces real Five9 transcript formatting and customer concern extraction logic using fictional sample text.</span>
-              <button type="button" class="home-sandbox-launch" id="sandbox-open-chat">Open Full Chat Desk &rarr;</button>
-            </div>
-          </div>
-
-          <!-- Sandbox Panel 2: Phone Desk -->
-          <div class="home-sandbox-panel" id="home-sandbox-phone" role="tabpanel" aria-label="Phone Desk interactive demo" hidden>
-            <div class="home-sandbox-controls">
-              <div class="home-sandbox-scenarios" role="group" aria-label="Phone Desk scenarios">
-                <button type="button" class="home-chip-btn active" data-sandbox-phone-scenario="biweekly" aria-pressed="true">Biweekly Payroll</button>
-                <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="semimonthly" aria-pressed="false">Semi-Monthly Payroll</button>
-                <button type="button" class="home-chip-btn" data-sandbox-phone-scenario="payoff-note" aria-pressed="false">Payoff Note Structure</button>
-              </div>
-              <span class="home-sandbox-meta" id="sandbox-phone-meta">Exact integer-cent 4-deposit average</span>
-            </div>
-            <div class="home-sandbox-grid">
-              <div class="home-sandbox-pane">
-                <div class="home-sandbox-pane-head">
-                  <span id="sandbox-phone-left-title">SYNTHETIC TRANSACTION ROWS</span>
-                  <span id="sandbox-phone-employer">Northwind Logistics</span>
-                </div>
-                <div class="home-sandbox-list" id="sandbox-phone-input"></div>
-              </div>
-              <div class="home-sandbox-pane is-output">
-                <div class="home-sandbox-pane-head">
-                  <span id="sandbox-phone-right-title">COMPUTED RESULT</span>
-                  <span>Integer-Cent Verified</span>
-                </div>
-                <div class="home-sandbox-result" id="sandbox-phone-output"></div>
-              </div>
-            </div>
-            <div class="home-sandbox-footer">
-              <span>Demonstrates Phone Desk payroll deposit averaging and structured payoff notation with fictional employers.</span>
-              <button type="button" class="home-sandbox-launch" id="sandbox-open-phone">Open Full Phone Desk &rarr;</button>
-            </div>
-          </div>
-
-          <!-- Sandbox Panel 3: Bank Lookup -->
-          <div class="home-sandbox-panel" id="home-sandbox-bank" role="tabpanel" aria-label="Bank Lookup interactive demo" hidden>
-            <div class="home-mock-disclosure is-banner" role="note">
-              <strong>Mock / Reference Implementation Only:</strong>
-              <span>Validates 9-digit ABA checksums locally and references one November 2018 fixture (121000358). Not a live banking API or eligibility check.</span>
-            </div>
-            <div class="home-sandbox-controls home-bank-controls">
-              <div class="home-bank-input-row">
-                <label class="sr-only" for="sandbox-bank-input">Nine-digit ABA routing number</label>
-                <input id="sandbox-bank-input" class="home-bank-input" type="text" inputmode="numeric" maxlength="9" value="121000358" placeholder="Enter 9-digit ABA routing #">
-                <button type="button" class="home-bank-submit" id="sandbox-bank-validate">Validate ABA</button>
-              </div>
-              <div class="home-sandbox-samples" role="group" aria-label="Sample routing numbers">
-                <button type="button" class="home-chip-btn active" data-sandbox-routing="121000358">121000358 (Historical Sample)</button>
-                <button type="button" class="home-chip-btn" data-sandbox-routing="021000021">021000021 (Valid Checksum)</button>
-                <button type="button" class="home-chip-btn" data-sandbox-routing="121000359">121000359 (Invalid Checksum)</button>
-              </div>
-            </div>
-            <div class="home-sandbox-bank-output" id="sandbox-bank-output" aria-live="polite"></div>
-            <div class="home-sandbox-footer">
-              <span>Runs real local mod-10 ABA validation without sending network requests.</span>
-              <button type="button" class="home-sandbox-launch" id="sandbox-open-bank">Open Full Bank Lookup &rarr;</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECTION 05: THE PHILOSOPHY -->
-      <section class="home-section home-philosophy-section home-reveal" id="home-philosophy" aria-labelledby="home-philosophy-heading">
-        <div class="home-philosophy-grid">
-          <div class="home-philosophy-copy">
-            <div class="home-section-meta">
-              <span class="home-step-coord">05 / 06</span>
-              <span class="home-section-eyebrow">THE PHILOSOPHY</span>
-            </div>
-            <h2 id="home-philosophy-heading" class="home-section-headline">
-              Built around the work.
-              <span class="home-serif-accent">Not the other way around.</span>
-            </h2>
-            <p class="home-section-lead">JP Workspace started with a simple idea: everyday tools should be easier to access, easier to use, and better organized around the people who depend on them. It is an evolving workspace shaped by practical operational needs.</p>
-
-            <ul class="home-principles-list">
-              <li>
-                <strong>Practical problem solving</strong>
-                <span>Every utility exists to resolve a concrete friction point in daily chat and phone workflows.</span>
-              </li>
-              <li>
-                <strong>Simplified workflows</strong>
-                <span>Inputs, date checks, and formatting live alongside the final output so teams stop repeating manual steps.</span>
-              </li>
-              <li>
-                <strong>Accessible tools</strong>
-                <span>Readable Night and Day themes, keyboard command navigation (Ctrl+K), and responsive layouts down to mobile.</span>
-              </li>
-              <li>
-                <strong>Continuous improvement</strong>
-                <span>Refined iteratively based on real shift edge cases rather than static slide-deck concepts.</span>
-              </li>
-              <li>
-                <strong>Thoughtful product development</strong>
-                <span>Clear boundaries between active utilities, synthetic demos, and mock historical reference tools.</span>
-              </li>
+          <div class="sc-footer-col">
+            <h4>Public Tools</h4>
+            <ul>
+              <li><a href="#bank-lookup" id="footer-nav-bank">Bank Lookup</a></li>
+              <li><a href="#bank-directory">Bank CS Directory</a></li>
+              <li><a href="#state-lookup">State &amp; Local Time</a></li>
+              <li><a href="#us-addresses">US Address Guide</a></li>
+              <li><a href="#military-phonetics">Military Phonetics</a></li>
             </ul>
           </div>
 
-          <!-- Architectural Browser-Execution Chamber Visual -->
-          <aside class="home-spec-vault" aria-label="Workspace architecture summary">
-            <div class="home-vault-rings" aria-hidden="true">
-              <span class="home-vault-ring ring-outer"></span>
-              <span class="home-vault-ring ring-inner"></span>
-              <span class="home-vault-emblem">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              </span>
-            </div>
-            <div class="home-vault-label">CLIENT-SIDE WORKSPACE ARCHITECTURE</div>
-            <dl class="home-vault-specs">
-              <div><dt>Processing</dt><dd>In-browser execution only</dd></div>
-              <div><dt>Customer Inputs</dt><dd>Never uploaded to external servers</dd></div>
-              <div><dt>Navigation</dt><dd>Ctrl + K command palette + hash routes</dd></div>
-              <div><dt>Themes</dt><dd>Night Mode default + Day Mode + 5 palettes</dd></div>
-              <div><dt>Bank Lookup</dt><dd>Local ABA check + mock 2018 sample</dd></div>
-            </dl>
-          </aside>
-        </div>
-      </section>
+          <div class="sc-footer-col">
+            <h4>Workstations</h4>
+            <ul>
+              <li><a href="#home" id="footer-nav-home">Home Showcase</a></li>
+              <li><a href="#pay-off" id="footer-nav-chat">Chat Desk</a></li>
+              <li><a href="#notes" id="footer-nav-phone">Phone Desk</a></li>
+              <li><a href="#agent-drill">Agent Warmup Drill</a></li>
+              <li><a href="#grammar-checker">Writing Studio</a></li>
+            </ul>
+          </div>
 
-      <!-- SECTION 06: FINAL CALL TO ACTION & FOOTER -->
-      <section class="home-section home-finale-section home-reveal" id="home-final-cta" aria-labelledby="home-final-heading">
-        <div class="home-finale-card">
-          <div class="home-finale-logo" aria-hidden="true">
-            <svg class="home-mark-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-finale)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
-              <defs>
-                <linearGradient id="jp-logo-grad-finale" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#ff6647"/>
-                  <stop offset="100%" stop-color="#d43518"/>
-                </linearGradient>
-              </defs>
-            </svg>
+          <div class="sc-footer-col">
+            <h4>Creator &amp; Community</h4>
+            <ul>
+              <li><a href="#about-jp" id="home-about-link">About JP</a></li>
+              <li><a href="#about-jp" id="footer-nav-about">Creator Story</a></li>
+              <li><a href="#testimonials">Team Testimonials</a></li>
+              <li><a href="#login">Sign In / Redeem Invite</a></li>
+            </ul>
           </div>
-          <span class="home-step-coord">06 / 06</span>
-          <h2 id="home-final-heading" class="home-finale-headline">
-            Make room for a
-            <span class="home-serif-accent">better workflow.</span>
-          </h2>
-          <p class="home-finale-lead">Explore JP Workspace and discover a more organized way to handle everyday support operations.</p>
-          <div class="home-finale-actions">
-            <button type="button" class="home-finale-cta" id="home-final-enter-btn">
-              <span>Enter JP Workspace</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </button>
-          </div>
-          <div class="home-finale-sublinks">
-            <button type="button" id="home-final-phone-btn">Open Phone Desk</button>
-            <span aria-hidden="true">&middot;</span>
-            <button type="button" id="home-final-bank-btn">Open Bank Lookup (mock)</button>
-            <span aria-hidden="true">&middot;</span>
-            <button type="button" id="home-final-about-btn">About JP</button>
-          </div>
-          <div class="home-finale-platforms">CHAT DESK &middot; PHONE DESK &middot; BANK LOOKUP (MOCK) &middot; CLIENT-SIDE BROWSER</div>
         </div>
 
-        <!-- Privacy / Processing Note -->
-        <div class="home-note">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <p>Your chats, account details, and customer information are processed strictly in this browser tab and are never uploaded or saved to any server. Theme preference, brand settings, and desk selections stay in this browser. Clear customer details between interactions.</p>
+        <div class="sc-footer-bottom">
+          <span>Created by John Paul Lacaron &middot; JP Workspace 2.7</span>
+          <span>100% browser-side customer data privacy</span>
         </div>
-
-        <!-- Clean Footer -->
-        <footer class="home-footer">
-          <div class="home-footer-brand">
-            <span class="brand-badge" aria-hidden="true">
-              <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-                <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
-                <defs>
-                  <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#ff6647"/>
-                    <stop offset="100%" stop-color="#d43518"/>
-                  </linearGradient>
-                </defs>
-              </svg>
-            </span>
-            <span><span class="sr-only">JP </span>Workspace</span>
-          </div>
-
-          <nav class="home-footer-links" aria-label="Footer navigation">
-            <a href="#home" id="footer-nav-home">Home</a>
-            <a href="#pay-off" id="footer-nav-chat">Chat Desk</a>
-            <a href="#notes" id="footer-nav-phone">Phone Desk</a>
-            <a href="#bank-lookup" id="footer-nav-bank">Bank Lookup</a>
-            <a href="#about-jp" id="footer-nav-about">About JP</a>
-          </nav>
-
-          <div class="home-footer-meta">
-            <span>Created by John Paul Lacaron</span>
-            <span class="meta-dot">&middot;</span>
-            <span>Client-side tools for everyday support operations</span>
-          </div>
-        </footer>
-      </section>
-    </section>
-
-    <!-- ====================================================================
+      </footer>
+    </section><!-- ====================================================================
          VIEW 0B: Dedicated About JP & Founder Story Page
          ==================================================================== -->
     <section id="aboutview" class="workspace-panel aboutview-panel" aria-label="About John Paul Lacaron" hidden>
@@ -8561,6 +8883,7 @@
   <script src="bank-lookup-service.js"></script>
   <script src="auth-admin.js"></script>
   <script src="app.js"></script>
+  <script src="home-showcase.js"></script>
   <script src="bank-lookup-ui.js"></script>
 </body>
 </html>

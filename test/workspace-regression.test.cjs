@@ -2375,6 +2375,7 @@ test('Website source files contain zero em-dash characters', () => {
     'states.config.js',
     'scripts.config.js',
     'situation-finder.js',
+    'home-showcase.js',
     'paymentUtils.js',
     'api-client.js',
     'bank-lookup-ui.js',
@@ -5966,7 +5967,7 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
     'home-env-chat-toggle', 'home-env-chat-preview', 'home-env-phone-toggle', 'home-env-phone-preview',
     'home-sandbox-chat', 'home-sandbox-phone', 'home-sandbox-bank',
     'sandbox-chat-ts', 'sandbox-chat-concern', 'sandbox-chat-term', 'sandbox-chat-raw', 'sandbox-chat-formatted', 'sandbox-chat-concern-box',
-    'sandbox-phone-left-title', 'sandbox-phone-right-title', 'sandbox-phone-employer', 'sandbox-phone-meta', 'sandbox-phone-input', 'sandbox-phone-output',
+    'sandbox-phone-left-title', 'sandbox-phone-right-title', 'sandbox-phone-right-badge', 'sandbox-phone-employer', 'sandbox-phone-meta', 'sandbox-phone-input', 'sandbox-phone-output',
     'sandbox-bank-input', 'sandbox-bank-output'
   ]) {
     makeNode(id);
@@ -6019,6 +6020,33 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
   assert.equal(api.setHomeSandboxDesk('phone'), 'phone');
   assert.equal(els['home-sandbox-phone'].hidden, false);
   assert.equal(els['home-sandbox-chat'].hidden, true);
+  assert.equal(els['sandbox-phone-employer'].textContent, 'Alex Morgan (Sample)');
+  assert.equal(els['sandbox-phone-output'].children[2].children[1].textContent, '$925.50');
+
+  // Payoff Auto-Calc integer-cent math & edge cases
+  const customPayoff = api.computeHomeSandboxPayoff({ quote: '1580.75', pending: '415.25', acct: '7719', method: 'ACH Debit', customer: 'Sam Patel' });
+  assert.equal(customPayoff.remainingFormatted, '$1,165.50');
+  assert.match(customPayoff.noteText, /\$1,165\.50/);
+  assert.match(customPayoff.scriptText, /7719/);
+
+  const overPending = api.computeHomeSandboxPayoff({ quote: '300.00', pending: '450.00', acct: '4821', method: 'ACH Debit', customer: 'Alex Morgan' });
+  assert.equal(overPending.exceedsQuote, true);
+  assert.equal(overPending.remainingCents, 0);
+  assert.match(overPending.noteText, /HOLD/);
+
+  // Companion & Scripts note polishing + verbatim script pairing
+  assert.equal(api.setHomeSandboxPhoneScenario('companion-script'), 'companion-script');
+  assert.equal(els['sandbox-phone-employer'].textContent, 'Jordan Taylor (Sample)');
+  assert.match(els['sandbox-phone-output'].children[0].children[1].textContent, /EPIC CALL NOTE \| PAYOFF WITH PENDING PAYMENT/);
+  assert.match(els['sandbox-phone-output'].children[1].children[1].textContent, /\$635\.00/);
+
+  const customPolished = api.polishHomeSandboxCompanionNote('cx called abt moving pmt due date from fri to mon w/ no fee', 'payoff-pending');
+  assert.equal(customPolished.isCustom, true);
+  assert.match(customPolished.polishedNote, /Customer called about moving payment due date/);
+  assert.match(customPolished.scriptTitle, /Due Date/);
+
+  // Payroll Averager consolidated tab
+  assert.equal(api.setHomeSandboxPhoneScenario('payroll'), 'payroll');
   assert.equal(els['sandbox-phone-employer'].textContent, 'Northwind Logistics');
   assert.equal(els['sandbox-phone-output'].children[1].children[1].textContent, '$1,413.75');
 
@@ -10335,7 +10363,8 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
 
   const scripts = [
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
-    'situation-finder.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
+    'situation-finder.js',
+    'home-showcase.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
     'auth-admin.js', 'app.js', 'bank-lookup-ui.js'
   ];
   for (const s of scripts) {
@@ -10429,4 +10458,53 @@ test('Features 4, 5, 6: Situation Finder intent routing, Reply Co-Pilot UI hooks
 
   assert.equal(api.launchSituationBundle('payoff-pif', 'with-pending', { desk: 'chat' }), true);
   assert.equal(els['payoffview'].hidden, false);
+});
+
+
+test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes public tools in floating header, and includes WebGL beam, 3D interactive 51-state U.S. map, live Situation Finder playground, and FAQ', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const showcaseMod = require('../home-showcase.js');
+  const statesMod = require('../states.config.js');
+
+  assert.match(html, /href="home-showcase\.css"/);
+  assert.match(html, /src="home-showcase\.js"/);
+
+  for (const id of [
+    'public-showcase-header', 'pub-nav-ref-btn', 'pub-nav-ref-menu',
+    'pub-nav-signin-btn', 'pub-nav-open-desk-btn', 'pub-nav-mobile-btn', 'pub-nav-mobile-drawer',
+    'showcase-hero-canvas', 'showcase-word-reveal',
+    'showcase-us-map-stage', 'showcase-us-map-plane', 'showcase-us-map-grid',
+    'us-map-filters', 'us-map-3d-toggle', 'us-map-hud', 'us-map-hud-code', 'us-map-hud-name',
+    'us-map-hud-status', 'us-map-hud-time', 'us-map-hud-tcpa', 'us-map-hud-codes', 'us-map-open-lookup-btn',
+    'showcase-play-prompts', 'showcase-play-input', 'showcase-play-submit', 'showcase-play-result',
+    'showcase-faq-list'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `#${id} must exist once`);
+  }
+
+  // Public header exposes core public routes and keeps Warmup Drill & Writing Studio out of topbar
+  const headerSlice = html.slice(html.indexOf('id="public-showcase-header"'), html.indexOf('</header>', html.indexOf('id="public-showcase-header"')));
+  for (const route of ['bank', 'bank-directory', 'state-lookup', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
+    assert.ok(headerSlice.includes(`data-pub-route="${route}"`), `Public header must include route "${route}"`);
+  }
+  assert.equal(headerSlice.includes('data-pub-route="drill"'), false, 'Warmup Drill must be removed from public header');
+  assert.equal(headerSlice.includes('data-pub-route="grammar"'), false, 'Writing Studio must be removed from public header');
+  assert.match(html, /Every tool built into JP Workspace/);
+  assert.match(html, /sc-vs-matrix/);
+
+  // CSS hides sidebar cleanly in public showcase mode
+  assert.match(css, /body\.jp-public-showcase-mode\s+#workspace-sidebar/);
+  assert.match(css, /body\.jp-public-showcase-mode\s+\.topbar/);
+  assert.equal(typeof showcaseMod.syncShellMode, 'function');
+
+  // 3D U.S. Map layout includes all 51 unique U.S. jurisdictions (50 states + DC) with zero overlapping cells
+  assert.equal(showcaseMod.US_MAP_LAYOUT.length, 51, '3D U.S. map must include all 50 states + DC');
+  const uniqueCodes = new Set(showcaseMod.US_MAP_LAYOUT.map(s => s.code));
+  const uniqueCells = new Set(showcaseMod.US_MAP_LAYOUT.map(s => `${s.col},${s.row}`));
+  assert.equal(uniqueCodes.size, 51, 'All 51 state/DC codes must be unique');
+  assert.equal(uniqueCells.size, 51, 'All 51 map tile positions must be unique without overlap');
+  for (const rc of statesMod.RESTRICTED_CODES) {
+    assert.ok(uniqueCodes.has(rc), `Restricted state ${rc} must be on the 3D U.S. map`);
+  }
 });
