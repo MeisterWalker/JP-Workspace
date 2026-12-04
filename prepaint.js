@@ -29,7 +29,16 @@
     var isHomeHash = !rawHash || rawHash === '#home' || rawHash === '#overview' || rawHash.indexOf('#home-') === 0 || rawHash === '#workspace-destinations';
     var hasAuthHint = false;
     try {
-      hasAuthHint = Boolean(localStorage.getItem('jp-workspace.auth-hint.v1'));
+      var rawHint = localStorage.getItem('jp-workspace.auth-hint.v1');
+      if (rawHint) {
+        var parsedHint = JSON.parse(rawHint);
+        var hasSessionStorage = typeof sessionStorage !== 'undefined' && sessionStorage;
+        if (parsedHint && parsedHint.browserSessionBound === true && hasSessionStorage) {
+          hasAuthHint = sessionStorage.getItem('jp-workspace.browser-session.v1') === 'active';
+        } else {
+          hasAuthHint = Boolean(parsedHint);
+        }
+      }
     } catch (e) { }
     if (hasAuthHint || !isHomeHash) {
       root.classList.add('jp-prepaint-hide-home');

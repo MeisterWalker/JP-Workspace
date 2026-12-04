@@ -3,7 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
+const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
+const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+function runAppBundle(ctx) {
+  if (!ctx.globalThis) ctx.globalThis = ctx;
+  vm.runInContext(brandsConfigSource, ctx);
+  vm.runInContext(paymentUtilsSource, ctx);
+  vm.runInContext(apiClientSource, ctx);
+  vm.runInContext(source, ctx);
+}
 
 // Run the complete existing application with a minimal, empty document.
 // Timers are inert and transport fails if accidentally attempted.
@@ -37,7 +48,7 @@ function loadApp(customEls = null, initialStorage = null, extraDoc = null) {
     module: { exports: {} }
   };
   context.window.location = context.location;
-  vm.createContext(context); vm.runInContext(source, context);
+  vm.createContext(context); runAppBundle(context);
   return { context, api: context.module.exports, stored, root, themeHandlers, events };
 }
 
@@ -78,13 +89,13 @@ test('theme controller toggles and persists both themes', () => {
     module: { exports: {} }
   };
   lightOsCtx.window.location = lightOsCtx.location;
-  vm.createContext(lightOsCtx); vm.runInContext(source, lightOsCtx);
+  vm.createContext(lightOsCtx); runAppBundle(lightOsCtx);
   assert.equal(lightOsRoot.dataset.theme, 'dark', 'must default to Night Mode for unstored visitors');
 
   // Saved light preference in localStorage is respected.
   lightOsStored['jp-workspace.theme.v1'] = 'light';
   const savedLightCtx = { ...lightOsCtx, document: { ...lightOsCtx.document, documentElement: { dataset: {}, style: {} } }, module: { exports: {} } };
-  vm.createContext(savedLightCtx); vm.runInContext(source, savedLightCtx);
+  vm.createContext(savedLightCtx); runAppBundle(savedLightCtx);
   assert.equal(savedLightCtx.document.documentElement.dataset.theme, 'light', 'saved Day Mode preference must be respected');
 });
 test('EPIC search prioritizes titles and isolates saved template values', () => {
@@ -2373,6 +2384,10 @@ test('Website source files contain zero em-dash characters', () => {
     'index.html',
     'app.js',
     'style.css',
+    'prepaint.js',
+    'brands.config.js',
+    'paymentUtils.js',
+    'api-client.js',
     'bank-lookup-ui.js',
     'bank-lookup-service.js'
   ];
@@ -2655,7 +2670,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   };
   ctx.window.location = ctx.location;
   vm.createContext(ctx);
-  vm.runInContext(source, ctx);
+  runAppBundle(ctx);
   const api = ctx.module.exports;
 
   // Non-blocking boot overlay stays hidden on initial load and starts only when user triggers it
@@ -6098,7 +6113,7 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
   };
   ctx.window.location = ctx.location;
   vm.createContext(ctx);
-  vm.runInContext(source, ctx);
+  runAppBundle(ctx);
   const api = ctx.module.exports;
 
   // Hash route #home-preview-section stays on #homeview
@@ -9558,6 +9573,9 @@ test('Call Companion live-syncs EPIC Note dates, amounts, and payment method int
 
   // 1) PAY IN FULL syncs request date, processing date, PIF amount, Bank Account method, DBA & CS #
   api.selectEpicNote('note-pay-in-full');
+  els['note-reqdate'].value = '12/01/2026';
+  els['note-procdate'].value = '12/02/2026';
+  els['note-procdate'].dispatch('input');
   pad.openScript('pay-in-full-disclosure', { noteId: 'note-pay-in-full', noteTitle: 'PAY IN FULL' });
   assert.equal(els['companion-script-jump-btn'].hidden, false);
   assert.equal(els['companion-script-jump-btn'].textContent, '+ Pending Payment');
@@ -9604,4 +9622,170 @@ test('Call Companion live-syncs EPIC Note dates, amounts, and payment method int
   assert.match(els['companion-script-body'].innerHTML, />12\/06\/26</);
   assert.match(els['companion-script-body'].innerHTML, />02\/14\/27</);
   assert.match(els['companion-script-body'].innerHTML, />\$412\.50</);
+});
+
+test('JPBrands registry, custom phone override, and JPAgentDrill brand question deck', () => {
+  const { context } = loadApp();
+  const { JPBrands, JPAgentDrill } = context;
+  const names = JPBrands.getBrandNames();
+  assert.equal(names.length, 8);
+  assert.equal(names.includes('Rise Up Lending'), true);
+  assert.equal(names.includes('River Valley'), true);
+  assert.equal(JPBrands.getBrandPhone('Minto Money', { 'Minto Money': '(800) 111-2222' }), '(800) 111-2222');
+  assert.equal(JPBrands.getBrandPhone('River Valley'), '(833) 987-4837');
+
+  const brandDeck = JPAgentDrill.generateDrillDeck('brands');
+  const fraudQuestions = brandDeck.filter(q => String(q.key || '').startsWith('brand-fraud-'));
+  assert.equal(fraudQuestions.length, 8);
+  assert.ok(fraudQuestions.some(q => q.prompt.includes('Rise Up Lending')));
+  assert.ok(fraudQuestions.some(q => q.prompt.includes('River Valley')));
+  const csQuestions = brandDeck.filter(q => String(q.key || '').startsWith('brand-cs-'));
+  assert.equal(csQuestions.length, 8);
+  assert.ok(csQuestions.some(q => q.prompt.includes('Rise Up Lending')));
+  assert.ok(csQuestions.some(q => q.prompt.includes('River Valley')));
+});
+
+test('JPPaymentUtils formatting, #note-paymethod options, and Pending + PIF Fee Calculator fixes', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const noteMethodStart = html.indexOf('id="note-paymethod"');
+  const noteMethodEnd = html.indexOf('</select>', noteMethodStart);
+  const noteMethodSlice = html.slice(noteMethodStart, noteMethodEnd);
+  assert.match(noteMethodSlice, /<option value="Cashier's Check">Cashier's Check<\/option>/);
+  assert.match(noteMethodSlice, /<option value="Money Order">Money Order<\/option>/);
+
+  const mkEl = (init = {}) => {
+    const listeners = {};
+    const cls = new Set();
+    return {
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      hidden: true,
+      open: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      classList: {
+        add(c) { cls.add(c); },
+        remove(c) { cls.delete(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (cls.has(c)) cls.delete(c); else cls.add(c);
+          } else if (force) cls.add(c); else cls.delete(c);
+        },
+        contains(c) { return cls.has(c); },
+      },
+      addEventListener(ev, fn) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev) {
+        (listeners[ev] || []).forEach(fn => fn({ target: this, preventDefault() {} }));
+      },
+      ...init,
+    };
+  };
+
+  const els = {
+    'pp-pif-amount': mkEl({ value: '$100.00' }),
+    'pp-epicamount': mkEl({ value: '$115.00' }),
+    'pp-originterest': mkEl({ value: '$45.00' }),
+    'pp-diff-badge': mkEl(),
+    'pp-diff-calc-formula': mkEl(),
+    'pp-diff-calc-note': mkEl(),
+    'pp-calc-fee-jump': mkEl({ hidden: true }),
+    'pp-interest-adj-box': mkEl({ open: false }),
+    'pp-adj-proc-diff': mkEl(),
+    'pp-adj-interest-val': mkEl(),
+    'pp-adj-interest-badge': mkEl(),
+    'pp-adj-red-indicator': mkEl(),
+    'pp-adj-red-guidance-box': mkEl({ hidden: true }),
+    'pp-adj-guidance-amount-val': mkEl(),
+    'pp-adj-red-fee': mkEl(),
+    'pp-adj-red-diff': mkEl(),
+    'pp-adj-notation-code': mkEl(),
+    'pp-adj-notation-status': mkEl(),
+    'pp-adj-apply-btn': mkEl(),
+    'pp-adj-apply-label': mkEl(),
+    'pp-copy-fee-notation': mkEl(),
+    'pp-copy-fee-label': mkEl(),
+    'pp-copy-adj-fee-btn': mkEl(),
+    'pp-copy-adj-fee-label': mkEl(),
+    'pp-copy-adj-fee-direct-btn': mkEl(),
+    'pp-copy-adj-direct-label': mkEl(),
+    'pp-adj-clear-btn': mkEl(),
+  };
+
+  const copied = [];
+  const { context } = loadApp(els);
+  context.navigator = {
+    clipboard: {
+      writeText: text => {
+        copied.push(text);
+        return Promise.resolve();
+      },
+    },
+  };
+
+  assert.equal(context.JPPaymentUtils.formatUsDate('2026-12-04', { shortYear: true }), '12/04/26');
+  assert.equal(context.JPPaymentUtils.formatUsDate('2026-12-04', { shortYear: false }), '12/04/2026');
+
+  els['pp-originterest'].dispatch('input');
+  assert.equal(els['pp-adj-red-guidance-box'].hidden, false);
+  assert.equal(els['pp-adj-red-fee'].textContent, '$30.00');
+  assert.equal(els['pp-interest-adj-box'].classList.contains('has-difference'), true);
+  assert.equal(els['pp-adj-notation-code'].textContent, '$45.00 - $30.00= Y $15.00');
+
+  await els['pp-copy-fee-notation'].onclick({ target: els['pp-copy-fee-notation'], preventDefault() {} });
+  assert.equal(copied.at(-1), '$45.00 - $30.00= Y $15.00');
+
+  await els['pp-copy-adj-fee-btn'].onclick({ target: els['pp-copy-adj-fee-btn'], preventDefault() {} });
+  assert.equal(copied.at(-1), '30.00');
+});
+
+test('JPWorkspaceCopyHistory remains strictly in-memory without writing to sessionStorage', () => {
+  const sessionStored = { 'jp-workspace.copy-history.v1': 'stale-entry' };
+  const sessionWrites = [];
+  const sessionRemoves = [];
+  const sessionStorage = {
+    getItem: k => sessionStored[k] ?? null,
+    setItem: (k, v) => {
+      sessionWrites.push([k, v]);
+      sessionStored[k] = String(v);
+    },
+    removeItem: k => {
+      sessionRemoves.push(k);
+      delete sessionStored[k];
+    },
+  };
+
+  const stored = {};
+  const context = {
+    document: {
+      documentElement: { dataset: {}, style: {} },
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+    },
+    window: { addEventListener() {}, scrollTo() {} },
+    location: { protocol: 'file:', hash: '', search: '' },
+    localStorage: { getItem: k => stored[k], setItem: (k, v) => { stored[k] = v; } },
+    sessionStorage,
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch() { throw Error('No network'); },
+    module: { exports: {} },
+  };
+  context.window.location = context.location;
+  vm.createContext(context);
+  runAppBundle(context);
+
+  assert.equal(sessionRemoves.includes('jp-workspace.copy-history.v1'), true);
+  context.JPWorkspaceCopyHistory.record('PAY IN FULL', 'Customer requested PIF');
+  assert.equal(context.JPWorkspaceCopyHistory.getItems().length, 1);
+  assert.equal(sessionWrites.some(([k]) => k === 'jp-workspace.copy-history.v1'), false);
+  context.JPWorkspaceCopyHistory.clear();
+  assert.equal(context.JPWorkspaceCopyHistory.getItems().length, 0);
 });

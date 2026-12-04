@@ -508,81 +508,35 @@ function formatTranscript(parsed, options) {
 }
 
 // --- 3. BRAND CONFIGURATION & PAYOFF CALCULATIONS ---
-const defaultBrandPhones = {
-  'Minto Money': '(844) 456-4686',
-  'Birch Lending': '(833) 742-4724',
-  'Three Sticks Lending': '(844) 328-1024',
-  'Willow Lake Lending': '(855) 857-5253',
-  'Deer Creek Lending': '(877) 522-3337',
-  'Desert Ridge Lending': '(877) 380-3778',
-  'Rise Up Lending': '(855) 609-7473',
-  'River Valley': '(833) 987-4837',
-};
-const payoffBrands = Object.keys(defaultBrandPhones);
+const JPBrands = globalThis.JPBrands;
+const JPPaymentUtils = globalThis.JPPaymentUtils;
+const JPApiClient = globalThis.JPApiClient;
+
+const defaultBrandPhones = JPBrands.DEFAULT_BRAND_PHONES;
+const payoffBrands = JPBrands.BRAND_NAMES;
+
+function resolveBrandPhone(brand, explicitPhone = '') {
+  const clean = String(explicitPhone || '').trim();
+  if (clean) return clean;
+  return JPBrands.getBrandPhone(brand, typeof brandPhones !== 'undefined' ? brandPhones : null);
+}
 
 function localDateValue(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 function escapeHtml(str) {
-  if (!str && str !== 0) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return JPPaymentUtils.escapeHtml(str);
 }
 function buildValidIsoDate(year, month, day) {
-  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return '';
-  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1 || day > 31) return '';
-  const d = new Date(year, month - 1, day);
-  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return '';
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return JPPaymentUtils.buildValidIsoDate(year, month, day);
 }
 
 function normalizeFlexibleDateToIso(value) {
-  const raw = String(value ?? '').trim();
-  if (!raw) return '';
-
-  // 1. ISO YYYY-MM-DD (also allows single-digit M/D after YYYY-)
-  const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (isoMatch) {
-    return buildValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
-  }
-
-  // 2. US delimited dates: M/D/YY, MM/DD/YYYY, M-D-YYYY, M.D.YYYY
-  const usMatch = raw.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
-  if (usMatch) {
-    const month = Number(usMatch[1]);
-    const day = Number(usMatch[2]);
-    const rawYear = usMatch[3];
-    const year = rawYear.length === 2
-      ? (Number(rawYear) >= 70 ? 1900 + Number(rawYear) : 2000 + Number(rawYear))
-      : Number(rawYear);
-    return buildValidIsoDate(year, month, day);
-  }
-
-  // 3. Compact numeric dates: MMDDYY (6 digits) or MMDDYYYY (8 digits)
-  const digitsMatch6 = raw.match(/^(\d{2})(\d{2})(\d{2})$/);
-  if (digitsMatch6) {
-    const yy = Number(digitsMatch6[3]);
-    const year = yy >= 70 ? 1900 + yy : 2000 + yy;
-    return buildValidIsoDate(year, Number(digitsMatch6[1]), Number(digitsMatch6[2]));
-  }
-
-  const digitsMatch8 = raw.match(/^(\d{2})(\d{2})(\d{4})$/);
-  if (digitsMatch8) {
-    return buildValidIsoDate(Number(digitsMatch8[3]), Number(digitsMatch8[1]), Number(digitsMatch8[2]));
-  }
-
-  return '';
+  return JPPaymentUtils.normalizeFlexibleDateToIso(value);
 }
 
 function responseDate(value) {
-  const iso = normalizeFlexibleDateToIso(value);
-  if (!iso) return '';
-  const [year, month, day] = iso.split('-');
-  return `${month}/${day}/${year.slice(-2)}`;
+  return JPPaymentUtils.formatUsDate(value, { shortYear: true });
 }
 
 function setDateInputValue(inputEl, rawVal, { preserveRaw = false } = {}) {
@@ -755,7 +709,7 @@ function normalizeCurrencyInput(value) {
 }
 
 function hasCurrencyDigits(value) {
-  return Boolean(String(value ?? '').trim().replace(/^\$\s*/, ''));
+  return JPPaymentUtils.hasCurrencyDigits(value);
 }
 
 function formatCurrencyOnBlur(value) {
@@ -1101,15 +1055,10 @@ function renderBlockerBanner(bannerEl, missing) {
 }
 
 function responseAmount(value) {
-  const text = String(value).trim().replace(/^\$\s*/, '');
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return '';
-  const amount = Number(text.replaceAll(',', ''));
-  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100))) return '';
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+  return JPPaymentUtils.responseAmount(value);
 }
 function responsePhone(value) {
-  const digits = String(value).replace(/\D/g, '');
-  return /^(?:1)?\d{10}$/.test(digits);
+  return JPPaymentUtils.responsePhone(value);
 }
 function makeQuote({ amount, date, today = localDateValue() }) {
   const money = responseAmount(amount), formattedDate = responseDate(date);
@@ -1138,10 +1087,15 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
   const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
-  const v2Disclosure = `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${payTypeLabel}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment.`;
-  const v2Stage2 = 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
-  const v2Followup = `If you have any additional questions, please contact our Customer Care Team at ${String(phone).trim()}.`;
-  const v2Full = `${v2Disclosure}\n\n${v2Stage2}\n\n${v2Followup}`;
+  const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
+    customer,
+    dba: brand,
+    amount,
+    paymentDate,
+    authorizationDate,
+    paymentTypeLabel: payTypeLabel,
+    phone,
+  });
   return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
 }
 
@@ -3232,190 +3186,56 @@ for (const id of ['quote-amount', 'quote-date', 'quote-pending-amount', 'quote-p
   }
 }
 
-let payAdjustmentConfirmed = false;
-let payCurrentAdjustmentNotation = '';
-let payAppliedManagedFee = '';
-let payAdjManualState = null;
-let prevPayDiffNonZero = false;
-if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-  const payAdjSummary = document.querySelector('#pay-interest-adj-box > summary');
-  if (payAdjSummary) {
-    payAdjSummary.addEventListener('click', () => {
-      const box = $('pay-interest-adj-box');
-      if (box) payAdjManualState = box.open ? 'closed' : 'open';
-    });
-  }
-}
+const payFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
+  getEl: $,
+  ids: {
+    pifInput: 'pay-amount',
+    epicInput: 'pay-epicamount',
+    origInterestInput: 'pay-originterest',
+    diffBadge: 'pay-diff-badge',
+    diffFormula: 'pay-diff-calc-formula',
+    diffNote: 'pay-diff-calc-note',
+    calcFeeJump: 'pay-calc-fee-jump',
+    adjBox: 'pay-interest-adj-box',
+    procDiff: 'pay-adj-proc-diff',
+    adjInterestVal: 'pay-adj-interest-val',
+    adjInterestBadge: 'pay-adj-interest-badge',
+    redGuidanceBox: 'pay-adj-red-guidance-box',
+    guidanceAmountVal: 'pay-adj-guidance-amount-val',
+    redFee: 'pay-adj-red-fee',
+    redDiff: 'pay-adj-red-diff',
+    notationCode: 'pay-adj-notation-code',
+    notationStatus: 'pay-adj-notation-status',
+    applyBtn: 'pay-adj-apply-btn',
+    applyLabel: 'pay-adj-apply-label',
+    copyFeeBtn: 'pay-copy-fee-notation',
+    copyFeeLabel: 'pay-copy-fee-label',
+    copyAdjFeeBtn: 'pay-copy-adj-fee-btn',
+    copyAdjFeeLabel: 'pay-copy-adj-fee-label',
+    copyAdjFeeDirectBtn: 'pay-copy-adj-fee-direct-btn',
+    copyAdjDirectLabel: 'pay-copy-adj-direct-label',
+    clearBtn: 'pay-adj-clear-btn',
+  },
+  diffBadgeSign: 'plus-prefix',
+  formatAdjBadge: (_adjResult, diffCents, diffNonZero) =>
+    (diffNonZero ? `Action Needed • ${formatCurrency(Math.abs(diffCents))}` : 'Optional • $0.00'),
+  invalidNotationDisplay: 'dash',
+  appliedLabel: 'Confirmed (Applied)',
+  appliedBtnClass: 'adj-applied',
+  hideClearWhenEmpty: false,
+  autoOpenCondition: 'nonzero',
+  isRestoring: () => isRestoringChatSlot,
+  onStateChange: () => updatePayoffNotation(),
+});
 
 function updatePayoffFeeCalculator() {
-  const pifAmount = $('pay-amount')?.value;
-  const epicAmount = $('pay-epicamount')?.value;
-  const origInterest = $('pay-originterest')?.value;
-
-  const pifCents = parseCents(pifAmount);
-  const epicCents = parseCents(epicAmount);
-  const diffCents = epicCents - pifCents;
-
-  const diffBadge = $('pay-diff-badge');
-  const diffFormula = $('pay-diff-calc-formula');
-  const diffNote = $('pay-diff-calc-note');
-
-  if (diffBadge) {
-    diffBadge.classList.remove('diff-positive', 'diff-negative');
-    if (diffCents > 0) {
-      diffBadge.textContent = '+' + formatCurrency(diffCents);
-      diffBadge.classList.add('diff-positive');
-    } else if (diffCents < 0) {
-      diffBadge.textContent = formatCurrency(diffCents);
-      diffBadge.classList.add('diff-negative');
-    } else {
-      diffBadge.textContent = '$0.00';
-    }
-  }
-
-  if (diffFormula) {
-    diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
-  }
-
-  const hasPif = hasCurrencyDigits(pifAmount);
-  const hasEpic = hasCurrencyDigits(epicAmount);
-  if (diffNote) {
-    if (!hasEpic && !hasPif) {
-      diffNote.textContent = 'Amounts match';
-    } else if (!hasEpic && hasPif) {
-      diffNote.textContent = 'Enter EpicLoan processing amount to compare';
-    } else if (hasEpic && !hasPif) {
-      diffNote.textContent = "Enter Today's PIF amount to compare";
-    } else if (diffCents === 0) {
-      diffNote.textContent = 'Amounts match';
-    } else if (diffCents > 0) {
-      diffNote.textContent = `EpicLoan is ${formatCurrency(diffCents)} higher than PIF quote`;
-    } else {
-      diffNote.textContent = `EpicLoan is ${formatCurrency(Math.abs(diffCents))} lower than PIF quote`;
-    }
-  }
-
-  const payAdjBox = $('pay-interest-adj-box');
-  const payDiffNonZero = diffCents !== 0;
-  if (payAdjBox) {
-    payAdjBox.classList?.toggle('has-difference', payDiffNonZero);
-    if (payDiffNonZero) {
-      if (!prevPayDiffNonZero) payAdjManualState = null;
-      if (payAdjManualState !== 'closed') payAdjBox.open = true;
-    } else if (!hasCurrencyDigits(origInterest) && !payAdjustmentConfirmed && payAdjManualState !== 'open') {
-      payAdjBox.open = false;
-    }
-  }
-  if ($('pay-calc-fee-jump')) {
-    $('pay-calc-fee-jump').hidden = !payDiffNonZero;
-  }
-  prevPayDiffNonZero = payDiffNonZero;
+  const res = payFeeCalc.update();
   if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
-
-  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-  payCurrentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
-
-  const procDiffEl = $('pay-adj-proc-diff');
-  if (procDiffEl) procDiffEl.textContent = formatCurrency(Math.max(0, adjResult.diffCents));
-
-  const adjInterestValEl = $('pay-adj-interest-val');
-  const adjInterestBadge = $('pay-adj-interest-badge');
-  if (adjInterestValEl) {
-    if (adjResult.valid) {
-      adjInterestValEl.textContent = formatCurrency(adjResult.adjCents);
-      adjInterestValEl.classList.remove('status-insufficient');
-    } else if (adjResult.hasInput && adjResult.diffCents > parseCents(origInterest)) {
-      adjInterestValEl.textContent = 'Insufficient fee';
-      adjInterestValEl.classList.add('status-insufficient');
-    } else {
-      adjInterestValEl.textContent = '$0.00';
-      adjInterestValEl.classList.remove('status-insufficient');
-    }
-  }
-
-  if (adjInterestBadge) {
-    adjInterestBadge.textContent = payDiffNonZero
-      ? `Action Needed • ${formatCurrency(Math.abs(diffCents))}`
-      : 'Optional • $0.00';
-  }
-
-  const notationCodeEl = $('pay-adj-notation-code');
-  if (notationCodeEl) {
-    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '-';
-  }
-
-  const redGuidanceBox = $('pay-adj-red-guidance-box');
-  const prominentAmount = $('pay-adj-guidance-amount-val');
-  const redFee = $('pay-adj-red-fee');
-  const redDiff = $('pay-adj-red-diff');
-  const copyAdjBtn = $('pay-copy-adj-fee-btn');
-  const copyAdjDirectBtn = $('pay-copy-adj-fee-direct-btn');
-
-  if (adjResult.valid) {
-    if (redGuidanceBox) redGuidanceBox.hidden = false;
-    if (prominentAmount) prominentAmount.textContent = formatCurrency(adjResult.adjCents);
-    if (redFee) redFee.textContent = formatCurrency(adjResult.adjCents);
-    if (redDiff) redDiff.textContent = formatCurrency(adjResult.diffCents);
-    if (copyAdjBtn) copyAdjBtn.disabled = false;
-    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = false;
-  } else {
-    if (redGuidanceBox) redGuidanceBox.hidden = true;
-    if (copyAdjBtn) copyAdjBtn.disabled = true;
-    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = true;
-  }
-
-  const notationStatusEl = $('pay-adj-notation-status');
-  if (notationStatusEl) {
-    notationStatusEl.textContent = adjResult.message;
-    notationStatusEl.className = 'adj-notation-status' + (adjResult.statusClass ? ' ' + adjResult.statusClass : '');
-  }
-
-  const applyBtn = $('pay-adj-apply-btn');
-  const applyLabel = $('pay-adj-apply-label');
-  const copyFeeBtn = $('pay-copy-fee-notation');
-
-  if (copyFeeBtn) copyFeeBtn.disabled = !adjResult.valid;
-
-  if (applyBtn) {
-    applyBtn.disabled = !adjResult.valid;
-    if (payAdjustmentConfirmed && adjResult.valid) {
-      applyBtn.classList.add('adj-applied');
-      if (applyLabel) applyLabel.textContent = 'Confirmed (Applied)';
-      payAppliedManagedFee = adjResult.notation;
-    } else {
-      applyBtn.classList.remove('adj-applied');
-      if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
-      if (!adjResult.valid) payAdjustmentConfirmed = false;
-      payAppliedManagedFee = '';
-    }
-  }
+  return res;
 }
 
 async function copyPayAdjustedFeeAmount() {
-  const origInterest = $('pay-originterest')?.value;
-  const pifAmount = $('pay-amount')?.value;
-  const epicAmount = $('pay-epicamount')?.value;
-  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-  if (!adjResult.valid) return;
-  const feeStr = (adjResult.adjCents / 100).toFixed(2);
-  try {
-    await navigator.clipboard.writeText(feeStr);
-  } catch {
-    const tempInput = document.createElement('input');
-    tempInput.value = feeStr;
-    document.body.appendChild(tempInput);
-    tempInput.select();
-    document.execCommand('copy');
-    document.body.removeChild(tempInput);
-  }
-  const l1 = $('pay-copy-adj-fee-label');
-  const l2 = $('pay-copy-adj-direct-label');
-  if (l1) l1.textContent = 'Copied!';
-  if (l2) l2.textContent = 'Copied!';
-  setTimeout(() => {
-    if (l1) l1.textContent = 'Copy';
-    if (l2) l2.textContent = 'Copy Adjusted Fee';
-  }, 1800);
+  return payFeeCalc.copyAdjustedFee();
 }
 
 // --- Pay in Full EpicLoan notation, generated live from the Pay Off Script inputs ---
@@ -3458,7 +3278,7 @@ function updatePayoffNotation() {
     dcDisputeValidated: dcDispute,
     achPolicyReviewed: achPolicy,
     disclosureRead: disclosure,
-    managedFees: payAppliedManagedFee,
+    managedFees: payFeeCalc.getState().appliedNotation,
     pendingNotify: ($('pay-pending')?.value || '').trim() || 'NA',
     authEmailSent: authEmail
   });
@@ -3934,7 +3754,7 @@ function makeRescindScript({
   const debitFormatted = responseDate(debitDate) ? formatDateMMDDYYYY(debitDate) : '';
   const authFormatted = responseDate(authDate) ? formatDateMMDDYYYY(authDate) : '';
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
-  const phone = String(dbaPhone || '').trim() || defaultBrandPhones[dba] || '';
+  const phone = resolveBrandPhone(dba, dbaPhone);
 
   if (!fullCustomer || !money || !debitFormatted || !authFormatted) return '';
 
@@ -3971,7 +3791,7 @@ function initRescindDefaults() {
   const usToday = getUsBusinessToday();
   const nextBiz = getNextBusinessDay(usToday);
   const activeBrand = $('pay-brand')?.value || payoffBrands[0];
-  const activePhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  const activePhone = resolveBrandPhone(activeBrand);
   if ($('rescind-auth-date') && !$('rescind-auth-date').value) setDateInputValue($('rescind-auth-date'), usToday);
   if ($('rescind-debit-date') && !$('rescind-debit-date').value) setDateInputValue($('rescind-debit-date'), nextBiz);
   if ($('rescind-dba') && !$('rescind-dba').value) $('rescind-dba').value = activeBrand;
@@ -4425,7 +4245,7 @@ if ($('copy-fu-notation')) {
 
 // ─── Skip Payment - Courtesy Script & EpicLoan Notation Controller ───────────
 function formatSkipPaymentDate(dateStr) {
-  return responseDate(dateStr);
+  return JPPaymentUtils.formatUsDate(dateStr, { shortYear: true });
 }
 
 function makeSkipPaymentScript({
@@ -4442,7 +4262,7 @@ function makeSkipPaymentScript({
   const nextFormatted = formatSkipPaymentDate(nextDate);
   const nextMoney = responseAmount(nextAmount);
   const activeBrand = $('pay-brand')?.value || payoffBrands[0];
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+  const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
   if (!origFormatted || !finalFormatted || !finalMoney || !nextFormatted || !nextMoney || !resolvedPhone) {
     return '';
@@ -4666,10 +4486,7 @@ if ($('copy-sp-notation')) {
 
 // ─── Take a Payment - Authorization Script & EpicLoan Notation Controller ───
 function formatTakePaymentDate(value) {
-  const iso = normalizeFlexibleDateToIso(value);
-  if (!iso) return '';
-  const [year, month, day] = iso.split('-');
-  return `${month}/${day}/${year}`;
+  return JPPaymentUtils.formatUsDate(value, { shortYear: false });
 }
 
 function makeTakePaymentScript({
@@ -4689,7 +4506,7 @@ function makeTakePaymentScript({
   const authDateFormatted = formatTakePaymentDate(authDate);
   const cleanLast4 = String(lastFour || '').replace(/\D/g, '').slice(-4);
   const accountLabel = String(method || '').toLowerCase().includes('debit') ? 'debit card' : 'bank account';
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+  const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
   if (!cleanName || !money || !payDateFormatted || !cleanLast4 || !authDateFormatted || !resolvedPhone) {
     return '';
@@ -4856,7 +4673,7 @@ function makeReschedulePaymentScript({
   const authDateFormatted = formatTakePaymentDate(authDate);
   const nextDateFormatted = formatTakePaymentDate(nextDate);
   const nextMoney = responseAmount(nextAmount);
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[activeBrand] || '';
+  const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
   if (
     !cleanName || !origDateFormatted || !newDateFormatted || !money ||
@@ -5103,7 +4920,7 @@ function makePendingPifStage2({
   const authFormatted = formatSkipPaymentDate(authDate);
   const methodType = payType === 'debit card' ? 'debit card' : 'bank account';
   const digits = String(lastFour || '').replace(/\D/g, '');
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
+  const resolvedPhone = resolveBrandPhone(dba, phone);
 
   if (!customer || !dba || !payMoney || !debitFormatted || !/^\d{4}$/.test(digits) || !authFormatted) {
     return '';
@@ -5114,7 +4931,7 @@ function makePendingPifStage2({
 
 function makePendingPifStage3({ dbaName, phone } = {}) {
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
+  const resolvedPhone = resolveBrandPhone(dba, phone);
   if (!resolvedPhone) return '';
   return `If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
 }
@@ -5127,11 +4944,7 @@ function makePendingPifV2Stage1({
   payType = 'bank account',
   authDate
 } = {}) {
-  const customer = String(name || '').trim().replace(/\s+/g, ' ');
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
-  const payMoney = responseAmount(paymentAmount);
-  const debitFormatted = formatSkipPaymentDate(debitDate);
-  const authFormatted = formatSkipPaymentDate(authDate);
   const payTypeMap = {
     'bank account': 'Bank Account',
     'debit card': 'Debit Card',
@@ -5139,19 +4952,24 @@ function makePendingPifV2Stage1({
     'money order': 'Money Order'
   };
   const methodLabel = payTypeMap[String(payType || '').toLowerCase()] || 'Bank Account';
-  if (!customer || !dba || !payMoney || !debitFormatted || !authFormatted) return '';
-  return `Today I am scheduling your request to pay this loan in full. You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodLabel}. You are authorizing this transaction on ${authFormatted}. Please say (Yes) if you agree to this payment.`;
+  return JPPaymentUtils.buildPifV2Scripts({
+    customer: name,
+    dba,
+    amount: paymentAmount,
+    paymentDate: debitDate,
+    authorizationDate: authDate,
+    paymentTypeLabel: methodLabel,
+  }).v2Disclosure;
 }
 
 function makePendingPifV2Stage2() {
-  return 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
+  return JPPaymentUtils.buildPifV2Scripts().v2Stage2;
 }
 
 function makePendingPifV2Stage3({ dbaName, phone } = {}) {
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
-  const resolvedPhone = String(phone || '').trim() || defaultBrandPhones[dba] || '';
-  if (!resolvedPhone) return '';
-  return `If you have any additional questions, please contact our Customer Care Team at ${resolvedPhone}.`;
+  const resolvedPhone = resolveBrandPhone(dba, phone);
+  return JPPaymentUtils.buildPifV2Scripts({ phone: resolvedPhone }).v2Followup;
 }
 
 function makePendingPifFull(params = {}) {
@@ -5211,7 +5029,7 @@ function updatePendingPif() {
   const lastFour = $('pp-lastfour')?.value || '';
   const authDate = $('pp-auth-date')?.value || '';
   const dbaName = $('pp-dba')?.value || ($('pay-brand')?.value || payoffBrands[0]);
-  const phone = $('pp-phone')?.value || defaultBrandPhones[dbaName] || '';
+  const phone = resolveBrandPhone(dbaName, $('pp-phone')?.value);
 
   const stage1 = makePendingPifStage1({ salutation, name, pifAmount, pendingAmount });
   const stage2 = makePendingPifStage2({ name, dbaName, paymentAmount, debitDate, payType, lastFour, authDate, phone });
@@ -5346,168 +5164,58 @@ for (const fullBtnId of ['copy-pp-full', 'copy-pp-v2-full']) {
   }
 }
 
-let ppAdjustmentConfirmed = false;
-let ppCurrentAdjustmentNotation = '';
-let ppAppliedManagedFee = '';
-let ppAdjManualState = null; // null = auto, true = expanded, false = collapsed
-let prevPpDiffNonZero = false;
+const ppFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
+  getEl: $,
+  ids: {
+    pifInput: 'pp-pif-amount',
+    epicInput: 'pp-epicamount',
+    origInterestInput: 'pp-originterest',
+    diffBadge: 'pp-diff-badge',
+    diffFormula: 'pp-diff-calc-formula',
+    diffNote: 'pp-diff-calc-note',
+    calcFeeJump: 'pp-calc-fee-jump',
+    adjBox: 'pp-interest-adj-box',
+    procDiff: 'pp-adj-proc-diff',
+    adjInterestVal: 'pp-adj-interest-val',
+    adjInterestBadge: 'pp-adj-interest-badge',
+    redIndicator: 'pp-adj-red-indicator',
+    redGuidanceBox: 'pp-adj-red-guidance-box',
+    guidanceAmountVal: 'pp-adj-guidance-amount-val',
+    redFee: 'pp-adj-red-fee',
+    redDiff: 'pp-adj-red-diff',
+    notationCode: 'pp-adj-notation-code',
+    notationStatus: 'pp-adj-notation-status',
+    applyBtn: 'pp-adj-apply-btn',
+    applyLabel: 'pp-adj-apply-label',
+    copyFeeBtn: 'pp-copy-fee-notation',
+    copyFeeLabel: 'pp-copy-fee-label',
+    copyAdjFeeBtn: 'pp-copy-adj-fee-btn',
+    copyAdjFeeLabel: 'pp-copy-adj-fee-label',
+    copyAdjFeeDirectBtn: 'pp-copy-adj-fee-direct-btn',
+    copyAdjDirectLabel: 'pp-copy-adj-direct-label',
+    clearBtn: 'pp-adj-clear-btn',
+  },
+  diffBadgeSign: 'plain',
+  diffZeroNote: 'Amounts match',
+  diffHigherNote: () => 'EpicLoan is higher (Adjustment needed)',
+  diffLowerNote: () => 'EpicLoan is lower',
+  diffOnlyPifNote: 'Awaiting EpicLoan amount',
+  diffOnlyEpicNote: 'Enter amounts above',
+  diffOnlyPifFormula: pifCents => `Today's PIF (${formatCurrency(pifCents)}) - Enter EpicLoan amount to compare`,
+  formatAdjBadge: adjResult => (adjResult.valid ? formatCurrency(adjResult.adjCents) : '$0.00'),
+  invalidNotationDisplay: 'message',
+  appliedLabel: 'Applied to Notation \u2713',
+  appliedBtnClass: 'applied',
+  hideClearWhenEmpty: true,
+  autoOpenCondition: 'positive',
+  isRestoring: () => isRestoringChatSlot,
+  onStateChange: () => updatePendingPifNotation(),
+});
 
 function updatePendingPifFeeCalculator() {
-  const pifAmount = $('pp-pif-amount')?.value;
-  const epicAmount = $('pp-epicamount')?.value;
-  const origInterest = $('pp-originterest')?.value;
-
-  const pifCents = parseCents(pifAmount);
-  const epicCents = parseCents(epicAmount);
-  const diffCents = (pifCents !== null && epicCents !== null) ? (epicCents - pifCents) : 0;
-
-  const diffBadge = $('pp-diff-badge');
-  const diffFormula = $('pp-diff-calc-formula');
-  const diffNote = $('pp-diff-calc-note');
-  const jumpBtn = $('pp-calc-fee-jump');
-  const adjBox = $('pp-interest-adj-box');
-
-  if (diffBadge && diffFormula && diffNote) {
-    if (pifCents !== null && epicCents !== null) {
-      diffBadge.textContent = formatCurrency(diffCents);
-      diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
-      if (diffCents === 0) {
-        diffBadge.className = 'diff-badge diff-zero';
-        diffNote.textContent = 'Amounts match';
-        diffNote.className = 'diff-calc-status';
-        if (jumpBtn) jumpBtn.hidden = true;
-      } else if (diffCents > 0) {
-        diffBadge.className = 'diff-badge diff-over';
-        diffNote.textContent = 'EpicLoan is higher (Adjustment needed)';
-        diffNote.className = 'diff-calc-status status-over';
-        if (jumpBtn) jumpBtn.hidden = false;
-      } else {
-        diffBadge.className = 'diff-badge diff-under';
-        diffNote.textContent = 'EpicLoan is lower';
-        diffNote.className = 'diff-calc-status status-under';
-        if (jumpBtn) jumpBtn.hidden = true;
-      }
-    } else if (pifCents !== null) {
-      diffBadge.textContent = '$0.00';
-      diffBadge.className = 'diff-badge';
-      diffFormula.textContent = `Today's PIF (${formatCurrency(pifCents)}) - Enter EpicLoan amount to compare`;
-      diffNote.textContent = 'Awaiting EpicLoan amount';
-      diffNote.className = 'diff-calc-status';
-      if (jumpBtn) jumpBtn.hidden = true;
-    } else {
-      diffBadge.textContent = '$0.00';
-      diffBadge.className = 'diff-badge';
-      diffFormula.textContent = `EpicLoan ($0.00) − Today's PIF ($0.00)`;
-      diffNote.textContent = 'Enter amounts above';
-      diffNote.className = 'diff-calc-status';
-      if (jumpBtn) jumpBtn.hidden = true;
-    }
-  }
-
-  const isDiffNonZero = (pifCents !== null && epicCents !== null && diffCents > 0);
-  if (adjBox) {
-    if (isDiffNonZero && !prevPpDiffNonZero && ppAdjManualState === null) {
-      adjBox.open = true;
-    } else if (!isDiffNonZero && prevPpDiffNonZero && ppAdjManualState === null) {
-      adjBox.open = false;
-    }
-  }
-  prevPpDiffNonZero = isDiffNonZero;
+  const res = ppFeeCalc.update();
   if (typeof syncChatFormDrawers === 'function') syncChatFormDrawers();
-
-  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-  const procDiffEl = $('pp-adj-proc-diff');
-  const adjInterestEl = $('pp-adj-interest-val');
-  const adjBadgeEl = $('pp-adj-interest-badge');
-  const redIndicator = $('pp-adj-red-indicator');
-  const redGuidanceBox = $('pp-adj-red-guidance-box');
-  const redFeeEl = $('pp-adj-red-fee');
-  const redDiffEl = $('pp-adj-red-diff');
-  const guidanceAmtEl = $('pp-adj-guidance-amount-val');
-  const notationCodeEl = $('pp-adj-notation-code');
-  const notationStatusEl = $('pp-adj-notation-status');
-  const copyFeeBtn = $('pp-copy-fee-notation');
-  const copyAdjFeeIconBtn = $('pp-copy-adj-fee-btn');
-  const applyBtn = $('pp-adj-apply-btn');
-  const applyLabel = $('pp-adj-apply-label');
-  const clearBtn = $('pp-adj-clear-btn');
-
-  if (procDiffEl) {
-    procDiffEl.textContent = (pifCents !== null && epicCents !== null) ? formatCurrency(diffCents) : '$0.00';
-  }
-
-  if (adjResult.valid) {
-    ppCurrentAdjustmentNotation = adjResult.notation;
-    const formattedAdj = formatCurrency(adjResult.adjCents);
-    if (adjInterestEl) adjInterestEl.textContent = formattedAdj;
-    if (adjBadgeEl) {
-      adjBadgeEl.textContent = formattedAdj;
-      adjBadgeEl.className = `diff-badge ${adjResult.statusClass === 'red' ? 'adj-red' : 'adj-green'}`;
-    }
-    if (redIndicator) redIndicator.hidden = adjResult.statusClass !== 'red';
-
-    if (adjResult.statusClass === 'red') {
-      const origCents = parseCents(origInterest);
-      if (redGuidanceBox) redGuidanceBox.hidden = false;
-      if (guidanceAmtEl) guidanceAmtEl.textContent = formattedAdj;
-      if (redFeeEl && origCents !== null) redFeeEl.textContent = formatCurrency(origCents);
-      if (redDiffEl) redDiffEl.textContent = formatCurrency(adjResult.diffCents);
-      if (adjBox) adjBox.classList.add('adj-state-red');
-      if (adjBox) adjBox.classList.remove('adj-state-green');
-    } else {
-      if (redGuidanceBox) redGuidanceBox.hidden = true;
-      if (adjBox) adjBox.classList.add('adj-state-green');
-      if (adjBox) adjBox.classList.remove('adj-state-red');
-    }
-
-    if (notationCodeEl) {
-      notationCodeEl.textContent = `Adjusted Fee: ${adjResult.notation}`;
-      notationCodeEl.className = `adj-notation-pill ${adjResult.statusClass}`;
-    }
-    if (notationStatusEl) notationStatusEl.textContent = adjResult.message;
-    if (copyFeeBtn) copyFeeBtn.disabled = false;
-    if (copyAdjFeeIconBtn) copyAdjFeeIconBtn.disabled = false;
-    if (applyBtn) applyBtn.disabled = false;
-  } else {
-    ppCurrentAdjustmentNotation = '';
-    if (ppAdjustmentConfirmed) {
-      ppAdjustmentConfirmed = false;
-      ppAppliedManagedFee = '';
-    }
-    if (adjInterestEl) adjInterestEl.textContent = '$0.00';
-    if (adjBadgeEl) {
-      adjBadgeEl.textContent = '$0.00';
-      adjBadgeEl.className = 'diff-badge adj-neutral';
-    }
-    if (redIndicator) redIndicator.hidden = true;
-    if (redGuidanceBox) redGuidanceBox.hidden = true;
-    if (adjBox) adjBox.classList.remove('adj-state-red', 'adj-state-green');
-    if (notationCodeEl) {
-      notationCodeEl.textContent = adjResult.hasInput ? adjResult.message : 'Enter original interest fee';
-      notationCodeEl.className = 'adj-notation-pill neutral';
-    }
-    if (notationStatusEl) {
-      notationStatusEl.textContent = adjResult.hasInput
-        ? 'Check your EpicLoan and Original Interest inputs above.'
-        : 'Notation rule: Enter EpicLoan amount & Original Interest Fee to compute adjustment';
-    }
-    if (copyFeeBtn) copyFeeBtn.disabled = true;
-    if (copyAdjFeeIconBtn) copyAdjFeeIconBtn.disabled = true;
-    if (applyBtn) applyBtn.disabled = true;
-  }
-
-  if (ppAdjustmentConfirmed && adjResult.valid) {
-    ppAppliedManagedFee = adjResult.notation;
-    if (applyBtn) applyBtn.classList.add('applied');
-    if (applyLabel) applyLabel.textContent = 'Applied to Notation ✓';
-    if (clearBtn) clearBtn.hidden = false;
-  } else {
-    if (applyBtn) applyBtn.classList.remove('applied');
-    if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
-    if (clearBtn) clearBtn.hidden = Boolean(!origInterest || origInterest === '$');
-  }
-
-  return adjResult;
+  return res;
 }
 
 function updatePendingPifNotation() {
@@ -5536,7 +5244,7 @@ function updatePendingPifNotation() {
     dcDisputeValidated: dcDispute,
     achPolicyReviewed: achPolicy,
     disclosureRead: disclosure,
-    managedFees: ppAppliedManagedFee,
+    managedFees: ppFeeCalc.getState().appliedNotation,
     pendingNotify,
     authEmailSent: authEmail
   });
@@ -5588,88 +5296,11 @@ for (const id of ['pp-epicamount', 'pp-originterest', 'pp-method', 'pp-dc-disput
   }
 }
 
-if ($('pp-calc-fee-jump')) {
-  $('pp-calc-fee-jump').onclick = () => {
-    const box = $('pp-interest-adj-box');
-    if (box) {
-      box.open = true;
-      ppAdjManualState = true;
-    }
-    const origEl = $('pp-originterest');
-    if (origEl) {
-      origEl.focus();
-      origEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  };
+async function copyPendingPifAdjustedFeeAmount() {
+  return ppFeeCalc.copyAdjustedFee();
 }
 
-if ($('pp-interest-adj-box')) {
-  $('pp-interest-adj-box').addEventListener('toggle', () => {
-    if (!isRestoringChatSlot) {
-      ppAdjManualState = $('pp-interest-adj-box').open;
-    }
-  });
-}
-
-if ($('pp-adj-apply-btn')) {
-  $('pp-adj-apply-btn').onclick = () => {
-    const origInterest = $('pp-originterest')?.value;
-    const pifAmount = $('pp-pif-amount')?.value;
-    const epicAmount = $('pp-epicamount')?.value;
-    const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-    if (!adjResult.valid) return;
-
-    ppAdjustmentConfirmed = !ppAdjustmentConfirmed;
-    ppAppliedManagedFee = ppAdjustmentConfirmed ? adjResult.notation : '';
-    updatePendingPifNotation();
-  };
-}
-
-if ($('pp-adj-clear-btn')) {
-  $('pp-adj-clear-btn').onclick = () => {
-    if ($('pp-originterest')) $('pp-originterest').value = '$';
-    ppAdjustmentConfirmed = false;
-    ppAppliedManagedFee = '';
-    ppAdjManualState = null;
-    updatePendingPifNotation();
-    $('pp-originterest')?.focus();
-  };
-}
-
-async function copyPendingPifAdjustedFeeAmount(btnEl, labelEl, defaultLabel) {
-  const amtEl = $('pp-adj-interest-val');
-  const amtText = amtEl ? amtEl.textContent.trim() : '';
-  if (!amtText || amtText === '$0.00' || !ppCurrentAdjustmentNotation) return;
-  try {
-    await navigator.clipboard.writeText(amtText);
-  } catch {
-    const tempInput = document.createElement('input');
-    tempInput.value = amtText;
-    document.body.appendChild(tempInput);
-    tempInput.select();
-    document.execCommand('copy');
-    document.body.removeChild(tempInput);
-  }
-  if (labelEl) {
-    labelEl.textContent = 'Copied!';
-    setTimeout(() => {
-      if (labelEl) labelEl.textContent = defaultLabel;
-    }, 1800);
-  } else if (btnEl) {
-    btnEl.classList.add('copied');
-    setTimeout(() => btnEl.classList.remove('copied'), 1500);
-  }
-}
-
-if ($('pp-copy-fee-notation')) {
-  $('pp-copy-fee-notation').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-fee-notation'), $('pp-copy-fee-label'), 'Copy Fee Notation');
-}
-if ($('pp-copy-adj-fee-btn')) {
-  $('pp-copy-adj-fee-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-btn'), $('pp-copy-adj-fee-label'), 'Copy');
-}
-if ($('pp-copy-adj-fee-direct-btn')) {
-  $('pp-copy-adj-fee-direct-btn').onclick = () => copyPendingPifAdjustedFeeAmount($('pp-copy-adj-fee-direct-btn'), $('pp-copy-adj-direct-label'), 'Copy Adjusted Fee');
-}
+ppFeeCalc.bindEvents();
 if ($('copy-pp-pif-notation')) {
   $('copy-pp-pif-notation').onclick = () => copyNotationOutput('pp-pif-notation-output', 'copy-pp-pif-notation', 'Copy Notation', 'pending-pif');
 }
@@ -5679,70 +5310,7 @@ for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-dc-di
     $(id).addEventListener('change', updatePayoffNotation);
   }
 }
-
-if ($('pay-adj-apply-btn')) {
-  $('pay-adj-apply-btn').onclick = () => {
-    const origInterest = $('pay-originterest')?.value;
-    const pifAmount = $('pay-amount')?.value;
-    const epicAmount = $('pay-epicamount')?.value;
-    const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-    if (!adjResult.valid) return;
-
-    payAdjustmentConfirmed = !payAdjustmentConfirmed;
-    payAppliedManagedFee = payAdjustmentConfirmed ? adjResult.notation : '';
-    updatePayoffNotation();
-  };
-}
-
-if ($('pay-adj-clear-btn')) {
-  $('pay-adj-clear-btn').onclick = () => {
-    if ($('pay-originterest')) $('pay-originterest').value = '$';
-    payAdjustmentConfirmed = false;
-    payAppliedManagedFee = '';
-    payAdjManualState = null;
-    updatePayoffNotation();
-    $('pay-originterest')?.focus();
-  };
-}
-
-let payFeeTimer;
-if ($('pay-copy-fee-notation')) {
-  $('pay-copy-fee-notation').onclick = async () => {
-    if (!payCurrentAdjustmentNotation) return;
-    try {
-      await navigator.clipboard.writeText(payCurrentAdjustmentNotation);
-    } catch {
-      const tempInput = document.createElement('input');
-      tempInput.value = payCurrentAdjustmentNotation;
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      document.execCommand('copy');
-      document.body.removeChild(tempInput);
-    }
-    const label = $('pay-copy-fee-label');
-    if (label) {
-      label.textContent = 'Copied!';
-      clearTimeout(payFeeTimer);
-      payFeeTimer = setTimeout(() => {
-        if ($('pay-copy-fee-label')) $('pay-copy-fee-label').textContent = 'Copy Fee Notation';
-      }, 1800);
-    }
-  };
-}
-
-if ($('pay-copy-adj-fee-btn')) $('pay-copy-adj-fee-btn').onclick = copyPayAdjustedFeeAmount;
-if ($('pay-copy-adj-fee-direct-btn')) $('pay-copy-adj-fee-direct-btn').onclick = copyPayAdjustedFeeAmount;
-if ($('pay-calc-fee-jump')) {
-  $('pay-calc-fee-jump').onclick = () => {
-    payAdjManualState = 'open';
-    const box = $('pay-interest-adj-box');
-    if (box) {
-      box.open = true;
-      box.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    }
-    $('pay-originterest')?.focus();
-  };
-}
+payFeeCalc.bindEvents();
 
 if ($('pay-date')) {
   $('pay-date').addEventListener('input', () => {
@@ -5755,7 +5323,7 @@ if ($('pay-date')) {
   });
 }
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
-  if ($('pay-phone')) $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
+  if ($('pay-phone')) $('pay-phone').value = resolveBrandPhone($('pay-brand').value);
   if (!isRestoringChatSlot && chatSlotsInitialized && chatSessionSlots[activeChatSlotIndex]) {
     chatSessionSlots[activeChatSlotIndex].brandTouched = true;
   }
@@ -5777,133 +5345,12 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
 });
 
 // ─── Brand Quick-Ref Strip & EpicLoan Paste-and-Parse ───────────────────────
-const brandQuickRefData = {
-  'Minto Money': {
-    primaryColor: '#7CE878',
-    secondaryColor: '#1B9CFC',
-    textOnPrimary: '#1A1A1A',
-    logoPath: 'assets/brands/minto-money.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25V9.5L11.5 18L16 12.5" stroke="#7CE878" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 18L16 12.5L20.5 18" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12.5L20.5 18L28 9.5V25" stroke="#1B9CFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="7.2" r="2.2" fill="#FACC15"/></svg>',
-    fraudPhone: '(800) 524-7582',
-    collectionsPhone: '(844) 496-4686',
-    supportEmail: 'customerservice@mintomoney.com',
-    memberLoginUrl: 'https://members.mintomoney.com/Account/SLogin',
-    mailingAddress: 'Minto Financial d/b/a Minto Money\nPO Box 58112\nMinto, AK 99758',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit before 5:00 PM CT',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Verify 4-digit account mask and read ACH/Debit payoff disclosure verbatim before submitting PIF. Same-day debit posts immediately; ACH clears next business day.'
-  },
-  'Birch Lending': {
-    primaryColor: '#0D422C',
-    secondaryColor: '#166544',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/birch-lending.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 5h10.5c3.6 0 6 2 6 5.2 0 2.1-1.2 3.8-3.1 4.5 2.4.7 3.9 2.6 3.9 5.1 0 3.5-2.7 5.7-6.8 5.7H7V5z" fill="#0D422C"/><rect x="10.5" y="7" width="2.4" height="16.5" fill="#FFFFFF"/><rect x="16.2" y="7" width="2.2" height="16.5" fill="#FFFFFF"/><path d="M10.5 10h2.4M10.5 15h2.4M10.5 20h2.4M16.2 12h2.2M16.2 18h2.2" stroke="#1A1A1A" stroke-width="1.3"/></svg>',
-    fraudPhone: '(800) 485-5795',
-    collectionsPhone: '(877) 652-4724',
-    supportEmail: 'customerservice@birchlending.com',
-    memberLoginUrl: 'https://members.birchlending.com/Account/SLogin',
-    mailingAddress: 'Tolovana Financial dba Birch Lending\nPO Box 58020\nMinto, Alaska 99758',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Confirm customer authorization date and processing date match EpicLoan payoff quote. Use Interest Fee Adjustment calculator if EpicLoan processing amount differs.'
-  },
-  'Three Sticks Lending': {
-    primaryColor: '#C96928',
-    secondaryColor: '#1A1A1A',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/three-sticks.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><line x1="2.5" y1="24.5" x2="8.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><line x1="23.5" y1="24.5" x2="29.5" y2="24.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/><path d="M13 6L23 24.5H9L19 6" stroke="#C96928" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.5L13 24.5h6L16 14.5z" fill="#1A1A1A"/></svg>',
-    fraudPhone: '(844) 335-0534',
-    collectionsPhone: '(877) 498-1024',
-    supportEmail: 'customerservice@threestickslending.com',
-    memberLoginUrl: 'https://members.threestickslending.com/',
-    mailingAddress: 'AFS CS dba Three Sticks Lending\n27565 Research Park Drive, Suite #2\nMission, SD 57555',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Always verify pending ACH payments before quoting final PIF balance; mark Pending Payment Notification as NA when no pending draft exists.'
-  },
-  'Willow Lake Lending': {
-    primaryColor: '#1E6B7B',
-    secondaryColor: '#489FB5',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/willow-lake.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#1E6B7B" stroke="#489FB5" stroke-width="1.5"/><path d="M16 7.5c-4.8 0-8.2 3.4-8.2 7.8 0 1.4.4 2.7 1 3.7M16 7.5c4.8 0 8.2 3.4 8.2 7.8 0 1.4-.4 2.7-1 3.7M12.2 10.5c-1.3 2-1.8 4.8-1.5 7.5M19.8 10.5c1.3 2 1.8 4.8 1.5 7.5" stroke="#A7F3D0" stroke-width="1.6" stroke-linecap="round"/><path d="M16 12v9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M7.5 23.2c2.5 1 5.5 1 8.5 0 3-1 6-1 8.5 0" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>',
-    fraudPhone: '(844) 828-5253',
-    collectionsPhone: '(877) 886-5253',
-    supportEmail: 'customerservice@willowlakelending.com',
-    memberLoginUrl: 'https://members.willowlakelending.com/Account/SLogin',
-    mailingAddress: 'Willow Lake Lending\n27565 Research Park Drive, Suite #9\nMission, SD 57555',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Ensure customer care routing line (855) 857-5253 is included in Chat Desk follow-up script and verify verbal/written consent.'
-  },
-  'Deer Creek Lending': {
-    primaryColor: '#F2545B',
-    secondaryColor: '#F78852',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/deer-creek.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="15.5" r="10.5" fill="#F2545B"/><path d="M12.5 25v-5.5l-1.5-3 2.5-1.5 1-3.5-2.5-3M16 11.5l1.5 3.5 2.5 1.5-1.5 3V25M17.5 11.5l2.5-3M14.5 11.5l-1-2.5M18.5 11.5l1-2.5" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    fraudPhone: '(877) 604-3337',
-    collectionsPhone: '(877) 655-3337',
-    supportEmail: 'customerservice@deercreeklending.com',
-    memberLoginUrl: 'https://members.deercreeklending.com/Account/SLogin',
-    mailingAddress: 'Deer Creek Lending\n21977 Hwy 79 - 657\nSanta Ysabel, CA 92070',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Confirm payoff effective date against business-day calendar (skips weekends and federal holidays) and document Managed Fee variance when applicable.'
-  },
-  'Desert Ridge Lending': {
-    primaryColor: '#C61D4B',
-    secondaryColor: '#29172B',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/desert-ridge.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="13.5" r="7.5" fill="#C61D4B"/><path d="M4 25.5L11.5 15.5L16.5 21L21.5 13.5L28 25.5H4Z" fill="#29172B"/></svg>',
-    fraudPhone: '(866) 701-3778',
-    collectionsPhone: '(844) 618-3778',
-    supportEmail: 'customerservice@desertridgelending.com',
-    memberLoginUrl: 'https://members.desertridgelending.com/account/slogin',
-    mailingAddress: 'Desert Ridge Lending\n21977 Hwy 79 #717\nSanta Ysabel, CA 92070',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Confirm 4-digit bank/card ending digits, read payoff authorization script, and send payment authorization email immediately after submission.'
-  },
-  'Rise Up Lending': {
-    primaryColor: '#0E3D46',
-    secondaryColor: '#BE6223',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/rise-up.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.5V8M10.5 6.5L12.5 9M21.5 6.5L19.5 9M7.5 10.5L10.5 11.5" stroke="#BE6223" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="12" r="2.1" fill="#BE6223"/><rect x="14.3" y="15.5" width="3.4" height="10" rx="1.5" fill="#0E3D46"/><path d="M5 25.5V16h4.2c1.8 0 3 1 3 2.6 0 1.4-.9 2.3-2.3 2.5l2.6 4.4M20.5 16v6.2c0 2 1.3 3.3 3.2 3.3s3.2-1.3 3.2-3.3V16" stroke="#0E3D46" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    fraudPhone: '(800) 916-9345',
-    collectionsPhone: '(855) 680-7473',
-    supportEmail: 'customerservice@riseuplending.com',
-    memberLoginUrl: 'https://members.riseuplending.com/',
-    mailingAddress: 'Inazin Lending dba Rise Up Lending\nPO Box 636\nFt. Thompson, SD 57339',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Same-Day Debit available',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Double-check quote expiration date on PIF Quotes and confirm customer decision before pasting EpicLoan notation.'
-  },
-  'River Valley': {
-    primaryColor: '#2C3947',
-    secondaryColor: '#687786',
-    textOnPrimary: '#FFFFFF',
-    logoPath: 'assets/brands/river-valley.svg',
-    logoSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2C3947" stroke="#687786" stroke-width="1.5"/><path d="M18.5 5.5c-5 2.5-7 6-2.5 9.5s2.5 7-4 11.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/></svg>',
-    fraudPhone: '(800) 485-8941',
-    collectionsPhone: '(833) 907-4837',
-    supportEmail: 'customerservice@rivervalleyloans.com',
-    memberLoginUrl: 'https://members.rivervalleyloans.com/Account/SLogin',
-    mailingAddress: 'Wahido Lending DBA River Valley Loans\nP.O. Box 222\nFt. Thompson, SD 57339',
-    cutoff: 'ACH Next Biz Day (4:00 PM CT) • Weekend/Holiday shifts to next biz day',
-    hours: 'Mon–Fri 8:00 AM – 8:00 PM ET',
-    note: 'Verify servicing line (833) 987-4837, confirm account last 4, and document all 9 lines of PAY IN FULL notation in EpicLoan.'
-  }
-};
+const brandQuickRefData = JPBrands.BRAND_QUICK_REF_DATA;
 
 function getBrandQuickRef(brand) {
   const activeBrand = payoffBrands.includes(brand) ? brand : payoffBrands[0];
   const meta = brandQuickRefData[activeBrand] || brandQuickRefData[payoffBrands[0]];
-  const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+  const phone = resolveBrandPhone(activeBrand);
   return {
     brand: activeBrand,
     phone,
@@ -6047,13 +5494,13 @@ function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false 
 function syncBrandQuickRefStrips(brand) {
   const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
   const info = getBrandQuickRef(activeBrand);
+  const activeBrandPhone = resolveBrandPhone(activeBrand);
   if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
     $('pay-brand').value = activeBrand;
-    if ($('pay-phone')) $('pay-phone').value = brandPhones[activeBrand] || defaultBrandPhones[activeBrand] || '';
+    if ($('pay-phone')) $('pay-phone').value = activeBrandPhone;
     if (typeof phoneNote === 'function') phoneNote();
     if (typeof updateResponses === 'function') updateResponses();
   }
-  const activeBrandPhone = (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
   if ($('ar-dba')) $('ar-dba').value = activeBrand;
@@ -6364,7 +5811,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payDate: getNextBusinessDay(today),
     manualPayDateSelected: false,
     payLastFour: '',
-    payPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    payPhone: resolveBrandPhone(defaultBrand),
     payMethod: '',
     payScriptVersion: 'v1',
     payDcDispute: 'NA',
@@ -6427,7 +5874,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     rescindDebitDate: getNextBusinessDay(today),
     rescindAuthDate: today,
     rescindDba: defaultBrand,
-    rescindPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    rescindPhone: resolveBrandPhone(defaultBrand),
     rescindReason: '',
     rescindFundingReceived: 'Y',
     rescindDisclosureRead: 'Y',
@@ -6455,7 +5902,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     spFinalAutoPopulated: false,
     spNextDate: '',
     spNextAmount: '$',
-    spPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    spPhone: resolveBrandPhone(defaultBrand),
     spCourtesy: 'Y',
     spAddedFinal: 'Y',
     spAdvisedNext: 'Y',
@@ -6470,7 +5917,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppLastFour: '',
     ppAuthDate: today,
     ppDba: defaultBrand,
-    ppPhone: (typeof brandPhones !== 'undefined' && brandPhones[defaultBrand]) || defaultBrandPhones[defaultBrand] || '',
+    ppPhone: resolveBrandPhone(defaultBrand),
     ppEpicAmount: '$',
     ppOrigInterest: '$',
     ppMethod: '',
@@ -6702,11 +6149,11 @@ function snapshotActiveChatSlot() {
     payPending: $('pay-pending') ? $('pay-pending').value : prev.payPending,
     payAuthEmail: $('pay-authemail') ? $('pay-authemail').value : prev.payAuthEmail,
     payOrigInterest: $('pay-originterest') ? $('pay-originterest').value : prev.payOrigInterest,
-    payAdjustmentConfirmed: Boolean(payAdjustmentConfirmed),
-    payCurrentAdjustmentNotation: payCurrentAdjustmentNotation || '',
-    payAppliedManagedFee: payAppliedManagedFee || '',
-    payAdjManualState: payAdjManualState ?? null,
-    prevPayDiffNonZero: Boolean(prevPayDiffNonZero),
+    payAdjustmentConfirmed: Boolean(payFeeCalc.getState().confirmed),
+    payCurrentAdjustmentNotation: payFeeCalc.getState().currentNotation || '',
+    payAppliedManagedFee: payFeeCalc.getState().appliedNotation || '',
+    payAdjManualState: payFeeCalc.getState().manualState ?? null,
+    prevPayDiffNonZero: Boolean(payFeeCalc.getState().prevDiffTrigger),
     quoteAmount: $('quote-amount') ? $('quote-amount').value : prev.quoteAmount,
     quoteDate: $('quote-date') ? $('quote-date').value : prev.quoteDate,
     quotePendingMode: activePayoffSubMode === 'quote-pending',
@@ -6843,11 +6290,11 @@ function snapshotActiveChatSlot() {
     ppPendingNotify: $('pp-pending-notify') ? $('pp-pending-notify').value : (prev.ppPendingNotify || 'Y'),
     ppAuthEmail: $('pp-authemail') ? $('pp-authemail').value : (prev.ppAuthEmail || 'Y'),
     ppScriptVersion: ppScriptVersion || 'v1',
-    ppAdjustmentConfirmed: Boolean(ppAdjustmentConfirmed),
-    ppCurrentAdjustmentNotation: ppCurrentAdjustmentNotation || '',
-    ppAppliedManagedFee: ppAppliedManagedFee || '',
-    ppAdjManualState: ppAdjManualState ?? null,
-    prevPpDiffNonZero: Boolean(prevPpDiffNonZero),
+    ppAdjustmentConfirmed: Boolean(ppFeeCalc.getState().confirmed),
+    ppCurrentAdjustmentNotation: ppFeeCalc.getState().currentNotation || '',
+    ppAppliedManagedFee: ppFeeCalc.getState().appliedNotation || '',
+    ppAdjManualState: ppFeeCalc.getState().manualState ?? null,
+    prevPpDiffNonZero: Boolean(ppFeeCalc.getState().prevDiffTrigger),
     chatOutputTabs: { ...chatOutputTabs },
     copiedStages: { ...chatCopiedStages }
   };
@@ -6861,7 +6308,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
     if ($('pay-brand')) $('pay-brand').value = activeBrand;
     if ($('pay-phone')) {
-      $('pay-phone').value = slot.payPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+      $('pay-phone').value = slot.payPhone || resolveBrandPhone(activeBrand);
     }
     if ($('pay-name')) $('pay-name').value = slot.payName ?? '';
     if ($('pay-amount')) $('pay-amount').value = slot.payAmount || '$';
@@ -6879,11 +6326,13 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
     if ($('pay-originterest')) $('pay-originterest').value = slot.payOrigInterest || '$';
 
-    payAdjustmentConfirmed = Boolean(slot.payAdjustmentConfirmed);
-    payCurrentAdjustmentNotation = slot.payCurrentAdjustmentNotation || '';
-    payAppliedManagedFee = slot.payAppliedManagedFee || '';
-    payAdjManualState = slot.payAdjManualState ?? null;
-    prevPayDiffNonZero = Boolean(slot.prevPayDiffNonZero);
+    payFeeCalc.setState({
+      confirmed: Boolean(slot.payAdjustmentConfirmed),
+      currentNotation: slot.payCurrentAdjustmentNotation || '',
+      appliedNotation: slot.payAppliedManagedFee || '',
+      manualState: slot.payAdjManualState ?? null,
+      prevDiffTrigger: Boolean(slot.prevPayDiffNonZero),
+    });
 
     if ($('quote-amount')) $('quote-amount').value = slot.quoteAmount || '$';
     if ($('quote-date')) setDateInputValue($('quote-date'), slot.quoteDate || getUsBusinessToday());
@@ -6947,7 +6396,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rescind-debit-date')) setDateInputValue($('rescind-debit-date'), slot.rescindDebitDate || getNextBusinessDay(getUsBusinessToday()));
     if ($('rescind-auth-date')) setDateInputValue($('rescind-auth-date'), slot.rescindAuthDate || getUsBusinessToday());
     if ($('rescind-dba')) $('rescind-dba').value = slot.rescindDba || activeBrand;
-    if ($('rescind-phone')) $('rescind-phone').value = slot.rescindPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('rescind-phone')) $('rescind-phone').value = slot.rescindPhone || resolveBrandPhone(activeBrand);
     if ($('rescind-reason')) $('rescind-reason').value = slot.rescindReason ?? '';
     if ($('rescind-funding-received')) $('rescind-funding-received').value = slot.rescindFundingReceived || 'Y';
     if ($('rescind-disclosure-read')) $('rescind-disclosure-read').value = slot.rescindDisclosureRead || 'Y';
@@ -6985,7 +6434,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('sp-final-amount')) $('sp-final-amount').value = slot.spFinalAmount || '$';
     if ($('sp-next-date')) setDateInputValue($('sp-next-date'), slot.spNextDate ?? '', { preserveRaw: true });
     if ($('sp-next-amount')) $('sp-next-amount').value = slot.spNextAmount || '$';
-    if ($('sp-phone')) $('sp-phone').value = slot.spPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('sp-phone')) $('sp-phone').value = slot.spPhone || resolveBrandPhone(activeBrand);
     if ($('sp-courtesy')) $('sp-courtesy').value = slot.spCourtesy || 'Y';
     if ($('sp-added-final')) $('sp-added-final').value = slot.spAddedFinal || 'Y';
     if ($('sp-advised-next')) $('sp-advised-next').value = slot.spAdvisedNext || 'Y';
@@ -6997,7 +6446,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('tp-auth-date')) setDateInputValue($('tp-auth-date'), slot.tpAuthDate || getUsBusinessToday());
     if ($('tp-method')) $('tp-method').value = slot.tpMethod || 'ACH';
     if ($('tp-last4')) $('tp-last4').value = slot.tpLast4 ?? '';
-    if ($('tp-phone')) $('tp-phone').value = slot.tpPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('tp-phone')) $('tp-phone').value = slot.tpPhone || resolveBrandPhone(activeBrand);
     if ($('tp-managed-fees')) $('tp-managed-fees').value = slot.tpManagedFees || 'NA';
     if ($('tp-email-sent')) $('tp-email-sent').value = slot.tpEmailSent || 'Y';
     if ($('tp-disclosure-read')) $('tp-disclosure-read').value = slot.tpDisclosureRead || 'Y';
@@ -7013,7 +6462,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('rp-next-date')) setDateInputValue($('rp-next-date'), slot.rpNextDate ?? '', { preserveRaw: true });
     if ($('rp-next-amount')) $('rp-next-amount').value = slot.rpNextAmount || '$';
     if (typeof syncRpNextAmountHint === 'function') syncRpNextAmountHint();
-    if ($('rp-phone')) $('rp-phone').value = slot.rpPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('rp-phone')) $('rp-phone').value = slot.rpPhone || resolveBrandPhone(activeBrand);
     if ($('rp-understood')) $('rp-understood').value = slot.rpUnderstood || 'Y';
     if ($('rp-managed-fees')) $('rp-managed-fees').value = slot.rpManagedFees || 'NA';
     if ($('rp-email-sent')) $('rp-email-sent').value = slot.rpEmailSent || 'Y';
@@ -7029,7 +6478,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-lastfour')) $('pp-lastfour').value = slot.ppLastFour ?? '';
     if ($('pp-auth-date')) setDateInputValue($('pp-auth-date'), slot.ppAuthDate || getUsBusinessToday());
     if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
-    if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || (typeof brandPhones !== 'undefined' && brandPhones[activeBrand]) || defaultBrandPhones[activeBrand] || '';
+    if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || resolveBrandPhone(activeBrand);
     if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
     if ($('pp-originterest')) $('pp-originterest').value = slot.ppOrigInterest || '$';
     if ($('pp-method')) $('pp-method').value = slot.ppMethod ?? '';
@@ -7040,14 +6489,13 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-authemail')) $('pp-authemail').value = slot.ppAuthEmail || 'Y';
     if (typeof setPendingPifScriptVersion === 'function') setPendingPifScriptVersion(slot.ppScriptVersion || 'v1');
 
-    ppAdjustmentConfirmed = Boolean(slot.ppAdjustmentConfirmed);
-    ppCurrentAdjustmentNotation = slot.ppCurrentAdjustmentNotation || '';
-    ppAppliedManagedFee = slot.ppAppliedManagedFee || '';
-    ppAdjManualState = slot.ppAdjManualState ?? null;
-    prevPpDiffNonZero = Boolean(slot.prevPpDiffNonZero);
-    if ($('pp-interest-adj-box') && ppAdjManualState !== null) {
-      $('pp-interest-adj-box').open = Boolean(ppAdjManualState);
-    }
+    ppFeeCalc.setState({
+      confirmed: Boolean(slot.ppAdjustmentConfirmed),
+      currentNotation: slot.ppCurrentAdjustmentNotation || '',
+      appliedNotation: slot.ppAppliedManagedFee || '',
+      manualState: slot.ppAdjManualState ?? null,
+      prevDiffTrigger: Boolean(slot.prevPpDiffNonZero),
+    });
 
     if (switchSection && currentDesk === 'chat' && typeof showSection === 'function') {
       const targetSection = (slot.section === 'formatter' || slot.section === 'quote' || slot.section === 'payoff') ? slot.section : 'payoff';
@@ -9167,13 +8615,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 // Financial & Note Helper Functions
 function formatNoteDate(dateStr) {
-  const formatted = formatSkipPaymentDate(dateStr);
-  if (formatted) return formatted;
-  const today = new Date();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const yy = String(today.getFullYear()).slice(-2);
-  return `${mm}/${dd}/${yy}`;
+  return JPPaymentUtils.formatUsDate(dateStr, { shortYear: true, fallbackToday: true });
 }
 
 
@@ -9344,10 +8786,7 @@ function getSuggestedProcessingDate(method, baseDate) {
 }
 
 function formatDateMMDDYYYY(dateStr) {
-  const iso = normalizeFlexibleDateToIso(dateStr);
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${m}/${d}/${y}`;
+  return JPPaymentUtils.formatUsDate(dateStr, { shortYear: false });
 }
 
 let manualProcDateSelected = false;
@@ -9553,57 +8992,19 @@ function stopLiveClocks() {
 }
 
 async function copyAdjustedFeeAmount() {
-  const origInterest = $('note-originterest')?.value;
-  const pifAmount = $('note-pifamount')?.value;
-  const epicAmount = $('note-epicamount')?.value;
-  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-
-  if (!adjResult.valid) return;
-  const feeStr = (adjResult.adjCents / 100).toFixed(2);
-
-  try {
-    await navigator.clipboard.writeText(feeStr);
-  } catch {
-    const tempInput = document.createElement('input');
-    tempInput.value = feeStr;
-    document.body.appendChild(tempInput);
-    tempInput.select();
-    document.execCommand('copy');
-    document.body.removeChild(tempInput);
-  }
-
-  const l1 = $('copy-adj-fee-label');
-  const l2 = $('copy-adj-direct-label');
-  if (l1) l1.textContent = 'Copied!';
-  if (l2) l2.textContent = 'Copied!';
-  setTimeout(() => {
-    if (l1) l1.textContent = 'Copy';
-    if (l2) l2.textContent = 'Copy Adjusted Fee';
-  }, 1800);
+  return noteFeeCalc.copyAdjustedFee();
 }
 
 function parseCents(value) {
-  if (value === null || value === undefined) return 0;
-  const clean = String(value).trim().replace(/^\$\s*/, '').replaceAll(',', '');
-  if (!clean || !/^[+-]?(?:\d+|\d+\.\d{1,2}|\.\d{1,2})$/.test(clean)) return 0;
-  const num = Number(clean);
-  if (!Number.isFinite(num)) return 0;
-  return Math.round(num * 100);
+  return JPPaymentUtils.parseCents(value);
 }
 
 function formatCurrency(cents) {
-  const absDollars = Math.abs(cents) / 100;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(absDollars);
-  return cents < 0 ? `-${formatted}` : formatted;
+  return JPPaymentUtils.formatCurrency(cents);
 }
 
 /**
- * PIF QUOTE EpicLoan notation generator (Chat Desk → Canned Payoff Responses).
+ * PIF QUOTE EpicLoan notation generator (Chat Desk -> Canned Payoff Responses).
  * Returns '' when any required value is invalid so no misleading notation is produced.
  * Mirrors the approved EPIC Notes template "PIF QUOTE (PENDING AND EXISTING LOANS)".
  */
@@ -9616,56 +9017,12 @@ function formatNotationWithTitle(subjectTitle, bodyText) {
   return `${title}\n${body}`;
 }
 
-function generatePifQuoteNote({ amount, date, decision, pendingNotify = 'NA' }) {
-  const money = responseAmount(amount);
-  const quoteDate = responseDate(date);
-  const decisionValue = decision === 'Accepted' || decision === 'Declined' ? decision : '';
-  if (!money || !quoteDate || !decisionValue) return '';
-  const pending = String(pendingNotify ?? '').trim() || 'NA';
-
-  return [
-    'PIF QUOTE (PENDING AND EXISTING LOANS)',
-    'Customer Requested Pay in Full Quote',
-    `Advised PIF amount is: ${money} for pay off date of ${quoteDate}, advised customer quote is only good for the date quoted, as interest is accrued daily, and offered to set up payment for the customer.`,
-    `Did Customer Accept/Decline to Set Up PIF: ${decisionValue}`,
-    `Notified Customer of Pending Payment (if applicable): ${pending}`
-  ].join('\n');
+function generatePifQuoteNote(params) {
+  return JPPaymentUtils.generatePifQuoteNote(params);
 }
 
-function generatePifNote({
-  requestDate,
-  processDate,
-  pifAmount,
-  paymentMethod = 'ACH',
-  dcDisputeValidated = 'NA',
-  achPolicyReviewed = 'NA',
-  disclosureRead = 'Y',
-  managedFees = '',
-  pendingNotify = 'NA',
-  authEmailSent = 'Y'
-}) {
-  const reqFormatted = formatNoteDate(requestDate);
-  const procFormatted = formatNoteDate(processDate);
-  const pifCents = parseCents(pifAmount);
-  const pifFormatted = formatCurrency(pifCents);
-  const feesText = String(managedFees || '').trim();
-  const dcDisputeText = String(dcDisputeValidated || '').trim() || 'NA';
-  const achPolicyText = String(achPolicyReviewed || '').trim() || 'NA';
-
-  return [
-    'PAY IN FULL',
-    `Customer requested to Pay in Full on: ${reqFormatted}`,
-    `PIF Processing Date: ${procFormatted}`,
-    `PIF Amount: ${pifFormatted}`,
-    `Payment Method: ${paymentMethod}`,
-    'If Payment Method is Debit Card:',
-    `• Agent validated there is no DC Dispute Flag on the account: ${dcDisputeText}`,
-    `• Agent reviewed the Policy for utilizing bank account on file via ACH ${achPolicyText}`,
-    `PAYMENT DISCLOSURE READ: ${disclosureRead}`,
-    `Managed Fee(s) (if applicable): ${feesText}`,
-    `Notified Customer of Pending Payment (if applicable): ${pendingNotify}`,
-    `PAYMENT AUTHORIZATION EMAIL SENT: ${authEmailSent}`
-  ].join('\n');
+function generatePifNote(params) {
+  return JPPaymentUtils.generatePifNote(params);
 }
 
 /**
@@ -9675,95 +9032,13 @@ function generatePifNote({
  * Notation format: $104.91 - $96.17= Y $8.74
  */
 function calculateInterestAdjustment(pifInput, epicInput, origInterestInput) {
-  const pifCents = parseCents(pifInput);
-  const epicCents = parseCents(epicInput);
-  const diffCents = epicCents - pifCents;
-  const rawInterest = (origInterestInput || '').trim().replace(/^\$\s*/, '');
-
-  if (!rawInterest) {
-    return {
-      hasInput: false,
-      valid: false,
-      diffCents,
-      adjCents: null,
-      notation: '',
-      message: 'Enter original EpicLoan interest fee to calculate adjustment.',
-      statusClass: ''
-    };
-  }
-
-  const origCents = parseCents(rawInterest);
-  if (isNaN(origCents) || origCents < 0) {
-    return {
-      hasInput: true,
-      valid: false,
-      diffCents,
-      adjCents: null,
-      notation: '',
-      message: 'Please enter a valid positive dollar amount for original interest fee.',
-      statusClass: 'status-error'
-    };
-  }
-
-  if (!hasCurrencyDigits(pifInput) || !hasCurrencyDigits(epicInput)) {
-    return {
-      hasInput: true,
-      valid: false,
-      diffCents,
-      adjCents: null,
-      notation: '',
-      message: "Enter both Today's PIF Quote and EpicLoan Processing Amount.",
-      statusClass: 'status-error'
-    };
-  }
-
-  if (diffCents <= 0) {
-    return {
-      hasInput: true,
-      valid: false,
-      diffCents,
-      adjCents: null,
-      notation: '',
-      message: diffCents === 0
-        ? 'Processing difference is $0.00. No interest adjustment needed.'
-        : `EpicLoan amount is lower than PIF quote (${formatCurrency(diffCents)}). Interest adjustment applies only to positive differences.`,
-      statusClass: 'status-error'
-    };
-  }
-
-  if (diffCents > origCents) {
-    return {
-      hasInput: true,
-      valid: false,
-      diffCents,
-      adjCents: null,
-      notation: '',
-      message: `Difference (${formatCurrency(diffCents)}) exceeds original interest fee (${formatCurrency(origCents)}). Adjusted interest cannot be negative.`,
-      statusClass: 'status-error'
-    };
-  }
-
-  const adjCents = origCents - diffCents;
-  const notation = `${formatCurrency(origCents)} - ${formatCurrency(adjCents)}= Y ${formatCurrency(diffCents)}`;
-
-  return {
-    hasInput: true,
-    valid: true,
-    diffCents,
-    adjCents,
-    origCents,
-    notation,
-    message: `Ready: Adjusted fee is ${formatCurrency(adjCents)}. Click "Confirm & Apply to Note" or copy notation below.`,
-    statusClass: 'status-success'
-  };
+  return JPPaymentUtils.calculateInterestAdjustment(pifInput, epicInput, origInterestInput);
 }
 
 // State for Notes & PIF
 let currentEpicNoteId = null;
 let activeNotesCategory = 'all';
 let notesSearchTerm = '';
-let adjustmentConfirmed = false;
-let currentAdjustmentNotation = '';
 const dynamicFormState = {};
 
 // ─── Predefined Notation Dropdowns & Template State Stores ────────────────────
@@ -11920,17 +11195,46 @@ if ($('note-paymethod')) {
   $('note-paymethod').addEventListener('change', handlePifPayMethodChange);
 }
 
-let noteAdjManualState = null;
-let prevNoteDiffNonZero = false;
-if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-  const adjSummary = document.querySelector('#interest-adj-box > summary');
-  if (adjSummary) {
-    adjSummary.addEventListener('click', () => {
-      const box = $('interest-adj-box');
-      if (box) noteAdjManualState = box.open ? 'closed' : 'open';
-    });
-  }
-}
+const noteFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
+  getEl: $,
+  ids: {
+    pifInput: 'note-pifamount',
+    epicInput: 'note-epicamount',
+    origInterestInput: 'note-originterest',
+    diffBadge: 'diff-badge',
+    diffFormula: 'diff-calc-formula',
+    diffNote: 'diff-calc-note',
+    adjBox: 'interest-adj-box',
+    procDiff: 'adj-proc-diff',
+    adjInterestVal: 'adj-interest-val',
+    adjInterestBadge: 'adj-interest-badge',
+    redGuidanceBox: 'adj-red-guidance-box',
+    guidanceAmountVal: 'adj-guidance-amount-val',
+    redFee: 'adj-red-fee',
+    redDiff: 'adj-red-diff',
+    notationCode: 'adj-notation-code',
+    notationStatus: 'adj-notation-status',
+    applyBtn: 'adj-apply-btn',
+    applyLabel: 'adj-apply-label',
+    copyFeeBtn: 'copy-fee-notation',
+    copyFeeLabel: 'copy-fee-label',
+    copyAdjFeeBtn: 'copy-adj-fee-btn',
+    copyAdjFeeLabel: 'copy-adj-fee-label',
+    copyAdjFeeDirectBtn: 'copy-adj-fee-direct-btn',
+    copyAdjDirectLabel: 'copy-adj-direct-label',
+    clearBtn: 'adj-clear-btn',
+    managedFeesInput: 'note-managedfees',
+  },
+  diffBadgeSign: 'plus-prefix',
+  formatAdjBadge: adjResult => (adjResult.valid ? formatCurrency(adjResult.adjCents) : '$0.00'),
+  invalidNotationDisplay: 'dash',
+  appliedLabel: 'Confirmed (Applied)',
+  appliedBtnClass: 'adj-applied',
+  hideClearWhenEmpty: false,
+  autoOpenCondition: 'nonzero',
+  syncManagedFeesInput: true,
+  onStateChange: () => updateNotes(),
+});
 
 function updateNotes() {
   if (currentEpicNoteId !== 'note-pay-in-full') {
@@ -11953,148 +11257,7 @@ function updateNotes() {
   const pendingNotify = $('note-pendingnotify')?.value || 'NA';
   const authEmail = $('note-authemail')?.value || 'Y';
 
-  // Difference Calculator
-  const pifCents = parseCents(pifAmount);
-  const epicCents = parseCents(epicAmount);
-  const diffCents = epicCents - pifCents;
-
-  const diffBadge = $('diff-badge');
-  const diffFormula = $('diff-calc-formula');
-  const diffNote = $('diff-calc-note');
-
-  if (diffBadge) {
-    diffBadge.classList.remove('diff-positive', 'diff-negative');
-    if (diffCents > 0) {
-      diffBadge.textContent = '+' + formatCurrency(diffCents);
-      diffBadge.classList.add('diff-positive');
-    } else if (diffCents < 0) {
-      diffBadge.textContent = formatCurrency(diffCents);
-      diffBadge.classList.add('diff-negative');
-    } else {
-      diffBadge.textContent = '$0.00';
-    }
-  }
-
-  if (diffFormula) {
-    diffFormula.textContent = `EpicLoan (${formatCurrency(epicCents)}) − Today's PIF (${formatCurrency(pifCents)})`;
-  }
-
-  const hasPif = hasCurrencyDigits(pifAmount);
-  const hasEpic = hasCurrencyDigits(epicAmount);
-  if (diffNote) {
-    if (!hasEpic && !hasPif) {
-      diffNote.textContent = 'Amounts match';
-    } else if (!hasEpic && hasPif) {
-      diffNote.textContent = 'Enter EpicLoan processing amount to compare';
-    } else if (hasEpic && !hasPif) {
-      diffNote.textContent = "Enter Today's PIF amount to compare";
-    } else if (diffCents === 0) {
-      diffNote.textContent = 'Amounts match';
-    } else if (diffCents > 0) {
-      diffNote.textContent = `EpicLoan is ${formatCurrency(diffCents)} higher than PIF quote`;
-    } else {
-      diffNote.textContent = `EpicLoan is ${formatCurrency(Math.abs(diffCents))} lower than PIF quote`;
-    }
-  }
-
-  // Automatic Interest Fee Adjustment Calculator
-  const origInterest = $('note-originterest')?.value;
-  const adjBox = $('interest-adj-box');
-  const diffNonZero = diffCents !== 0;
-  if (adjBox) {
-    if (diffNonZero) {
-      if (!prevNoteDiffNonZero) noteAdjManualState = null;
-      if (noteAdjManualState !== 'closed') adjBox.open = true;
-    } else if (!hasCurrencyDigits(origInterest) && !adjustmentConfirmed && noteAdjManualState !== 'open') {
-      adjBox.open = false;
-    }
-  }
-  prevNoteDiffNonZero = diffNonZero;
-  const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-  currentAdjustmentNotation = adjResult.valid ? adjResult.notation : '';
-
-  const procDiffEl = $('adj-proc-diff');
-  if (procDiffEl) procDiffEl.textContent = formatCurrency(Math.max(0, adjResult.diffCents));
-
-  const adjInterestValEl = $('adj-interest-val');
-  const adjInterestBadge = $('adj-interest-badge');
-  if (adjInterestValEl) {
-    if (adjResult.valid) {
-      adjInterestValEl.textContent = formatCurrency(adjResult.adjCents);
-      adjInterestValEl.classList.remove('status-insufficient');
-    } else if (adjResult.hasInput && adjResult.diffCents > parseCents(origInterest)) {
-      adjInterestValEl.textContent = 'Insufficient fee';
-      adjInterestValEl.classList.add('status-insufficient');
-    } else {
-      adjInterestValEl.textContent = '$0.00';
-      adjInterestValEl.classList.remove('status-insufficient');
-    }
-  }
-
-  if (adjInterestBadge) {
-    adjInterestBadge.textContent = adjResult.valid ? formatCurrency(adjResult.adjCents) : '$0.00';
-  }
-
-  const notationCodeEl = $('adj-notation-code');
-  if (notationCodeEl) {
-    notationCodeEl.textContent = adjResult.valid ? adjResult.notation : '-';
-  }
-
-  // Update Red Guidance and Copy Buttons for Adjusted Interest Fee
-  const redGuidanceBox = $('adj-red-guidance-box');
-  const prominentAmount = $('adj-guidance-amount-val');
-  const redFee = $('adj-red-fee');
-  const redDiff = $('adj-red-diff');
-  const copyAdjBtn = $('copy-adj-fee-btn');
-  const copyAdjDirectBtn = $('copy-adj-fee-direct-btn');
-
-  if (adjResult.valid) {
-    if (redGuidanceBox) redGuidanceBox.hidden = false;
-    if (prominentAmount) prominentAmount.textContent = formatCurrency(adjResult.adjCents);
-    if (redFee) redFee.textContent = formatCurrency(adjResult.adjCents);
-    if (redDiff) redDiff.textContent = formatCurrency(adjResult.diffCents);
-    if (copyAdjBtn) copyAdjBtn.disabled = false;
-    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = false;
-  } else {
-    if (redGuidanceBox) redGuidanceBox.hidden = true;
-    if (copyAdjBtn) copyAdjBtn.disabled = true;
-    if (copyAdjDirectBtn) copyAdjDirectBtn.disabled = true;
-  }
-
-  const notationStatusEl = $('adj-notation-status');
-  if (notationStatusEl) {
-    notationStatusEl.textContent = adjResult.message;
-    notationStatusEl.className = 'adj-notation-status' + (adjResult.statusClass ? ' ' + adjResult.statusClass : '');
-  }
-
-  const applyBtn = $('adj-apply-btn');
-  const applyLabel = $('adj-apply-label');
-  const copyFeeBtn = $('copy-fee-notation');
-
-  if (copyFeeBtn) copyFeeBtn.disabled = !adjResult.valid;
-
-  if (applyBtn) {
-    applyBtn.disabled = !adjResult.valid;
-    if (adjustmentConfirmed && adjResult.valid) {
-      applyBtn.classList.add('adj-applied');
-      if (applyLabel) applyLabel.textContent = 'Confirmed (Applied)';
-    } else {
-      applyBtn.classList.remove('adj-applied');
-      if (applyLabel) applyLabel.textContent = 'Confirm & Apply to Note';
-      if (!adjResult.valid) adjustmentConfirmed = false;
-    }
-  }
-
-  if (adjustmentConfirmed && adjResult.valid) {
-    if ($('note-managedfees') && $('note-managedfees').value !== adjResult.notation) {
-      $('note-managedfees').value = adjResult.notation;
-    }
-  } else if (!adjustmentConfirmed) {
-    if ($('note-managedfees') && $('note-managedfees').dataset.autoPopulated === 'true') {
-      $('note-managedfees').value = '';
-      delete $('note-managedfees').dataset.autoPopulated;
-    }
-  }
+  noteFeeCalc.update();
 
   const pifMissing = syncRequiredFieldHighlights($('notes-pif-form'), [
     { el: $('note-reqdate'), label: 'Customer Request Date', valid: Boolean(responseDate(reqDate)) },
@@ -12193,77 +11356,13 @@ if ($('note-managedfees-no-amendments')) {
     if (!input) return;
     const targetText = 'No amendments were necessary';
     input.value = input.value.trim() === targetText ? '' : targetText;
-    adjustmentConfirmed = false;
+    noteFeeCalc.setState({ confirmed: false });
     if (input.dataset) delete input.dataset.autoPopulated;
     updateNotes();
   };
 }
 
-// Confirm & Apply Adjustment Button
-if ($('adj-apply-btn')) {
-  $('adj-apply-btn').onclick = () => {
-    const origInterest = $('note-originterest')?.value;
-    const pifAmount = $('note-pifamount')?.value;
-    const epicAmount = $('note-epicamount')?.value;
-    const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
-
-    if (!adjResult.valid) return;
-
-    if (!adjustmentConfirmed) {
-      adjustmentConfirmed = true;
-      if ($('note-managedfees')) {
-        $('note-managedfees').value = adjResult.notation;
-        $('note-managedfees').dataset.autoPopulated = 'true';
-      }
-    } else {
-      adjustmentConfirmed = false;
-      if ($('note-managedfees')) {
-        $('note-managedfees').value = '';
-        delete $('note-managedfees').dataset.autoPopulated;
-      }
-    }
-    updateNotes();
-  };
-}
-
-if ($('adj-clear-btn')) {
-  $('adj-clear-btn').onclick = () => {
-    if ($('note-originterest')) $('note-originterest').value = '$';
-    adjustmentConfirmed = false;
-    noteAdjManualState = null;
-    if ($('note-managedfees') && $('note-managedfees').dataset.autoPopulated === 'true') {
-      $('note-managedfees').value = '';
-      delete $('note-managedfees').dataset.autoPopulated;
-    }
-    updateNotes();
-    $('note-originterest')?.focus();
-  };
-}
-
-let feeTimer;
-if ($('copy-fee-notation')) {
-  $('copy-fee-notation').onclick = async () => {
-    if (!currentAdjustmentNotation) return;
-    try {
-      await navigator.clipboard.writeText(currentAdjustmentNotation);
-    } catch {
-      const tempInput = document.createElement('input');
-      tempInput.value = currentAdjustmentNotation;
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      document.execCommand('copy');
-      document.body.removeChild(tempInput);
-    }
-    const label = $('copy-fee-label');
-    if (label) {
-      label.textContent = 'Copied!';
-      clearTimeout(feeTimer);
-      feeTimer = setTimeout(() => {
-        if ($('copy-fee-label')) $('copy-fee-label').textContent = 'Copy Fee Notation';
-      }, 1800);
-    }
-  };
-}
+noteFeeCalc.bindEvents();
 
 if ($('note-use-quote')) {
   $('note-use-quote').onclick = () => {
@@ -12283,7 +11382,7 @@ if ($('note-example')) {
     if ($('note-pifamount')) $('note-pifamount').value = '$752.30';
     if ($('note-epicamount')) $('note-epicamount').value = '$761.04';
     if ($('note-originterest')) $('note-originterest').value = '$104.91';
-    adjustmentConfirmed = true;
+    noteFeeCalc.setState({ confirmed: true, appliedNotation: '$104.91 - $96.17= Y $8.74' });
     if ($('note-managedfees')) {
       $('note-managedfees').value = '$104.91 - $96.17= Y $8.74';
       $('note-managedfees').dataset.autoPopulated = 'true';
@@ -12297,20 +11396,13 @@ if ($('note-example')) {
   };
 }
 
+  // Strictly in-memory session copy history (never written to Web Storage)
   const COPY_HISTORY_KEY = 'jp-workspace.copy-history.v1';
   const COPY_HISTORY_MAX = 10;
   let copyHistoryItems = [];
-  try {
-    const rawHist = globalThis.sessionStorage?.getItem(COPY_HISTORY_KEY);
-    if (rawHist) {
-      const parsedHist = JSON.parse(rawHist);
-      if (Array.isArray(parsedHist)) copyHistoryItems = parsedHist.slice(0, COPY_HISTORY_MAX);
-    }
-  } catch { }
+  try { globalThis.sessionStorage?.removeItem?.(COPY_HISTORY_KEY); } catch { }
 
-  function saveCopyHistory() {
-    try { globalThis.sessionStorage?.setItem(COPY_HISTORY_KEY, JSON.stringify(copyHistoryItems)); } catch { }
-  }
+  function saveCopyHistory() { }
 
   function renderCopyHistory() {
     const btn = $('note-history-btn');
@@ -12394,9 +11486,13 @@ if ($('note-example')) {
       if ($('note-pifamount')) $('note-pifamount').value = '$';
       if ($('note-epicamount')) $('note-epicamount').value = '$';
       if ($('note-originterest')) $('note-originterest').value = '$';
-      adjustmentConfirmed = false;
-      noteAdjManualState = null;
-      prevNoteDiffNonZero = false;
+      noteFeeCalc.setState({
+        confirmed: false,
+        currentNotation: '',
+        appliedNotation: '',
+        manualState: null,
+        prevDiffTrigger: false,
+      });
       if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
       if ($('note-dc-dispute')) $('note-dc-dispute').value = 'NA';
       if ($('note-ach-policy')) $('note-ach-policy').value = 'NA';
@@ -12828,7 +11924,7 @@ function renderBrandCards() {
   container.replaceChildren();
 
   payoffBrands.forEach(brand => {
-    const phone = brandPhones[brand] || defaultBrandPhones[brand];
+    const phone = resolveBrandPhone(brand);
     const info = getBrandQuickRef(brand);
     const card = document.createElement('div');
     card.className = 'brand-card';
@@ -13462,7 +12558,7 @@ if ($('payroll-copy')) $('payroll-copy').onclick = async () => {
 };
 updatePayroll(true);
 
-// --- 9. SHARED UPSTASH REDIS ANALYTICS & PRESENCE ---
+// --- 9. LIVE WORKSPACE ANALYTICS & PRESENCE ---
 (() => {
   const tools = ['chat-formatter', 'pif-quote', 'pay-off', 'payroll-deposits'];
   let currentTool = null, busy = false, snapshot = null, queue = [], stopped = false, again = false;
@@ -13755,16 +12851,13 @@ updatePayroll(true);
   }
 
   async function request(body) {
-    const response = await fetch('/api/usage', {
+    const { ok, data } = await JPApiClient.apiRequest('/api/usage', {
       method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      body,
       cache: 'no-store',
-      credentials: 'same-origin',
-      signal: AbortSignal.timeout(10000)
+      timeoutMs: 10000,
     });
-    const data = await response.json();
-    if (!response.ok) {
+    if (!ok) {
       if (data.configured === false) status('Usage counter is not connected.');
       else status('Live counts unavailable.');
       return null;
@@ -13788,11 +12881,9 @@ updatePayroll(true);
     if (nextId !== lastPresenceClientId && available && !stopped) {
       const staleId = lastPresenceClientId;
       lastPresenceClientId = nextId;
-      fetch('/api/usage', {
+      JPApiClient.apiRequest('/api/usage', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'leave', tool: 'workspace', clientId: staleId, tabId }),
+        body: { action: 'leave', tool: 'workspace', clientId: staleId, tabId },
         keepalive: true,
       }).catch(() => { });
     } else {
@@ -13850,10 +12941,11 @@ updatePayroll(true);
 
   function leave() {
     if (!available) return;
-    const body = JSON.stringify(payload('leave', currentTool || 'workspace'));
+    const payloadObj = payload('leave', currentTool || 'workspace');
+    const body = JSON.stringify(payloadObj);
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/usage', new Blob([body], { type: 'application/json' }));
-      else fetch('/api/usage', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });
+      else JPApiClient.apiRequest('/api/usage', { method: 'POST', body: payloadObj, keepalive: true }).catch(() => { });
     } catch { }
   }
 
@@ -13924,22 +13016,20 @@ updatePayroll(true);
       return snapshot;
     },
     recordHumanVisit() {
-      if (!available || typeof fetch !== 'function') return;
+      if (!available || typeof globalThis.fetch !== 'function') return;
       try {
         if (sessionStorage.getItem('jp-workspace.visit-sent.v1') === '1') return;
         sessionStorage.setItem('jp-workspace.visit-sent.v1', '1');
       } catch { }
-      fetch('/api/usage', {
+      JPApiClient.apiRequest('/api/usage', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
+        body: {
           action: 'visit',
           clientId: getPresenceClientId(),
           tabId,
           engaged: true,
           registered: Boolean(globalThis.JPAuth?.isAuthenticated?.()),
-        }),
+        },
       }).catch(() => { });
     },
     async trackCopy(tool, text) {
@@ -14496,7 +13586,7 @@ function resetFive9Worksheet() {
 function initFive9Worksheet() {
   const brandSelect = $('ws-brand');
   if (brandSelect && !brandSelect.options?.length) {
-    Object.keys(brandQuickRefData).forEach(brand => brandSelect.add?.(new Option(brand, brand)));
+    JPBrands.populateBrandSelect(brandSelect);
   }
   const agentInput = $('ws-agent-name');
   if (agentInput) {
@@ -16358,7 +15448,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     const chosen = defaultBrandPhones[brandName] ? brandName : (payoffBrands[0] || 'Minto Money');
     activeScriptsBrand = chosen;
     try { localStorage.setItem(PHONE_SCRIPTS_BRAND_KEY, chosen); } catch { }
-    const phone = (typeof brandPhones !== 'undefined' && brandPhones[chosen]) || defaultBrandPhones[chosen] || '';
+    const phone = resolveBrandPhone(chosen);
     const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
     if (brandDbaEl) brandDbaEl.textContent = chosen;
     if (brandPhoneEl) brandPhoneEl.textContent = phone;
@@ -16386,7 +15476,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         labelEl.textContent = shortName;
         chip.appendChild?.(dotEl);
         chip.appendChild?.(labelEl);
-        chip.title = `${b} (${(typeof brandPhones !== 'undefined' && brandPhones[b]) || defaultBrandPhones[b] || ''})`;
+        chip.title = `${b} (${resolveBrandPhone(b)})`;
         chip.addEventListener('click', () => renderPhoneScriptsBrandBar(b));
         brandChipsWrap.appendChild(chip);
       });
@@ -16395,7 +15485,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   }
 
   brandCopyBtn?.addEventListener('click', async () => {
-    const phone = (typeof brandPhones !== 'undefined' && brandPhones[activeScriptsBrand]) || defaultBrandPhones[activeScriptsBrand] || '';
+    const phone = resolveBrandPhone(activeScriptsBrand);
     if (!phone) return;
     try {
       if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(phone);
@@ -16432,7 +15522,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     getActiveBrand() {
       return {
         brand: activeScriptsBrand,
-        phone: (typeof brandPhones !== 'undefined' && brandPhones[activeScriptsBrand]) || defaultBrandPhones[activeScriptsBrand] || '',
+        phone: resolveBrandPhone(activeScriptsBrand),
       };
     },
     getState() {
@@ -17932,9 +17022,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     sharedState.loading = true;
     if (!silent && !sharedState.loaded) renderSharedNotesList();
     try {
-      const res = await globalThis.fetch('/api/shared-notes', { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data) {
+      const { ok, data } = await JPApiClient.apiRequest('/api/shared-notes', { method: 'GET', cache: 'no-store' });
+      if (ok && data) {
         sharedState.teamNotes = Array.isArray(data.teamNotes) ? data.teamNotes : [];
         sharedState.directInbox = Array.isArray(data.directInbox) ? data.directInbox : [];
         sharedState.directSent = Array.isArray(data.directSent) ? data.directSent : [];
@@ -18189,21 +17278,18 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     setShareAlert('');
     if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sharing...'; }
     try {
-      const res = await globalThis.fetch('/api/shared-notes', {
+      const { ok, data } = await JPApiClient.apiRequest('/api/shared-notes', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           shareScope,
           recipientId,
           title: shareDraftItem.title,
           category: shareDraftItem.category,
           tag: shareDraftItem.tag || '',
           body: shareDraftItem.body,
-        }),
+        },
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!ok) {
         setShareAlert(data.error || 'Could not share note.', 'error');
         return;
       }
@@ -18242,11 +17328,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       btn.disabled = true;
       btn.textContent = 'Accepting...';
       try {
-        const res = await globalThis.fetch('/api/shared-notes', {
+        const res = await JPApiClient.apiRequest('/api/shared-notes', {
           method: 'PATCH',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: sharedId, directStatus: 'accepted' }),
+          body: { id: sharedId, directStatus: 'accepted' },
         });
         if (res.ok) {
           const imported = {
@@ -18276,11 +17360,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     if (action === 'decline') {
       btn.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/shared-notes', {
+        const res = await JPApiClient.apiRequest('/api/shared-notes', {
           method: 'DELETE',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: sharedId }),
+          body: { id: sharedId },
         });
         if (res.ok) {
           if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Declined shared note.');
@@ -18319,11 +17401,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       const nextPinned = btn.dataset.pinned !== 'true';
       btn.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/shared-notes', {
+        const res = await JPApiClient.apiRequest('/api/shared-notes', {
           method: 'PATCH',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: sharedId, isPinned: nextPinned }),
+          body: { id: sharedId, isPinned: nextPinned },
         });
         if (res.ok) await loadSharedNotes({ silent: true });
       } catch { } finally {
@@ -18335,11 +17415,9 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     if (action === 'delete') {
       btn.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/shared-notes', {
+        const res = await JPApiClient.apiRequest('/api/shared-notes', {
           method: 'DELETE',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: sharedId }),
+          body: { id: sharedId },
         });
         if (res.ok) await loadSharedNotes({ silent: true });
       } catch { } finally {
@@ -20708,9 +19786,8 @@ if (typeof module !== 'undefined' && module.exports) {
     if (status) status.textContent = 'Looking up routing number...';
 
     try {
-      const res = await globalThis.fetch(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.found && data.bank) {
+      const { ok, data } = await JPApiClient.apiRequest(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
+      if (ok && data.found && data.bank) {
         const b = data.bank;
         const bankName = b.name || 'Unknown Bank';
         const csPhone = findCustomerServicePhone(bankName, b.phone);
@@ -20880,7 +19957,7 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 })();
 
-// --- AI GRAMMAR CHECKER & FIVE9 CHAT AUTO-SUMMARY (RAUNAI) ---
+// --- AI GRAMMAR CHECKER & FIVE9 CHAT AUTO-SUMMARY (7API AI GATEWAY) ---
 (() => {
   function redactPiiClientSide(text, customerName = '') {
     let clean = String(text || '');
@@ -21489,70 +20566,42 @@ if (typeof module !== 'undefined' && module.exports) {
     startGrammarTimer();
     let succeeded = false;
     try {
-      const res = await globalThis.fetch('/api/ai-assist', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+      let gotFirstChunk = false;
+      const result = await JPApiClient.apiStreamSse('/api/ai-assist', {
         signal: myCtrl?.signal,
-        body: JSON.stringify({
+        body: {
           action: 'grammar',
           mode: activeGrammarMode,
           text: safeText,
           stream: true,
-        }),
+        },
+        onDelta: (_delta, accumulated) => {
+          if (!gotFirstChunk) {
+            gotFirstChunk = true;
+            if (gDiffView) gDiffView.hidden = true;
+            if (gOutput) {
+              gOutput.hidden = false;
+              gOutput.value = '';
+            }
+            gOutputStage?.classList?.remove?.('is-checking');
+          }
+          if (gOutput) gOutput.value = accumulated;
+        },
       });
 
-      const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setGrammarAlert(errData.error || 'Could not check grammar right now.', 'error');
+      if (!result.ok) {
+        setGrammarAlert(result.error || 'Could not check grammar right now.', 'error');
         return;
       }
 
       let corrected = '';
       let changes = null;
 
-      if (contentType.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
-        // Show live textarea while tokens stream in so the user sees instant output
-        if (gDiffView) gDiffView.hidden = true;
-        if (gOutput) {
-          gOutput.hidden = false;
-          gOutput.value = '';
-        }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = '';
-        let gotFirstChunk = false;
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          let nlIdx;
-          while ((nlIdx = buf.indexOf('\n')) !== -1) {
-            const line = buf.slice(0, nlIdx).trim();
-            buf = buf.slice(nlIdx + 1);
-            if (!line.startsWith('data:')) continue;
-            const payloadStr = line.slice(5).trim();
-            if (!payloadStr) continue;
-            try {
-              const evt = JSON.parse(payloadStr);
-              if (typeof evt.delta === 'string' && evt.delta.length > 0) {
-                if (!gotFirstChunk) {
-                  gotFirstChunk = true;
-                  gOutputStage?.classList?.remove?.('is-checking');
-                }
-                corrected += evt.delta;
-                if (gOutput) gOutput.value = corrected;
-              }
-            } catch {
-              // ignore partial event
-            }
-          }
-        }
-        corrected = corrected.trim() || safeText;
+      if (result.streamed) {
+        corrected = result.text.trim() || safeText;
         changes = buildLocalGrammarChanges(safeText, corrected, activeGrammarMode);
       } else {
-        const data = await res.json().catch(() => ({}));
+        const data = result.data || {};
         corrected = String(data.corrected || safeText).trim() || safeText;
         changes = Array.isArray(data.changes) && data.changes.length
           ? data.changes
@@ -21656,59 +20705,34 @@ if (typeof module !== 'undefined' && module.exports) {
     fmtSummaryBtn.classList?.add?.('is-loading');
     fmtSummaryBtn.setAttribute?.('aria-busy', 'true');
     try {
-      const res = await globalThis.fetch('/api/ai-assist', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'chat-summary', text: safeTranscript, stream: true }),
+      let startedSummaryStream = false;
+      const result = await JPApiClient.apiStreamSse('/api/ai-assist', {
+        body: { action: 'chat-summary', text: safeTranscript, stream: true },
+        onDelta: (_delta, streamedSummary) => {
+          if (typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === startSlotIdx) {
+            if (!startedSummaryStream) {
+              startedSummaryStream = true;
+              if (fmtSummaryOutput) fmtSummaryOutput.value = '';
+              if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+            }
+            if (fmtSummaryOutput) fmtSummaryOutput.value = streamedSummary;
+            if (fmtSummaryBox) fmtSummaryBox.hidden = false;
+            autosizeFmtSummary();
+          }
+        },
       });
 
-      const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
-      if (res.ok && contentType.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let sseBuffer = '';
-        let streamedSummary = '';
-        if (typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === startSlotIdx) {
-          if (fmtSummaryOutput) fmtSummaryOutput.value = '';
-          if (fmtSummaryBox) fmtSummaryBox.hidden = false;
-        }
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-          let nlIdx;
-          while ((nlIdx = sseBuffer.indexOf('\n')) !== -1) {
-            const line = sseBuffer.slice(0, nlIdx).trim();
-            sseBuffer = sseBuffer.slice(nlIdx + 1);
-            if (!line.startsWith('data:')) continue;
-            const rawData = line.slice(5).trim();
-            if (!rawData || rawData === '[DONE]') continue;
-            try {
-              const ev = JSON.parse(rawData);
-              if (typeof ev.delta === 'string' && ev.delta.length > 0) {
-                streamedSummary += ev.delta;
-                if (typeof activeChatSlotIndex !== 'number' || activeChatSlotIndex === startSlotIdx) {
-                  if (fmtSummaryOutput) fmtSummaryOutput.value = streamedSummary;
-                  if (fmtSummaryBox) fmtSummaryBox.hidden = false;
-                  autosizeFmtSummary();
-                }
-              }
-            } catch {
-              // ignore partial SSE event
-            }
-          }
-        }
-        if (streamedSummary.trim()) {
-          applySummaryResultToSlot(startSlotIdx, streamedSummary);
+      if (result.streamed) {
+        if (result.text.trim()) {
+          applySummaryResultToSlot(startSlotIdx, result.text);
         } else if (typeof showEpicLoanToast === 'function') {
           showEpicLoanToast('Could not generate summary right now.');
         }
         return;
       }
 
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.summary) {
+      const data = result.data || {};
+      if (result.ok && data.summary) {
         applySummaryResultToSlot(startSlotIdx, data.summary);
       } else if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(data.error || 'Could not generate summary right now.');
@@ -22487,15 +21511,11 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function getActiveCompanionBrandInfo() {
-    const brands = (typeof payoffBrands !== 'undefined' && Array.isArray(payoffBrands) && payoffBrands.length)
-      ? payoffBrands
-      : Object.keys(typeof defaultBrandPhones !== 'undefined' ? defaultBrandPhones : {});
+    const brands = JPBrands.getBrandNames();
     const fromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
-    const candidate = activeCompanionBrand || fromMain || brands[0] || 'Minto Money';
-    const brand = brands.length ? (brands.includes(candidate) ? candidate : brands[0]) : candidate;
-    const phone = (typeof brandPhones !== 'undefined' && brandPhones[brand])
-      || (typeof defaultBrandPhones !== 'undefined' && defaultBrandPhones[brand])
-      || '';
+    const candidate = activeCompanionBrand || fromMain || brands[0];
+    const brand = brands.includes(candidate) ? candidate : brands[0];
+    const phone = resolveBrandPhone(brand);
     return { brand, phone };
   }
 
@@ -22549,76 +21569,12 @@ if (typeof module !== 'undefined' && module.exports) {
     return out;
   }
 
-  function normalizePlaceholderKey(raw) {
-    return String(raw || '')
-      .replace(/&rsquo;|&#39;|&#x27;|\u2019|\u2018/gi, "'")
-      .replace(/&amp;/gi, '&')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
+  function applyCompanionBrandAutofill(html, opts = {}) {
+    return JPPaymentUtils.interpolateCompanionHtml(html, { ...opts, escapeHtmlFn: escapeHtml });
   }
 
-  function resolveAutofillReplacement(key, { brand, phone, noteFields }) {
-    const nf = noteFields || {};
-    if (key === '(insert dba customer service phone number)' && phone) return { kind: 'phone', value: phone };
-    if ((key === '(insert dba name)' || key === '(company name)') && brand) return { kind: 'brand', value: brand };
-    if (key === "(insert today's date mm/dd/yy)" && nf.todayDate) return { kind: 'note', value: nf.todayDate };
-    if (key === '(insert date account will be debited)' && nf.debitDate) return { kind: 'note', value: nf.debitDate };
-    if (key === '(insert payment amount $xxx.xx)' && nf.paymentAmount) return { kind: 'note', value: nf.paymentAmount };
-    if (key === "(insert payment type - bank account, debit card, cashier's check or money order)" && nf.paymentType) {
-      return { kind: 'note', value: nf.paymentType };
-    }
-    if (key === '(insert original payment date mm/dd/yy)' && nf.originalDate) return { kind: 'note', value: nf.originalDate };
-    if (key === '(insert rescheduled payment date mm/dd/yy)' && nf.rescheduledDate) return { kind: 'note', value: nf.rescheduledDate };
-    if (key === '(insert next scheduled due date mm/dd/yy)' && nf.nextDueDate) return { kind: 'note', value: nf.nextDueDate };
-    if (key === '(insert skipped payment date mm/dd/yy)' && nf.skippedDate) return { kind: 'note', value: nf.skippedDate };
-    if (key === '(insert maturity date mm/dd/yy)' && nf.maturityDate) return { kind: 'note', value: nf.maturityDate };
-    if (key === '(insert final payment amount $xxx.xx)' && nf.finalPaymentAmount) return { kind: 'note', value: nf.finalPaymentAmount };
-    return null;
-  }
-
-  function applyCompanionBrandAutofill(html, { brand, phone, noteFields, enabled } = {}) {
-    const raw = String(html || '');
-    if (!enabled) return { html: raw, replacedCount: 0 };
-    let replacedCount = 0;
-    const updatedHtml = raw.replace(
-      /<strong class="phone-script-var">([\s\S]*?)<\/strong>/gi,
-      (full, inner) => {
-        const cleaned = normalizePlaceholderKey(inner);
-        const match = resolveAutofillReplacement(cleaned, { brand, phone, noteFields });
-        if (!match) return full;
-        replacedCount += 1;
-        const extraCls = match.kind === 'note' ? ' is-brand-filled is-note-synced' : ' is-brand-filled';
-        const tip = match.kind === 'note' ? 'Auto-synced from EPIC Note' : 'Auto-filled from selected brand';
-        return `<strong class="phone-script-var${extraCls}" data-autofilled="${escapeHtml(match.kind)}" title="${tip}">${escapeHtml(match.value)}</strong>`;
-      }
-    );
-    return { html: updatedHtml, replacedCount };
-  }
-
-  function applyCompanionBrandAutofillText(text, { brand, phone, noteFields, enabled } = {}) {
-    let out = String(text || '');
-    if (!enabled) return out;
-    const nf = noteFields || {};
-    const pairs = [
-      [/\(Insert DBA Customer Service Phone Number\)/gi, phone],
-      [/\(Insert DBA Name\)/gi, brand],
-      [/\(Company Name\)/gi, brand],
-      [/\(Insert Today[\u2019']s Date MM\/DD\/YY\)/gi, nf.todayDate],
-      [/\(Insert Date Account will be Debited\)/gi, nf.debitDate],
-      [/\(Insert Payment Amount \$XXX\.XX\)/gi, nf.paymentAmount],
-      [/\(Insert Payment Type - Bank Account, Debit Card, Cashier[\u2019']s Check or Money Order\)/gi, nf.paymentType],
-      [/\(Insert Original Payment Date MM\/DD\/YY\)/gi, nf.originalDate],
-      [/\(Insert Rescheduled Payment Date MM\/DD\/YY\)/gi, nf.rescheduledDate],
-      [/\(Insert Next Scheduled Due Date MM\/DD\/YY\)/gi, nf.nextDueDate],
-      [/\(Insert Skipped Payment Date MM\/DD\/YY\)/gi, nf.skippedDate],
-      [/\(Insert Maturity Date MM\/DD\/YY\)/gi, nf.maturityDate],
-      [/\(Insert Final Payment Amount \$XXX\.XX\)/gi, nf.finalPaymentAmount],
-    ];
-    for (const [pattern, val] of pairs) {
-      if (val) out = out.replace(pattern, val);
-    }
-    return out;
+  function applyCompanionBrandAutofillText(text, opts = {}) {
+    return JPPaymentUtils.interpolateCompanionText(text, opts);
   }
 
   function extractCompanionScriptPlainText(key) {
@@ -22651,18 +21607,14 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function renderCompanionBrandBar(brandName) {
-    const brands = (typeof payoffBrands !== 'undefined' && Array.isArray(payoffBrands) && payoffBrands.length)
-      ? payoffBrands
-      : Object.keys(typeof defaultBrandPhones !== 'undefined' ? defaultBrandPhones : {});
+    const brands = JPBrands.getBrandNames();
     if (!brands.length) return;
 
     const currentFromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
     const requested = brandName || activeCompanionBrand || currentFromMain || scriptBrandSelect?.value || brands[0];
     const chosen = brands.includes(requested) ? requested : brands[0];
     activeCompanionBrand = chosen;
-    const phone = (typeof brandPhones !== 'undefined' && brandPhones[chosen])
-      || (typeof defaultBrandPhones !== 'undefined' && defaultBrandPhones[chosen])
-      || '';
+    const phone = resolveBrandPhone(chosen);
     const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
 
     if (scriptBrandSelect) {
@@ -23039,14 +21991,11 @@ if (typeof module !== 'undefined' && module.exports) {
       padPolishBtn.setAttribute?.('aria-busy', 'true');
     }
     try {
-      const res = await globalThis.fetch('/api/ai-assist', {
+      const { ok, data } = await JPApiClient.apiRequest('/api/ai-assist', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'scratchpad-note', text: safeNotes }),
+        body: { action: 'scratchpad-note', text: safeNotes },
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.note) {
+      if (ok && data.note) {
         if (polishedOutput) polishedOutput.value = data.note;
         if (polishedBox) polishedBox.hidden = false;
         globalThis.JPUsage?.trackCopy('scratchpad-epic-note', data.note);
@@ -25222,9 +24171,9 @@ if (typeof module !== 'undefined' && module.exports) {
       });
     });
 
-    // Fraud & Collections tougher questions
+    // Fraud & Collections tougher questions across all 8 brands
     if (typeof brandQuickRefData !== 'undefined') {
-      ['Minto Money', 'Birch Lending', 'Three Sticks Lending', 'Willow Lake Lending', 'Deer Creek Lending', 'Desert Ridge Lending'].forEach((brand, fIdx) => {
+      JPBrands.getBrandNames().forEach((brand, fIdx) => {
         const info = brandQuickRefData[brand];
         if (!info?.fraudPhone) return;
         const otherFrauds = shuffleArr(
@@ -25872,9 +24821,8 @@ if (typeof module !== 'undefined' && module.exports) {
       lbListEl.innerHTML = '<div class="drill-lb-empty">Loading public leaderboard...</div>';
     }
     try {
-      const res = await fetch('/api/auth?view=drill-leaderboard', { credentials: 'same-origin' });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
+      const { ok, data } = await JPApiClient.apiRequest('/api/auth?view=drill-leaderboard');
+      if (ok && data.ok) {
         renderLeaderboardData(data);
         return data.leaderboard || [];
       }

@@ -25,6 +25,37 @@
   const SESSION_STARTED_STORAGE_KEY = 'jp-workspace.session-started-at.v1';
   const WELCOME_SHOWN_STORAGE_KEY = 'jp-workspace.welcome-shown.v1';
   const DAILY_GOAL_STORAGE_KEY = 'jp-workspace.daily-goal.v1';
+
+  function readSessionValue(key) {
+    try { return globalThis.sessionStorage?.getItem(key) ?? null; } catch { return null; }
+  }
+  function writeSessionValue(key, value) {
+    try { globalThis.sessionStorage?.setItem(key, String(value)); } catch { }
+  }
+  function removeSessionValue(key) {
+    try { globalThis.sessionStorage?.removeItem(key); } catch { }
+  }
+  async function requestJson(url, opts = {}) {
+    if (typeof globalThis.fetch !== 'function') {
+      return { ok: false, status: 0, data: {}, response: null, error: 'Fetch unavailable.' };
+    }
+    const client = globalThis.JPApiClient;
+    if (client && typeof client.apiRequest === 'function') {
+      return client.apiRequest(url, { ...opts, fetchImpl: globalThis.fetch });
+    }
+    const { method = 'GET', body, headers = {}, credentials = 'same-origin', cache, keepalive } = opts;
+    const mergedHeaders = body !== undefined && typeof body !== 'string'
+      ? { 'Content-Type': 'application/json', ...headers }
+      : { ...headers };
+    const init = { method, credentials };
+    if (Object.keys(mergedHeaders).length) init.headers = mergedHeaders;
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    if (cache !== undefined) init.cache = cache;
+    if (keepalive !== undefined) init.keepalive = keepalive;
+    const res = await globalThis.fetch(url, init);
+    const data = await res?.json?.().catch(() => ({})) || {};
+    return { ok: Boolean(res?.ok), status: Number(res?.status || 0), data, response: res, error: res?.ok ? '' : String(data?.error || '') };
+  }
   const UPDATE_CATEGORY_LABELS = Object.freeze({
     feature: 'Feature',
     improvement: 'Improvement',
@@ -301,8 +332,8 @@
 
   function readAuthHint() {
     try {
-      const sessionActive = globalThis.sessionStorage?.getItem(BROWSER_SESSION_STORAGE_KEY) === 'active';
-      const raw = globalThis.sessionStorage?.getItem(AUTH_HINT_STORAGE_KEY)
+      const sessionActive = readSessionValue(BROWSER_SESSION_STORAGE_KEY) === 'active';
+      const raw = readSessionValue(AUTH_HINT_STORAGE_KEY)
         || globalThis.localStorage?.getItem(AUTH_HINT_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
@@ -310,12 +341,12 @@
       if (parsed.browserSessionBound === true && !sessionActive) {
         browserClosedLogoutPending = true;
         globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
-        globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        removeSessionValue(AUTH_HINT_STORAGE_KEY);
         return null;
       }
       if (Number(parsed.ts) > 0 && Date.now() - Number(parsed.ts) > AUTH_HINT_MAX_AGE_MS) {
         globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
-        globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
+        removeSessionValue(AUTH_HINT_STORAGE_KEY);
         return null;
       }
       const role = parsed.role === 'admin' ? 'admin' : parsed.role === 'agent' ? 'agent' : null;
@@ -349,9 +380,9 @@
       ts: Date.now(),
     };
     state.sessionHint = hint;
+    writeSessionValue(BROWSER_SESSION_STORAGE_KEY, 'active');
+    writeSessionValue(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
     try {
-      globalThis.sessionStorage?.setItem(BROWSER_SESSION_STORAGE_KEY, 'active');
-      globalThis.sessionStorage?.setItem(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
       globalThis.localStorage?.setItem(AUTH_HINT_STORAGE_KEY, JSON.stringify(hint));
     } catch {
       // Ignore storage errors
@@ -360,9 +391,9 @@
 
   function clearAuthHint() {
     state.sessionHint = null;
+    removeSessionValue(BROWSER_SESSION_STORAGE_KEY);
+    removeSessionValue(AUTH_HINT_STORAGE_KEY);
     try {
-      globalThis.sessionStorage?.removeItem(BROWSER_SESSION_STORAGE_KEY);
-      globalThis.sessionStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
       globalThis.localStorage?.removeItem(AUTH_HINT_STORAGE_KEY);
     } catch {
       // Ignore storage errors
@@ -370,11 +401,7 @@
   }
 
   function readAdminMobileCompanionPref() {
-    try {
-      return globalThis.sessionStorage?.getItem(ADMIN_MOBILE_COMPANION_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
+    return readSessionValue(ADMIN_MOBILE_COMPANION_STORAGE_KEY) === 'true';
   }
 
   const state = {
@@ -600,14 +627,13 @@
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
     liveAccessSyncInFlight = true;
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
       if (!res.ok) return false;
-      const data = await res.json().catch(() => null);
-      if (!data) return false;
+      const data = res.data;
+      if (!data || typeof data !== 'object' || !Object.keys(data).length) return false;
       if (!data.authenticated || !data.user) {
         globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
         state.authenticated = false;
@@ -674,11 +700,7 @@
     if (!section || PUBLIC_SECTIONS.has(section)) return;
     const route = { desk: desk || 'chat', section };
     state.pendingRoute = route;
-    try {
-      globalThis.sessionStorage?.setItem(PENDING_ROUTE_STORAGE_KEY, JSON.stringify(route));
-    } catch {
-      // Ignore storage errors
-    }
+    writeSessionValue(PENDING_ROUTE_STORAGE_KEY, JSON.stringify(route));
     if (noticeText) {
       state.redirectNotice = noticeText;
     } else if (section === 'admin') {
@@ -694,7 +716,7 @@
   function readStoredPendingRoute() {
     if (state.pendingRoute) return state.pendingRoute;
     try {
-      const raw = globalThis.sessionStorage?.getItem(PENDING_ROUTE_STORAGE_KEY);
+      const raw = readSessionValue(PENDING_ROUTE_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.section === 'string') {
@@ -709,11 +731,7 @@
   function clearPendingRoute() {
     state.pendingRoute = null;
     state.redirectNotice = '';
-    try {
-      globalThis.sessionStorage?.removeItem(PENDING_ROUTE_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    removeSessionValue(PENDING_ROUTE_STORAGE_KEY);
     syncRedirectNotice();
   }
 
@@ -1135,16 +1153,14 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           action: 'update-profile',
           avatarKey: state.stagedAvatarKey,
-        }),
+        },
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !data?.user) {
         setAvatarAlert(data?.error || 'Unable to save avatar selection right now.');
         return null;
@@ -1310,11 +1326,7 @@
   function chooseDesk(desk) {
     const targetDesk = desk === 'phone' ? 'phone' : 'chat';
     closeDeskChooserModal();
-    try {
-      globalThis.sessionStorage?.setItem(DESK_CHOICE_SESSION_KEY, targetDesk);
-    } catch {
-      // Ignore storage errors
-    }
+    writeSessionValue(DESK_CHOICE_SESSION_KEY, targetDesk);
     const router = globalThis.JPWorkspaceRouter;
     if (targetDesk === 'phone') {
       router?.routeTo?.('phone', 'notes', true);
@@ -1472,11 +1484,9 @@
     if (browserClosedLogoutPending) {
       browserClosedLogoutPending = false;
       try {
-        await globalThis.fetch('/api/auth', {
+        await requestJson('/api/auth', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'logout' }),
+          body: { action: 'logout' },
         });
       } catch {
         // Ignore network errors during automatic browser-close sign-out
@@ -1503,12 +1513,11 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json();
+      const data = res.data;
       state.configured = Boolean(data.configured);
       state.authenticated = Boolean(data.authenticated && data.user);
       state.needsAdminBootstrap = Boolean(data.needsAdminBootstrap);
@@ -1600,13 +1609,11 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', identifier, email: identifier, password }),
+        body: { action: 'login', identifier, email: identifier, password },
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !data.authenticated || !data.user) {
         setAuthAlert(data.error || 'Unable to sign in. Please check your credentials.');
         return;
@@ -1690,19 +1697,17 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           action: 'register',
           inviteCode,
           displayName,
           nickname,
           password,
-        }),
+        },
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !data.user) {
         setAuthAlert(data.error || 'Could not complete registration.');
         return;
@@ -1759,18 +1764,12 @@
     updatePopupShownForId = null;
     globalThis.JPShiftScratchpad?.clearAll?.();
     globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
-    try {
-      globalThis.sessionStorage?.removeItem(DESK_CHOICE_SESSION_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    removeSessionValue(DESK_CHOICE_SESSION_KEY);
     try {
       if (isAuthEnforced() && typeof globalThis.fetch === 'function') {
-        await globalThis.fetch('/api/auth', {
+        await requestJson('/api/auth', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'logout' }),
+          body: { action: 'logout' },
         });
       }
     } catch {
@@ -1813,18 +1812,16 @@
   function trackEvent({ eventType, desk, toolKey, noteId = null, eventId = null }) {
     if (!isAuthEnforced() || !isAuthenticated() || typeof globalThis.fetch !== 'function') return;
     const resolvedDesk = desk || TOOL_META[toolKey]?.desk || 'chat';
-    globalThis.fetch('/api/auth', {
+    requestJson('/api/auth', {
       method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: {
         action: 'track-event',
         eventType,
         desk: resolvedDesk,
         toolKey,
         noteId,
         eventId,
-      }),
+      },
     }).catch(() => {});
   }
 
@@ -2164,12 +2161,11 @@
     if (!silent && !state.updatesLoaded) renderUpdatesFeed();
 
     try {
-      const res = await globalThis.fetch('/api/updates', {
+      const res = await requestJson('/api/updates', {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !Array.isArray(data.updates)) {
         return state.updates;
       }
@@ -2467,11 +2463,10 @@
     state.testimonialsLoading = true;
     if (!silent && !state.testimonialsLoaded) renderTestimonials();
     try {
-      const res = await globalThis.fetch('/api/testimonials', {
+      const res = await requestJson('/api/testimonials', {
         method: 'GET',
-        credentials: 'same-origin',
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok || !Array.isArray(data.testimonials)) {
         return state.testimonials;
       }
@@ -2583,13 +2578,11 @@
       submitBtn.textContent = isEditing ? 'Saving...' : 'Submitting...';
     }
     try {
-      const res = await globalThis.fetch('/api/testimonials', {
+      const res = await requestJson('/api/testimonials', {
         method: isEditing ? 'PATCH' : 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: payload,
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok) {
         showErr(data.error || (isEditing ? 'Could not update your review. Please try again.' : 'Could not submit your review. Please try again.'));
         if (res.status === 409) {
@@ -2675,20 +2668,18 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/admin', {
+      const res = await requestJson('/api/admin', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           action: 'create-update',
           title,
           versionTag,
           category,
           summary,
           isPinned,
-        }),
+        },
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !data.update) {
         setUpdateAdminAlert(data.error || 'Unable to publish workspace update.');
         return;
@@ -2935,11 +2926,7 @@
     const on = Boolean(enabled);
     state.adminMobileCompanion = on;
     if (persist) {
-      try {
-        globalThis.sessionStorage?.setItem(ADMIN_MOBILE_COMPANION_STORAGE_KEY, on ? 'true' : 'false');
-      } catch {
-        // Ignore storage errors
-      }
+      writeSessionValue(ADMIN_MOBILE_COMPANION_STORAGE_KEY, on ? 'true' : 'false');
     }
 
     const adminView = el('adminview');
@@ -2987,20 +2974,18 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/admin', {
+      const res = await requestJson('/api/admin', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           action: 'create-update',
           title,
           versionTag: '',
           category: 'announcement',
           summary: message,
           isPinned: true,
-        }),
+        },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok || !data.update) {
         setBannerAdminAlert(data.error || 'Unable to push live banner.');
         return;
@@ -3029,13 +3014,11 @@
       clearBtn.textContent = 'Clearing...';
     }
     try {
-      const res = await globalThis.fetch('/api/admin', {
+      const res = await requestJson('/api/admin', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'admin-clear-banner' }),
+        body: { action: 'admin-clear-banner' },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok) {
         setBannerAdminAlert(data.error || 'Unable to clear live banner.');
         return;
@@ -3368,12 +3351,11 @@
     state.adminLoading = true;
 
     try {
-      const res = await globalThis.fetch('/api/admin', {
+      const res = await requestJson('/api/admin', {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok) {
         showAccessNotice(data.error || 'Could not load admin dashboard.');
         return null;
@@ -3402,13 +3384,11 @@
     }
 
     try {
-      const res = await globalThis.fetch('/api/admin', {
+      const res = await requestJson('/api/admin', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create-invite', label, expiresInDays }),
+        body: { action: 'create-invite', label, expiresInDays },
       });
-      const data = await res.json();
+      const data = res.data;
       if (!res.ok || !data.invite) {
         showAccessNotice(data.error || 'Unable to generate invite code.');
         return;
@@ -3450,14 +3430,12 @@
       if (!inviteId) return;
       target.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'revoke-invite', inviteId }),
+          body: { action: 'revoke-invite', inviteId },
         });
         if (!res.ok) {
-          const data = await res.json();
+          const data = res.data;
           showAccessNotice(data.error || 'Could not revoke invite code.');
         }
         await loadAdminDashboard();
@@ -3487,13 +3465,11 @@
       if (!userId || !status) return;
       target.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'update-user-status', userId, status }),
+          body: { action: 'update-user-status', userId, status },
         });
-        const data = await res.json();
+        const data = res.data;
         if (!res.ok) {
           showAccessNotice(data.error || 'Could not update user status.');
         }
@@ -3511,14 +3487,12 @@
       if (!updateId) return;
       target.disabled = true;
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete-update', updateId }),
+          body: { action: 'delete-update', updateId },
         });
         if (!res.ok) {
-          const data = await res.json();
+          const data = res.data;
           setUpdateAdminAlert(data.error || 'Could not remove workspace update.');
         } else {
           setUpdateAdminAlert('');
@@ -3873,12 +3847,11 @@
     el('admin-ustats-close')?.focus?.();
 
     try {
-      const res = await globalThis.fetch(`/api/admin?view=user-stats&userId=${encodeURIComponent(userId)}`, {
+      const res = await requestJson(`/api/admin?view=user-stats&userId=${encodeURIComponent(userId)}`, {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok || !data?.ok) {
         state.adminUserStatsError = data.error || 'Could not load user statistics.';
         return null;
@@ -3900,31 +3873,23 @@
     const now = Date.now();
     if (reset) {
       fallbackSessionStartedAt = now;
-      try {
-        globalThis.sessionStorage?.setItem(SESSION_STARTED_STORAGE_KEY, String(now));
-      } catch { }
+      writeSessionValue(SESSION_STARTED_STORAGE_KEY, String(now));
       return now;
     }
-    try {
-      const stored = Number(globalThis.sessionStorage?.getItem(SESSION_STARTED_STORAGE_KEY));
-      if (Number.isFinite(stored) && stored > 0 && stored <= now) {
-        fallbackSessionStartedAt = stored;
-        return stored;
-      }
-    } catch { }
+    const stored = Number(readSessionValue(SESSION_STARTED_STORAGE_KEY));
+    if (Number.isFinite(stored) && stored > 0 && stored <= now) {
+      fallbackSessionStartedAt = stored;
+      return stored;
+    }
     if (!fallbackSessionStartedAt) fallbackSessionStartedAt = now;
-    try {
-      globalThis.sessionStorage?.setItem(SESSION_STARTED_STORAGE_KEY, String(fallbackSessionStartedAt));
-    } catch { }
+    writeSessionValue(SESSION_STARTED_STORAGE_KEY, String(fallbackSessionStartedAt));
     return fallbackSessionStartedAt;
   }
 
   function clearSessionStartedAt() {
     fallbackSessionStartedAt = null;
-    try {
-      globalThis.sessionStorage?.removeItem(SESSION_STARTED_STORAGE_KEY);
-      globalThis.sessionStorage?.removeItem(WELCOME_SHOWN_STORAGE_KEY);
-    } catch { }
+    removeSessionValue(SESSION_STARTED_STORAGE_KEY);
+    removeSessionValue(WELCOME_SHOWN_STORAGE_KEY);
   }
 
   function formatSessionDuration(ms) {
@@ -3987,14 +3952,8 @@
   function showWelcomeBackToast(user, { force = false } = {}) {
     const targetUser = user || state.user;
     if (!targetUser || (!isAuthenticated() && !force)) return;
-    if (!force) {
-      try {
-        if (globalThis.sessionStorage?.getItem(WELCOME_SHOWN_STORAGE_KEY) === '1') return;
-      } catch { }
-    }
-    try {
-      globalThis.sessionStorage?.setItem(WELCOME_SHOWN_STORAGE_KEY, '1');
-    } catch { }
+    if (!force && readSessionValue(WELCOME_SHOWN_STORAGE_KEY) === '1') return;
+    writeSessionValue(WELCOME_SHOWN_STORAGE_KEY, '1');
 
     const toast = el('welcome-back-toast');
     if (!toast) return;
@@ -4682,12 +4641,11 @@
     state.memberProfileError = '';
     if (!silent) renderMemberProfileView();
     try {
-      const res = await globalThis.fetch(`/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`, {
+      const res = await requestJson(`/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`, {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (res.ok && data?.ok) {
         state.memberProfileStats = data;
       } else {
@@ -4726,12 +4684,11 @@
     state.profileLoading = true;
     if (!silent) renderProfileView();
     try {
-      const res = await globalThis.fetch('/api/auth?view=profile-stats', {
+      const res = await requestJson('/api/auth?view=profile-stats', {
         method: 'GET',
         cache: 'no-store',
-        credentials: 'same-origin',
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (res.ok && data?.ok) {
         state.profileStats = data;
       }
@@ -4767,16 +4724,14 @@
     setProfileNicknameStatus('');
 
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           action: 'update-profile',
           nickname: cleaned || null,
-        }),
+        },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (!res.ok || !data.user) {
         setProfileNicknameStatus(data.error || 'Unable to save nickname right now.', 'error');
         return false;
@@ -5028,20 +4983,18 @@
       setAdminManageAlert('');
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: {
             action: 'admin-edit-user',
             userId: managedAdminUserId,
             displayName,
             role,
             avatarKey: managedAdminAvatarKey,
             ...(agentType !== undefined ? { agentType: agentType || null } : {}),
-          }),
+          },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           setAdminManageAlert(data.error || 'Could not update user profile.', 'error');
           return;
@@ -5072,17 +5025,15 @@
       setAdminManageAlert('');
       if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: {
             action: 'admin-reset-password',
             userId: managedAdminUserId,
             newPassword,
-          }),
+          },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           setAdminManageAlert(data.error || 'Could not reset user password.', 'error');
           return;
@@ -5111,20 +5062,18 @@
       setAdminManageAlert('');
       if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: {
             action: 'admin-set-timeout',
             userId: managedAdminUserId,
             scope,
             durationValue,
             durationUnit,
             reason,
-          }),
+          },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           setAdminManageAlert(data.error || 'Could not apply desk timeout.', 'error');
           return;
@@ -5144,17 +5093,15 @@
       const btn = el('admin-manage-clear-timeout-btn');
       if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: {
             action: 'admin-set-timeout',
             userId: managedAdminUserId,
             clear: true,
-          }),
+          },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           setAdminManageAlert(data.error || 'Could not clear timeout.', 'error');
           return;
@@ -5173,13 +5120,11 @@
       if (!managedAdminUserId) return;
       setAdminManageAlert('');
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, userId: managedAdminUserId, ...extraBody }),
+          body: { action, userId: managedAdminUserId, ...extraBody },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           setAdminManageAlert(data.error || 'Could not update user security settings.', 'error');
           return;
@@ -5237,13 +5182,11 @@
       }
       if (btn) { btn.disabled = true; btn.textContent = 'Removing...'; }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete-user', userId: managedAdminUserId }),
+          body: { action: 'delete-user', userId: managedAdminUserId },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           managedDeleteConfirmArmed = false;
           if (btn) btn.textContent = 'Remove User';
@@ -5340,11 +5283,9 @@
       if (action === 'delete-update' && updateId > 0) {
         btn.disabled = true;
         try {
-          const res = await globalThis.fetch('/api/admin', {
+          const res = await requestJson('/api/admin', {
             method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'delete-update', updateId }),
+            body: { action: 'delete-update', updateId },
           });
           if (res.ok) {
             state.editingUpdateId = null;
@@ -5389,13 +5330,11 @@
         saveBtn.textContent = 'Saving...';
       }
       try {
-        const res = await globalThis.fetch('/api/admin', {
+        const res = await requestJson('/api/admin', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'edit-update', updateId, title, versionTag, category, summary, isPinned }),
+          body: { action: 'edit-update', updateId, title, versionTag, category, summary, isPinned },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = res.data;
         if (!res.ok) {
           showErr(data.error || 'Could not save changes.');
           return;
@@ -5526,13 +5465,11 @@
     pendingWorkspacePrefs = {};
     if (Object.keys(payload).length === 0) return false;
     try {
-      const res = await globalThis.fetch('/api/auth', {
+      const res = await requestJson('/api/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ action: 'save-workspace-prefs', workspacePrefs: payload }),
+        body: { action: 'save-workspace-prefs', workspacePrefs: payload },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.data;
       if (res.ok && data.workspacePrefs && state.user) {
         state.user.workspacePrefs = data.workspacePrefs;
         return true;

@@ -312,6 +312,39 @@ async function callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload }) {
   return aiRes;
 }
 
+async function callUpstreamWithFallback(fetchImpl, {
+  baseUrl,
+  apiKey,
+  primaryModel,
+  fallbackModel,
+  buildPayload,
+}) {
+  let activeModel = primaryModel;
+  let aiRes;
+  try {
+    aiRes = await callUpstreamChat(fetchImpl, {
+      baseUrl,
+      apiKey,
+      payload: buildPayload(activeModel),
+    });
+  } catch {
+    aiRes = { ok: false };
+  }
+  if (!aiRes?.ok && fallbackModel && fallbackModel !== activeModel) {
+    activeModel = fallbackModel;
+    aiRes = await callUpstreamChat(fetchImpl, {
+      baseUrl,
+      apiKey,
+      payload: buildPayload(activeModel),
+    });
+  }
+  return {
+    aiRes,
+    activeModel,
+    fallback: activeModel !== primaryModel,
+  };
+}
+
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   return async function handler(req, res) {
     if (req.method !== 'POST') {
@@ -391,21 +424,18 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       const payload = makePayload(grammarModel);
 
       if (wantStream) {
-        payload.stream = true;
         try {
-          let activeModel = grammarModel;
-          let aiRes;
-          try {
-            aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
-          } catch {
-            aiRes = { ok: false };
-          }
-          if (!aiRes?.ok && fallbackModel !== activeModel) {
-            activeModel = fallbackModel;
-            const fbPayload = makePayload(activeModel);
-            fbPayload.stream = true;
-            aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload: fbPayload });
-          }
+          const { aiRes, activeModel, fallback } = await callUpstreamWithFallback(fetchImpl, {
+            baseUrl,
+            apiKey,
+            primaryModel: grammarModel,
+            fallbackModel,
+            buildPayload: targetModel => {
+              const p = makePayload(targetModel);
+              p.stream = true;
+              return p;
+            },
+          });
           if (!aiRes.ok) {
             const errData = await aiRes.json().catch(() => ({}));
             const msg = errData?.error?.message || 'AI grammar service returned an error.';
@@ -424,7 +454,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             corrected,
             changes,
             model: activeModel,
-            fallback: activeModel !== grammarModel,
+            fallback,
           });
         } catch {
           return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
@@ -432,17 +462,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       }
 
       try {
-        let activeModel = grammarModel;
-        let aiRes;
-        try {
-          aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload });
-        } catch {
-          aiRes = { ok: false };
-        }
-        if (!aiRes?.ok && fallbackModel !== activeModel) {
-          activeModel = fallbackModel;
-          aiRes = await callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload: makePayload(activeModel) });
-        }
+        const { aiRes, activeModel, fallback } = await callUpstreamWithFallback(fetchImpl, {
+          baseUrl,
+          apiKey,
+          primaryModel: grammarModel,
+          fallbackModel,
+          buildPayload: makePayload,
+        });
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {
           const msg = data?.error?.message || 'AI grammar service returned an error.';
@@ -456,7 +482,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           corrected,
           changes,
           model: activeModel,
-          fallback: activeModel !== grammarModel,
+          fallback,
         });
       } catch {
         return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
@@ -499,25 +525,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return p;
       };
       try {
-        let activeSummaryModel = summaryPrimaryModel;
-        let aiRes;
-        try {
-          aiRes = await callUpstreamChat(fetchImpl, {
-            baseUrl,
-            apiKey,
-            payload: makeSummaryPayload(activeSummaryModel),
-          });
-        } catch {
-          aiRes = { ok: false };
-        }
-        if (!aiRes?.ok && summaryFallbackModel !== activeSummaryModel) {
-          activeSummaryModel = summaryFallbackModel;
-          aiRes = await callUpstreamChat(fetchImpl, {
-            baseUrl,
-            apiKey,
-            payload: makeSummaryPayload(activeSummaryModel),
-          });
-        }
+        const { aiRes, activeModel: activeSummaryModel } = await callUpstreamWithFallback(fetchImpl, {
+          baseUrl,
+          apiKey,
+          primaryModel: summaryPrimaryModel,
+          fallbackModel: summaryFallbackModel,
+          buildPayload: makeSummaryPayload,
+        });
 
         if (!aiRes?.ok) {
           return sendJson(res, 200, {
@@ -583,25 +597,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return p;
       };
       try {
-        let activeNoteModel = notePrimaryModel;
-        let aiRes;
-        try {
-          aiRes = await callUpstreamChat(fetchImpl, {
-            baseUrl,
-            apiKey,
-            payload: makeNotePayload(activeNoteModel),
-          });
-        } catch {
-          aiRes = { ok: false };
-        }
-        if (!aiRes?.ok && noteFallbackModel !== activeNoteModel) {
-          activeNoteModel = noteFallbackModel;
-          aiRes = await callUpstreamChat(fetchImpl, {
-            baseUrl,
-            apiKey,
-            payload: makeNotePayload(activeNoteModel),
-          });
-        }
+        const { aiRes, activeModel: activeNoteModel } = await callUpstreamWithFallback(fetchImpl, {
+          baseUrl,
+          apiKey,
+          primaryModel: notePrimaryModel,
+          fallbackModel: noteFallbackModel,
+          buildPayload: makeNotePayload,
+        });
 
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {

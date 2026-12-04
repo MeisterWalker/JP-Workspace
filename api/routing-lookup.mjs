@@ -32,6 +32,9 @@ function mapFedAchRow(row, sourceOverride = '') {
 
 async function fetchFromApiNinjas(routing, apiKey, fetchImpl) {
   if (!apiKey || typeof fetchImpl !== 'function') return null;
+  const signal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+    ? AbortSignal.timeout(6000)
+    : undefined;
   const res = await fetchImpl(
     `https://api.api-ninjas.com/v1/routingnumber?routing_number=${encodeURIComponent(routing)}`,
     {
@@ -40,6 +43,7 @@ async function fetchFromApiNinjas(routing, apiKey, fetchImpl) {
         'X-Api-Key': apiKey,
         Accept: 'application/json',
       },
+      ...(signal ? { signal } : {}),
     }
   );
   if (!res.ok) return null;

@@ -4,6 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const brandsConfigJs = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
+const paymentUtilsJs = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
+const apiClientJs = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
+
+function preloadSharedModules(ctx) {
+  if (!ctx.globalThis) ctx.globalThis = ctx;
+  vm.runInContext(brandsConfigJs, ctx);
+  vm.runInContext(paymentUtilsJs, ctx);
+  vm.runInContext(apiClientJs, ctx);
+  if (ctx.module && typeof ctx.module === 'object') ctx.module.exports = {};
+}
+
 function makeMockRes() {
   const headers = new Map();
   return {
@@ -493,6 +505,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
   context.globalThis = context;
   vm.createContext(context);
 
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
   vm.runInContext(appJs, context);
 
@@ -658,6 +671,7 @@ test('Refresh hydration suppresses logged-out flash via auth-hint and #auth-chec
     context.window.location = location;
     context.globalThis = context;
     vm.createContext(context);
+    preloadSharedModules(context);
     vm.runInContext(authJs, context);
     vm.runInContext(appJs, context);
 
@@ -720,6 +734,8 @@ test('Auth, Admin, API, and migration files contain zero em-dash characters', ()
     'api/auth.mjs',
     'api/admin.mjs',
     'api/updates.mjs',
+    'api/ai-assist.mjs',
+    'api/routing-lookup.mjs',
     'supabase/migrations/20261122000001_auth_invites_admin_analytics.sql',
     'supabase/migrations/20261122000002_profile_avatars.sql',
     'supabase/migrations/20261122000003_site_updates.sql',
@@ -1007,6 +1023,7 @@ test('Client avatar hint restore, picker save, and reset to initials update DOM 
   };
   context.globalThis = context;
   vm.createContext(context);
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
 
   // Optimistic hint paint displays saved coffee avatar immediately
@@ -1296,6 +1313,7 @@ test('Updates tab stays hidden while signed out and loads feed + clears unread d
   };
   context.globalThis = context;
   vm.createContext(context);
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
 
   // Anonymous: Updates route is blocked and sidebar links stay hidden
@@ -1424,6 +1442,7 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
     };
     ctx.globalThis = ctx;
     vm.createContext(ctx);
+    preloadSharedModules(ctx);
     vm.runInContext(authJs, ctx);
     return ctx;
   };
@@ -2052,6 +2071,7 @@ test('Unread update popup opens on login even over Desk Chooser, locks skip for 
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
+  preloadSharedModules(ctx);
   vm.runInContext(authJs, ctx);
   const authApi = ctx.module.exports;
 
@@ -2439,6 +2459,7 @@ test('POST /api/admin admin-set-timeout sets/clears desk timeouts and user guard
   });
   ctx.globalThis = ctx;
   ctx.window = ctx;
+  preloadSharedModules(ctx);
   vm.runInContext(authCode, ctx);
   const authApi = ctx.JPAuth;
   authApi.setTestState({
@@ -3522,6 +3543,7 @@ test('Frontend Live Announcement Banner, Admin Live Floor idle rendering, and Mo
     module: { exports: {} },
   };
   vm.createContext(context);
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
   const authApi = context.module.exports;
 
@@ -3776,6 +3798,7 @@ test('Frontend My Profile rendering, timeframe switching, daily goal ring, and C
     module: { exports: {} },
   };
   vm.createContext(context);
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
   const authApi = context.module.exports;
 
@@ -4131,6 +4154,7 @@ test('Frontend Admin User Stats modal opens, loads user stats, and switches time
     module: { exports: {} },
   };
   vm.createContext(context);
+  preloadSharedModules(context);
   vm.runInContext(authJs, context);
   const authApi = context.module.exports;
 
@@ -5199,6 +5223,7 @@ test('Public GET /api/auth?view=drill-leaderboard, drillStats workspace_prefs sa
     module: { exports: {} },
   };
   vm.createContext(ctx);
+  preloadSharedModules(ctx);
   vm.runInContext(authJs, ctx);
   const authApi = ctx.module.exports;
 
@@ -5424,4 +5449,111 @@ test('Tier 4 F6 & F7: Shared Notes enforces PII guard and nickname privacy, and 
     if (origUpTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = origUpTok;
     globalThis.fetch = origFetch;
   }
+});
+
+test('JPApiClient handles JSON responses, error payloads, and chunked SSE + JSON fallback', async () => {
+  const client = require('../api-client.js');
+
+  const okRes = await client.apiRequest('/api/test', {
+    method: 'POST',
+    body: { hello: 'world' },
+    fetchImpl: async (_url, init) => {
+      assert.equal(init.headers['Content-Type'], 'application/json');
+      assert.equal(init.body, '{"hello":"world"}');
+      return makeResponse(200, { ok: true, value: 42 });
+    },
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.data.value, 42);
+  assert.equal(okRes.error, '');
+
+  const errRes = await client.apiRequest('/api/test', {
+    method: 'POST',
+    body: { fail: true },
+    fetchImpl: async () => makeResponse(400, { error: 'Bad request payload' }),
+  });
+  assert.equal(errRes.ok, false);
+  assert.equal(errRes.status, 400);
+  assert.equal(errRes.error, 'Bad request payload');
+
+  const encoder = new TextEncoder();
+  const sseChunks = [
+    encoder.encode('data: {"delta":"Hello "}\n\ndata: {"del'),
+    encoder.encode('ta":"world"}\n\ndata: [DONE]\n\n'),
+  ];
+  let idx = 0;
+  const streamedDeltas = [];
+  const sseResult = await client.apiStreamSse('/api/ai-assist', {
+    body: { action: 'chat-summary' },
+    onDelta: delta => streamedDeltas.push(delta),
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: k => (String(k).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (idx < sseChunks.length) {
+                return { done: false, value: sseChunks[idx++] };
+              }
+              return { done: true, value: undefined };
+            },
+          };
+        },
+      },
+    }),
+  });
+  assert.equal(sseResult.ok, true);
+  assert.deepEqual(streamedDeltas, ['Hello ', 'world']);
+  assert.equal(sseResult.text, 'Hello world');
+
+  const jsonFallback = await client.apiStreamSse('/api/ai-assist', {
+    body: { action: 'chat-summary' },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: k => (String(k).toLowerCase() === 'content-type' ? 'application/json' : null) },
+      async json() { return { text: 'Fallback summary' }; },
+    }),
+  });
+  assert.equal(jsonFallback.ok, true);
+  assert.equal(jsonFallback.data.text, 'Fallback summary');
+});
+
+test('prepaint.js ignores browserSessionBound auth hint without active sessionStorage flag', () => {
+  const prepaintSrc = fs.readFileSync(path.join(__dirname, '..', 'prepaint.js'), 'utf8');
+  const runPrepaint = sessionStorageMock => {
+    const addedClasses = new Set();
+    const root = {
+      dataset: {},
+      style: {},
+      classList: { add(c) { addedClasses.add(c); } },
+    };
+    const localStored = {
+      'jp-workspace.auth-hint.v1': JSON.stringify({
+        role: 'admin',
+        browserSessionBound: true,
+        ts: Date.now(),
+      }),
+    };
+    const ctx = vm.createContext({
+      document: { documentElement: root },
+      window: { location: { search: '', hash: '#home' } },
+      localStorage: { getItem: k => localStored[k] ?? null },
+      sessionStorage: sessionStorageMock,
+      URLSearchParams,
+    });
+    vm.runInContext(prepaintSrc, ctx);
+    return addedClasses;
+  };
+
+  const withoutSession = runPrepaint({ getItem: () => null });
+  assert.equal(withoutSession.has('jp-prepaint-hide-home'), false);
+
+  const withSession = runPrepaint({
+    getItem: k => (k === 'jp-workspace.browser-session.v1' ? 'active' : null),
+  });
+  assert.equal(withSession.has('jp-prepaint-hide-home'), true);
 });

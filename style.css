@@ -10232,12 +10232,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 /* Quiet Unused Interest Fee Drawer in Script View */
 #pay-interest-adj-box:not(.has-difference):not([open]),
-#pp-interest-adj-box:not([open]):not(.adj-state-red) {
+#pp-interest-adj-box:not(.has-difference):not([open]) {
   opacity: 0.85;
 }
 
 #pay-interest-adj-box:not(.has-difference):not([open]):hover,
-#pp-interest-adj-box:not([open]):not(.adj-state-red):hover {
+#pp-interest-adj-box:not(.has-difference):not([open]):hover {
   opacity: 1;
 }
 

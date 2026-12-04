@@ -2022,6 +2022,8 @@
                     <option value="Credit Card">Credit Card</option>
                     <option value="Direct Deposit">Direct Deposit</option>
                     <option value="Wire / Money Transfer">Wire / Money Transfer</option>
+                    <option value="Cashier's Check">Cashier's Check</option>
+                    <option value="Money Order">Money Order</option>
                     <option value="MoneyGram">MoneyGram</option>
                   </select>
                 </div>
@@ -2713,9 +2715,9 @@
               <div class="phone-scripts-brand-readout">
                 <span class="phone-scripts-brand-dot" id="phone-scripts-brand-dot" aria-hidden="true"></span>
                 <span class="phone-scripts-brand-caption">Active Brand</span>
-                <strong class="phone-scripts-brand-dba" id="phone-scripts-brand-dba">Minto Money</strong>
+                <strong class="phone-scripts-brand-dba" id="phone-scripts-brand-dba">Select Brand</strong>
                 <span class="phone-scripts-brand-sep" aria-hidden="true">/</span>
-                <span class="phone-scripts-brand-phone" id="phone-scripts-brand-phone">(844) 456-4686</span>
+                <span class="phone-scripts-brand-phone" id="phone-scripts-brand-phone">--</span>
                 <button class="phone-scripts-brand-copy" id="phone-scripts-brand-copy" type="button" title="Copy Customer Service phone number">Copy #</button>
               </div>
               <div class="phone-scripts-brand-chips" id="phone-scripts-brand-chips" role="group" aria-label="Select brand to display DBA and CS number"></div>
@@ -9011,6 +9013,9 @@
     </div>
   </div>
 
+  <script src="brands.config.js"></script>
+  <script src="paymentUtils.js"></script>
+  <script src="api-client.js"></script>
   <script src="bank-lookup-service.js"></script>
   <script src="auth-admin.js"></script>
   <script src="app.js"></script>
