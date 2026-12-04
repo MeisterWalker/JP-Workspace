@@ -69,6 +69,7 @@
     const useHomeCinema = isHome && !isAuth;
     doc.body.classList?.toggle?.('jp-public-showcase-mode', usePublicShowcase);
     doc.body.classList?.toggle?.('jp-home-cinema-active', useHomeCinema);
+    doc.documentElement?.classList?.remove?.('jp-prepaint-public-showcase', 'jp-prepaint-home-cinema');
 
     const pubHeader = doc.getElementById?.('public-showcase-header');
     if (pubHeader) {

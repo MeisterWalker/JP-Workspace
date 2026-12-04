@@ -43,5 +43,19 @@
     if (hasAuthHint || !isHomeHash) {
       root.classList.add('jp-prepaint-hide-home');
     }
+
+    var publicHashes = [
+      '', '#home', '#overview', '#workspace-destinations',
+      '#bank-lookup', '#bank-directory', '#military-phonetics',
+      '#us-addresses', '#state-lookup', '#agent-drill',
+      '#grammar-checker', '#about-jp', '#testimonials', '#login'
+    ];
+    var isPublicHash = isHomeHash || publicHashes.indexOf(rawHash) !== -1;
+    if (!hasAuthHint && isPublicHash) {
+      root.classList.add('jp-prepaint-public-showcase');
+      if (isHomeHash) {
+        root.classList.add('jp-prepaint-home-cinema');
+      }
+    }
   } catch (e) { }
 })();

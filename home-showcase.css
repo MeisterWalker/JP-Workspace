@@ -36,7 +36,12 @@
 
 /* --------------------------------------------------------------------------
    1. SIDEBAR-FREE PUBLIC MODE (Public pages & Overview showcase)
+   Prepaint classes on <html> prevent any 1-frame headbar/sidebar flash on refresh.
    -------------------------------------------------------------------------- */
+html.jp-prepaint-public-showcase #workspace-sidebar,
+html.jp-prepaint-public-showcase #sidebar-backdrop,
+html.jp-prepaint-public-showcase .topbar,
+html.jp-prepaint-public-showcase .subnav,
 body.jp-public-showcase-mode #workspace-sidebar,
 body.jp-public-showcase-mode #sidebar-backdrop,
 body.jp-public-showcase-mode .topbar,
@@ -44,6 +49,7 @@ body.jp-public-showcase-mode .subnav {
   display: none !important;
 }
 
+html.jp-prepaint-public-showcase #app-shell,
 body.jp-public-showcase-mode #app-shell {
   display: block !important;
   grid-template-columns: 1fr !important;
@@ -51,6 +57,7 @@ body.jp-public-showcase-mode #app-shell {
   max-width: none !important;
 }
 
+html.jp-prepaint-public-showcase .app-workspace-frame,
 body.jp-public-showcase-mode .app-workspace-frame {
   margin-left: 0 !important;
   width: 100% !important;
@@ -58,10 +65,12 @@ body.jp-public-showcase-mode .app-workspace-frame {
   min-width: 0 !important;
 }
 
+html.jp-prepaint-public-showcase:not(.jp-prepaint-home-cinema) #main-content,
 body.jp-public-showcase-mode:not(.jp-home-cinema-active) #main-content {
   padding-top: 88px;
 }
 
+html.jp-prepaint-home-cinema #main-content,
 body.jp-home-cinema-active #main-content {
   padding: 0 !important;
   margin: 0 !important;
@@ -70,6 +79,8 @@ body.jp-home-cinema-active #main-content {
   flex: 1 0 auto !important;
 }
 
+html.jp-prepaint-home-cinema .raycast-statusbar,
+html.jp-prepaint-home-cinema .statusbar,
 body.jp-home-cinema-active .raycast-statusbar,
 body.jp-home-cinema-active .statusbar {
   display: none !important;
@@ -77,8 +88,10 @@ body.jp-home-cinema-active .statusbar {
 
 /* --------------------------------------------------------------------------
    2. FLOATING MORPHING PUBLIC TOP NAVIGATION HEADER
+   Hidden by default so signed-in refreshes never flash the public header.
    -------------------------------------------------------------------------- */
 .public-showcase-header {
+  display: none;
   position: fixed;
   top: 0;
   left: 0;
@@ -87,6 +100,11 @@ body.jp-home-cinema-active .statusbar {
   padding: 14px 24px;
   pointer-events: none;
   transition: padding 260ms ease;
+}
+
+html.jp-prepaint-public-showcase .public-showcase-header,
+body.jp-public-showcase-mode .public-showcase-header {
+  display: block;
 }
 
 .public-showcase-header[hidden] {
