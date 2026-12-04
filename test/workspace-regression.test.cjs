@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
+const statesConfigSource = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
+const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
@@ -11,6 +13,8 @@ const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 function runAppBundle(ctx) {
   if (!ctx.globalThis) ctx.globalThis = ctx;
   vm.runInContext(brandsConfigSource, ctx);
+  vm.runInContext(statesConfigSource, ctx);
+  vm.runInContext(scriptsConfigSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
   vm.runInContext(apiClientSource, ctx);
   vm.runInContext(source, ctx);
@@ -700,6 +704,7 @@ test('System-wide required-field highlighter and hard output gate block incomple
   const f1 = makeEl('f1', '$', { inputMode: 'decimal' });
   const f2 = makeEl('f2', '');
   const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
   let missing = api.syncRequiredFieldHighlights(null, [
     { el: f1, label: 'Amount' },
     { el: f2, label: 'Name' }
@@ -868,42 +873,13 @@ test('Smart auto-scroll centering uses cubic ease-in-out and advances only on fi
   assert.equal(focusedTargets.length, 1, 'Should not steal focus when moving to another interactive control');
 });
 
-test('parseEpicLoanSummary extracts labeled EpicLoan fields and leaves unmatched fields empty', () => {
-  const { api } = loadApp();
-  const sample = [
-    'Customer Name: Jordan Rivera',
-    'Payoff Amount: $1,234.56',
-    'Original Interest Fee: $104.91',
-    'Account Ending in: ****4821',
-    'ACH Debit Date: 11/18/2026',
-    'Processing Date: 11/17/2026'
-  ].join('\n');
-
-  const parsed = api.parseEpicLoanSummary(sample);
-  assert.equal(parsed.customerName, 'Jordan Rivera');
-  assert.equal(parsed.pifAmount, '$1,234.56');
-  assert.equal(parsed.origInterest, '$104.91');
-  assert.equal(parsed.lastFour, '4821');
-  assert.equal(parsed.debitDate, '2026-11-18');
-  assert.equal(parsed.processingDate, '2026-11-17');
-  assert.equal(parsed.matchedFields.length, 6);
-
-  const partial = api.parseEpicLoanSummary('Borrower: Alex Mercer\nTotal Payoff: 850.5');
-  assert.equal(partial.customerName, 'Alex Mercer');
-  assert.equal(partial.pifAmount, '$850.50');
-  assert.equal(partial.origInterest, '');
-  assert.equal(partial.lastFour, '');
-  assert.equal(partial.debitDate, '');
-  assert.equal(partial.processingDate, '');
-});
-
-test('Brand Quick-Ref Strips are removed from DOM while syncBrandQuickRefStrips updates brand state cleanly', () => {
+test('Paste EpicLoan and Brand Quick-Ref Strips are removed from DOM while syncBrandQuickRefStrips updates brand state cleanly', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'chat-paste-epicloan', 'notes-paste-epicloan', 'epicloan-paste-modal',
     'epicloan-paste-input', 'epicloan-paste-apply', 'epicloan-extract-toast'
   ]) {
-    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 0, `${id} must be removed`);
   }
   assert.equal((html.match(/id="chat-brand-quickref"/g) || []).length, 0, 'Chat Desk Quick-Ref Strip is removed');
   assert.equal((html.match(/id="notes-brand-quickref"/g) || []).length, 0, 'Phone Desk Quick-Ref Strip is removed');
@@ -1600,11 +1576,14 @@ test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) appl
 
 test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work cleanly', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, /id="desk-bank-btn"[\s\S]*?<\/button>\s*<button id="desk-bank-dir-btn"[\s\S]*?<span>Bank Directory<\/span>/);
+  assert.match(html, /id="desk-bank-btn"[\s\S]*?<span>Banks<\/span>/);
+  assert.equal(html.includes('id="desk-bank-dir-btn"'), false, 'desk-bank-dir-btn must be merged into Banks');
+  assert.match(html, /id="banks-tabs-bar"[\s\S]*?id="banks-tab-routing"[\s\S]*?By Routing #[\s\S]*?id="banks-tab-directory"[\s\S]*?Directory/);
   assert.match(html, /id="view-bank-directory"[\s\S]*?Bank Customer Service Directory[\s\S]*?As of November 16, 2026/);
   assert.match(html, /data-action="open-bank-directory"/);
   for (const id of [
-    'desk-bank-dir-btn', 'view-bank-directory', 'bank-dir-title',
+    'desk-bank-btn', 'banks-tabs-bar', 'banks-tab-routing', 'banks-tab-directory',
+    'view-bank-directory', 'bank-dir-title',
     'bank-dir-count', 'bank-dir-search', 'bank-dir-search-clear',
     'bank-dir-cats', 'bank-dir-cu-regions', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-reset-btn'
   ]) {
@@ -1635,7 +1614,8 @@ test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work
     return els[id];
   };
   for (const id of [
-    'desk-bank-dir-btn', 'desk-bank-btn', 'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn',
+    'desk-bank-btn', 'banks-tabs-bar', 'banks-tab-routing', 'banks-tab-directory',
+    'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn',
     'homeview', 'bankview', 'view-bank-directory', 'desk-mode-label', 'status-current-desk', 'status-current-tool',
     'bank-dir-search', 'bank-dir-search-clear', 'bank-dir-count', 'bank-dir-grid', 'bank-dir-empty', 'bank-dir-cu-regions'
   ]) makeNode(id);
@@ -1645,9 +1625,12 @@ test('Bank Directory top nav tab, routing, and searchable U.S. CS directory work
 
   // 1. Routing to Bank Directory updates view, active tab, and breadcrumbs
   api.routeTo('chat', 'bank-directory', false);
+  assert.equal(els['banks-tabs-bar'].hidden, false);
   assert.equal(els['view-bank-directory'].hidden, false);
   assert.equal(els['bankview'].hidden, true);
-  assert.equal(els['desk-bank-dir-btn'].classList.contains('active'), true);
+  assert.equal(els['desk-bank-btn'].classList.contains('active'), true);
+  assert.equal(els['banks-tab-directory'].classList.contains('active'), true);
+  assert.equal(els['banks-tab-routing'].classList.contains('active'), false);
   assert.equal(els['status-current-desk'].textContent, 'Bank Directory');
   assert.equal(els['status-current-tool'].textContent, 'Bank Customer Service Directory');
 
@@ -2334,6 +2317,7 @@ test('EPIC Notes browse view spans full workbench width, exposes Quick Launch pi
     'note-reset': makeSimpleEl()
   };
   const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
   context.document.createElement = () => makeSimpleEl({ dataset: {} });
   els['notes-browse-grid'] = { hidden: false, replaceChildren() { cards.length = 0; }, appendChild(c) { cards.push(c); } };
   els['notes-template-select'] = makeSimpleEl();
@@ -2386,6 +2370,8 @@ test('Website source files contain zero em-dash characters', () => {
     'style.css',
     'prepaint.js',
     'brands.config.js',
+    'states.config.js',
+    'scripts.config.js',
     'paymentUtils.js',
     'api-client.js',
     'bank-lookup-ui.js',
@@ -2463,7 +2449,7 @@ test('Phone Desk EPIC Notes and Customer FAQs headers use compact command bar wi
   const notesHeaderStart = html.indexOf('class="workbench-header notes-header phone-notes-header"');
   assert.ok(notesHeaderStart !== -1, 'Compact .phone-notes-header must exist');
   const notesHeaderSlice = html.slice(notesHeaderStart, html.indexOf('</header>', notesHeaderStart));
-  assert.match(notesHeaderSlice, /class="notes-command-top-row"[\s\S]*id="notes-template-select"[\s\S]*class="notes-search-controls"[\s\S]*id="notes-search-input"[\s\S]*id="notes-cats-toggle"[\s\S]*class="pane-actions notes-top-actions"[\s\S]*id="notes-paste-epicloan"/);
+  assert.match(notesHeaderSlice, /class="notes-command-top-row"[\s\S]*id="notes-template-select"[\s\S]*class="notes-search-controls"[\s\S]*id="notes-search-input"[\s\S]*id="notes-cats-toggle"[\s\S]*class="pane-actions notes-top-actions"[\s\S]*id="note-example"/);
   assert.match(notesHeaderSlice, /id="notes-cats-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="notes-cat-chips"/);
   assert.match(notesHeaderSlice, /id="notes-cat-chips"/);
 
@@ -4345,7 +4331,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
-    'pp-debit-date', 'pp-pay-type', 'pp-lastfour', 'pp-auth-date',
+    'pp-debit-date', 'pp-method', 'pp-lastfour', 'pp-auth-date',
     'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-stage3-text',
     'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3', 'copy-pp-full', 'copy-pp-v2-full'
   ]) {
@@ -4395,7 +4381,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   makeNode('pp-pending-amount', '$', 'INPUT');
   makeNode('pp-pay-amount', '$', 'INPUT');
   makeNode('pp-debit-date', '', 'INPUT');
-  makeNode('pp-pay-type', 'bank account', 'SELECT');
+  makeNode('pp-method', 'ACH', 'SELECT');
   makeNode('pp-lastfour', '', 'INPUT');
   makeNode('pp-auth-date', '2026-11-20', 'INPUT');
   makeNode('pp-dba', 'Minto Money', 'INPUT');
@@ -4439,7 +4425,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   els['pp-pending-amount'].value = '$89.66';
   els['pp-pay-amount'].value = '$752.30';
   els['pp-debit-date'].value = '2026-11-23';
-  els['pp-pay-type'].value = 'debit card';
+  els['pp-method'].value = 'Debit Card';
   els['pp-lastfour'].value = '4242';
   els['pp-auth-date'].value = '2026-11-20';
   api.updatePendingPif();
@@ -5160,120 +5146,26 @@ test('Five9 Worksheet Steps 10-12 and 16-18 render Banking Wrap-Up through Closi
   assert.equal(els['ws-step-18-panel'].hidden, false);
 });
 
-test('Five9 Worksheet split layout updates campaign banner and Quick Notation Mini Pad generates Pay Off and Ghost Call notes', () => {
+test('Five9 Worksheet updates campaign banner and removes Quick Notation Mini Pad cleanly', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  for (const id of [
-    'ws-campaign-label', 'ws-notation-dock', 'ws-mini-quick-chips',
+  assert.equal((html.match(/id="ws-campaign-label"/g) || []).length, 1, 'ws-campaign-label must exist once');
+  for (const removedId of [
+    'ws-notation-dock', 'ws-mini-quick-chips',
     'ws-mini-note-search', 'ws-mini-search-results', 'ws-mini-note-select', 'ws-mini-note-fields',
-    'ws-mini-note-output', 'ws-mini-note-copy', 'ws-mini-note-clear', 'ws-mini-open-full'
+    'ws-mini-note-output', 'ws-mini-note-copy', 'ws-mini-note-clear', 'ws-mini-open-full',
+    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips'
   ]) {
-    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
+    assert.equal(html.includes(`id="${removedId}"`), false, `${removedId} must be removed`);
   }
 
-  const createdNodes = [];
-  const els = {};
-  const listeners = {};
-  const fire = (el, type) => {
-    const fns = (listeners[el.id] && listeners[el.id][type]) || (el._listeners && el._listeners[type]) || [];
-    for (const fn of fns) fn({ target: el });
+  const els = {
+    'ws-brand': { id: 'ws-brand', value: 'Minto Money', addEventListener() {} },
+    'ws-campaign-label': { id: 'ws-campaign-label', textContent: '' },
   };
-  const makeNode = (id, tagName = 'DIV') => {
-    const classes = new Set();
-    const node = {
-      id,
-      tagName,
-      value: '',
-      textContent: '',
-      innerHTML: '',
-      checked: false,
-      hidden: false,
-      disabled: false,
-      options: [],
-      children: [],
-      attrs: {},
-      _listeners: {},
-      classList: {
-        add: (...cs) => cs.forEach(c => classes.add(c)),
-        remove: (...cs) => cs.forEach(c => classes.delete(c)),
-        contains: c => classes.has(c),
-        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
-      },
-      setAttribute(k, v) { this.attrs[k] = String(v); },
-      appendChild(c) { this.children.push(c); return c; },
-      addEventListener(type, fn) {
-        if (!this._listeners[type]) this._listeners[type] = [];
-        this._listeners[type].push(fn);
-        if (this.id) {
-          if (!listeners[this.id]) listeners[this.id] = {};
-          if (!listeners[this.id][type]) listeners[this.id][type] = [];
-          listeners[this.id][type].push(fn);
-        }
-      },
-      add(opt) { this.options.push(opt); this.children.push(opt); }
-    };
-    if (id) els[id] = node;
-    return node;
-  };
-
-  makeNode('ws-brand', 'SELECT');
-  makeNode('ws-campaign-label', 'SPAN');
-  makeNode('ws-mini-note-search', 'INPUT');
-  makeNode('ws-mini-search-results', 'DIV');
-  makeNode('ws-mini-note-select', 'SELECT');
-  makeNode('ws-mini-note-fields', 'DIV');
-  makeNode('ws-mini-note-output', 'TEXTAREA');
-  makeNode('ws-mini-note-copy', 'BUTTON');
-  makeNode('ws-mini-note-clear', 'BUTTON');
-  makeNode('ws-mini-note-status', 'DIV');
-
   const h = loadApp(els);
-  h.context.document.createElement = tag => {
-    const n = makeNode('', tag.toUpperCase());
-    createdNodes.push(n);
-    return n;
-  };
-
+  assert.equal(typeof h.api.selectWsMiniNote, 'undefined', 'selectWsMiniNote must be removed');
   h.api.setWorksheetMode('outbound');
   assert.equal(els['ws-campaign-label'].textContent, 'Worksheet : Minto Money (Outbound)');
-
-  // Typing in search box reveals clickable matching results and selects on click
-  els['ws-mini-note-search'].value = 'Ghost';
-  fire(els['ws-mini-note-search'], 'input');
-  assert.equal(els['ws-mini-search-results'].hidden, false);
-  assert.ok(els['ws-mini-search-results'].children.some(b => b.children.some(s => s.textContent === 'GHOST CALL')));
-  els['ws-mini-search-results'].children[0].onclick();
-  assert.equal(els['ws-mini-search-results'].hidden, true);
-  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n/);
-
-  // Select PAY IN FULL in mini notation pad
-  h.api.selectWsMiniNote('note-pay-in-full');
-  assert.equal(els['ws-mini-note-copy'].disabled, true);
-  const pifInputs = createdNodes.filter(n => n.tagName === 'INPUT');
-  const pifAmtInput = pifInputs.find(n => n.placeholder === '$0.00');
-  assert.ok(pifAmtInput);
-  pifAmtInput.value = '$310.00';
-  fire(pifAmtInput, 'input');
-  assert.equal(els['ws-mini-note-copy'].disabled, false);
-  assert.match(els['ws-mini-note-output'].value, /^PAY IN FULL\n[\s\S]*PIF Amount: \$310\.00/);
-
-  // Clear resets mini note
-  els['ws-mini-note-clear'].onclick();
-  assert.equal(els['ws-mini-note-output'].value, '');
-  assert.equal(els['ws-mini-note-copy'].disabled, true);
-
-  // Select GHOST CALL in mini notation pad
-  createdNodes.length = 0;
-  h.api.selectWsMiniNote('note-ghost-call');
-  const selects = createdNodes.filter(n => n.tagName === 'SELECT');
-  assert.equal(selects.length, 2);
-  selects[0].value = 'Y';
-  fire(selects[0], 'change');
-  selects[1].value = 'AGENT';
-  fire(selects[1], 'change');
-  const infoInput = createdNodes.find(n => n.tagName === 'INPUT');
-  infoInput.value = 'Balance inquiry';
-  fire(infoInput, 'input');
-  assert.match(els['ws-mini-note-output'].value, /^GHOST CALL\n[\s\S]*Ghost Call Script was provided: Y\nCall was disconnected by: AGENT\nAccount information discussed: Balance inquiry$/);
 });
 
 test('Phone Desk EPIC Notes output revamp supports Formatted/Plain toggle, clickable Pending rows, blocker cap +N more, and KB link visibility', () => {
@@ -5704,7 +5596,7 @@ test('Compact density preference defaults to Comfortable, toggles Compact mode, 
   assert.equal(restored.root.dataset.density, 'comfortable');
 });
 
-test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist local pins/recent, rank Redis team counts safely, and sync with Five9 Worksheet Mini Pad', () => {
+test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist local pins/recent and rank Redis team counts safely', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
   const usageMjs = fs.readFileSync(path.resolve(__dirname, '../api/usage.mjs'), 'utf8');
@@ -5713,8 +5605,7 @@ test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist loc
     'note-pin-active-btn', 'note-pin-active-label',
     'notes-smart-bar', 'notes-pinned-row', 'notes-pinned-list',
     'notes-recent-row', 'notes-recent-list',
-    'notes-trending-row', 'notes-trending-label', 'notes-trending-list',
-    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips'
+    'notes-trending-row', 'notes-trending-label', 'notes-trending-list'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -5758,9 +5649,7 @@ test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist loc
     'notes-pinned-row', 'notes-pinned-list', 'notes-recent-row', 'notes-recent-list',
     'notes-trending-row', 'notes-trending-label', 'notes-trending-list', 'notes-browse-grid',
     'notes-browse-empty', 'notes-browse-count', 'notes-template-select', 'notes-dynamic-form',
-    'notes-pif-form', 'note-output', 'copy-note', 'note-blocker-banner',
-    'ws-mini-pin-btn', 'ws-mini-pin-label', 'ws-mini-personal-chips',
-    'ws-mini-note-select', 'ws-mini-note-fields', 'ws-mini-note-output', 'ws-mini-note-copy'
+    'notes-pif-form', 'note-output', 'copy-note', 'note-blocker-banner'
   ]) {
     makeNode(id, 'DIV');
   }
@@ -5768,7 +5657,7 @@ test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist loc
   const h = loadApp(els);
   h.context.document.createElement = tag => makeNode('', tag.toUpperCase());
 
-  // 1. Pinned favorites reject invalid IDs, toggle valid note IDs, persist non-PII prefs, and show in Mini Pad
+  // 1. Pinned favorites reject invalid IDs, toggle valid note IDs, and persist non-PII prefs
   assert.equal(h.api.togglePinEpicNote('note-does-not-exist'), false);
   assert.equal(h.api.togglePinEpicNote('note-ghost-call'), true);
   assert.deepEqual([...h.api.getPinnedNoteIds()], ['note-ghost-call']);
@@ -5782,14 +5671,7 @@ test('Hybrid Pinned Favorites, Recent, and Team Most Used EPIC Notes persist loc
   assert.equal(els['note-pin-active-btn'].classList.contains('is-pinned'), true);
   assert.equal(els['note-pin-active-label'].textContent, 'Pinned');
 
-  h.api.selectWsMiniNote('note-ghost-call');
-  assert.equal(els['ws-mini-pin-btn'].hidden, false);
-  assert.equal(els['ws-mini-pin-btn'].classList.contains('is-pinned'), true);
-
-  // Pinning a non-static note populates #ws-mini-personal-chips and unnests cleanly
   h.api.togglePinEpicNote('note-ach-reinstatement');
-  assert.equal(els['ws-mini-personal-chips'].hidden, false);
-  assert.ok(els['ws-mini-personal-chips'].children.some(c => c.dataset.templateKey === 'note-ach-reinstatement'));
 
   // 2. Recent tracking & local copy counts
   h.api.recordEpicNoteUsage('note-reschedule-payment', { copied: true });
@@ -6213,6 +6095,7 @@ test('All static notation date inputs use typeable text boxes and normalize flex
   ['payoff-notation-output', 'payoff-notation-status', 'payoff-notation-blocker-banner'].forEach(id => makeDateEl(id));
 
   const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
 
   assert.equal(api.normalizeFlexibleDateToIso('11/25/2026'), '2026-11-25');
   assert.equal(api.normalizeFlexibleDateToIso('11/25/26'), '2026-11-25');
@@ -6249,72 +6132,73 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   const scriptsSection = html.slice(start, html.indexOf('</section>', start));
   const stageStart = scriptsSection.indexOf('id="phone-scripts-grid"');
   assert.ok(stageStart > 0, '#phone-scripts-grid reading stage must exist');
-  const stageSection = scriptsSection.slice(stageStart, scriptsSection.indexOf('<footer class="phone-scripts-stage-footer"', stageStart));
-  assert.doesNotMatch(stageSection, /<(input|textarea|select)\b/i, 'Phone Desk Script cards must remain read-only with zero customer form input fields');
+  const scriptsData = require('../scripts.config.js');
+  const renderedStage = scriptsData.renderAllCardsHtml();
+  assert.doesNotMatch(renderedStage, /<(input|textarea|select)\b/i, 'Phone Desk Script cards must remain read-only with zero customer form input fields');
   assert.match(scriptsSection, /id="phone-scripts-search"[^>]*type="search"|type="search"[^>]*id="phone-scripts-search"/, 'Phone Desk Scripts must provide an accessible script directory searchbox');
   assert.match(scriptsSection, /id="phone-scripts-cat-bar"/, 'Category filter chips bar must exist');
   assert.match(scriptsSection, /id="phone-scripts-pinned-group"/, 'Dynamic Pinned favorites section must exist');
-  assert.match(scriptsSection, /data-pin-script="rescind-loan"/, 'Pin buttons must exist for scripts');
+  assert.match(renderedStage, /data-pin-script="rescind-loan"/, 'Pin buttons must exist for scripts');
   assert.match(scriptsSection, /id="phone-scripts-stepper"/, 'Prev/Next script stepper must exist');
 
-  assert.match(scriptsSection, /Latency Script/);
-  assert.match(scriptsSection, /we&rsquo;ve received word that we are currently having a system update/);
-  assert.match(scriptsSection, /Would it be okay if we call you back once the system is up and running again\?/);
+  assert.match(renderedStage, /Latency Script/);
+  assert.match(renderedStage, /we&rsquo;ve received word that we are currently having a system update/);
+  assert.match(renderedStage, /Would it be okay if we call you back once the system is up and running again\?/);
 
-  assert.match(scriptsSection, /Ghost Script/);
-  assert.match(scriptsSection, /I am unable to hear you on the line\. If you can hear me, please disconnect and call us back so we can assist you\. We apologize for the inconvenience, and thank you for understanding\./);
+  assert.match(renderedStage, /Ghost Script/);
+  assert.match(renderedStage, /I am unable to hear you on the line\. If you can hear me, please disconnect and call us back so we can assist you\. We apologize for the inconvenience, and thank you for understanding\./);
 
-  assert.match(scriptsSection, /Customer Complaint Script/);
-  assert.match(scriptsSection, /Customer Advocacy Team/);
-  assert.match(scriptsSection, /https:\/\/operations\.helpdocsonline\.com\/customer-complaint-script-3\$section%202/);
+  assert.match(renderedStage, /Customer Complaint Script/);
+  assert.match(renderedStage, /Customer Advocacy Team/);
+  assert.match(renderedStage, /https:\/\/operations\.helpdocsonline\.com\/customer-complaint-script-3\$section%202/);
 
-  assert.match(scriptsSection, /ACH Revoke/);
-  assert.match(scriptsSection, /As requested, your account has been updated, and the ACH authorization has been revoked\./);
-  assert.match(scriptsSection, /We accept Cashier's Check, Debit Card, or Money Order\./);
+  assert.match(renderedStage, /ACH Revoke/);
+  assert.match(renderedStage, /As requested, your account has been updated, and the ACH authorization has been revoked\./);
+  assert.match(renderedStage, /We accept Cashier's Check, Debit Card, or Money Order\./);
 
-  assert.match(scriptsSection, /Top Up Script/);
-  assert.match(scriptsSection, /I am required to verbally review the terms of your loan and it is important that I have your full attention\./);
-  assert.match(scriptsSection, /sign your new Loan Agreement today by 7pm CST/);
+  assert.match(renderedStage, /Top Up Script/);
+  assert.match(renderedStage, /I am required to verbally review the terms of your loan and it is important that I have your full attention\./);
+  assert.match(renderedStage, /sign your new Loan Agreement today by 7pm CST/);
 
-  assert.match(scriptsSection, /States We Do Not Lend/);
-  assert.match(scriptsSection, /Per our Tribal regulators, we are unable to lend in certain States\./);
-  assert.match(scriptsSection, /Denial Script/);
-  assert.match(scriptsSection, /Adverse Action Notice/);
-  assert.match(scriptsSection, /Before we disconnect, did you have any additional questions that I can answer for you\?/);
-  assert.match(scriptsSection, /Top Up Denial Script/);
-  assert.match(scriptsSection, /Script 1 &middot; Not Currently Eligible/);
-  assert.match(scriptsSection, /Script 2 &middot; Responded Yes to Verification Questions/);
-  assert.match(scriptsSection, /Script 3 &middot; Edge Denial/);
-  assert.match(scriptsSection, /Script 4 &middot; Pending Payment/);
-  assert.match(scriptsSection, /<span class="phone-script-badge">Loan Terms<\/span>/);
-  assert.doesNotMatch(scriptsSection, /6\/103/);
-  assert.match(scriptsSection, /\(Adverse Action Notice\)/);
-  assert.match(scriptsSection, /We will release the funds to:/);
-  assert.match(scriptsSection, /committed to being your #1 source for a resolution!/);
-  assert.match(scriptsSection, /data-script-card="decision-logic"/);
-  assert.match(scriptsSection, /First check to see if the customer has completed a Decision Logic\./);
-  assert.match(scriptsSection, /confidential and secure link that will allow us to view a/);
-  assert.match(scriptsSection, /Click this link to continue/);
-  assert.match(scriptsSection, /data-script-card="three-way-bank-call"/);
-  assert.match(scriptsSection, /3 Way Bank Call/);
-  assert.match(scriptsSection, /complete a 3-Way call with your bank\./);
-  assert.match(scriptsSection, /Routing and Account number information to provide to the bank representative\./);
-  assert.match(scriptsSection, /mutual customer on the line\. I am needing to verify some checking account information/);
-  assert.match(scriptsSection, /Open and Active Checking account with No ACH Restrictions\./);
-  assert.match(scriptsSection, /NSF Fees from a competitor loan\./);
-  assert.match(scriptsSection, /data-script-card="rescind-loan"/);
-  assert.match(scriptsSection, /Rescind a Loan/);
-  assert.match(scriptsSection, /within the cancellation period of your loan, no interest will be applied\./);
-  assert.match(scriptsSection, /\(Insert Customer's First and Last Name\)/);
-  assert.match(scriptsSection, /\(Pause - Wait for Customer Verbal Response\)/);
-  assert.match(scriptsSection, /\(Insert DBA Customer Service Phone Number\)/);
-  assert.match(scriptsSection, /data-script-card="reschedule-payment"/);
-  assert.match(scriptsSection, /Reschedule Payment/);
-  assert.match(scriptsSection, /have agreed to reschedule your payment due on/);
-  assert.match(scriptsSection, /\(Insert Original Payment Date MM\/DD\/YY\)/);
-  assert.match(scriptsSection, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
-  assert.match(scriptsSection, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
-  assert.match(scriptsSection, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
+  assert.match(renderedStage, /States We Do Not Lend/);
+  assert.match(renderedStage, /Per our Tribal regulators, we are unable to lend in certain States\./);
+  assert.match(renderedStage, /Denial Script/);
+  assert.match(renderedStage, /Adverse Action Notice/);
+  assert.match(renderedStage, /Before we disconnect, did you have any additional questions that I can answer for you\?/);
+  assert.match(renderedStage, /Top Up Denial Script/);
+  assert.match(renderedStage, /Script 1 &middot; Not Currently Eligible/);
+  assert.match(renderedStage, /Script 2 &middot; Responded Yes to Verification Questions/);
+  assert.match(renderedStage, /Script 3 &middot; Edge Denial/);
+  assert.match(renderedStage, /Script 4 &middot; Pending Payment/);
+  assert.match(renderedStage, /<span class="phone-script-badge">Loan Terms<\/span>/);
+  assert.doesNotMatch(renderedStage, /6\/103/);
+  assert.match(renderedStage, /\(Adverse Action Notice\)/);
+  assert.match(renderedStage, /We will release the funds to:/);
+  assert.match(renderedStage, /committed to being your #1 source for a resolution!/);
+  assert.match(renderedStage, /data-script-card="decision-logic"/);
+  assert.match(renderedStage, /First check to see if the customer has completed a Decision Logic\./);
+  assert.match(renderedStage, /confidential and secure link that will allow us to view a/);
+  assert.match(renderedStage, /Click this link to continue/);
+  assert.match(renderedStage, /data-script-card="three-way-bank-call"/);
+  assert.match(renderedStage, /3 Way Bank Call/);
+  assert.match(renderedStage, /complete a 3-Way call with your bank\./);
+  assert.match(renderedStage, /Routing and Account number information to provide to the bank representative\./);
+  assert.match(renderedStage, /mutual customer on the line\. I am needing to verify some checking account information/);
+  assert.match(renderedStage, /Open and Active Checking account with No ACH Restrictions\./);
+  assert.match(renderedStage, /NSF Fees from a competitor loan\./);
+  assert.match(renderedStage, /data-script-card="rescind-loan"/);
+  assert.match(renderedStage, /Rescind a Loan/);
+  assert.match(renderedStage, /within the cancellation period of your loan, no interest will be applied\./);
+  assert.match(renderedStage, /\(Insert Customer's First and Last Name\)/);
+  assert.match(renderedStage, /\(Pause - Wait for Customer Verbal Response\)/);
+  assert.match(renderedStage, /\(Insert DBA Customer Service Phone Number\)/);
+  assert.match(renderedStage, /data-script-card="reschedule-payment"/);
+  assert.match(renderedStage, /Reschedule Payment/);
+  assert.match(renderedStage, /have agreed to reschedule your payment due on/);
+  assert.match(renderedStage, /\(Insert Original Payment Date MM\/DD\/YY\)/);
+  assert.match(renderedStage, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
+  assert.match(renderedStage, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
+  assert.match(renderedStage, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
   assert.match(scriptsSection, /Show All \(17\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
@@ -6326,7 +6210,7 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
     'Georgia - GA', 'Illinois - IL', 'Maryland - MD', 'Minnesota - MN', 'New Jersey - NJ',
     'New York - NY', 'Pennsylvania - PA', 'Vermont - VT', 'Virginia - VA', 'West Virginia - WV',
   ]) {
-    assert.ok(scriptsSection.includes(`<li>${state}</li>`), `missing restricted state ${state}`);
+    assert.ok(renderedStage.includes(`<li>${state}</li>`), `missing restricted state ${state}`);
   }
 
   const { api, els, context, events } = loadWorksheetHarness();
@@ -6470,31 +6354,48 @@ test('Phone Desk notations expose separate Copy Title and Copy Notes (body-only)
   );
 });
 
-test('Phone Desk exposes Next Call Reset button and session-only Recent Copies drawer', () => {
+test('Phone Desk exposes Next Call Reset button and Call Companion hosts session-only Recent Copies for both desks', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   assert.match(html, /id="note-reset-form-btn"[\s\S]*Next Call Reset/);
-  assert.match(html, /id="note-history-btn"/);
-  assert.match(html, /id="note-history-drawer"/);
+  assert.equal(html.includes('id="note-history-btn"'), false, 'note-history-btn must be removed');
+  assert.equal(html.includes('id="note-history-drawer"'), false, 'note-history-drawer must be removed');
+  assert.match(html, /id="companion-recent-section"/);
+  assert.match(html, /id="companion-recent-count"/);
+  assert.match(html, /id="companion-recent-list"/);
+  assert.match(html, /id="companion-recent-clear-btn"/);
 
-  const histBtn = { textContent: '', setAttribute() {} };
-  const histList = { innerHTML: '', addEventListener() {} };
-  const histDrawer = { hidden: true };
+  const recentCount = { textContent: '' };
+  const recentList = { innerHTML: '', addEventListener() {} };
+  const recentClearBtn = { addEventListener() {} };
   const h = loadApp({
-    'note-history-btn': histBtn,
-    'note-history-list': histList,
-    'note-history-drawer': histDrawer,
+    'companion-recent-count': recentCount,
+    'companion-recent-list': recentList,
+    'companion-recent-clear-btn': recentClearBtn,
   });
 
   const histApi = h.context.JPWorkspaceCopyHistory;
   assert.ok(histApi, 'JPWorkspaceCopyHistory exposed');
+
+  // Records Phone Desk copy and Chat Desk copy strictly in memory (max 10 items, zero Web Storage writes)
+  const storedBefore = JSON.stringify(h.stored);
   histApi.record('PAY IN FULL', 'PAY IN FULL\nAmount: $500.00');
-  assert.equal(histApi.getItems().length, 1);
-  assert.equal(histBtn.textContent, 'Recent (1)');
-  assert.match(histList.innerHTML, /PAY IN FULL/);
+  histApi.record('Chat: Pay Off Stage 1', 'Today I am scheduling your request to pay this loan in full.');
+  assert.equal(histApi.getItems().length, 2);
+  assert.equal(recentCount.textContent, '2');
+  assert.match(recentList.innerHTML, /PAY IN FULL/);
+  assert.match(recentList.innerHTML, /Chat: Pay Off Stage 1/);
+  assert.equal(JSON.stringify(h.stored), storedBefore, 'Recent Copies must never write to localStorage');
+
+  // Cap at 10 items
+  for (let i = 0; i < 12; i += 1) {
+    histApi.record(`Item ${i}`, `Body ${i}`);
+  }
+  assert.equal(histApi.getItems().length, 10);
+  assert.equal(recentCount.textContent, '10');
 
   histApi.clear();
   assert.equal(histApi.getItems().length, 0);
-  assert.equal(histBtn.textContent, 'Recent (0)');
+  assert.equal(recentCount.textContent, '0');
 });
 
 test('Chat Desk Take a Payment generates exact authorization script and TAKE A PAYMENT notation', () => {
@@ -6987,7 +6888,7 @@ test('Interactive glassy sidebar renders 4 accordion groups, keeps all desk butt
   assert.equal((sidebarHtml.match(/class="sidebar-group-items"/g) || []).length, 5);
   for (const deskId of [
     'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-brands-btn',
-    'desk-payroll-btn', 'desk-bank-btn', 'desk-bank-dir-btn', 'desk-phonetics-btn',
+    'desk-payroll-btn', 'desk-bank-btn', 'desk-phonetics-btn',
     'desk-grammar-btn', 'desk-about-btn', 'desk-testimonials-btn',
     'desk-profile-btn', 'desk-updates-btn', 'desk-admin-btn'
   ]) {
@@ -8279,13 +8180,14 @@ test('Phone Desk Script-Note 1-click pairing, Active Brand Glance Bar, and optio
   assert.match(html, /id="note-qa-strip"/);
   assert.match(html, /id="note-qa-toggle-btn"/);
   assert.match(html, /id="phone-scripts-brand-bar"/);
-  assert.match(html, /data-open-epic-note="note-rescind-pending"/);
-  assert.match(html, /data-open-epic-note="note-rescind-processed"/);
-  assert.match(html, /data-open-epic-note="note-reschedule-payment"/);
-  assert.match(html, /data-open-epic-note="note-denial"/);
-  assert.match(html, /data-open-epic-note="note-top-up-agent-portal"/);
-  assert.match(html, /data-open-epic-note="note-ghost-call"/);
-  assert.match(html, /data-open-epic-note="note-ach-revoke-all-payments"/);
+  const renderedCards = require('../scripts.config.js').renderAllCardsHtml();
+  assert.match(renderedCards, /data-open-epic-note="note-rescind-pending"/);
+  assert.match(renderedCards, /data-open-epic-note="note-rescind-processed"/);
+  assert.match(renderedCards, /data-open-epic-note="note-reschedule-payment"/);
+  assert.match(renderedCards, /data-open-epic-note="note-denial"/);
+  assert.match(renderedCards, /data-open-epic-note="note-top-up-agent-portal"/);
+  assert.match(renderedCards, /data-open-epic-note="note-ghost-call"/);
+  assert.match(renderedCards, /data-open-epic-note="note-ach-revoke-all-payments"/);
 
   const mkEl = (extra = {}) => {
     const classes = new Set();
@@ -8355,7 +8257,7 @@ test('Phone Desk Script-Note 1-click pairing, Active Brand Glance Bar, and optio
   context.JPPhoneScripts.setActiveBrand('Birch Lending');
   assert.equal(els['phone-scripts-brand-dba'].textContent, 'Birch Lending');
   assert.equal(els['phone-scripts-brand-phone'].textContent, '(833) 742-4724');
-  assert.equal(stored['jp-workspace.phone-scripts-brand.v1'], 'Birch Lending');
+  assert.equal(stored['jp-workspace.active-phone-brand.v1'], 'Birch Lending');
 
   // QA Micro-Checklist appears on high-risk notes, stays non-blocking, and toggles hide cleanly
   assert.equal(api.getQaChecklistForNote('note-pay-in-full').length, 3);
@@ -9218,7 +9120,7 @@ test('Call Companion 3-tab drawer opens paired Phone Desk scripts side-by-side w
   assert.equal(context.JPShiftScratchpad.getActiveScriptKey(), 'reschedule-payment');
   assert.equal(els['companion-script-title'].textContent, 'Reschedule Payment');
   assert.equal(els['companion-script-context'].hidden, false);
-  assert.match(els['companion-script-body'].innerHTML, /Verbatim reschedule script/);
+  assert.match(els['companion-script-body'].innerHTML, /have agreed to reschedule your payment due on/);
 
   // 4) Switching to another script inside the drawer reveals "Back to Reschedule Payment" quick-return button
   els['companion-script-select'].value = 'three-way-bank-call';
@@ -9240,16 +9142,17 @@ test('Phone Desk Call Scripts include ACH/Debit Pay in Full Payment Disclosures 
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /data-script-row="pay-in-full-disclosure"/);
   assert.match(html, /data-script-row="pay-in-full-pending-disclosure"/);
-  assert.match(html, /data-script-card="pay-in-full-disclosure"/);
-  assert.match(html, /data-script-card="pay-in-full-pending-disclosure"/);
-  assert.match(html, /ACH\/Debit Pay in Full Payment Disclosure/);
-  assert.match(html, /ACH\/Debit Pay in Full \+ Pending Payment Disclosure/);
-  assert.match(html, /currently a pending payment in the amount of/);
-  assert.match(html, /processing may take up to 3 business days/);
-  assert.match(html, /Offer ACH Payment Method:/);
-  assert.match(html, /7-10 business days for your payment to reach the payment mailbox/);
-  assert.match(html, /data-jump-script="pay-in-full-pending-disclosure"/);
-  assert.match(html, /data-jump-script="pay-in-full-disclosure"/);
+  const renderedCards = require('../scripts.config.js').renderAllCardsHtml();
+  assert.match(renderedCards, /data-script-card="pay-in-full-disclosure"/);
+  assert.match(renderedCards, /data-script-card="pay-in-full-pending-disclosure"/);
+  assert.match(renderedCards, /ACH\/Debit Pay in Full Payment Disclosure/);
+  assert.match(renderedCards, /ACH\/Debit Pay in Full \+ Pending Payment Disclosure/);
+  assert.match(renderedCards, /currently a pending payment in the amount of/);
+  assert.match(renderedCards, /processing may take up to 3 business days/);
+  assert.match(renderedCards, /Offer ACH Payment Method:/);
+  assert.match(renderedCards, /7-10 business days for your payment to reach the payment mailbox/);
+  assert.match(renderedCards, /data-jump-script="pay-in-full-pending-disclosure"/);
+  assert.match(renderedCards, /data-jump-script="pay-in-full-disclosure"/);
   assert.match(html, /id="phone-scripts-count-badge"[^>]*>17 scripts</);
 
   const { api } = loadApp({});
@@ -9340,7 +9243,7 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
   pad.openScript('pay-in-full-disclosure', { noteId: 'note-pay-in-full', noteTitle: 'PAY IN FULL' });
   assert.match(els['companion-script-body'].innerHTML, />Minto Money</);
   assert.match(els['companion-script-body'].innerHTML, />\(844\) 456-4686</);
-  assert.equal(els['companion-script-autofill-status'].textContent, 'Synced (2)');
+  assert.equal(els['companion-script-autofill-status'].textContent, 'Synced (3)');
   assert.equal(els['companion-script-autofill-status'].classList.contains('is-active'), true);
 
   // 2) Switch brand dropdown to Birch Lending -> live-updates HTML & Copy Script text
@@ -9351,7 +9254,8 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
   assert.equal(els['companion-script-brand-phone'].textContent, '(833) 742-4724');
 
   els['companion-script-copy-btn'].dispatch('click');
-  assert.equal(copiedText, 'Make a payment to Birch Lending or call (833) 742-4724.');
+  assert.match(copiedText, /make a payment to Birch Lending in the amount of/);
+  assert.match(copiedText, /contact our customer care team at \(833\) 742-4724\./);
 
   // 3) Toggle auto-fill OFF -> restores raw placeholders and persists preference
   els['companion-script-autofill-toggle'].checked = false;
@@ -9363,7 +9267,8 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
   assert.match(els['companion-script-body'].innerHTML, /\(Insert DBA Customer Service Phone Number\)/);
 
   els['companion-script-copy-btn'].dispatch('click');
-  assert.equal(copiedText, 'Make a payment to (Insert DBA Name) or call (Insert DBA Customer Service Phone Number).');
+  assert.match(copiedText, /make a payment to \(Insert DBA Name\) in the amount of/);
+  assert.match(copiedText, /contact our customer care team at \(Insert DBA Customer Service Phone Number\)\./);
 });
 
 test('Call Companion minimizes immediately when clicking outside the drawer without blocking clicks inside, trigger buttons, or drag selections', () => {
@@ -9442,16 +9347,17 @@ test('Phone Desk Call Scripts include Skip a Payment and Credit Freeze Denial an
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /data-script-row="skip-payment"/);
   assert.match(html, /data-script-row="credit-freeze-denial"/);
-  assert.match(html, /data-script-card="skip-payment"/);
-  assert.match(html, /data-script-card="credit-freeze-denial"/);
-  assert.match(html, /As a one-time customer courtesy, I can offer to Skip this payment for you\./);
-  assert.match(html, /\(Insert Skipped Payment Date MM\/DD\/YY\)/);
-  assert.match(html, /\(Insert Maturity Date MM\/DD\/YY\)/);
-  assert.match(html, /\(Insert Final Payment Amount \$XXX\.XX\)/);
-  assert.match(html, /Clarity Services, Inc\./);
-  assert.match(html, /\(866\) 390-3118/);
-  assert.match(html, /Consumers@clarityservices\.com/);
-  assert.doesNotMatch(html, /\)Credit Freeze Denial/);
+  const renderedCards = require('../scripts.config.js').renderAllCardsHtml();
+  assert.match(renderedCards, /data-script-card="skip-payment"/);
+  assert.match(renderedCards, /data-script-card="credit-freeze-denial"/);
+  assert.match(renderedCards, /As a one-time customer courtesy, I can offer to Skip this payment for you\./);
+  assert.match(renderedCards, /\(Insert Skipped Payment Date MM\/DD\/YY\)/);
+  assert.match(renderedCards, /\(Insert Maturity Date MM\/DD\/YY\)/);
+  assert.match(renderedCards, /\(Insert Final Payment Amount \$XXX\.XX\)/);
+  assert.match(renderedCards, /Clarity Services, Inc\./);
+  assert.match(renderedCards, /\(866\) 390-3118/);
+  assert.match(renderedCards, /Consumers@clarityservices\.com/);
+  assert.doesNotMatch(renderedCards, /\)Credit Freeze Denial/);
 
   const { api } = loadApp({});
   assert.equal(api.getPairedScriptForNote('note-skip-payment')?.scriptKey, 'skip-payment');
@@ -9461,7 +9367,8 @@ test('Phone Desk Call Scripts include Skip a Payment and Credit Freeze Denial an
 test('Call Companion live-syncs EPIC Note dates, amounts, and payment method into script body, Copy Script output, and header jump button', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /id="companion-script-jump-btn"/);
-  assert.match(html, /id="phone-script-text-pay-in-full-disclosure"[\s\S]*<\/p>\s*<p>Please note that processing may take up to 3 business days\./);
+  const renderedCards = require('../scripts.config.js').renderAllCardsHtml();
+  assert.match(renderedCards, /id="phone-script-text-pay-in-full-disclosure"[\s\S]*<\/p>\s*<p>Please note that processing may take up to 3 business days\./);
 
   const mkEl = (init = {}) => {
     const classes = new Set();
@@ -9596,12 +9503,14 @@ test('Call Companion live-syncs EPIC Note dates, amounts, and payment method int
 
   // Copy Script includes live-synced note dates & amounts
   els['companion-script-copy-btn'].dispatch('click');
-  assert.match(copiedText, /Desert Ridge Lending in the amount of \$3,472\.08 on 12\/05\/26 via your Debit Card\. You are authorizing this transaction on 12\/01\/26\. Call \(877\) 380-3778\./);
+  assert.match(copiedText, /Desert Ridge Lending in the amount of \$3,472\.08 on 12\/05\/26 via your Debit Card\. You are authorizing this transaction on 12\/01\/26\./);
+  assert.match(copiedText, /customer care team at \(877\) 380-3778\./);
 
   // 2) Header jump button switches smoothly to pending PIF disclosure
   els['companion-script-jump-btn'].dispatch('click');
   assert.equal(pad.getActiveScriptKey(), 'pay-in-full-pending-disclosure');
-  assert.equal(els['companion-script-jump-btn'].hidden, true);
+  assert.equal(els['companion-script-jump-btn'].hidden, false);
+  assert.equal(els['companion-script-jump-btn'].textContent, 'Standard PIF');
 
   // 3) RESCHEDULE PAYMENT syncs all 3 dates from template values
   api.setTemplateValue('note-reschedule-payment', '(Insert Original Date MM/DD/YY)', '12/04/2026');
@@ -9788,4 +9697,504 @@ test('JPWorkspaceCopyHistory remains strictly in-memory without writing to sessi
   assert.equal(sessionWrites.some(([k]) => k === 'jp-workspace.copy-history.v1'), false);
   context.JPWorkspaceCopyHistory.clear();
   assert.equal(context.JPWorkspaceCopyHistory.getItems().length, 0);
+});
+
+test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while ACH still requires 4 digits', () => {
+  const mkEl = (init = {}) => {
+    const listeners = {};
+    const cls = new Set();
+    return {
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      placeholder: '',
+      hidden: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      classList: {
+        add(...names) { names.forEach(n => cls.add(n)); },
+        remove(...names) { names.forEach(n => cls.delete(n)); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (cls.has(c)) cls.delete(c); else cls.add(c);
+          } else if (force) cls.add(c); else cls.delete(c);
+        },
+        contains(c) { return cls.has(c); },
+      },
+      querySelectorAll: () => [],
+      addEventListener(ev, fn) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev) {
+        (listeners[ev] || []).forEach(fn => fn({ target: this, preventDefault() {} }));
+      },
+      ...init,
+    };
+  };
+
+  const els = {
+    'pending-pif-view': mkEl(),
+    'pp-name': mkEl({ value: 'Michelle Mejia' }),
+    'pp-pif-amount': mkEl({ value: '$444.70' }),
+    'pp-pending-amount': mkEl({ value: '$216.04' }),
+    'pp-method': mkEl({ value: 'Debit Card' }),
+    'pp-debit-date': mkEl({ value: '12/01/2026' }),
+    'pp-lastfour': mkEl({ value: 'N/A' }),
+    'pp-auth-date': mkEl({ value: '12/01/2026' }),
+    'pp-dba': mkEl({ value: 'Rise Up Lending' }),
+    'pp-phone': mkEl({ value: '(855) 609-7473' }),
+    'pp-stage1-text': mkEl(),
+    'pp-stage2-text': mkEl(),
+    'pp-stage3-text': mkEl(),
+    'pp-full-output': mkEl(),
+    'copy-pp-stage1': mkEl({ disabled: true }),
+    'copy-pp-stage2': mkEl({ disabled: true }),
+    'copy-pp-stage3': mkEl({ disabled: true }),
+    'copy-pp-full': mkEl({ disabled: true }),
+    'copy-pp-v2-full': mkEl({ disabled: true }),
+  };
+
+  const { api } = loadApp(els);
+
+  // 1) Pending + PIF generator
+  const ppStage2NoDigits = api.makePendingPifStage2({
+    name: 'Michelle Mejia',
+    dbaName: 'Rise Up Lending',
+    paymentAmount: '$444.70',
+    debitDate: '12/01/2026',
+    payType: 'debit card',
+    lastFour: 'N/A',
+    authDate: '12/01/2026',
+    phone: '(855) 609-7473',
+  });
+  assert.match(ppStage2NoDigits, /via your debit card\. You are authorizing this transaction on 12\/01\/26\./);
+  assert.doesNotMatch(ppStage2NoDigits, /\bending in\b/);
+
+  const ppFullNoDigits = api.makePendingPifFull({
+    name: 'Michelle Mejia',
+    pifAmount: '$444.70',
+    pendingAmount: '$216.04',
+    dbaName: 'Rise Up Lending',
+    paymentAmount: '$444.70',
+    debitDate: '12/01/2026',
+    payType: 'debit card',
+    lastFour: '',
+    authDate: '12/01/2026',
+    phone: '(855) 609-7473',
+  });
+  assert.match(ppFullNoDigits, /via your debit card\./);
+
+  assert.equal(api.makePendingPifStage2({
+    name: 'Michelle Mejia',
+    dbaName: 'Rise Up Lending',
+    paymentAmount: '$444.70',
+    debitDate: '12/01/2026',
+    payType: 'bank account',
+    lastFour: '',
+    authDate: '12/01/2026',
+    phone: '(855) 609-7473',
+  }), '');
+
+  // 2) Pay Off V1 & V2 generator
+  const payoffBase = {
+    brand: 'Rise Up Lending',
+    name: 'Michelle Mejia',
+    amount: '$444.70',
+    paymentDate: '2026-12-01',
+    authorizationDate: '2026-12-01',
+    phone: '(855) 609-7473',
+    today: '2026-12-01',
+  };
+  const payoffDebitBlank = api.makePayoff({ ...payoffBase, paymentMethod: 'Debit Card', lastFour: '' });
+  assert.ok(payoffDebitBlank);
+  assert.equal(payoffDebitBlank.question, 'Alright, will you be using your debit card to make the payment?');
+  assert.match(payoffDebitBlank.followup, /via your debit card\. You are authorizing this transaction/);
+  assert.doesNotMatch(payoffDebitBlank.followup, /\bending in\b/);
+  assert.match(payoffDebitBlank.v2Disclosure, /via your Debit Card\./);
+  assert.ok(payoffDebitBlank.v2Full.includes('Michelle Mejia'));
+
+  const payoffDebitNa = api.makePayoff({ ...payoffBase, paymentMethod: 'Debit Card', lastFour: 'N/A' });
+  assert.ok(payoffDebitNa);
+  assert.match(payoffDebitNa.followup, /via your debit card\./);
+
+  assert.equal(api.makePayoff({ ...payoffBase, paymentMethod: 'ACH', lastFour: '' }), null);
+
+  // 3) Take a Payment & Reschedule Payment scripts
+  const tpNoDigits = api.makeTakePaymentScript({
+    customerName: 'Valerie Hanson',
+    brand: 'Minto Money',
+    amount: '$50.00',
+    paymentDate: '2026-12-01',
+    method: 'Debit Card',
+    lastFour: 'N/A',
+    authDate: '2026-12-01',
+    phone: '(844) 456-4686',
+  });
+  assert.match(tpNoDigits, /via your debit card\. You are authorizing/);
+  assert.doesNotMatch(tpNoDigits, /ending in/);
+
+  const tpWithDigits = api.makeTakePaymentScript({
+    customerName: 'Valerie Hanson',
+    brand: 'Minto Money',
+    amount: '$50.00',
+    paymentDate: '2026-12-01',
+    method: 'Debit Card',
+    lastFour: '1234',
+    authDate: '2026-12-01',
+    phone: '(844) 456-4686',
+  });
+  assert.match(tpWithDigits, /via your debit card ending in 1234\./);
+
+  const rpNoDigits = api.makeReschedulePaymentScript({
+    customerName: 'Alex Rivera',
+    origDate: '2026-12-01',
+    newDate: '2026-12-08',
+    brand: 'Minto Money',
+    amount: '$281.19',
+    method: 'debit card',
+    lastFour: '',
+    authDate: '2026-12-01',
+    nextDate: '2026-12-15',
+    nextAmount: '$281.19',
+    phone: '(844) 456-4686',
+  });
+  assert.match(rpNoDigits, /via your debit card\. You are authorizing/);
+  assert.doesNotMatch(rpNoDigits, /ending in/);
+
+  const rpWithDigits = api.makeReschedulePaymentScript({
+    customerName: 'Alex Rivera',
+    origDate: '2026-12-01',
+    newDate: '2026-12-08',
+    brand: 'Minto Money',
+    amount: '$281.19',
+    method: 'debit card',
+    lastFour: '1234',
+    authDate: '2026-12-01',
+    nextDate: '2026-12-15',
+    nextAmount: '$281.19',
+    phone: '(844) 456-4686',
+  });
+  assert.match(rpWithDigits, /via your debit card ending in 1234\./);
+
+  // 4) Pending + PIF DOM validation & #pp-method sync
+  els['pp-lastfour'].dispatch('input');
+  assert.equal(els['pp-lastfour'].classList.contains('is-field-missing'), false);
+  assert.equal(els['pp-lastfour'].placeholder, 'Not required for Debit Card');
+  assert.match(els['pp-stage2-text'].textContent, /via your debit card\. You are authorizing this transaction on 12\/01\/26\./);
+  assert.equal(els['copy-pp-stage2'].disabled, false);
+
+  els['pp-method'].value = 'ACH';
+  els['pp-method'].dispatch('change');
+  assert.equal(els['pp-lastfour'].classList.contains('is-field-missing'), true);
+  assert.equal(els['pp-lastfour'].placeholder, '0000');
+  assert.equal(els['copy-pp-stage2'].disabled, true);
+});
+
+
+test('Phase 1.1 & 1.2 & 1.3: single #pp-method + legacy migration, unified Active Brand state, and live Quick-Fill slot sync', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.equal((html.match(/id="pp-pay-type"/g) || []).length, 0, '#pp-pay-type must be removed');
+  assert.equal((html.match(/id="pp-method"/g) || []).length, 1, '#pp-method must remain as sole Pending + PIF payment method');
+
+  const mkEl = (init = {}) => {
+    const listeners = {};
+    const cls = new Set();
+    const children = [];
+    const node = {
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      placeholder: '',
+      hidden: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      options: [],
+      children,
+      parentNode: null,
+      classList: {
+        add(...names) { names.forEach(n => cls.add(n)); },
+        remove(...names) { names.forEach(n => cls.delete(n)); },
+        toggle(c, force) {
+          if (force === undefined) { if (cls.has(c)) cls.delete(c); else cls.add(c); }
+          else if (force) cls.add(c); else cls.delete(c);
+        },
+        contains(c) { return cls.has(c); },
+      },
+      add(opt) { this.options.push(opt); },
+      appendChild(c) { c.parentNode = this; children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; ns.forEach(n => this.appendChild(n)); },
+      querySelector(sel) {
+        const m = sel.match(/data-override-for="([^"]+)"/);
+        if (m) return children.find(c => c.dataset?.overrideFor === m[1]) || null;
+        return null;
+      },
+      querySelectorAll: () => [],
+      setAttribute() {},
+      addEventListener(ev, fn) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      dispatch(ev) {
+        (listeners[ev] || []).forEach(fn => fn({ target: this, preventDefault() {} }));
+      },
+      ...init,
+    };
+    return node;
+  };
+
+  const payPhoneParent = mkEl();
+  const payPhone = mkEl({ value: '(844) 456-4686' });
+  payPhoneParent.appendChild(payPhone);
+
+  const els = {
+    'pay-brand': mkEl({ value: 'Minto Money' }),
+    'pay-phone': payPhone,
+    'pay-name': mkEl(),
+    'pp-name': mkEl(),
+    'tp-customer-name': mkEl(),
+    'pay-lastfour': mkEl(),
+    'pp-lastfour': mkEl(),
+    'tp-last4': mkEl(),
+    'pp-method': mkEl({ value: '' }),
+    'pp-dba': mkEl({ value: 'Minto Money' }),
+    'pp-phone': mkEl({ value: '(844) 456-4686' }),
+    'qf-name': mkEl(),
+    'qf-last4': mkEl(),
+    'qf-amount': mkEl({ value: '$' }),
+    'qf-pending-amount': mkEl({ value: '$' }),
+    'qf-pay-date': mkEl(),
+    'qf-auth-date': mkEl(),
+    'chat-quickfill-modal': mkEl({ hidden: true }),
+    'ws-brand': mkEl(),
+    'phone-scripts-brand-dba': mkEl(),
+    'phone-scripts-brand-phone': mkEl(),
+    'companion-script-brand-select': mkEl(),
+    'companion-script-brand-phone': mkEl(),
+  };
+
+  // Seed legacy phone brand key to test one-time migration
+  const initialStorage = { 'jp-workspace.phone-scripts-brand.v1': 'Willow Lake Lending' };
+  const removedKeys = [];
+  const { api, context, stored } = loadApp(els, initialStorage, {
+    createElement: () => mkEl(),
+    createTextNode: text => ({ textContent: String(text) }),
+  });
+
+  // 1.2 Phone Desk unified brand state & migration
+  assert.equal(context.JPBrandState.get(), 'Willow Lake Lending');
+  assert.equal(stored['jp-workspace.active-phone-brand.v1'], 'Willow Lake Lending');
+  assert.equal(els['ws-brand'].value, 'Willow Lake Lending');
+  assert.equal(els['phone-scripts-brand-dba'].textContent, 'Willow Lake Lending');
+  assert.equal(els['companion-script-brand-select'].value, 'Willow Lake Lending');
+
+  // Changing #ws-brand updates Phone Scripts and Call Companion
+  els['ws-brand'].value = 'Deer Creek Lending';
+  els['ws-brand'].dispatch('change');
+  assert.equal(context.JPBrandState.get(), 'Deer Creek Lending');
+  assert.equal(els['phone-scripts-brand-dba'].textContent, 'Deer Creek Lending');
+  assert.equal(els['companion-script-brand-select'].value, 'Deer Creek Lending');
+
+  // 1.2 Chat Desk manual override hint & Reset to brand
+  els['pay-phone'].value = '(800) 999-8888';
+  els['pay-phone'].dispatch('input');
+  assert.equal(els['pay-phone'].dataset.brandCustom, 'true');
+  const hint = payPhoneParent.querySelector('.brand-override-hint[data-override-for="pay-phone"]');
+  assert.ok(hint && hint.hidden === false);
+  const resetBtn = hint.children.find(c => c.className === 'brand-override-reset-btn');
+  assert.ok(resetBtn);
+  resetBtn.dispatch('click');
+  assert.equal(els['pay-phone'].value, '(844) 456-4686');
+  assert.equal(hint.hidden, true);
+
+  // 1.3 Live Quick-Fill per-slot source of truth across Chat Desk scripts
+  els['pay-name'].value = 'Taylor Swift';
+  els['pay-name'].dispatch('input');
+  assert.equal(els['pp-name'].value, 'Taylor Swift');
+  assert.equal(els['tp-customer-name'].value, 'Taylor Swift');
+  assert.equal(els['qf-name'].value, 'Taylor Swift');
+
+  els['pay-lastfour'].value = '9012';
+  els['pay-lastfour'].dispatch('input');
+  assert.equal(els['pp-lastfour'].value, '9012');
+  assert.equal(els['tp-last4'].value, '9012');
+
+  // Opening Quick-Fill reflects live slot values; Clear clears all linked fields
+  api.openChatQuickFillModal();
+  assert.equal(els['qf-name'].value, 'Taylor Swift');
+  assert.equal(els['qf-last4'].value, '9012');
+  api.clearChatQuickFill();
+  assert.equal(els['pay-name'].value, '');
+  assert.equal(els['pp-name'].value, '');
+  assert.equal(els['tp-customer-name'].value, '');
+});
+
+
+test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 17 verbatim scripts, Quote+Pending hands off to Pending+PIF, and JPLendingStates unifies all 14 restricted states', () => {
+  const statesMod = require('../states.config.js');
+  const scriptsMod = require('../scripts.config.js');
+
+  // 2.1 All 17 scripts exist in JPPhoneScriptsData with non-empty verbatim plain text
+  assert.equal(scriptsMod.getAllScripts().length, 17);
+  for (const s of scriptsMod.getAllScripts()) {
+    const plain = scriptsMod.extractScriptPlainText(s.id);
+    assert.ok(plain.length > 40, `Script ${s.id} must produce non-empty plain text`);
+  }
+
+  // 2.5 All 3 consumers share the exact same 14 restricted states
+  assert.equal(statesMod.RESTRICTED.length, 14);
+  const statesScriptText = scriptsMod.extractScriptPlainText('states');
+  for (const entry of statesMod.RESTRICTED) {
+    assert.ok(statesScriptText.includes(`${entry.name} - ${entry.code}`), `States script must include ${entry.code}`);
+  }
+
+  const mkEl = (init = {}) => {
+    const cls = new Set();
+    return {
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      hidden: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      classList: {
+        add(...ns) { ns.forEach(n => cls.add(n)); },
+        remove(...ns) { ns.forEach(n => cls.delete(n)); },
+        toggle(c, f) { if (f === undefined ? !cls.has(c) : f) cls.add(c); else cls.delete(c); },
+        contains(c) { return cls.has(c); },
+      },
+      setAttribute() {},
+      addEventListener() {},
+      querySelectorAll: () => [],
+      ...init,
+    };
+  };
+
+  const els = {
+    'quote-amount': mkEl({ value: '$450.00' }),
+    'quote-date': mkEl({ value: '12/04/2026' }),
+    'quote-pending-amount': mkEl({ value: '$125.50' }),
+    'quote-pending-date': mkEl({ value: '12/04/2026' }),
+    'quote-decision': mkEl({ value: 'Accepted' }),
+    'quote-pending': mkEl({ value: 'Y' }),
+    'quote-output': mkEl(),
+    'btn-proceed-payoff': mkEl({ hidden: false, disabled: true }),
+    'btn-proceed-pending-pif': mkEl({ hidden: true, disabled: true }),
+    'quote-decision-hint': mkEl(),
+    'pp-pif-amount': mkEl({ value: '$' }),
+    'pp-pending-amount': mkEl({ value: '$' }),
+    'pp-debit-date': mkEl({ value: '' }),
+    'pending-pif-view': mkEl({ hidden: true }),
+    'quote-view': mkEl({ hidden: false }),
+    'pay-view': mkEl({ hidden: true }),
+  };
+
+  const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
+
+  // 2.5 Verify JPStateLookup matches JPLendingStates.RESTRICTED exactly
+  const lookupRestricted = Array.from(context.JPStateLookup.STATES).filter(s => s.restricted).map(s => s.code).sort();
+  assert.deepEqual(lookupRestricted, [...statesMod.RESTRICTED_CODES].sort());
+
+  // 2.3 Quote + Pending accepted enables #btn-proceed-pending-pif and hands off to Pending + PIF
+  api.responseMode('quote-pending');
+  api.updateResponses();
+  assert.equal(els['btn-proceed-payoff'].hidden, true);
+  assert.equal(els['btn-proceed-pending-pif'].hidden, false);
+  assert.equal(els['btn-proceed-pending-pif'].disabled, false);
+
+  assert.equal(api.proceedQuotePendingToPendingPif(), true);
+  assert.equal(els['pending-pif-view'].hidden, false);
+  assert.equal(els['pp-pif-amount'].value, '$450.00');
+  assert.equal(els['pp-pending-amount'].value, '$125.50');
+});
+
+
+test('Phase 4.1 & 4.2: unified Banks page tabs, deep links, config-only Brand Directory with Active Brand highlight, and zero hardcoded brands in index.html', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const brandsMod = require('../brands.config.js');
+
+  // 4.2 Zero hardcoded brand names in index.html
+  for (const brand of brandsMod.BRAND_NAMES) {
+    assert.equal(html.includes(brand), false, `index.html must not hardcode brand "${brand}"`);
+  }
+
+  // 4.1 Banks tab switching & deep links
+  const mkNode = (id = '') => {
+    const classes = new Set();
+    const attrs = {};
+    const children = [];
+    return {
+      id,
+      hidden: false,
+      innerHTML: '',
+      textContent: '',
+      className: '',
+      dataset: {},
+      style: { setProperty() {} },
+      children,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(c) { children.push(c); return c; },
+      replaceChildren(...ns) { children.length = 0; children.push(...ns); },
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
+  };
+
+  const els = {
+    'desk-bank-btn': mkNode('desk-bank-btn'),
+    'banks-tabs-bar': mkNode('banks-tabs-bar'),
+    'banks-tab-routing': mkNode('banks-tab-routing'),
+    'banks-tab-directory': mkNode('banks-tab-directory'),
+    'bankview': mkNode('bankview'),
+    'view-bank-directory': mkNode('view-bank-directory'),
+    'brandsview': mkNode('brandsview'),
+    'brand-cards-container': mkNode('brand-cards-container'),
+  };
+
+  const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
+  context.document.createElement = () => mkNode();
+
+  // Route to #bank-lookup -> By Routing # tab active
+  api.routeTo('phone', 'bank', false);
+  assert.equal(els['banks-tabs-bar'].hidden, false);
+  assert.equal(els['bankview'].hidden, false);
+  assert.equal(els['view-bank-directory'].hidden, true);
+  assert.equal(els['banks-tab-routing'].getAttribute('aria-selected'), 'true');
+  assert.equal(els['banks-tab-directory'].getAttribute('aria-selected'), 'false');
+
+  // Switch via Directory tab click
+  els['banks-tab-directory'].onclick();
+  assert.equal(els['banks-tabs-bar'].hidden, false);
+  assert.equal(els['bankview'].hidden, true);
+  assert.equal(els['view-bank-directory'].hidden, false);
+  assert.equal(els['banks-tab-directory'].getAttribute('aria-selected'), 'true');
+  assert.equal(els['desk-bank-btn'].classList.contains('active'), true);
+
+  // Switch back via By Routing # tab click
+  els['banks-tab-routing'].onclick();
+  assert.equal(els['bankview'].hidden, false);
+  assert.equal(els['view-bank-directory'].hidden, true);
+
+  // 4.2 Brand Directory renders all 8 JPBrands and highlights Active Brand from JPBrandState
+  context.JPBrandState.set('Desert Ridge Lending');
+  api.renderBrandCards();
+  const cards = els['brand-cards-container'].children;
+  assert.equal(cards.length, 8);
+  assert.deepEqual(cards.map(c => c.dataset.brand), [...brandsMod.BRAND_NAMES]);
+  const activeCards = cards.filter(c => c.dataset.activeBrand === 'true');
+  assert.equal(activeCards.length, 1);
+  assert.equal(activeCards[0].dataset.brand, 'Desert Ridge Lending');
+  assert.match(activeCards[0].innerHTML, /Active Brand/);
 });

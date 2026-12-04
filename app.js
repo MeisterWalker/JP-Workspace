@@ -1074,18 +1074,36 @@ function makeQuoteWithPending({ amount, date, pendingAmount, pendingDate }) {
   if (!money || !formattedDate || !pendMoney || !formattedPendDate) return '';
   return `Your amount for payoff as of ${formattedDate} is ${money}, and please be advised that there is a regular payment that is currently pending in the amount of ${pendMoney} on ${formattedPendDate}. The payoff amount that I have provided is only good for the specific date that you requested, as interest accumulates daily. Would you like me to schedule that payment for you today?`;
 }
+function resolvePaymentInstrumentClause(paymentMethod = '', lastFour = '', { strictLast4 = false } = {}) {
+  const isDebitCard = String(paymentMethod || '').toLowerCase().includes('debit');
+  const rawLast4 = String(lastFour ?? '');
+  const digits = strictLast4 ? rawLast4 : rawLast4.replace(/\D/g, '').slice(-4);
+  const hasValidLast4 = /^\d{4}$/.test(digits);
+  const viaClause = isDebitCard
+    ? (hasValidLast4 ? `debit card ending in ${digits}` : 'debit card')
+    : `bank account ending in ${digits}`;
+  return { isDebitCard, digits, hasValidLast4, viaClause };
+}
+
 // Stage 1 question. Uses the same strict 4-digit rule as Stage 2; until the Account Last 4
-// is a valid 4-digit value the preview shows a visible placeholder (never fake digits).
-function payoffQuestion(lastFour) {
-  const digits = /^\d{4}$/.test(lastFour) ? lastFour : '[Account Last 4]';
-  return `Alright, will you be using your checking account information on file ending in ${digits} to make the payment?`;
+// is a valid 4-digit value the preview shows a visible placeholder (never fake digits) unless Debit Card is selected.
+function payoffQuestion(lastFour, paymentMethod = '') {
+  const { isDebitCard, digits, hasValidLast4 } = resolvePaymentInstrumentClause(paymentMethod, lastFour, { strictLast4: true });
+  if (isDebitCard) {
+    return hasValidLast4
+      ? `Alright, will you be using your debit card ending in ${digits} to make the payment?`
+      : 'Alright, will you be using your debit card to make the payment?';
+  }
+  const displayDigits = hasValidLast4 ? digits : '[Account Last 4]';
+  return `Alright, will you be using your checking account information on file ending in ${displayDigits} to make the payment?`;
 }
 function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '', today = localDateValue() }) {
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
-  if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || !/^\d{4}$/.test(lastFour) || !responsePhone(phone)) return null;
-  const question = payoffQuestion(lastFour);
+  const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(paymentMethod, lastFour, { strictLast4: true });
+  if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
+  const question = payoffQuestion(lastFour, paymentMethod);
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
-  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your bank account ending in ${lastFour}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
+  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
   const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
     customer,
@@ -1436,22 +1454,41 @@ function updateResponses() {
           : 'Enter the amount and select a valid quote date.';
   }
   const hasQuote = !!responseAmount(amount);
+  const hasPendingAmt = !!responseAmount(pendingAmount);
   const decisionVal = $('quote-decision')?.value || '';
   const canProceedPayoff = hasQuote && decisionVal === 'Accepted';
+  const canProceedPendingPif = isQuotePending && hasQuote && hasPendingAmt && decisionVal === 'Accepted';
 
   if ($('use-quote')) $('use-quote').disabled = !hasQuote;
-  if ($('btn-proceed-payoff')) $('btn-proceed-payoff').disabled = !canProceedPayoff;
+  if ($('btn-proceed-payoff')) {
+    $('btn-proceed-payoff').hidden = isQuotePending;
+    $('btn-proceed-payoff').disabled = !canProceedPayoff;
+  }
+  if ($('btn-proceed-pending-pif')) {
+    $('btn-proceed-pending-pif').hidden = !isQuotePending;
+    $('btn-proceed-pending-pif').disabled = !canProceedPendingPif;
+  }
   if ($('quote-to-notes')) $('quote-to-notes').disabled = !hasQuote;
   if ($('note-use-quote')) $('note-use-quote').disabled = !hasQuote;
 
   const decisionHint = $('quote-decision-hint');
   if (decisionHint) {
     if (decisionVal === 'Declined') {
-      decisionHint.textContent = 'Quote declined by customer. Pay Off handoff disabled.';
+      decisionHint.textContent = isQuotePending
+        ? 'Quote declined by customer. Pending + PIF handoff disabled.'
+        : 'Quote declined by customer. Pay Off handoff disabled.';
     } else if (decisionVal === 'Accepted') {
-      decisionHint.textContent = hasQuote ? 'Quote accepted. Ready to proceed to Pay Off Script.' : 'Enter a valid payoff amount to proceed.';
+      if (isQuotePending) {
+        decisionHint.textContent = (hasQuote && hasPendingAmt)
+          ? 'Quote accepted. Ready to proceed to Pending + PIF.'
+          : 'Enter valid payoff and pending amounts to proceed to Pending + PIF.';
+      } else {
+        decisionHint.textContent = hasQuote ? 'Quote accepted. Ready to proceed to Pay Off Script.' : 'Enter a valid payoff amount to proceed.';
+      }
     } else {
-      decisionHint.textContent = 'Select Accepted to enable Pay Off Script handoff';
+      decisionHint.textContent = isQuotePending
+        ? 'Select Accepted to enable Pending + PIF handoff'
+        : 'Select Accepted to enable Pay Off Script handoff';
     }
   }
 
@@ -1505,7 +1542,10 @@ function updateResponses() {
     paymentMethod: $('pay-method')?.value || ''
   });
 
-  if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value);
+  const payMethodValue = $('pay-method')?.value || '';
+  const isPayDebit = String(payMethodValue).toLowerCase().includes('debit');
+  if ($('pay-lastfour')) $('pay-lastfour').placeholder = isPayDebit ? 'Not required for Debit Card' : '0000';
+  if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value, payMethodValue);
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
   if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
   if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 Stage 1.';
@@ -1530,7 +1570,7 @@ function updateResponses() {
   const missing = [];
   if (!$('pay-name')?.value.trim()) missing.push('customer name');
   if (!responseAmount($('pay-amount')?.value)) missing.push('valid amount');
-  if (!/^\d{4}$/.test($('pay-lastfour')?.value)) missing.push('4 bank digits');
+  if (!isPayDebit && !/^\d{4}$/.test($('pay-lastfour')?.value)) missing.push('4 bank digits');
   if (!responseDate($('pay-date')?.value)) missing.push('payment date');
   if (!responseDate($('pay-authdate')?.value)) missing.push('auth date');
   if (!responsePhone($('pay-phone')?.value)) missing.push('10-digit phone');
@@ -1594,7 +1634,7 @@ if ($('pay-tab')) $('pay-tab').onclick = () => responseMode('pay');
 
 const CHAT_CANNED_SCRIPTS = [
   { id: 'payoff-pif', label: 'Payoff Script / PIF Quote + Pending', shortLabel: 'Payoff / PIF Quote', group: 'payments', outputType: 'Script + Note', icon: 'receipt', category: 'payoff-pif', keywords: 'pif quote pending payoff pay off script paid in full ach debit consent authorization bank checking daily interest' },
-  { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', shortLabel: 'Pending + PIF', group: 'payments', outputType: 'Disclosure + Note', icon: 'layers', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
+  { id: 'pending-pif', label: 'Pending Payment + Pay in Full Payment Disclosure', shortLabel: 'Pending + PIF', flowGroup: 'PIF + Pending', group: 'payments', outputType: 'Disclosure + Note', icon: 'layers', category: 'payoff-pif', keywords: 'pending payment pay in full pif disclosure ach debit bank account debit card scheduled payment' },
   { id: 'loan-transfers', label: 'Loan Transfers - Terms & Conditions & Notation', shortLabel: 'Loan Transfers', group: 'loans', outputType: 'T&C + Note', icon: 'transfer', category: 'loan-transfers', keywords: 'loan transfer transfers store terms conditions apr financed installment follow up' },
   { id: 'loan-originations', label: 'Loan Originations - Terms & Conditions & Notation', shortLabel: 'Loan Originations', group: 'loans', outputType: 'T&C + Note', icon: 'origination', category: 'loan-originations', keywords: 'loan origination originations qualification accepted amount terms conditions apr financed installment follow up' },
   { id: 'rescind', label: 'Rescind Payment Disclosure - Script & Notation', shortLabel: 'Rescind Payment', group: 'wrapup', outputType: 'Disclosure + Note', icon: 'rescind', category: 'rescind', keywords: 'rescind cancel cancellation principal ach debit disclosure funding received' },
@@ -2998,9 +3038,19 @@ const CHAT_QF_PENDING_AMOUNT_IDS = ['pp-pending-amount', 'quote-pending-amount']
 const CHAT_QF_PAY_DATE_IDS = ['pay-date', 'pp-debit-date', 'tp-payment-date', 'rp-new-date', 'rescind-debit-date', 'quote-date'];
 const CHAT_QF_AUTH_DATE_IDS = ['pay-authdate', 'pp-auth-date', 'tp-auth-date', 'rp-auth-date', 'rescind-auth-date', 'ar-date'];
 
-let activeChatQuickFillState = null;
+const CHAT_QF_FIELD_GROUPS = [
+  { key: 'name', qfId: 'qf-name', ids: CHAT_QF_NAME_IDS, isDate: false, isCurrency: false },
+  { key: 'last4', qfId: 'qf-last4', ids: CHAT_QF_LAST4_IDS, isDate: false, isCurrency: false },
+  { key: 'amount', qfId: 'qf-amount', ids: CHAT_QF_AMOUNT_IDS, isDate: false, isCurrency: true },
+  { key: 'pendingAmount', qfId: 'qf-pending-amount', ids: CHAT_QF_PENDING_AMOUNT_IDS, isDate: false, isCurrency: true },
+  { key: 'payDate', qfId: 'qf-pay-date', ids: CHAT_QF_PAY_DATE_IDS, isDate: true, isCurrency: false },
+  { key: 'authDate', qfId: 'qf-auth-date', ids: CHAT_QF_AUTH_DATE_IDS, isDate: true, isCurrency: false },
+];
 
-function setChatQuickFillFieldValue(id, value, { isDate = false } = {}) {
+let activeChatQuickFillState = null;
+let isSyncingChatSlotField = false;
+
+function setChatQuickFillFieldValue(id, value, { isDate = false, dispatch = true } = {}) {
   const node = $(id);
   if (!node) return;
   if (isDate && typeof setDateInputValue === 'function') {
@@ -3008,12 +3058,60 @@ function setChatQuickFillFieldValue(id, value, { isDate = false } = {}) {
   } else {
     node.value = value;
   }
+  if (!dispatch) return;
   try {
     if (typeof Event === 'function' && typeof node.dispatchEvent === 'function') {
       node.dispatchEvent(new Event('input', { bubbles: true }));
     }
   } catch {
     // Ignore mock DOM dispatch limitations
+  }
+}
+
+function syncChatSlotCustomerField(fieldKey, rawValue, sourceId = '') {
+  if (isRestoringChatSlot || isSyncingChatSlotField) return;
+  const group = CHAT_QF_FIELD_GROUPS.find(g => g.key === fieldKey);
+  if (!group) return;
+  isSyncingChatSlotField = true;
+  try {
+    const prev = activeChatQuickFillState || { name: '', last4: '', amount: '', pendingAmount: '', payDate: '', authDate: '' };
+    let normalized = String(rawValue ?? '');
+    if (fieldKey === 'name') {
+      normalized = normalized.trim();
+    } else if (fieldKey === 'last4') {
+      normalized = normalized.replace(/\D/g, '').slice(0, 4);
+    } else if (group.isCurrency) {
+      normalized = normalizeQuickFillCurrency(normalized);
+    } else {
+      normalized = normalized.trim();
+    }
+    const nextState = { ...prev, [fieldKey]: normalized };
+    const hasAny = Boolean(
+      nextState.name || nextState.last4 || nextState.amount ||
+      nextState.pendingAmount || nextState.payDate || nextState.authDate
+    );
+    activeChatQuickFillState = hasAny ? nextState : null;
+
+    const qfNode = $(group.qfId);
+    if (qfNode && group.qfId !== sourceId) {
+      qfNode.value = group.isCurrency ? (normalized || '$') : normalized;
+    }
+
+    const domVal = group.isCurrency ? (normalized || '$') : normalized;
+    for (const id of group.ids) {
+      if (id === sourceId) continue;
+      setChatQuickFillFieldValue(id, domVal, { isDate: group.isDate, dispatch: false });
+    }
+    if (fieldKey === 'pendingAmount' && normalized && $('quote-pending')) {
+      $('quote-pending').value = 'Y';
+    }
+    if (fieldKey === 'payDate' && normalized) {
+      manualPayDateSelected = true;
+    }
+    syncChatQuickFillUi();
+    runChatQuickFillUpdaters();
+  } finally {
+    isSyncingChatSlotField = false;
   }
 }
 
@@ -3052,18 +3150,13 @@ function runChatQuickFillUpdaters() {
 function openChatQuickFillModal() {
   const modal = $('chat-quickfill-modal');
   if (!modal) return;
-  if (activeChatQuickFillState) {
-    if ($('qf-name') && !$('qf-name').value) $('qf-name').value = activeChatQuickFillState.name || '';
-    if ($('qf-last4') && !$('qf-last4').value) $('qf-last4').value = activeChatQuickFillState.last4 || '';
-    if ($('qf-amount') && (!$('qf-amount').value || $('qf-amount').value === '$')) {
-      $('qf-amount').value = activeChatQuickFillState.amount || '$';
-    }
-    if ($('qf-pending-amount') && (!$('qf-pending-amount').value || $('qf-pending-amount').value === '$')) {
-      $('qf-pending-amount').value = activeChatQuickFillState.pendingAmount || '$';
-    }
-    if ($('qf-pay-date') && !$('qf-pay-date').value) $('qf-pay-date').value = activeChatQuickFillState.payDate || '';
-    if ($('qf-auth-date') && !$('qf-auth-date').value) $('qf-auth-date').value = activeChatQuickFillState.authDate || '';
-  }
+  const st = activeChatQuickFillState || {};
+  if ($('qf-name')) $('qf-name').value = st.name || '';
+  if ($('qf-last4')) $('qf-last4').value = st.last4 || '';
+  if ($('qf-amount')) $('qf-amount').value = st.amount || '$';
+  if ($('qf-pending-amount')) $('qf-pending-amount').value = st.pendingAmount || '$';
+  if ($('qf-pay-date')) $('qf-pay-date').value = st.payDate || '';
+  if ($('qf-auth-date')) $('qf-auth-date').value = st.authDate || '';
   modal.hidden = false;
   $('qf-name')?.focus?.();
 }
@@ -3099,25 +3192,30 @@ function applyChatQuickFill(explicitValues = null) {
     if ($('qf-auth-date')) $('qf-auth-date').value = authDate;
   }
 
-  if (name) {
-    for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, name);
-  }
-  if (last4) {
-    for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, last4);
-  }
-  if (amount) {
-    for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, amount);
-  }
-  if (pendingAmount) {
-    for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, pendingAmount);
-    if ($('quote-pending')) $('quote-pending').value = 'Y';
-  }
-  if (payDate) {
-    manualPayDateSelected = true;
-    for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, payDate, { isDate: true });
-  }
-  if (authDate) {
-    for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, authDate, { isDate: true });
+  isSyncingChatSlotField = true;
+  try {
+    if (name) {
+      for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, name);
+    }
+    if (last4) {
+      for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, last4);
+    }
+    if (amount) {
+      for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, amount);
+    }
+    if (pendingAmount) {
+      for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, pendingAmount);
+      if ($('quote-pending')) $('quote-pending').value = 'Y';
+    }
+    if (payDate) {
+      manualPayDateSelected = true;
+      for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, payDate, { isDate: true });
+    }
+    if (authDate) {
+      for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, authDate, { isDate: true });
+    }
+  } finally {
+    isSyncingChatSlotField = false;
   }
 
   activeChatQuickFillState = { name, last4, amount, pendingAmount, payDate, authDate };
@@ -3135,18 +3233,33 @@ function clearChatQuickFill() {
   if ($('qf-pay-date')) $('qf-pay-date').value = '';
   if ($('qf-auth-date')) $('qf-auth-date').value = '';
 
-  for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, '');
-  for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, '');
-  for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
-  for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
-  for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
-  for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
-  if ($('quote-pending')) $('quote-pending').value = 'NA';
+  isSyncingChatSlotField = true;
+  try {
+    for (const id of CHAT_QF_NAME_IDS) setChatQuickFillFieldValue(id, '');
+    for (const id of CHAT_QF_LAST4_IDS) setChatQuickFillFieldValue(id, '');
+    for (const id of CHAT_QF_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
+    for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
+    for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
+    for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
+    if ($('quote-pending')) $('quote-pending').value = 'NA';
+  } finally {
+    isSyncingChatSlotField = false;
+  }
   manualPayDateSelected = false;
 
   activeChatQuickFillState = null;
   syncChatQuickFillUi();
   runChatQuickFillUpdaters();
+}
+
+for (const group of CHAT_QF_FIELD_GROUPS) {
+  for (const id of group.ids) {
+    const node = $(id);
+    if (!node || typeof node.addEventListener !== 'function') continue;
+    const onFieldSync = () => syncChatSlotCustomerField(group.key, node.value, id);
+    node.addEventListener('input', onFieldSync);
+    node.addEventListener('change', onFieldSync);
+  }
 }
 
 if ($('chat-quickfill-btn')) {
@@ -3310,7 +3423,7 @@ function updatePayoffNotation() {
     { el: $('pay-amount'), label: "Today's PIF Amount ($)", valid: Boolean(responseAmount($('pay-amount')?.value)) },
     { el: $('pay-authdate'), label: 'Authorization Date', valid: reqValid },
     { el: $('pay-date'), label: 'ACH Debit Date', valid: procValid && !(reqValid && reqIso > procIso) },
-    { el: $('pay-lastfour'), label: 'Account Last 4', valid: /^\d{4}$/.test($('pay-lastfour')?.value || '') },
+    { el: $('pay-lastfour'), label: 'Account Last 4', valid: String(method || '').toLowerCase().includes('debit') || /^\d{4}$/.test($('pay-lastfour')?.value || '') },
     { el: $('pay-phone'), label: 'Customer Care Phone', valid: Boolean(responsePhone($('pay-phone')?.value || '')) },
     { el: $('pay-method'), label: 'Payment Method', valid: Boolean(method) },
     { el: $('pay-dc-dispute'), label: 'Agent validated there is no DC Dispute Flag on the account', valid: ['Y', 'N', 'NA'].includes(dcDispute) },
@@ -3345,6 +3458,7 @@ async function copyNotationOutput(outputId, buttonId, label, tool) {
     if (!ok) alert('Selected. Press Ctrl+C to copy notation.');
   }
   globalThis.JPUsage?.trackCopy(tool, text);
+  globalThis.JPWorkspaceCopyHistory?.record?.(String(tool || 'Chat Notation').toUpperCase(), text);
   button.textContent = ok ? 'Copied!' : 'Copy failed';
   clearTimeout(notationCopyTimers[buttonId]);
   notationCopyTimers[buttonId] = setTimeout(() => { if ($(buttonId)) $(buttonId).textContent = label; }, 1800);
@@ -4504,15 +4618,14 @@ function makeTakePaymentScript({
   const money = responseAmount(amount);
   const payDateFormatted = formatTakePaymentDate(paymentDate);
   const authDateFormatted = formatTakePaymentDate(authDate);
-  const cleanLast4 = String(lastFour || '').replace(/\D/g, '').slice(-4);
-  const accountLabel = String(method || '').toLowerCase().includes('debit') ? 'debit card' : 'bank account';
+  const { isDebitCard, digits: cleanLast4, viaClause } = resolvePaymentInstrumentClause(method, lastFour);
   const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
-  if (!cleanName || !money || !payDateFormatted || !cleanLast4 || !authDateFormatted || !resolvedPhone) {
+  if (!cleanName || !money || !payDateFormatted || (!isDebitCard && !cleanLast4) || !authDateFormatted || !resolvedPhone) {
     return '';
   }
 
-  return `You, ${cleanName}, have agreed to make a payment to ${activeBrand} in the amount of ${money} on ${payDateFormatted} via your ${accountLabel} ending in ${cleanLast4}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
+  return `You, ${cleanName}, have agreed to make a payment to ${activeBrand} in the amount of ${money} on ${payDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
 }
 
 function makeTakePaymentNotation({
@@ -4591,13 +4704,15 @@ function updateTakePayment() {
       : 'Complete the Take a Payment fields on the left to generate the notation.';
   }
 
+  const isTpDebit = String(method || '').toLowerCase().includes('debit');
+  if ($('tp-last4')) $('tp-last4').placeholder = isTpDebit ? 'Not required for Debit Card' : 'e.g., 5160';
   const cleanLast4 = String(lastFour || '').replace(/\D/g, '');
   const requiredFields = [
     { el: $('tp-customer-name'), label: 'Customer Full Name', valid: Boolean(String(customerName || '').trim()) },
     { el: $('tp-amount'), label: 'Payment Amount ($)', valid: Boolean(responseAmount(amount)) },
     { el: $('tp-payment-date'), label: 'Payment Date', valid: Boolean(responseDate(paymentDate)) },
     { el: $('tp-auth-date'), label: 'Authorization Date', valid: Boolean(responseDate(authDate)) },
-    { el: $('tp-last4'), label: 'Account / Card Ending In (Last 4)', valid: cleanLast4.length === 4 },
+    { el: $('tp-last4'), label: 'Account / Card Ending In (Last 4)', valid: isTpDebit || cleanLast4.length === 4 },
     { el: $('tp-phone'), label: 'Customer Care Phone', valid: Boolean(String(phone || '').trim()) },
     { el: $('tp-email-sent'), label: 'PAYMENT AUTHORIZATION EMAIL SENT', valid: Boolean(emailSent) },
     { el: $('tp-disclosure-read'), label: 'PAYMENT DISCLOSURE READ', valid: Boolean(disclosureRead) }
@@ -4640,6 +4755,7 @@ if ($('copy-tp-script')) {
     if (!text || $('copy-tp-script').disabled) return;
     try { await navigator.clipboard.writeText(text); } catch { }
     globalThis.JPUsage?.trackCopy('take-payment');
+    globalThis.JPWorkspaceCopyHistory?.record?.('Take a Payment Script', text);
     markChatStageCopied('copy-tp-script');
     $('copy-tp-script').textContent = 'Copied!';
     setTimeout(() => { if ($('copy-tp-script')) $('copy-tp-script').textContent = 'Copy Script'; }, 1600);
@@ -4668,8 +4784,7 @@ function makeReschedulePaymentScript({
   const newDateFormatted = formatTakePaymentDate(newDate);
   const activeBrand = String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
   const money = responseAmount(amount);
-  const accountLabel = String(method || '').toLowerCase().includes('debit') ? 'debit card' : 'bank account';
-  const cleanLast4 = String(lastFour || '').replace(/\D/g, '').slice(-4);
+  const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(method, lastFour);
   const authDateFormatted = formatTakePaymentDate(authDate);
   const nextDateFormatted = formatTakePaymentDate(nextDate);
   const nextMoney = responseAmount(nextAmount);
@@ -4677,13 +4792,13 @@ function makeReschedulePaymentScript({
 
   if (
     !cleanName || !origDateFormatted || !newDateFormatted || !money ||
-    cleanLast4.length !== 4 || !authDateFormatted || !nextDateFormatted ||
+    (!isDebitCard && !hasValidLast4) || !authDateFormatted || !nextDateFormatted ||
     !nextMoney || !resolvedPhone
   ) {
     return '';
   }
 
-  return `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${accountLabel} ending in ${cleanLast4}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
+  return `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
 }
 
 function makeReschedulePaymentNotation({
@@ -4825,13 +4940,15 @@ function updateReschedulePayment() {
       : 'Complete the Reschedule Payment fields on the left to generate the notation.';
   }
 
+  const isRpDebit = String(method || '').toLowerCase().includes('debit');
+  if ($('rp-last4')) $('rp-last4').placeholder = isRpDebit ? 'Not required for Debit Card' : 'e.g., 3792';
   const cleanLast4 = String(lastFour || '').replace(/\D/g, '');
   const requiredFields = [
     { el: $('rp-customer-name'), label: 'Customer Full Name', valid: Boolean(String(customerName || '').trim()) },
     { el: $('rp-orig-date'), label: 'Original Payment Due Date', valid: Boolean(responseDate(origDate)) },
     { el: $('rp-new-date'), label: 'Rescheduled Payment Date', valid: Boolean(responseDate(newDate)) },
     { el: $('rp-amount'), label: 'Rescheduled Payment Amount ($)', valid: Boolean(responseAmount(amount)) },
-    { el: $('rp-last4'), label: 'Account / Card Ending In (Last 4)', valid: cleanLast4.length === 4 },
+    { el: $('rp-last4'), label: 'Account / Card Ending In (Last 4)', valid: isRpDebit || cleanLast4.length === 4 },
     { el: $('rp-auth-date'), label: 'Authorization Date', valid: Boolean(responseDate(authDate)) },
     { el: $('rp-next-date'), label: 'Next Regularly Scheduled Payment Due Date', valid: Boolean(responseDate(nextDate)) },
     { el: $('rp-next-amount'), label: 'Next Regularly Scheduled Payment Amount ($)', valid: Boolean(responseAmount(nextAmount)) },
@@ -4880,6 +4997,7 @@ if ($('copy-rp-script')) {
     if (!text || $('copy-rp-script').disabled) return;
     try { await navigator.clipboard.writeText(text); } catch { }
     globalThis.JPUsage?.trackCopy('reschedule-payment');
+    globalThis.JPWorkspaceCopyHistory?.record?.('Reschedule Payment Script', text);
     markChatStageCopied('copy-rp-script');
     $('copy-rp-script').textContent = 'Copied!';
     setTimeout(() => { if ($('copy-rp-script')) $('copy-rp-script').textContent = 'Copy Script'; }, 1600);
@@ -4903,6 +5021,23 @@ function makePendingPifStage1({
   return `${fullCustomer}, your request to pay this loan in full will be processed today in the amount of ${pifMoney}. Please be advised there is a regular scheduled payment that is currently pending in the amount of ${pendingMoney}. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.`;
 }
 
+function mapPpMethodToPayType(method = '') {
+  const m = String(method || '').trim().toLowerCase();
+  if (m === 'debit card' || m.includes('debit')) return 'debit card';
+  if (m === "cashier's check" || m === 'cashiers check') return "cashier's check";
+  if (m === 'money order') return 'money order';
+  return 'bank account';
+}
+
+function mapLegacyPpPayTypeToMethod(payType = '') {
+  const p = String(payType || '').trim().toLowerCase();
+  if (p === 'debit card') return 'Debit Card';
+  if (p === "cashier's check") return "Cashier's Check";
+  if (p === 'money order') return 'Money Order';
+  if (p === 'bank account') return 'ACH';
+  return '';
+}
+
 function makePendingPifStage2({
   name,
   dbaName,
@@ -4918,15 +5053,14 @@ function makePendingPifStage2({
   const payMoney = responseAmount(paymentAmount);
   const debitFormatted = formatSkipPaymentDate(debitDate);
   const authFormatted = formatSkipPaymentDate(authDate);
-  const methodType = payType === 'debit card' ? 'debit card' : 'bank account';
-  const digits = String(lastFour || '').replace(/\D/g, '');
+  const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(payType, lastFour);
   const resolvedPhone = resolveBrandPhone(dba, phone);
 
-  if (!customer || !dba || !payMoney || !debitFormatted || !/^\d{4}$/.test(digits) || !authFormatted) {
+  if (!customer || !dba || !payMoney || !debitFormatted || (!isDebitCard && !hasValidLast4) || !authFormatted) {
     return '';
   }
 
-  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${methodType} ending in ${digits}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes)`;
+  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${viaClause}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes)`;
 }
 
 function makePendingPifStage3({ dbaName, phone } = {}) {
@@ -5025,7 +5159,7 @@ function updatePendingPif() {
   const pendingAmount = $('pp-pending-amount')?.value || '';
   const paymentAmount = pifAmount;
   const debitDate = $('pp-debit-date')?.value || '';
-  const payType = $('pp-pay-type')?.value || 'bank account';
+  const payType = mapPpMethodToPayType($('pp-method')?.value || '');
   const lastFour = $('pp-lastfour')?.value || '';
   const authDate = $('pp-auth-date')?.value || '';
   const dbaName = $('pp-dba')?.value || ($('pay-brand')?.value || payoffBrands[0]);
@@ -5083,12 +5217,14 @@ function updatePendingPif() {
       : 'Complete the required fields on the left to generate the disclosure.';
   }
 
+  const isPpDebit = String(payType || '').toLowerCase().includes('debit');
+  if ($('pp-lastfour')) $('pp-lastfour').placeholder = isPpDebit ? 'Not required for Debit Card' : '0000';
   const requiredFields = [
     { el: $('pp-name'), label: 'Customer Name', valid: Boolean(String(name).trim()) },
     { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
     { el: $('pp-pending-amount'), label: 'Pending Payment Amount ($)', valid: Boolean(responseAmount(pendingAmount)) },
     { el: $('pp-debit-date'), label: 'Date Account Will Be Debited', valid: Boolean(formatSkipPaymentDate(debitDate)) },
-    { el: $('pp-lastfour'), label: 'Account / Card Last 4 Digits', valid: /^\d{4}$/.test(String(lastFour).replace(/\D/g, '')) },
+    { el: $('pp-lastfour'), label: 'Account / Card Last 4 Digits', valid: isPpDebit || /^\d{4}$/.test(String(lastFour).replace(/\D/g, '')) },
     { el: $('pp-auth-date'), label: "Today's Date (Authorization Date)", valid: Boolean(formatSkipPaymentDate(authDate)) },
     { el: $('pp-dba'), label: 'DBA Name', valid: Boolean(String(dbaName).trim()) },
     { el: $('pp-phone'), label: 'DBA Customer Service Phone #', valid: Boolean(String(phone).trim()) }
@@ -5115,7 +5251,7 @@ function updatePendingPifProgress(scriptMissing = ppScriptMissingCount, scriptRe
 
 for (const id of [
   'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
-  'pp-debit-date', 'pp-pay-type', 'pp-lastfour',
+  'pp-debit-date', 'pp-lastfour',
   'pp-auth-date', 'pp-dba', 'pp-phone'
 ]) {
   if ($(id)) {
@@ -5145,6 +5281,7 @@ for (const [btnId, textId, defaultLabel] of [
       if (!text || $(btnId).disabled) return;
       try { await navigator.clipboard.writeText(text); } catch { }
       globalThis.JPUsage?.trackCopy('pending-pif');
+      globalThis.JPWorkspaceCopyHistory?.record?.('Pending + PIF Script', text);
       markChatStageCopied(btnId);
       $(btnId).textContent = 'Copied!';
       setTimeout(() => { if ($(btnId)) $(btnId).textContent = defaultLabel; }, 1600);
@@ -5157,6 +5294,7 @@ for (const fullBtnId of ['copy-pp-full', 'copy-pp-v2-full']) {
       if (!ppFullDisclosureText || $(fullBtnId).disabled) return;
       try { await navigator.clipboard.writeText(ppFullDisclosureText); } catch { }
       globalThis.JPUsage?.trackCopy('pending-pif');
+      globalThis.JPWorkspaceCopyHistory?.record?.('Pending + PIF Full Script', ppFullDisclosureText);
       markChatStageCopied(fullBtnId);
       $(fullBtnId).textContent = 'Copied!';
       setTimeout(() => { if ($(fullBtnId)) $(fullBtnId).textContent = 'Copy Full Script'; }, 1600);
@@ -5289,6 +5427,11 @@ function updatePendingPifNotation() {
   updatePendingPifProgress(ppScriptMissingCount, ppScriptReadyFlag, isComplete, ppNoteMissingCount);
 }
 
+if ($('pp-method')) {
+  $('pp-method').addEventListener('change', () => {
+    if (!isRestoringChatSlot && typeof updatePendingPif === 'function') updatePendingPif();
+  });
+}
 for (const id of ['pp-epicamount', 'pp-originterest', 'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePendingPifNotation);
@@ -5344,7 +5487,84 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   updateResponses();
 });
 
-// ─── Brand Quick-Ref Strip & EpicLoan Paste-and-Parse ───────────────────────
+// --- Unified Active Brand State (Phone Desk shared + Chat Desk per-slot override hints) ---
+const PHONE_ACTIVE_BRAND_STORAGE_KEY = 'jp-workspace.active-phone-brand.v1';
+const phoneBrandState = JPBrands.createBrandState({
+  storageKey: PHONE_ACTIVE_BRAND_STORAGE_KEY,
+  legacyKeys: ['jp-workspace.phone-scripts-brand.v1'],
+  phoneResolver: resolveBrandPhone,
+  defaultBrand: payoffBrands[0] || 'Minto Money',
+});
+globalThis.JPBrandState = phoneBrandState;
+
+const CHAT_BRAND_OVERRIDE_FIELDS = [
+  { id: 'pay-phone', kind: 'phone', onReset: () => { if (typeof phoneNote === 'function') phoneNote(); if (typeof updateResponses === 'function') updateResponses(); } },
+  { id: 'pp-dba', kind: 'dba', onReset: () => { if (typeof updatePendingPif === 'function') updatePendingPif(); } },
+  { id: 'pp-phone', kind: 'phone', onReset: () => { if (typeof updatePendingPif === 'function') updatePendingPif(); } },
+  { id: 'sp-phone', kind: 'phone', onReset: () => { if (typeof updateSkipPayment === 'function') updateSkipPayment(); } },
+  { id: 'tp-phone', kind: 'phone', onReset: () => { if (typeof updateTakePayment === 'function') updateTakePayment(); } },
+  { id: 'rp-phone', kind: 'phone', onReset: () => { if (typeof updateReschedulePayment === 'function') updateReschedulePayment(); } },
+];
+
+function getActiveChatBrandDefaults() {
+  const brand = payoffBrands.includes($('pay-brand')?.value) ? $('pay-brand').value : payoffBrands[0];
+  return { name: brand, dba: brand, phone: JPBrands.getBrandPhone(brand) || resolveBrandPhone(brand) };
+}
+
+function syncBrandFieldOverrideHint(fieldSpec) {
+  const input = $(fieldSpec.id);
+  if (!input) return;
+  const defaults = getActiveChatBrandDefaults();
+  const expected = fieldSpec.kind === 'dba' ? defaults.dba : defaults.phone;
+  const current = String(input.value || '').trim();
+  const isCustom = Boolean(current && expected && current !== expected);
+  if (input.dataset) input.dataset.brandCustom = isCustom ? 'true' : 'false';
+
+  const parent = input.parentNode;
+  if (!parent || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  let hint = parent.querySelector?.(`.brand-override-hint[data-override-for="${fieldSpec.id}"]`) || null;
+  if (!hint && isCustom && typeof parent.appendChild === 'function') {
+    hint = document.createElement('span');
+    hint.className = 'brand-override-hint';
+    hint.dataset.overrideFor = fieldSpec.id;
+    hint.appendChild(document.createTextNode('Custom - '));
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'brand-override-reset-btn';
+    resetBtn.textContent = 'Reset to brand';
+    resetBtn.addEventListener('click', () => {
+      const fresh = getActiveChatBrandDefaults();
+      if (fieldSpec.id === 'pay-phone' && fresh.name && fresh.phone) {
+        brandPhones[fresh.name] = fresh.phone;
+        try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { }
+      }
+      input.value = fieldSpec.kind === 'dba' ? fresh.dba : fresh.phone;
+      syncBrandFieldOverrideHint(fieldSpec);
+      fieldSpec.onReset?.();
+      if (typeof saveActiveChatSlot === 'function') saveActiveChatSlot();
+    });
+    hint.appendChild(resetBtn);
+    parent.appendChild(hint);
+  }
+  if (hint) {
+    hint.hidden = !isCustom;
+  }
+}
+
+function syncAllChatBrandOverrideHints() {
+  CHAT_BRAND_OVERRIDE_FIELDS.forEach(syncBrandFieldOverrideHint);
+}
+
+CHAT_BRAND_OVERRIDE_FIELDS.forEach(spec => {
+  const input = $(spec.id);
+  if (!input || typeof input.addEventListener !== 'function') return;
+  const onEdit = () => {
+    if (!isRestoringChatSlot) syncBrandFieldOverrideHint(spec);
+  };
+  input.addEventListener('input', onEdit);
+  input.addEventListener('change', onEdit);
+});
+
 const brandQuickRefData = JPBrands.BRAND_QUICK_REF_DATA;
 
 function getBrandQuickRef(brand) {
@@ -5509,6 +5729,7 @@ function syncBrandQuickRefStrips(brand) {
   if ($('rp-phone')) $('rp-phone').value = activeBrandPhone;
   if ($('pp-dba')) $('pp-dba').value = activeBrand;
   if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
+  syncAllChatBrandOverrideHints();
   if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
   if (typeof updateAchReinstatement === 'function' && $('ach-reinstatement-view') && !$('ach-reinstatement-view').hidden) updateAchReinstatement();
   if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
@@ -5525,268 +5746,7 @@ function syncBrandQuickRefStrips(brand) {
   }
 }
 
-function normalizeEpicDate(raw) {
-  if (!raw) return '';
-  const text = String(raw).trim();
-  const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (isoMatch) {
-    const y = isoMatch[1];
-    const m = isoMatch[2].padStart(2, '0');
-    const d = isoMatch[3].padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-  const usMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (usMatch) {
-    const m = usMatch[1].padStart(2, '0');
-    const d = usMatch[2].padStart(2, '0');
-    const y = usMatch[3].length === 2 ? `20${usMatch[3]}` : usMatch[3];
-    return `${y}-${m}-${d}`;
-  }
-  return '';
-}
 
-function formatParsedDollar(rawNum) {
-  if (!rawNum) return '';
-  const cents = parseCents(String(rawNum).replace(/,/g, ''));
-  if (!Number.isFinite(cents) || cents <= 0) return '';
-  return formatCurrency(cents);
-}
-
-function parseEpicLoanSummary(rawText) {
-  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
-  const result = {
-    customerName: '',
-    pifAmount: '',
-    origInterest: '',
-    lastFour: '',
-    debitDate: '',
-    processingDate: '',
-    matchedFields: []
-  };
-  if (!text) return result;
-
-  // 1. Customer Name
-  const nameMatch = text.match(/(?:^|\n)\s*(?:customer\s*name|borrower\s*name|borrower|account\s*holder|customer|name)\s*[:\-]\s*([^\n\t|]+?)(?=\s{2,}|\t|\||$)/im);
-  if (nameMatch) {
-    const candidate = nameMatch[1].trim().replace(/\s+/g, ' ');
-    if (candidate && !/^(?:n\/?a|none|unknown|payoff|pif|amount|date|acct|account)$/i.test(candidate) && !/^\$?[\d,.]+$/.test(candidate)) {
-      result.customerName = candidate;
-      result.matchedFields.push({ key: 'customerName', label: 'Name', display: candidate });
-    }
-  }
-
-  // 2. Today's PIF / Payoff Amount
-  const pifMatch = text.match(/(?:today'?s\s*pif\s*amount|pif\s*amount|total\s*payoff|payoff\s*amount|payoff\s*quote|payoff\s*balance)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i)
-    || (/\b(?:payoff|pif)\b/i.test(text) ? text.match(/\$\s*([\d,]+\.\d{2})/) : null);
-  if (pifMatch) {
-    const formatted = formatParsedDollar(pifMatch[1]);
-    if (formatted) {
-      result.pifAmount = formatted;
-      result.matchedFields.push({ key: 'pifAmount', label: 'PIF Amount', display: formatted });
-    }
-  }
-
-  // 3. Original Interest Fee
-  const intMatch = text.match(/(?:original\s*(?:epicloan\s*)?interest(?:\s*fee)?|accrued\s*interest|interest\s*fee|finance\s*charge|interest\s*accrued)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
-  if (intMatch) {
-    const formatted = formatParsedDollar(intMatch[1]);
-    if (formatted) {
-      result.origInterest = formatted;
-      result.matchedFields.push({ key: 'origInterest', label: 'Interest Fee', display: formatted });
-    }
-  }
-
-  // 4. Account Last 4
-  const last4Match = text.match(/(?:account\s*ending\s*in|checking\s*ending\s*in|savings\s*ending\s*in|ending\s*in|last\s*4(?:\s*digits)?|acct\s*#?|account\s*#?)\s*[:\-#]?\s*(?:\.{2,}|\*{2,}|x{2,})?\s*(\d{4})\b/i)
-    || text.match(/(?:\*{3,4}|\.{3})\s*(\d{4})\b/);
-  if (last4Match) {
-    result.lastFour = last4Match[1];
-    result.matchedFields.push({ key: 'lastFour', label: 'Last 4', display: last4Match[1] });
-  }
-
-  // 5. Dates (ACH Debit / Due Date & Processing Date)
-  const debitMatch = text.match(/(?:ach\s*debit\s*date|debit\s*date|payment\s*date|next\s*due\s*date|due\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
-  if (debitMatch) {
-    const iso = normalizeEpicDate(debitMatch[1]);
-    if (iso) {
-      result.debitDate = iso;
-      result.matchedFields.push({ key: 'debitDate', label: 'Debit Date', display: iso });
-    }
-  }
-
-  const procMatch = text.match(/(?:pif\s*processing\s*date|processing\s*date|effective\s*date)\s*[:\-]?\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
-  if (procMatch) {
-    const iso = normalizeEpicDate(procMatch[1]);
-    if (iso) {
-      result.processingDate = iso;
-      result.matchedFields.push({ key: 'processingDate', label: 'Processing Date', display: iso });
-    }
-  }
-
-  return result;
-}
-
-let epicLoanToastTimer = null;
-function showEpicLoanToast(message) {
-  const toast = $('epicloan-extract-toast');
-  if (!toast || !message) return;
-  toast.textContent = message;
-  toast.classList?.add('show');
-  if (epicLoanToastTimer) clearTimeout(epicLoanToastTimer);
-  epicLoanToastTimer = setTimeout(() => {
-    toast.classList?.remove('show');
-  }, 4500);
-}
-
-function applyEpicLoanSummary(parsed, targetDesk = 'chat') {
-  if (!parsed || !parsed.matchedFields || parsed.matchedFields.length === 0) return false;
-  const dateToUse = parsed.debitDate || parsed.processingDate;
-  const procToUse = parsed.processingDate || parsed.debitDate;
-
-  if (targetDesk === 'chat') {
-    if (parsed.customerName && $('pay-name')) $('pay-name').value = parsed.customerName;
-    if (parsed.pifAmount) {
-      if ($('pay-amount')) $('pay-amount').value = parsed.pifAmount;
-      if ($('quote-amount') && $('quote-view') && !$('quote-view').hidden) {
-        $('quote-amount').value = parsed.pifAmount;
-      }
-    }
-    if (parsed.origInterest && $('pay-originterest')) $('pay-originterest').value = parsed.origInterest;
-    if (parsed.lastFour && $('pay-lastfour')) $('pay-lastfour').value = parsed.lastFour;
-    if (dateToUse && $('pay-date')) {
-      setDateInputValue($('pay-date'), dateToUse);
-      manualPayDateSelected = true;
-    }
-    if (procToUse && $('quote-date') && $('quote-view') && !$('quote-view').hidden) {
-      setDateInputValue($('quote-date'), procToUse);
-    }
-    if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
-    if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
-    if (typeof updateResponses === 'function') updateResponses();
-  } else if (targetDesk === 'phone') {
-    if (currentEpicNoteId === 'note-pay-in-full') {
-      if (parsed.pifAmount && $('note-pifamount')) $('note-pifamount').value = parsed.pifAmount;
-      if (parsed.origInterest && $('note-originterest')) $('note-originterest').value = parsed.origInterest;
-      if (procToUse && $('note-procdate')) setDateInputValue($('note-procdate'), procToUse);
-      if (typeof updateNotes === 'function') updateNotes();
-    } else if (currentEpicNoteId) {
-      const activeNote = availableEpicNotes.find(n => n.id === currentEpicNoteId);
-      if (activeNote) {
-        const placeholders = parseTemplatePlaceholders(activeNote.body);
-        placeholders.forEach((p, idx) => {
-          const lower = p.label.toLowerCase();
-          let val = '';
-          if (/name|customer|borrower/.test(lower) && parsed.customerName) val = parsed.customerName;
-          else if ((p.type === 'currency' || /amount|payoff|pif|balance/.test(lower)) && parsed.pifAmount) val = parsed.pifAmount;
-          else if (/last\s*4|ending|acct|account/.test(lower) && parsed.lastFour) val = parsed.lastFour;
-          else if ((p.type === 'date' || /date/.test(lower)) && (procToUse || dateToUse)) val = formatDateMMDDYYYY(procToUse || dateToUse) || (procToUse || dateToUse);
-          if (val) {
-            setTemplateValue(activeNote.id, p.raw, val);
-            if (p.type === 'date') setDateInputValue($(`dyn-field-${idx}`), val);
-            else if ($(`dyn-field-${idx}`)) $(`dyn-field-${idx}`).value = val;
-          }
-        });
-        if (typeof updateDynamicNote === 'function') updateDynamicNote(activeNote);
-      }
-    }
-  }
-
-  const summary = parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ');
-  showEpicLoanToast(`Extracted: ${summary}`);
-  return true;
-}
-
-let epicLoanModalDesk = 'chat';
-let epicLoanLastTrigger = null;
-let epicLoanLastParsed = null;
-
-function openEpicLoanPasteModal(targetDesk, triggerEl = null) {
-  epicLoanModalDesk = targetDesk || 'chat';
-  epicLoanLastTrigger = triggerEl;
-  epicLoanLastParsed = null;
-  const modal = $('epicloan-paste-modal');
-  const input = $('epicloan-paste-input');
-  const preview = $('epicloan-parse-preview');
-  const applyBtn = $('epicloan-paste-apply');
-  if (!modal || !input) return;
-
-  input.value = '';
-  if (preview) {
-    preview.textContent = 'Waiting for EpicLoan text...';
-    preview.classList?.remove('has-matches', 'no-matches');
-  }
-  if (applyBtn) applyBtn.disabled = true;
-  modal.hidden = false;
-  setTimeout(() => { input.focus?.(); }, 10);
-}
-
-function closeEpicLoanPasteModal() {
-  const modal = $('epicloan-paste-modal');
-  if (!modal || modal.hidden) return;
-  modal.hidden = true;
-  epicLoanLastTrigger?.focus?.();
-}
-
-function refreshEpicLoanModalPreview() {
-  const input = $('epicloan-paste-input');
-  const preview = $('epicloan-parse-preview');
-  const applyBtn = $('epicloan-paste-apply');
-  if (!input) return;
-  const parsed = parseEpicLoanSummary(input.value);
-  epicLoanLastParsed = parsed;
-  const hasMatches = parsed.matchedFields.length > 0;
-  if (applyBtn) applyBtn.disabled = !hasMatches;
-  if (preview) {
-    preview.classList?.toggle('has-matches', hasMatches);
-    preview.classList?.toggle('no-matches', !hasMatches && Boolean(input.value.trim()));
-    preview.textContent = hasMatches
-      ? `Extracted: ${parsed.matchedFields.map(f => `${f.label} (${f.display})`).join(', ')}`
-      : (input.value.trim() ? 'No EpicLoan fields recognized yet. Try pasting labeled lines (Customer Name, Payoff Amount, Last 4, Debit Date).' : 'Waiting for EpicLoan text...');
-  }
-}
-
-if ($('chat-paste-epicloan')) {
-  $('chat-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('chat', $('chat-paste-epicloan')));
-}
-if ($('notes-paste-epicloan')) {
-  $('notes-paste-epicloan').addEventListener('click', () => openEpicLoanPasteModal('phone', $('notes-paste-epicloan')));
-}
-if ($('epicloan-modal-close')) $('epicloan-modal-close').addEventListener('click', closeEpicLoanPasteModal);
-if ($('epicloan-paste-cancel')) $('epicloan-paste-cancel').addEventListener('click', closeEpicLoanPasteModal);
-if ($('epicloan-paste-modal')) {
-  $('epicloan-paste-modal').addEventListener('click', (e) => {
-    if (e.target === $('epicloan-paste-modal')) closeEpicLoanPasteModal();
-  });
-}
-if ($('epicloan-paste-input')) {
-  $('epicloan-paste-input').addEventListener('input', refreshEpicLoanModalPreview);
-  $('epicloan-paste-input').addEventListener('paste', () => {
-    setTimeout(refreshEpicLoanModalPreview, 0);
-  });
-  $('epicloan-paste-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeEpicLoanPasteModal();
-    } else if (e.key === 'Enter' && !e.shiftKey && epicLoanLastParsed?.matchedFields?.length) {
-      e.preventDefault();
-      if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) closeEpicLoanPasteModal();
-    }
-  });
-}
-if ($('epicloan-paste-apply')) {
-  $('epicloan-paste-apply').addEventListener('click', () => {
-    if (applyEpicLoanSummary(epicLoanLastParsed, epicLoanModalDesk)) {
-      closeEpicLoanPasteModal();
-    }
-  });
-}
-if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && $('epicloan-paste-modal') && !$('epicloan-paste-modal').hidden) {
-      closeEpicLoanPasteModal();
-    }
-  });
-}
 // ─── 4-Slot Multi-Customer Chat Desk Session Tabs ───────────────────────────
 const CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
 const CHAT_SLOT_COUNT = 4;
@@ -5913,7 +5873,6 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppPendingAmount: '$',
     ppPayAmount: '$',
     ppDebitDate: '',
-    ppPayType: 'bank account',
     ppLastFour: '',
     ppAuthDate: today,
     ppDba: defaultBrand,
@@ -6276,7 +6235,6 @@ function snapshotActiveChatSlot() {
     ppPendingAmount: $('pp-pending-amount') ? $('pp-pending-amount').value : prev.ppPendingAmount,
     ppPayAmount: $('pp-pay-amount') ? $('pp-pay-amount').value : prev.ppPayAmount,
     ppDebitDate: $('pp-debit-date') ? $('pp-debit-date').value : prev.ppDebitDate,
-    ppPayType: $('pp-pay-type') ? $('pp-pay-type').value : (prev.ppPayType || 'bank account'),
     ppLastFour: $('pp-lastfour') ? $('pp-lastfour').value : prev.ppLastFour,
     ppAuthDate: $('pp-auth-date') ? $('pp-auth-date').value : prev.ppAuthDate,
     ppDba: $('pp-dba') ? $('pp-dba').value : prev.ppDba,
@@ -6474,14 +6432,13 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-pending-amount')) $('pp-pending-amount').value = slot.ppPendingAmount || '$';
     if ($('pp-pay-amount')) $('pp-pay-amount').value = slot.ppPayAmount || '$';
     if ($('pp-debit-date')) setDateInputValue($('pp-debit-date'), slot.ppDebitDate ?? '');
-    if ($('pp-pay-type')) $('pp-pay-type').value = slot.ppPayType || 'bank account';
     if ($('pp-lastfour')) $('pp-lastfour').value = slot.ppLastFour ?? '';
     if ($('pp-auth-date')) setDateInputValue($('pp-auth-date'), slot.ppAuthDate || getUsBusinessToday());
     if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
     if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || resolveBrandPhone(activeBrand);
     if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
     if ($('pp-originterest')) $('pp-originterest').value = slot.ppOrigInterest || '$';
-    if ($('pp-method')) $('pp-method').value = slot.ppMethod ?? '';
+    if ($('pp-method')) $('pp-method').value = slot.ppMethod || mapLegacyPpPayTypeToMethod(slot.ppPayType);
     if ($('pp-dc-dispute')) $('pp-dc-dispute').value = slot.ppDcDispute || 'NA';
     if ($('pp-ach-policy')) $('pp-ach-policy').value = slot.ppAchPolicy || 'NA';
     if ($('pp-disclosure')) $('pp-disclosure').value = slot.ppDisclosure || 'Y';
@@ -6717,7 +6674,31 @@ if ($('quote-to-notes')) $('quote-to-notes').onclick = () => {
     $('note-epicamount')?.focus();
   }
 };
+function proceedQuotePendingToPendingPif() {
+  const quoteAmt = $('quote-amount')?.value;
+  const pendingAmt = $('quote-pending-amount')?.value;
+  if (!responseAmount(quoteAmt) || !responseAmount(pendingAmt)) return false;
+
+  const decision = $('quote-decision')?.value;
+  if (decision !== 'Accepted') return false;
+
+  if ($('pp-pif-amount')) $('pp-pif-amount').value = quoteAmt;
+  if ($('pp-pending-amount')) $('pp-pending-amount').value = pendingAmt;
+  if ($('quote-date')?.value && $('pp-debit-date') && !$('pp-debit-date').value) {
+    setDateInputValue($('pp-debit-date'), $('quote-date').value, { preserveRaw: true });
+  }
+  syncChatSlotCustomerField('amount', quoteAmt, 'quote-amount');
+  syncChatSlotCustomerField('pendingAmount', pendingAmt, 'quote-pending-amount');
+
+  routeTo('chat', 'payoff');
+  setChatActiveScript('pending-pif');
+  if (typeof updatePendingPif === 'function') updatePendingPif();
+  $('pp-name')?.focus?.();
+  return true;
+}
+
 if ($('btn-proceed-payoff')) $('btn-proceed-payoff').onclick = proceedQuoteToPayoff;
+if ($('btn-proceed-pending-pif')) $('btn-proceed-pending-pif').onclick = proceedQuotePendingToPendingPif;
 if ($('quote-decision')) $('quote-decision').addEventListener('change', updateResponses);
 if ($('response-clear')) $('response-clear').onclick = () => {
   resetChatSlot(activeChatSlotIndex, { keepCurrentView: true });
@@ -6728,6 +6709,7 @@ async function copyResponse(id, section) {
   const text = id === 'copy-quote' ? output?.value : generatedPayoff?.[section];
   if (!text) return;
   const usageText = id === 'copy-quote' ? text : generatedPayoff.full;
+  globalThis.JPWorkspaceCopyHistory?.record?.(id === 'copy-quote' ? 'PIF QUOTE' : `PAY OFF (${String(section || 'SCRIPT').toUpperCase()})`, text);
   const label = $(id).textContent;
   try {
     await navigator.clipboard.writeText(text);
@@ -8220,7 +8202,6 @@ let localNoteCounts = {};
 let teamNoteCounts = {};
 let hasLiveTeamNoteCounts = false;
 let activeEpicPinNoteId = '';
-let activeMiniPinNoteId = '';
 
 function sanitizeNoteIdList(list, maxLen) {
   if (!Array.isArray(list)) return [];
@@ -8304,7 +8285,6 @@ function syncPinButtonEl(btnEl, labelEl, noteId) {
 
 function syncActiveNotePinButtons() {
   syncPinButtonEl($('note-pin-active-btn'), $('note-pin-active-label'), activeEpicPinNoteId);
-  syncPinButtonEl($('ws-mini-pin-btn'), $('ws-mini-pin-label'), activeMiniPinNoteId);
 }
 
 function getTopPopularNoteIds(limit = 6) {
@@ -8499,44 +8479,6 @@ function wireNotesShelfTabs() {
   });
 }
 
-function renderWsMiniPersonalChips() {
-  const container = $('ws-mini-personal-chips');
-  if (!container || typeof container.replaceChildren !== 'function' || typeof document === 'undefined' || typeof document.createElement !== 'function') {
-    return;
-  }
-  const picks = [];
-  const seen = new Set();
-  for (const id of pinnedNoteIds) {
-    if (!seen.has(id) && availableNoteById.has(id)) {
-      seen.add(id);
-      picks.push({ id, pinned: true });
-    }
-  }
-  for (const id of [...recentNoteIds, ...getTopPopularNoteIds(6)]) {
-    if (picks.length >= 6) break;
-    if (!seen.has(id) && !WS_STATIC_CHIP_IDS.has(id) && availableNoteById.has(id)) {
-      seen.add(id);
-      picks.push({ id, pinned: false });
-    }
-  }
-  container.replaceChildren();
-  container.hidden = picks.length === 0;
-  picks.slice(0, 6).forEach(({ id, pinned }) => {
-    const note = availableNoteById.get(id);
-    if (!note) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `btn btn-sm ws-mini-chip${pinned ? ' is-pinned' : ''}${activeMiniPinNoteId === id ? ' active' : ''}`;
-    if (btn.dataset) btn.dataset.templateKey = id;
-    btn.textContent = pinned ? `\u2605 ${note.title}` : note.title;
-    btn.title = `Select ${note.title} in Quick Notation Pad`;
-    btn.addEventListener('click', () => {
-      if (typeof selectWsMiniNote === 'function') selectWsMiniNote(id);
-    });
-    container.appendChild(btn);
-  });
-}
-
 function syncBrowseCardPinStars() {
   const grid = $('notes-browse-grid');
   if (!grid || typeof grid.querySelectorAll !== 'function') return;
@@ -8573,7 +8515,6 @@ function togglePinEpicNote(noteId) {
     renderNotesBrowseGrid(lastRenderedBrowseNotes || availableEpicNotes);
   }
   renderNotesSmartStrips();
-  renderWsMiniPersonalChips();
   globalThis.JPAuth?.saveWorkspacePrefs?.({ pinnedNoteIds: [...pinnedNoteIds] });
   return nowPinned;
 }
@@ -8587,7 +8528,6 @@ function recordEpicNoteUsage(noteId, { copied = false } = {}) {
   }
   saveNotesPrefs();
   renderNotesSmartStrips();
-  renderWsMiniPersonalChips();
   return true;
 }
 
@@ -8595,7 +8535,6 @@ function applyTeamNoteCounts(counts) {
   teamNoteCounts = sanitizeNoteCountsMap(counts);
   hasLiveTeamNoteCounts = Object.keys(teamNoteCounts).length > 0;
   renderNotesSmartStrips();
-  renderWsMiniPersonalChips();
   return { ...teamNoteCounts };
 }
 
@@ -8607,7 +8546,6 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
       syncActiveNotePinButtons();
       syncBrowseCardPinStars();
       renderNotesSmartStrips();
-      renderWsMiniPersonalChips();
     }
   });
 }
@@ -11405,12 +11343,12 @@ if ($('note-example')) {
   function saveCopyHistory() { }
 
   function renderCopyHistory() {
-    const btn = $('note-history-btn');
-    if (btn) btn.textContent = `Recent (${copyHistoryItems.length})`;
-    const listEl = $('note-history-list');
+    const countEl = $('companion-recent-count');
+    if (countEl) countEl.textContent = String(copyHistoryItems.length);
+    const listEl = $('companion-recent-list');
     if (!listEl) return;
     if (copyHistoryItems.length === 0) {
-      listEl.innerHTML = '<div class="note-history-empty">No notations copied yet in this session.</div>';
+      listEl.innerHTML = '<div class="note-history-empty">No items copied yet in this session.</div>';
       return;
     }
     listEl.innerHTML = copyHistoryItems.map((entry, idx) => `<div class="note-history-item">
@@ -11441,23 +11379,15 @@ if ($('note-example')) {
 
   renderCopyHistory();
 
-  if ($('note-history-btn')) {
-    $('note-history-btn').onclick = () => {
-      const drawer = $('note-history-drawer');
-      if (!drawer) return;
-      drawer.hidden = !drawer.hidden;
-      $('note-history-btn').setAttribute?.('aria-expanded', String(!drawer.hidden));
-    };
-  }
-  if ($('note-history-clear-btn')) {
-    $('note-history-clear-btn').onclick = () => {
+  if ($('companion-recent-clear-btn')) {
+    $('companion-recent-clear-btn').onclick = () => {
       copyHistoryItems = [];
       saveCopyHistory();
       renderCopyHistory();
     };
   }
-  if ($('note-history-list')) {
-    $('note-history-list').addEventListener('click', async e => {
+  if ($('companion-recent-list')) {
+    $('companion-recent-list').addEventListener('click', async e => {
       const btn = e.target?.closest?.('[data-history-copy-idx]');
       if (!btn) return;
       const item = copyHistoryItems[Number(btn.dataset.historyCopyIdx)];
@@ -11918,16 +11848,29 @@ if ($('faq-reset-search-btn')) {
 // Initial render of FAQ list
 renderFaqList();
 // --- 7. BRAND DIRECTORY RENDERING & 1-CLICK COPY ---
+function getCurrentWorkspaceActiveBrand() {
+  if (typeof currentDesk !== 'undefined' && currentDesk === 'chat') {
+    return (typeof resolveChatBrand === 'function' ? resolveChatBrand() : '') || payoffBrands[0];
+  }
+  return phoneBrandState.get() || payoffBrands[0];
+}
+
 function renderBrandCards() {
   const container = $('brand-cards-container');
   if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
   container.replaceChildren();
+  const activeBrand = getCurrentWorkspaceActiveBrand();
 
   payoffBrands.forEach(brand => {
     const phone = resolveBrandPhone(brand);
     const info = getBrandQuickRef(brand);
+    const isActive = brand === activeBrand;
     const card = document.createElement('div');
-    card.className = 'brand-card';
+    card.className = isActive ? 'brand-card is-active-brand' : 'brand-card';
+    if (card.dataset) {
+      card.dataset.brand = brand;
+      card.dataset.activeBrand = isActive ? 'true' : 'false';
+    }
     applyBrandThemeVars(card, info);
 
     const routingRows = [
@@ -11997,6 +11940,7 @@ function renderBrandCards() {
         <div class="brand-card-heading">
           <h3>${brand}</h3>
           <span class="brand-card-badge">${getBrandInitials(brand)}</span>
+          ${isActive ? '<span class="brand-active-pill">Active Brand</span>' : ''}
         </div>
       </div>
       <div class="brand-routing-rows">${rowsHtml}${emailHtml}${portalHtml}</div>
@@ -12098,6 +12042,7 @@ function renderBrandCards() {
   });
 }
 renderBrandCards();
+phoneBrandState.subscribe(() => renderBrandCards());
 
 // --- 7B. U.S. BANK & CREDIT UNION CUSTOMER SERVICE DIRECTORY ---
 const US_BANK_CS_DIRECTORY = [
@@ -12811,7 +12756,7 @@ updatePayroll(true);
     if (ver !== initialDeployVersion && !reloadScheduled) {
       reloadScheduled = true;
       stopped = true;
-      const toast = $('pif-transfer-toast') || $('epicloan-extract-toast');
+      const toast = $('pif-transfer-toast');
       if (toast) {
         toast.textContent = 'New workspace update is live. Auto-refreshing...';
         toast.classList?.add?.('is-visible');
@@ -13586,7 +13531,9 @@ function resetFive9Worksheet() {
 function initFive9Worksheet() {
   const brandSelect = $('ws-brand');
   if (brandSelect && !brandSelect.options?.length) {
-    JPBrands.populateBrandSelect(brandSelect);
+    JPBrands.populateBrandSelect(brandSelect, phoneBrandState.get());
+  } else if (brandSelect) {
+    brandSelect.value = phoneBrandState.get();
   }
   const agentInput = $('ws-agent-name');
   if (agentInput) {
@@ -13594,7 +13541,21 @@ function initFive9Worksheet() {
   }
 
   ['ws-agent-name', 'ws-first-name', 'ws-bank-name'].forEach(id => $(id)?.addEventListener?.('input', updateFive9Worksheet));
-  ['ws-brand', ...FIVE9_WS_VERIFY_IDS].forEach(id => $(id)?.addEventListener?.('change', updateFive9Worksheet));
+  if (brandSelect) {
+    brandSelect.addEventListener?.('change', () => {
+      if (brandSelect.value && brandSelect.value !== phoneBrandState.get()) {
+        phoneBrandState.set(brandSelect.value);
+      }
+      updateFive9Worksheet();
+    });
+  }
+  phoneBrandState.subscribe(resolved => {
+    if (brandSelect && brandSelect.value !== resolved.name) {
+      brandSelect.value = resolved.name;
+      updateFive9Worksheet();
+    }
+  });
+  FIVE9_WS_VERIFY_IDS.forEach(id => $(id)?.addEventListener?.('change', updateFive9Worksheet));
   FIVE9_WORKSHEET_STEPS.forEach(s => {
     if ($(`ws-step-tab-${s.step}`)) {
       $(`ws-step-tab-${s.step}`).onclick = () => {
@@ -13638,395 +13599,7 @@ function initFive9Worksheet() {
       }
     };
   }
-  initFive9MiniNotation();
   updateFive9Worksheet();
-}
-
-let wsMiniNoteId = '';
-const wsMiniNoteState = {};
-
-function getWsMiniState(noteId) {
-  if (!wsMiniNoteState[noteId]) {
-    wsMiniNoteState[noteId] = { values: {}, checked: new Set(), itemInputs: {} };
-  }
-  return wsMiniNoteState[noteId];
-}
-
-function populateWsMiniNoteSelect(filterText = '') {
-  const sel = $('ws-mini-note-select');
-  const resultsEl = $('ws-mini-search-results');
-  const q = String(filterText || '').trim().toLowerCase();
-  const list = availableEpicNotes
-    .filter(n => {
-      if (!q) return true;
-      return n.title.toLowerCase().includes(q)
-        || (n.category || '').toLowerCase().includes(q)
-        || (n.aliases || []).some(a => a.toLowerCase().includes(q));
-    })
-    .sort((a, b) => (q ? scoreNoteSearch(b, q) - scoreNoteSearch(a, q) : 0));
-
-  if (sel) {
-    sel.innerHTML = '';
-    const defaultLabel = q
-      ? (list.length ? `${list.length} matching process${list.length === 1 ? '' : 'es'}...` : 'No matching processes')
-      : 'Select a process or issue...';
-    sel.add?.(new Option(defaultLabel, ''));
-    list.forEach(n => {
-      sel.add?.(new Option(`${n.title} (${n.category})`, n.id));
-    });
-    if (wsMiniNoteId && list.some(n => n.id === wsMiniNoteId)) {
-      sel.value = wsMiniNoteId;
-    }
-  }
-
-  if (resultsEl) {
-    resultsEl.innerHTML = '';
-    if (!q) {
-      resultsEl.hidden = true;
-    } else {
-      resultsEl.hidden = false;
-      if (!list.length) {
-        const empty = document.createElement('div');
-        empty.className = 'ws-mini-search-empty';
-        empty.textContent = `No processes match "${String(filterText).trim()}".`;
-        resultsEl.appendChild(empty);
-      } else {
-        list.slice(0, 12).forEach(n => {
-          const item = document.createElement('button');
-          item.type = 'button';
-          item.className = 'ws-mini-search-item';
-          const titleSpan = document.createElement('span');
-          titleSpan.textContent = n.title;
-          const catSpan = document.createElement('span');
-          catSpan.className = 'ws-mini-search-cat';
-          catSpan.textContent = n.category;
-          item.appendChild(titleSpan);
-          item.appendChild(catSpan);
-          item.onclick = () => {
-            selectWsMiniNote(n.id);
-            resultsEl.hidden = true;
-          };
-          resultsEl.appendChild(item);
-        });
-      }
-    }
-  }
-  return list;
-}
-
-function updateWsMiniNoteOutput() {
-  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId);
-  const outEl = $('ws-mini-note-output');
-  const copyBtn = $('ws-mini-note-copy');
-  const statusEl = $('ws-mini-note-status');
-  if (!note) {
-    if (outEl) outEl.value = '';
-    if (copyBtn) copyBtn.disabled = true;
-    if (statusEl) statusEl.textContent = 'Select a process above to build & copy your note.';
-    return '';
-  }
-
-  const st = getWsMiniState(note.id);
-  let output = '';
-  if (note.id === 'note-pay-in-full') {
-    const v = st.values;
-    const raw = generatePifNote({
-      requestDate: v.requestDate || getUsBusinessToday(),
-      processDate: v.processDate || getNextBusinessDay(getUsBusinessToday()),
-      pifAmount: v.pifAmount || '',
-      paymentMethod: v.paymentMethod || 'ACH',
-      dcDisputeValidated: v.dcDisputeValidated || 'NA',
-      achPolicyReviewed: v.achPolicyReviewed || 'NA',
-      disclosureRead: v.disclosureRead || 'Y',
-      managedFees: v.managedFees || '',
-      pendingNotify: v.pendingNotify || 'NA',
-      authEmailSent: v.authEmailSent || 'Y'
-    });
-    output = (v.pifAmount && responseAmount(v.pifAmount)) ? formatNotationWithTitle('PAY IN FULL', raw) : '';
-  } else if (Array.isArray(note.checklistItems)) {
-    const lines = [];
-    note.checklistItems.forEach(item => {
-      if (!st.checked.has(item.key)) return;
-      if (item.hasInput) {
-        const txt = String(st.itemInputs[item.key] || '').trim();
-        if (txt) lines.push(`${item.prefix} ${txt}`);
-      } else {
-        lines.push(item.text);
-      }
-    });
-    output = lines.length ? formatNotationWithTitle(note.title, lines.join('\n')) : '';
-  } else {
-    const placeholders = parseTemplatePlaceholders(note.body);
-    const body = applyTemplatePlaceholderReplacements(note.body, placeholders, p => {
-      const pKey = p.key || p.raw;
-      const rawVal = String(
-        Object.prototype.hasOwnProperty.call(st.values, pKey)
-          ? st.values[pKey]
-          : (st.values[p.raw] || '')
-      ).trim();
-      if (!rawVal) return null;
-      return p.type === 'date' ? (formatSkipPaymentDate(rawVal) || null) : rawVal;
-    });
-    output = formatNotationWithTitle(note.title, body);
-  }
-
-  if (outEl) outEl.value = output;
-  if (copyBtn) copyBtn.disabled = !output;
-  if (statusEl) {
-    statusEl.textContent = output
-      ? `${note.title} ready (${output.split('\n').length} lines).`
-      : `Fill in ${note.title} details above to generate notation.`;
-  }
-  return output;
-}
-
-function renderWsMiniFields(note) {
-  const container = $('ws-mini-note-fields');
-  if (!container) return;
-  container.innerHTML = '';
-  if (!note) return;
-  const st = getWsMiniState(note.id);
-
-  const addGroup = (labelText, inputEl) => {
-    const grp = document.createElement('div');
-    grp.className = 'ws-mini-field-group';
-    const lbl = document.createElement('label');
-    lbl.textContent = labelText;
-    grp.appendChild(lbl);
-    grp.appendChild(inputEl);
-    container.appendChild(grp);
-  };
-
-  if (note.id === 'note-pay-in-full') {
-    const today = getUsBusinessToday();
-    const nextBiz = getNextBusinessDay(today);
-    if (!st.values.requestDate) st.values.requestDate = today;
-    if (!st.values.processDate) st.values.processDate = nextBiz;
-    if (!st.values.paymentMethod) st.values.paymentMethod = 'ACH';
-    if (!st.values.dcDisputeValidated) st.values.dcDisputeValidated = 'NA';
-    if (!st.values.achPolicyReviewed) st.values.achPolicyReviewed = 'NA';
-    if (!st.values.disclosureRead) st.values.disclosureRead = 'Y';
-    if (!st.values.pendingNotify) st.values.pendingNotify = 'NA';
-    if (!st.values.authEmailSent) st.values.authEmailSent = 'Y';
-
-    const specs = [
-      { key: 'requestDate', label: 'Customer Request Date', type: 'date' },
-      { key: 'processDate', label: 'PIF Processing Date', type: 'date' },
-      { key: 'pifAmount', label: 'PIF Amount ($)', type: 'currency', placeholder: '$0.00' },
-      { key: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['ACH', 'Debit Card', 'Credit Card', 'Direct Deposit', 'Wire / Money Transfer', 'MoneyGram'] },
-      { key: 'dcDisputeValidated', label: 'No DC Dispute Flag (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
-      { key: 'achPolicyReviewed', label: 'ACH Policy Reviewed (Y/N/NA)', type: 'select', options: ['NA', 'Y', 'N'] },
-      { key: 'disclosureRead', label: 'Payment Disclosure Read', type: 'select', options: ['Y', 'N'] },
-      { key: 'managedFees', label: 'Managed Fee(s) (optional)', type: 'text', placeholder: 'e.g. $0.00 or No amendments' },
-      { key: 'pendingNotify', label: 'Notified Pending Payment', type: 'select', options: ['NA', 'Y', 'N'] },
-      { key: 'authEmailSent', label: 'Payment Auth Email Sent', type: 'select', options: ['Y', 'N'] }
-    ];
-    specs.forEach(sp => {
-      if (sp.type === 'select') {
-        const s = document.createElement('select');
-        sp.options.forEach(opt => s.add(new Option(opt, opt)));
-        s.value = st.values[sp.key] || '';
-        s.addEventListener('change', () => {
-          st.values[sp.key] = s.value;
-          updateWsMiniNoteOutput();
-        });
-        addGroup(sp.label, s);
-      } else {
-        const inp = document.createElement('input');
-        inp.type = sp.type === 'date' ? 'date' : 'text';
-        if (sp.type === 'currency') {
-          inp.inputMode = 'decimal';
-          inp.value = st.values[sp.key] || '$';
-          attachCurrencyInput(inp);
-        } else {
-          inp.value = st.values[sp.key] || '';
-        }
-        if (sp.placeholder) inp.placeholder = sp.placeholder;
-        inp.addEventListener('input', () => {
-          st.values[sp.key] = inp.value;
-          updateWsMiniNoteOutput();
-        });
-        inp.addEventListener('change', () => {
-          st.values[sp.key] = inp.value;
-          updateWsMiniNoteOutput();
-        });
-        addGroup(sp.label, inp);
-      }
-    });
-    return;
-  }
-
-  if (Array.isArray(note.checklistItems)) {
-    note.checklistItems.forEach(item => {
-      const wrap = document.createElement('label');
-      wrap.className = 'ws-radio ws-mini-full';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = st.checked.has(item.key);
-      cb.addEventListener('change', () => {
-        if (cb.checked) st.checked.add(item.key);
-        else st.checked.delete(item.key);
-        updateWsMiniNoteOutput();
-      });
-      const span = document.createElement('span');
-      span.textContent = item.hasInput ? item.prefix : item.text;
-      wrap.appendChild(cb);
-      wrap.appendChild(span);
-      container.appendChild(wrap);
-      if (item.hasInput) {
-        const inp = document.createElement('input');
-        inp.type = 'text';
-        inp.className = 'additional-note-text-input ws-mini-full';
-        inp.placeholder = item.placeholder || '';
-        inp.value = st.itemInputs[item.key] || '';
-        inp.addEventListener('input', () => {
-          st.itemInputs[item.key] = inp.value;
-          if (inp.value.trim()) {
-            st.checked.add(item.key);
-            cb.checked = true;
-          }
-          updateWsMiniNoteOutput();
-        });
-        container.appendChild(inp);
-      }
-    });
-    return;
-  }
-
-  const placeholders = parseTemplatePlaceholders(note.body);
-  placeholders.forEach(p => {
-    const pKey = p.key || p.raw;
-    const currentVal = Object.prototype.hasOwnProperty.call(st.values, pKey)
-      ? st.values[pKey]
-      : (st.values[p.raw] || '');
-    const custom = NOTE_CUSTOM_DROPDOWNS[note.id] && (NOTE_CUSTOM_DROPDOWNS[note.id][pKey] || NOTE_CUSTOM_DROPDOWNS[note.id][p.raw]);
-    if (custom) {
-      const s = document.createElement('select');
-      s.add(new Option(custom.placeholder || 'Select...', ''));
-      (custom.options || []).forEach(opt => s.add(new Option(opt, opt)));
-      s.value = currentVal || custom.defaultValue || '';
-      if (!currentVal && custom.defaultValue) {
-        st.values[pKey] = custom.defaultValue;
-      }
-      s.addEventListener('change', () => {
-        st.values[pKey] = s.value;
-        updateWsMiniNoteOutput();
-      });
-      addGroup(custom.label || p.label, s);
-    } else if (p.type === 'yn' || p.type === 'yna' || p.type === 'ynna') {
-      const s = document.createElement('select');
-      if (p.type === 'ynna') {
-        s.add(new Option('Select Y / N / NA', ''));
-        s.add(new Option('Y', 'Y'));
-        s.add(new Option('N', 'N'));
-        s.add(new Option('NA', 'NA'));
-      } else if (p.type === 'yna') {
-        s.add(new Option('Select Y / NA', ''));
-        s.add(new Option('Y', 'Y'));
-        s.add(new Option('NA', 'NA'));
-      } else {
-        s.add(new Option('Select Y / N', ''));
-        s.add(new Option('Y', 'Y'));
-        s.add(new Option('N', 'N'));
-      }
-      s.value = currentVal || '';
-      s.addEventListener('change', () => {
-        st.values[pKey] = s.value;
-        updateWsMiniNoteOutput();
-      });
-      const lblText = p.type === 'ynna' && /^y\/n\/na$/i.test(p.label)
-        ? 'Verified Not Military / Bankruptcy / Debt Consolidation (if applicable)'
-        : p.label;
-      addGroup(lblText, s);
-    } else {
-      const inp = document.createElement('input');
-      inp.type = p.type === 'date' ? 'date' : 'text';
-      inp.placeholder = p.raw;
-      inp.value = currentVal || '';
-      inp.addEventListener('input', () => {
-        st.values[pKey] = inp.value;
-        updateWsMiniNoteOutput();
-      });
-      inp.addEventListener('change', () => {
-        st.values[pKey] = inp.value;
-        updateWsMiniNoteOutput();
-      });
-      addGroup(p.label, inp);
-    }
-  });
-}
-
-function selectWsMiniNote(noteId) {
-  wsMiniNoteId = noteId || '';
-  activeMiniPinNoteId = wsMiniNoteId;
-  if ($('ws-mini-note-select')) $('ws-mini-note-select').value = wsMiniNoteId;
-  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip, #ws-mini-personal-chips .ws-mini-chip').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset?.templateKey === wsMiniNoteId);
-  });
-  syncActiveNotePinButtons();
-  const note = availableEpicNotes.find(n => n.id === wsMiniNoteId) || null;
-  renderWsMiniFields(note);
-  return updateWsMiniNoteOutput();
-}
-
-function initFive9MiniNotation() {
-  populateWsMiniNoteSelect('');
-  renderWsMiniPersonalChips();
-  syncActiveNotePinButtons();
-  if ($('ws-mini-note-search')) {
-    $('ws-mini-note-search').addEventListener('input', e => populateWsMiniNoteSelect(e.target.value));
-    $('ws-mini-note-search').addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        const matches = populateWsMiniNoteSelect(e.target.value);
-        if (matches && matches.length) {
-          e.preventDefault?.();
-          selectWsMiniNote(matches[0].id);
-          if ($('ws-mini-search-results')) $('ws-mini-search-results').hidden = true;
-        }
-      }
-    });
-  }
-  if ($('ws-mini-note-select')) {
-    $('ws-mini-note-select').addEventListener('change', e => selectWsMiniNote(e.target.value));
-  }
-  document.querySelectorAll?.('#ws-mini-quick-chips .ws-mini-chip').forEach(btn => {
-    btn.onclick = () => selectWsMiniNote(btn.dataset?.templateKey || '');
-  });
-  if ($('ws-mini-pin-btn')) {
-    $('ws-mini-pin-btn').onclick = () => {
-      if (wsMiniNoteId) togglePinEpicNote(wsMiniNoteId);
-    };
-  }
-  if ($('ws-mini-note-clear')) {
-    $('ws-mini-note-clear').onclick = () => {
-      if (wsMiniNoteId) delete wsMiniNoteState[wsMiniNoteId];
-      selectWsMiniNote(wsMiniNoteId);
-    };
-  }
-  if ($('ws-mini-note-copy')) {
-    $('ws-mini-note-copy').onclick = async () => {
-      const text = $('ws-mini-note-output')?.value || '';
-      if (!text) return;
-      try { await navigator.clipboard.writeText(text); } catch { }
-      globalThis.JPUsage?.trackCopy('five9-mini-note');
-      if (wsMiniNoteId) {
-        recordEpicNoteUsage(wsMiniNoteId, { copied: true });
-        globalThis.JPUsage?.trackNoteCopy?.(wsMiniNoteId, text);
-      }
-      const btn = $('ws-mini-note-copy');
-      if (btn) {
-        btn.textContent = 'Copied!';
-        setTimeout(() => { if ($('ws-mini-note-copy')) $('ws-mini-note-copy').textContent = 'Copy Notation'; }, 1600);
-      }
-      if ($('ws-mini-note-status')) $('ws-mini-note-status').textContent = 'Notation copied to clipboard.';
-    };
-  }
-  if ($('ws-mini-open-full')) {
-    $('ws-mini-open-full').onclick = () => {
-      if (wsMiniNoteId) selectEpicNote(wsMiniNoteId);
-      routeTo('phone', 'notes');
-    };
-  }
 }
 
 initFive9Worksheet();
@@ -14123,6 +13696,15 @@ function showSection(section) {
     document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');
   }
   if ($('aboutview')) $('aboutview').hidden = !isAbout;
+  if ($('banks-tabs-bar')) $('banks-tabs-bar').hidden = !(isBank || isBankDir);
+  if ($('banks-tab-routing')) {
+    $('banks-tab-routing').classList?.toggle?.('active', isBank);
+    $('banks-tab-routing').setAttribute?.('aria-selected', isBank ? 'true' : 'false');
+  }
+  if ($('banks-tab-directory')) {
+    $('banks-tab-directory').classList?.toggle?.('active', isBankDir);
+    $('banks-tab-directory').setAttribute?.('aria-selected', isBankDir ? 'true' : 'false');
+  }
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('authview')) $('authview').hidden = !isLogin;
@@ -14137,7 +13719,10 @@ function showSection(section) {
   if ($('customnotesview')) $('customnotesview').hidden = !isCustomNotes;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
-  if ($('brandsview')) $('brandsview').hidden = !isBrands;
+  if ($('brandsview')) {
+    $('brandsview').hidden = !isBrands;
+    if (isBrands && typeof renderBrandCards === 'function') renderBrandCards();
+  }
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
   if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
   if ($('addressguideview')) $('addressguideview').hidden = !isAddressGuide;
@@ -14450,8 +14035,9 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-payroll-btn').setAttribute('aria-pressed', section === 'payroll' ? 'true' : 'false');
   }
   if ($('desk-bank-btn')) {
-    $('desk-bank-btn').classList.toggle('active', section === 'bank');
-    $('desk-bank-btn').setAttribute('aria-pressed', section === 'bank' ? 'true' : 'false');
+    const isBanksAny = section === 'bank' || section === 'bank-directory';
+    $('desk-bank-btn').classList.toggle('active', isBanksAny);
+    $('desk-bank-btn').setAttribute('aria-pressed', isBanksAny ? 'true' : 'false');
   }
   if ($('desk-bank-dir-btn')) {
     $('desk-bank-dir-btn').classList.toggle('active', section === 'bank-directory');
@@ -14812,6 +14398,8 @@ if ($('desk-brands-btn')) $('desk-brands-btn').onclick = () => routeTo(currentDe
 if ($('desk-payroll-btn')) $('desk-payroll-btn').onclick = () => routeTo(currentDesk, 'payroll');
 if ($('desk-bank-btn')) $('desk-bank-btn').onclick = () => routeTo(currentDesk, 'bank');
 if ($('desk-bank-dir-btn')) $('desk-bank-dir-btn').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('banks-tab-routing')) $('banks-tab-routing').onclick = () => routeTo(currentDesk, 'bank');
+if ($('banks-tab-directory')) $('banks-tab-directory').onclick = () => routeTo(currentDesk, 'bank-directory');
 if ($('desk-phonetics-btn')) $('desk-phonetics-btn').onclick = () => routeTo(currentDesk, 'phonetics');
 if ($('desk-address-guide-btn')) $('desk-address-guide-btn').onclick = () => routeTo(currentDesk, 'address-guide');
 if ($('desk-state-lookup-btn')) $('desk-state-lookup-btn').onclick = () => routeTo(currentDesk, 'state-lookup');
@@ -14948,6 +14536,10 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   const scriptGroups = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-group]'));
   const navRows = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-row]'));
   const navTabs = Array.from(document.querySelectorAll('#phone-scripts-filter-bar [data-script-filter]'));
+  const scriptsGridEl = $('phone-scripts-grid');
+  if (scriptsGridEl && globalThis.JPPhoneScriptsData && !document.querySelectorAll('#phone-scripts-grid [data-script-card]').length) {
+    scriptsGridEl.innerHTML = globalThis.JPPhoneScriptsData.renderAllCardsHtml();
+  }
   const scriptCards = Array.from(document.querySelectorAll('#phone-scripts-grid [data-script-card]'));
   const sizeBtns = Array.from(document.querySelectorAll('#phone-scripts-size-group [data-script-size]'));
   const emptyBox = $('phone-scripts-empty');
@@ -15386,18 +14978,12 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   document.querySelectorAll('#scriptsview [data-copy-script]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const key = btn.dataset?.copyScript;
-      const bodyEl = $(`phone-script-text-${key}`);
-      if (!bodyEl) return;
-      const paragraphs = Array.from(bodyEl.querySelectorAll('p')).map(p => p.textContent.trim()).filter(Boolean);
-      let text = paragraphs.join('\n\n');
-      if (key === 'states') {
-        const states = Array.from(document.querySelectorAll('#scriptsview .phone-script-states-grid li')).map(li => li.textContent.trim());
-        if (states.length) text += '\n\n' + states.join('\n');
-      }
-      const cardEl = btn.closest?.('.phone-script-card');
-      const checklistItems = cardEl ? Array.from(cardEl.querySelectorAll('.phone-script-checklist li')).map((li, i) => `${i + 1}. ${li.textContent.trim()}`) : [];
-      if (checklistItems.length) {
-        text += '\n\nInformation agent will need to verify with the teller:\n' + checklistItems.join('\n');
+      let text = globalThis.JPPhoneScriptsData?.extractScriptPlainText?.(key) || '';
+      if (!text) {
+        const bodyEl = $(`phone-script-text-${key}`);
+        if (!bodyEl) return;
+        const paragraphs = Array.from(bodyEl.querySelectorAll('p')).map(p => p.textContent.trim()).filter(Boolean);
+        text = paragraphs.join('\n\n');
       }
       try {
         if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -15431,23 +15017,21 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     });
   });
 
-  // Read-Only Active Brand Glance Bar on Phone Desk Scripts
-  const PHONE_SCRIPTS_BRAND_KEY = 'jp-workspace.phone-scripts-brand.v1';
+  // Read-Only Active Brand Glance Bar on Phone Desk Scripts (driven by phoneBrandState)
   const brandChipsWrap = $('phone-scripts-brand-chips');
   const brandDotEl = $('phone-scripts-brand-dot');
   const brandDbaEl = $('phone-scripts-brand-dba');
   const brandPhoneEl = $('phone-scripts-brand-phone');
   const brandCopyBtn = $('phone-scripts-brand-copy');
-  let activeScriptsBrand = payoffBrands[0] || 'Minto Money';
-  try {
-    const savedBrand = localStorage.getItem(PHONE_SCRIPTS_BRAND_KEY);
-    if (savedBrand && defaultBrandPhones[savedBrand]) activeScriptsBrand = savedBrand;
-  } catch { }
+  let activeScriptsBrand = phoneBrandState.get();
 
-  function renderPhoneScriptsBrandBar(brandName) {
-    const chosen = defaultBrandPhones[brandName] ? brandName : (payoffBrands[0] || 'Minto Money');
+  function renderPhoneScriptsBrandBar(brandName, { fromSubscription = false } = {}) {
+    const chosen = defaultBrandPhones[brandName] ? brandName : phoneBrandState.get();
     activeScriptsBrand = chosen;
-    try { localStorage.setItem(PHONE_SCRIPTS_BRAND_KEY, chosen); } catch { }
+    if (!fromSubscription && phoneBrandState.get() !== chosen) {
+      phoneBrandState.set(chosen);
+      return;
+    }
     const phone = resolveBrandPhone(chosen);
     const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
     if (brandDbaEl) brandDbaEl.textContent = chosen;
@@ -15477,12 +15061,15 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
         chip.appendChild?.(dotEl);
         chip.appendChild?.(labelEl);
         chip.title = `${b} (${resolveBrandPhone(b)})`;
-        chip.addEventListener('click', () => renderPhoneScriptsBrandBar(b));
+        chip.addEventListener('click', () => phoneBrandState.set(b));
         brandChipsWrap.appendChild(chip);
       });
     }
-    globalThis.JPShiftScratchpad?.syncBrand?.(chosen);
   }
+
+  phoneBrandState.subscribe(resolved => {
+    renderPhoneScriptsBrandBar(resolved.name, { fromSubscription: true });
+  });
 
   brandCopyBtn?.addEventListener('click', async () => {
     const phone = resolveBrandPhone(activeScriptsBrand);
@@ -17444,7 +17031,6 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
           renderNotesBrowseGrid(lastRenderedBrowseNotes || availableEpicNotes);
         }
         renderNotesSmartStrips();
-        renderWsMiniPersonalChips();
       }
       if (Array.isArray(cloudPrefs.chatScriptOrder) && cloudPrefs.chatScriptOrder.length && typeof saveChatScriptOrder === 'function') {
         saveChatScriptOrder(cloudPrefs.chatScriptOrder, { syncCloud: false });
@@ -17506,18 +17092,15 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       try { globalThis.sessionStorage?.removeItem?.('jp-workspace.copy-history.v1'); } catch { }
     } catch { }
 
-    // 3) Wipe Phone Desk EPIC Notes stores, PIF form, and Five9 Worksheet inputs + Mini Pad
+    // 3) Wipe Phone Desk EPIC Notes stores, PIF form, and Five9 Worksheet inputs
     try {
       for (const k of Object.keys(templateFormStores)) delete templateFormStores[k];
       for (const k of Object.keys(dynamicFormState)) delete dynamicFormState[k];
-      if (typeof wsMiniNoteState === 'object' && wsMiniNoteState) {
-        for (const k of Object.keys(wsMiniNoteState)) delete wsMiniNoteState[k];
-      }
       noteQaCheckedState?.clear?.();
       for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest']) {
         if ($(id)) $(id).value = '$';
       }
-      for (const id of ['note-managedfees', 'note-output', 'ws-mini-note-output', 'ws-first-name', 'ws-bank-name']) {
+      for (const id of ['note-managedfees', 'note-output', 'ws-first-name', 'ws-bank-name']) {
         if ($(id)) $(id).value = '';
       }
       if (currentEpicNoteId && typeof returnToNotesBrowse === 'function') {
@@ -19401,6 +18984,7 @@ if (typeof module !== 'undefined' && module.exports) {
     setTemplateValue,
     updateCategoryChipCounts,
     proceedQuoteToPayoff,
+    proceedQuotePendingToPendingPif,
     scoreNoteSearch,
     showNotesBrowseView,
     returnToNotesBrowse,
@@ -19420,7 +19004,6 @@ if (typeof module !== 'undefined' && module.exports) {
     renderNoteStructuredPreview,
     smoothCenterElement,
     handleRequiredFieldCompletion,
-    parseEpicLoanSummary,
     getBrandQuickRef,
     syncBrandQuickRefStrips,
     brandQuickRefData,
@@ -19498,7 +19081,6 @@ if (typeof module !== 'undefined' && module.exports) {
     FIVE9_WORKSHEET_STEP,
     FIVE9_WORKSHEET_ACTIONS,
     FIVE9_WORKSHEET_STEPS,
-    selectWsMiniNote,
     getWorksheetMode,
     setWorksheetMode,
     getWorksheetStep,
@@ -19547,7 +19129,6 @@ if (typeof module !== 'undefined' && module.exports) {
     setNotesShelf,
     getActiveNotesShelf,
     syncNotesShelfTabs,
-    renderWsMiniPersonalChips,
     getOrderedChatScripts,
     saveChatScriptOrder,
     applyChatQuickFill,
@@ -21489,25 +21070,16 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function getCompanionScriptCatalog() {
-    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-      const cards = Array.from(document.querySelectorAll('#phone-scripts-grid [data-script-card]'));
-      if (cards.length) {
-        return cards
-          .map(card => {
-            const key = card.dataset?.scriptCard || card.getAttribute?.('data-script-card') || '';
-            if (!key) return null;
-            const title = (
-              card.querySelector?.('.phone-script-heading')?.textContent
-              || card.getAttribute?.('aria-label')
-              || key
-            ).trim();
-            const badge = (card.querySelector?.('.phone-script-badge')?.textContent || 'Script').trim();
-            return { key, title, badge, card };
-          })
-          .filter(Boolean);
-      }
+    const dataMod = globalThis.JPPhoneScriptsData;
+    if (dataMod && typeof dataMod.getAllScripts === 'function') {
+      return dataMod.getAllScripts().map(s => ({
+        key: s.id,
+        title: s.ariaLabel || s.title,
+        badge: s.badge || 'Script',
+        script: s,
+      }));
     }
-    return FALLBACK_COMPANION_SCRIPTS.map(s => ({ ...s, card: null }));
+    return FALLBACK_COMPANION_SCRIPTS.map(s => ({ ...s, script: null }));
   }
 
   function getActiveCompanionBrandInfo() {
@@ -21578,42 +21150,27 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function extractCompanionScriptPlainText(key) {
-    const bodyEl = $(`phone-script-text-${key}`);
     const brandInfo = getActiveCompanionBrandInfo();
     const noteFields = getActiveEpicNoteSyncFields();
-    if (bodyEl && typeof bodyEl.querySelectorAll === 'function') {
-      const paragraphs = Array.from(bodyEl.querySelectorAll('p'))
-        .map(p => p.textContent.trim())
-        .filter(Boolean);
-      let text = paragraphs.join('\n\n');
-      if (key === 'states' && typeof document.querySelectorAll === 'function') {
-        const states = Array.from(document.querySelectorAll('#scriptsview .phone-script-states-grid li'))
-          .map(li => li.textContent.trim());
-        if (states.length) text += `\n\n${states.join('\n')}`;
-      }
-      const cardEl = bodyEl.closest?.('.phone-script-card');
-      const checklistItems = cardEl && typeof cardEl.querySelectorAll === 'function'
-        ? Array.from(cardEl.querySelectorAll('.phone-script-checklist li')).map((li, idx) => `${idx + 1}. ${li.textContent.trim()}`)
-        : [];
-      if (checklistItems.length) {
-        text += `\n\nInformation agent will need to verify with the teller:\n${checklistItems.join('\n')}`;
-      }
-      if (text) {
-        return applyCompanionBrandAutofillText(text, { ...brandInfo, noteFields, enabled: autoFillBrandInScript });
-      }
+    const text = globalThis.JPPhoneScriptsData?.extractScriptPlainText?.(key) || '';
+    if (text) {
+      return applyCompanionBrandAutofillText(text, { ...brandInfo, noteFields, enabled: autoFillBrandInScript });
     }
     const entry = getCompanionScriptCatalog().find(item => item.key === key);
     return entry ? `${entry.title} script ready.` : '';
   }
 
-  function renderCompanionBrandBar(brandName) {
+  function renderCompanionBrandBar(brandName, { fromSubscription = false } = {}) {
     const brands = JPBrands.getBrandNames();
     if (!brands.length) return;
 
-    const currentFromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
-    const requested = brandName || activeCompanionBrand || currentFromMain || scriptBrandSelect?.value || brands[0];
+    const requested = brandName || phoneBrandState.get() || activeCompanionBrand || scriptBrandSelect?.value || brands[0];
     const chosen = brands.includes(requested) ? requested : brands[0];
     activeCompanionBrand = chosen;
+    if (!fromSubscription && phoneBrandState.get() !== chosen) {
+      phoneBrandState.set(chosen);
+      return;
+    }
     const phone = resolveBrandPhone(chosen);
     const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
 
@@ -21677,23 +21234,17 @@ if (typeof module !== 'undefined' && module.exports) {
 
     let filledCount = 0;
     let jumpBtnCfg = null;
+    const scriptRecord = entry.script || globalThis.JPPhoneScriptsData?.getScript?.(entry.key) || null;
+    if (scriptRecord && Array.isArray(scriptRecord.jumpLinks) && scriptRecord.jumpLinks.length) {
+      const firstJump = scriptRecord.jumpLinks[0];
+      if (firstJump?.scriptId) {
+        jumpBtnCfg = { key: firstJump.scriptId, label: firstJump.label || 'Related Script' };
+      }
+    }
     if (scriptBodyEl) {
-      const sourceBody = $(`phone-script-text-${entry.key}`);
-      if (sourceBody && typeof sourceBody.innerHTML === 'string') {
-        let html = sourceBody.innerHTML;
-        const cardEl = entry.card || sourceBody.closest?.('.phone-script-card');
-        if (cardEl && typeof cardEl.querySelector === 'function') {
-          const checklistWrap = cardEl.querySelector('.phone-script-checklist-wrap');
-          const statesWrap = cardEl.querySelector('.phone-script-states-wrap');
-          const jumpBtn = cardEl.querySelector('[data-jump-script]');
-          if (jumpBtn) {
-            const jumpKey = jumpBtn.getAttribute('data-jump-script') || '';
-            const jumpText = (jumpBtn.textContent || 'Related Script').trim();
-            if (jumpKey) jumpBtnCfg = { key: jumpKey, label: jumpText };
-          }
-          if (checklistWrap?.outerHTML) html += checklistWrap.outerHTML;
-          if (statesWrap?.outerHTML) html += statesWrap.outerHTML;
-        }
+      if (scriptRecord && globalThis.JPPhoneScriptsData) {
+        const html = globalThis.JPPhoneScriptsData.renderScriptBodyHtml(scriptRecord)
+          + globalThis.JPPhoneScriptsData.renderScriptExtrasHtml(scriptRecord);
         const filled = applyCompanionBrandAutofill(html, {
           ...getActiveCompanionBrandInfo(),
           noteFields: getActiveEpicNoteSyncFields(),
@@ -22130,10 +21681,14 @@ if (typeof module !== 'undefined' && module.exports) {
   scriptBrandSelect?.addEventListener('change', () => {
     const brandName = String(scriptBrandSelect.value || '').trim();
     if (!brandName) return;
-    globalThis.JPPhoneScripts?.setActiveBrand?.(brandName);
-    renderCompanionBrandBar(brandName);
+    phoneBrandState.set(brandName);
     renderCompanionScript();
   });
+
+  phoneBrandState.subscribe(resolved => {
+    renderCompanionBrandBar(resolved.name, { fromSubscription: true });
+  });
+  renderCompanionBrandBar(phoneBrandState.get(), { fromSubscription: true });
 
   scriptAutofillToggle?.addEventListener('change', () => {
     setAutoFillBrand(Boolean(scriptAutofillToggle.checked));
@@ -23272,6 +22827,9 @@ if (typeof module !== 'undefined' && module.exports) {
   const TERRITORY_BY_CODE = new Map();
   const TERRITORY_AREA_MAP = new Map();
   US_STATES_DATA.forEach(st => {
+    if (globalThis.JPLendingStates && typeof globalThis.JPLendingStates.isRestricted === 'function') {
+      st.restricted = globalThis.JPLendingStates.isRestricted(st.code);
+    }
     STATE_BY_CODE.set(st.code, st);
     st.areaCodes.forEach(ac => AREA_CODE_MAP.set(ac, st));
   });

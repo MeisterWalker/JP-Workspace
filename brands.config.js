@@ -235,6 +235,81 @@
     }
   }
 
+  function createBrandState({
+    storageKey = '',
+    legacyKeys = [],
+    phoneResolver = null,
+    defaultBrand = BRAND_NAMES[0],
+  } = {}) {
+    let activeBrand = BRAND_MAP[defaultBrand] ? defaultBrand : BRAND_NAMES[0];
+    const listeners = new Set();
+
+    if (storageKey) {
+      try {
+        const ls = globalThis.localStorage;
+        if (ls && typeof ls.getItem === 'function') {
+          let stored = ls.getItem(storageKey);
+          if (!stored || !BRAND_MAP[stored]) {
+            for (const oldKey of (legacyKeys || [])) {
+              const legacyVal = ls.getItem(oldKey);
+              if (legacyVal && BRAND_MAP[legacyVal]) {
+                stored = legacyVal;
+                try { ls.setItem(storageKey, legacyVal); } catch { }
+                break;
+              }
+            }
+          }
+          for (const oldKey of (legacyKeys || [])) {
+            if (oldKey && oldKey !== storageKey) {
+              try { ls.removeItem?.(oldKey); } catch { }
+            }
+          }
+          if (stored && BRAND_MAP[stored]) {
+            activeBrand = stored;
+          }
+        }
+      } catch { }
+    }
+
+    function getResolved(nameOverride = activeBrand) {
+      const name = BRAND_MAP[nameOverride] ? nameOverride : BRAND_NAMES[0];
+      const config = BRAND_MAP[name] || BRAND_REGISTRY[0];
+      const phone = typeof phoneResolver === 'function'
+        ? (phoneResolver(name) || config.customerServicePhone)
+        : config.customerServicePhone;
+      return { name, dba: name, phone, config };
+    }
+
+    function set(brandName, { silent = false } = {}) {
+      const next = BRAND_MAP[brandName] ? brandName : BRAND_NAMES[0];
+      const changed = next !== activeBrand;
+      activeBrand = next;
+      if (storageKey) {
+        try { globalThis.localStorage?.setItem?.(storageKey, next); } catch { }
+      }
+      const resolved = getResolved(next);
+      if (!silent) {
+        listeners.forEach(fn => {
+          try { fn(resolved, changed); } catch { }
+        });
+      }
+      return resolved;
+    }
+
+    function subscribe(fn) {
+      if (typeof fn !== 'function') return () => { };
+      listeners.add(fn);
+      return () => { listeners.delete(fn); };
+    }
+
+    return Object.freeze({
+      get: () => activeBrand,
+      getResolved,
+      set,
+      subscribe,
+    });
+  }
+
   return Object.freeze({
     BRAND_REGISTRY,
     BRAND_MAP,
@@ -245,5 +320,6 @@
     getBrandConfig,
     getBrandPhone,
     populateBrandSelect,
+    createBrandState,
   });
 });

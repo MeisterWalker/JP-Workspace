@@ -5,12 +5,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const brandsConfigJs = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
+const statesConfigJs = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
+const scriptsConfigJs = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const paymentUtilsJs = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientJs = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 
 function preloadSharedModules(ctx) {
   if (!ctx.globalThis) ctx.globalThis = ctx;
   vm.runInContext(brandsConfigJs, ctx);
+  vm.runInContext(statesConfigJs, ctx);
+  vm.runInContext(scriptsConfigJs, ctx);
   vm.runInContext(paymentUtilsJs, ctx);
   vm.runInContext(apiClientJs, ctx);
   if (ctx.module && typeof ctx.module === 'object') ctx.module.exports = {};
@@ -1482,37 +1486,33 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
   assert.equal(currentDesk, 'phone');
   assert.equal(currentSection, 'notes');
   assert.equal(els['phone-tour-overlay'].hidden, false);
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 1 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 1 of 7');
   assert.equal(els['subnav-phone'].classList.contains('is-tour-highlighted'), true);
 
-  // Step through all 8 tools and verify highlighter moves cleanly
+  // Step through all 7 tools and verify highlighter moves cleanly
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 2 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 2 of 7');
   assert.equal(els['subnav-phone'].classList.contains('is-tour-highlighted'), false);
   assert.equal(els['notes-command-top-row'].classList.contains('is-tour-highlighted'), true);
 
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 3 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 3 of 7');
   assert.equal(els['notes-browse-hero'].classList.contains('is-tour-highlighted'), true);
 
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 4 of 8');
-  assert.equal(els['notes-paste-epicloan'].classList.contains('is-tour-highlighted'), true);
-
-  ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 5 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 4 of 7');
   assert.equal(els['sidebar-collapse-btn'].classList.contains('is-tour-highlighted'), true);
 
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 6 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 5 of 7');
   assert.equal(els['customize-toggle'].classList.contains('is-tour-highlighted'), true);
 
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 7 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 6 of 7');
   assert.equal(els['topbar-account-btn'].classList.contains('is-tour-highlighted'), true);
 
   ctx.JPAuth.nextPhoneTourStep();
-  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 8 of 8');
+  assert.equal(els['phone-tour-step-badge'].textContent, 'Step 7 of 7');
   assert.equal(els['desk-updates-btn'].classList.contains('is-tour-highlighted'), true);
   assert.equal(els['phone-tour-next-btn'].textContent, 'Finish Guide');
 

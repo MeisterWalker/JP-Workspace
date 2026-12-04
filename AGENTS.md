@@ -3,7 +3,7 @@
 Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 
 ## 1. Core Stack & Zero-Build Rule
-- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
+- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `states.config.js`, `scripts.config.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
 - **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
 - **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `usage.mjs`).
 
@@ -13,7 +13,8 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 - **Desk Separation**: Never apply Chat Desk Stage 1-3 Pay Off script changes to Phone Desk EPIC Notes (`note-pay-in-full`, `note-pif-quote`), and keep 4-slot Chat Session state isolated.
 - **Data Privacy & Secrets**: Never hardcode API keys (`SUPABASE_*`, `SEVENAPI_*`, `RAUNAI_*`, `KV_REST_API_*`) or log/expose customer PII. Preserve both client-side (`redactPiiClientSide`) and server-side (`redactSensitivePii`) masking on all AI endpoints, and never expose private user emails on public endpoints (`GET /api/auth?view=profile-stats&userId=...`, `GET /api/auth?view=team-directory`, `/api/testimonials`).
 
-- **Session-Only Call Companion, Shift Scratchpad & Copy History**: Keep `JPShiftScratchpad` scratchpad text/tally counts and Phone Desk Copy History (`JPWorkspaceCopyHistory`) strictly in memory (never written to `localStorage`, `sessionStorage`, cookies, or any API besides the redacted `scratchpad-note` polish call) and keep `clearAll()` / `clear()` wired to logout. Keep live customer notations strictly client-side (never persist customer notations to Supabase). Only non-PII UI preferences (for example `jp-workspace.notes-shelf.v1`, `jp-workspace.phone-scripts-size.v1`, `jp-workspace.companion-autofill-brand.v1`, `jp_workspace_shift_reminders_v1`, or `jp-workspace.global-hotkeys.v1`) may persist locally.
+- **Session-Only Call Companion, Shift Scratchpad & Copy History**: Keep `JPShiftScratchpad` scratchpad text/tally counts and unified Recent Copies (`JPWorkspaceCopyHistory`, hosted inside Call Companion Pad for both Phone Desk and Chat Desk) strictly in memory (never written to `localStorage`, `sessionStorage`, cookies, or any API besides the redacted `scratchpad-note` polish call) and keep `clearAll()` / `clear()` wired to logout. Keep live customer notations strictly client-side (never persist customer notations to Supabase). Only non-PII UI preferences (for example `jp-workspace.active-phone-brand.v1`, `jp-workspace.notes-shelf.v1`, `jp-workspace.phone-scripts-size.v1`, `jp-workspace.companion-autofill-brand.v1`, `jp_workspace_shift_reminders_v1`, or `jp-workspace.global-hotkeys.v1`) may persist locally.
+- **Removed Legacy Features**: Do not reintroduce Paste EpicLoan (`#epicloan-paste-modal`, `#notes-paste-epicloan`, `#chat-paste-epicloan`) or the Five9 Worksheet Quick Notation Mini Pad (`#ws-notation-dock`, `ws-mini-*`). Preserve Chat Desk Version 1 / Version 2 script toggles on Pay Off and Pending + PIF as separate approved canned scripts.
 - **Documentation Sync**: After implementing any new feature, UI revamp, route, env var, or behavior change, always update `PROJECT_STATE.md` (and `AGENTS.md` if architecture, storage keys, or guardrails change) before concluding the task.
 
 ## 3. Key Routes & Environment Variables
@@ -22,6 +23,6 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 
 ## 4. Verification Before Finishing Any Task
 ```powershell
-node --check JP-Workspace/brands.config.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
+node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
