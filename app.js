@@ -5711,15 +5711,18 @@ function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false 
   containerEl.appendChild(detailsBox);
 }
 
-function syncBrandQuickRefStrips(brand) {
+function syncBrandQuickRefStrips(brand, opts = {}) {
+  const silent = Boolean(opts && opts.silent);
   const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
   const info = getBrandQuickRef(activeBrand);
   const activeBrandPhone = resolveBrandPhone(activeBrand);
   if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
     $('pay-brand').value = activeBrand;
     if ($('pay-phone')) $('pay-phone').value = activeBrandPhone;
-    if (typeof phoneNote === 'function') phoneNote();
-    if (typeof updateResponses === 'function') updateResponses();
+    if (!silent) {
+      if (typeof phoneNote === 'function') phoneNote();
+      if (typeof updateResponses === 'function') updateResponses();
+    }
   }
   if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
@@ -5730,12 +5733,14 @@ function syncBrandQuickRefStrips(brand) {
   if ($('pp-dba')) $('pp-dba').value = activeBrand;
   if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
   syncAllChatBrandOverrideHints();
-  if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
-  if (typeof updateAchReinstatement === 'function' && $('ach-reinstatement-view') && !$('ach-reinstatement-view').hidden) updateAchReinstatement();
-  if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
-  if (typeof updateTakePayment === 'function' && $('take-payment-view') && !$('take-payment-view').hidden) updateTakePayment();
-  if (typeof updateReschedulePayment === 'function' && $('reschedule-payment-view') && !$('reschedule-payment-view').hidden) updateReschedulePayment();
-  if (typeof updatePendingPif === 'function' && $('pending-pif-view') && !$('pending-pif-view').hidden) updatePendingPif();
+  if (!silent) {
+    if (typeof updateRescind === 'function' && $('rescind-view') && !$('rescind-view').hidden) updateRescind();
+    if (typeof updateAchReinstatement === 'function' && $('ach-reinstatement-view') && !$('ach-reinstatement-view').hidden) updateAchReinstatement();
+    if (typeof updateSkipPayment === 'function' && $('skip-payment-view') && !$('skip-payment-view').hidden) updateSkipPayment();
+    if (typeof updateTakePayment === 'function' && $('take-payment-view') && !$('take-payment-view').hidden) updateTakePayment();
+    if (typeof updateReschedulePayment === 'function' && $('reschedule-payment-view') && !$('reschedule-payment-view').hidden) updateReschedulePayment();
+    if (typeof updatePendingPif === 'function' && $('pending-pif-view') && !$('pending-pif-view').hidden) updatePendingPif();
+  }
   applyBrandThemeVars($('payoff-brand-toolbar'), info);
   applyBrandThemeVars($('chat-session-brand-row'), info);
   if ($('chat-brand-logo-badge')) {
@@ -5754,7 +5759,7 @@ var activeChatSlotIndex = 0;
 var isRestoringChatSlot = false;
 var chatSlotsInitialized = false;
 
-syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0]);
+syncBrandQuickRefStrips($('pay-brand')?.value || payoffBrands[0], { silent: true });
 
 function createEmptyChatSlot(today = getUsBusinessToday()) {
   const defaultBrand = payoffBrands[0];
@@ -11849,7 +11854,9 @@ if ($('faq-reset-search-btn')) {
 renderFaqList();
 // --- 7. BRAND DIRECTORY RENDERING & 1-CLICK COPY ---
 function getCurrentWorkspaceActiveBrand() {
-  if (typeof currentDesk !== 'undefined' && currentDesk === 'chat') {
+  let desk = 'phone';
+  try { desk = currentDesk; } catch { desk = 'phone'; }
+  if (desk === 'chat') {
     return (typeof resolveChatBrand === 'function' ? resolveChatBrand() : '') || payoffBrands[0];
   }
   return phoneBrandState.get() || payoffBrands[0];

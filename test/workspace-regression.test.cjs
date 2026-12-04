@@ -10198,3 +10198,156 @@ test('Phase 4.1 & 4.2: unified Banks page tabs, deep links, config-only Brand Di
   assert.equal(activeCards[0].dataset.brand, 'Desert Ridge Lending');
   assert.match(activeCards[0].innerHTML, /Active Brand/);
 });
+
+
+test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime errors and wires primary navigation buttons', () => {
+  const dir = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+
+  const els = {};
+  function makeEl(id, tag = 'DIV') {
+    const classes = new Set();
+    const attrs = {};
+    const listeners = {};
+    const style = new Proxy({}, {
+      get(t, k) {
+        if (k === 'setProperty') return (p, v) => { t[p] = v; };
+        if (k === 'removeProperty') return (p) => { delete t[p]; };
+        return t[k] || '';
+      },
+      set(t, k, v) { t[k] = v; return true; }
+    });
+    const el = {
+      id, tagName: tag, value: '', textContent: '', innerHTML: '', hidden: false, disabled: false, checked: false,
+      className: '', dataset: {}, children: [], options: [], style,
+      parentElement: null, parentNode: null,
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] ?? null; },
+      removeAttribute(k) { delete attrs[k]; },
+      hasAttribute(k) { return k in attrs; },
+      appendChild(c) { c.parentElement = el; c.parentNode = el; el.children.push(c); return c; },
+      insertBefore(c) { c.parentElement = el; c.parentNode = el; el.children.push(c); return c; },
+      removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); return c; },
+      replaceChildren(...ns) { el.children.length = 0; ns.forEach(n => el.appendChild(n)); },
+      remove() {},
+      add(opt) { el.options.push(opt); el.children.push(opt); },
+      addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      removeEventListener() {},
+      dispatchEvent() { return true; },
+      focus() {},
+      blur() {},
+      select() {},
+      scrollIntoView() {},
+      scrollTo() {},
+      closest() { return null; },
+      matches() { return false; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      getBoundingClientRect() { return { top: 0, left: 0, width: 100, height: 30, right: 100, bottom: 30 }; },
+    };
+    if (id) els[id] = el;
+    return el;
+  }
+
+  for (const id of ids) {
+    const m = html.match(new RegExp(`<([a-zA-Z0-9-]+)[^>]*\\bid="${id}"`));
+    makeEl(id, m ? m[1].toUpperCase() : 'DIV');
+  }
+
+  const mkStorage = () => {
+    const m = new Map();
+    return {
+      getItem: k => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: k => m.delete(k),
+      clear: () => m.clear(),
+    };
+  };
+
+  const docEl = makeEl('', 'HTML');
+  const body = makeEl('', 'BODY');
+  const head = makeEl('', 'HEAD');
+  const ctx = {
+    console: { log() {}, warn() {}, error() {} },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    requestAnimationFrame: fn => fn(0),
+    cancelAnimationFrame: () => {},
+    URL,
+    URLSearchParams,
+    AbortController,
+    AbortSignal,
+    Intl,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Map,
+    Set,
+    RegExp,
+    Error,
+    TypeError,
+    localStorage: mkStorage(),
+    sessionStorage: mkStorage(),
+    location: { href: 'http://localhost/', hash: '', search: '', pathname: '/', origin: 'http://localhost' },
+    history: { pushState() {}, replaceState() {} },
+    navigator: { clipboard: { writeText: async () => {} }, userAgent: 'Mozilla/5.0' },
+    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ authenticated: false }), text: async () => '{}' }),
+    addEventListener() {},
+    removeEventListener() {},
+    CustomEvent: class CustomEvent { constructor(t, o) { this.type = t; this.detail = o?.detail; } },
+    Event: class Event { constructor(t) { this.type = t; } },
+    Option: class Option { constructor(text, value) { this.text = text; this.value = value; } },
+    document: {
+      readyState: 'complete',
+      documentElement: docEl,
+      body,
+      head,
+      title: '',
+      activeElement: null,
+      getElementById: id => els[id] || null,
+      createElement: tag => makeEl('', String(tag).toUpperCase()),
+      createTextNode: text => ({ nodeType: 3, textContent: String(text) }),
+      createDocumentFragment: () => makeEl('', '#FRAGMENT'),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  };
+  ctx.window = ctx;
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+
+  const scripts = [
+    'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
+    'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js', 'auth-admin.js',
+    'app.js', 'bank-lookup-ui.js'
+  ];
+  for (const s of scripts) {
+    vm.runInContext(fs.readFileSync(path.join(dir, s), 'utf8'), ctx, { filename: s });
+  }
+
+  // Primary navigation handlers must be wired and responsive
+  assert.equal(typeof els['desk-bank-btn'].onclick, 'function');
+  assert.equal(typeof els['banks-tab-directory'].onclick, 'function');
+  assert.equal(typeof els['desk-home-btn'].onclick, 'function');
+
+  els['desk-bank-btn'].onclick();
+  assert.equal(els['bankview'].hidden, false);
+  els['banks-tab-directory'].onclick();
+  assert.equal(els['view-bank-directory'].hidden, false);
+  els['desk-home-btn'].onclick();
+  assert.equal(els['homeview'].hidden, false);
+});
