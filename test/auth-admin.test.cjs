@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const brandsConfigJs = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
 const statesConfigJs = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
 const scriptsConfigJs = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
+const situationFinderJs = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsJs = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientJs = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 
@@ -15,6 +16,7 @@ function preloadSharedModules(ctx) {
   vm.runInContext(brandsConfigJs, ctx);
   vm.runInContext(statesConfigJs, ctx);
   vm.runInContext(scriptsConfigJs, ctx);
+  vm.runInContext(situationFinderJs, ctx);
   vm.runInContext(paymentUtilsJs, ctx);
   vm.runInContext(apiClientJs, ctx);
   if (ctx.module && typeof ctx.module === 'object') ctx.module.exports = {};
@@ -5556,4 +5558,125 @@ test('prepaint.js ignores browserSessionBound auth hint without active sessionSt
     getItem: k => (k === 'jp-workspace.browser-session.v1' ? 'active' : null),
   });
   assert.equal(withSession.has('jp-prepaint-hide-home'), true);
+});
+
+
+test('POST /api/ai-assist supports reply-copilot (3 calm replies) and transcript-to-note (structured EPIC Note draft) with PII masking and fallback', async () => {
+  const aiMod = await import('../api/ai-assist.mjs');
+  const upstreamPayloads = [];
+  const emDash = String.fromCharCode(0x2014);
+  const userId = '99999999-9999-4999-8999-999999999999';
+
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/auth/v1/user')) {
+      return makeResponse(200, { id: userId, email: 'agent@users.jpworkspace.app' });
+    }
+    if (u.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+      return makeResponse(200, [{ id: userId, email: 'agent@users.jpworkspace.app', display_name: 'Agent Test', role: 'agent', status: 'active' }]);
+    }
+    if (u.includes('/chat/completions')) {
+      const payload = JSON.parse(init.body || '{}');
+      upstreamPayloads.push(payload);
+      const sys = String(payload.messages?.[0]?.content || '');
+      if (sys.includes('live-chat customer support coach')) {
+        return makeResponse(200, {
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                replies: [
+                  { style: 'empathetic', label: 'Warm & Empathetic', text: `I understand your frustration ${emDash} let me review your account right now.` },
+                  { style: 'policy', label: 'Policy-Clear', text: 'Per our payment schedule, your pending payment processes in 1 to 3 business days.' },
+                  { style: 'direct', label: 'Short & Direct', text: 'Let me check your balance now and confirm the exact next step.' },
+                ],
+              }),
+            },
+          }],
+        });
+      }
+      return makeResponse(200, {
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              scenario: 'pending-pif',
+              noteTitle: 'PENDING PAYMENT + PAY IN FULL',
+              fields: {
+                amount: '$444.70',
+                pendingAmount: '$216.04',
+                paymentDate: '12/04/26',
+                nextDueDate: '',
+                paymentMethod: 'Debit Card',
+                decision: '',
+                managedFees: 'NA',
+              },
+              noteText: `PENDING PAYMENT + PAY IN FULL\nPIF Amount: $444.70\nPending Payment: $216.04\nPayment Method: Debit Card ${emDash} verified.`,
+            }),
+          },
+        }],
+      });
+    }
+    return makeResponse(404, {});
+  };
+
+  const handler = aiMod.createAiAssistHandler({
+    env: {
+      ...BASE_ENV,
+      SEVENAPI_API_KEY: 'test-key',
+      SEVENAPI_BASE_URL: 'https://7api.st/v1',
+    },
+    fetchImpl: mockFetch,
+  });
+
+  // 1) reply-copilot masks PII, returns 3 replies, strips em dashes
+  const res1 = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      host: 'jp-workspace.vercel.app',
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-token',
+    },
+    body: {
+      action: 'reply-copilot',
+      intent: 'deescalate',
+      text: 'Customer: John Smith SSN 123-45-6789 why is my payment still pending?!',
+    },
+  }), res1);
+  assert.equal(res1.statusCode, 200);
+  const data1 = res1.json();
+  assert.equal(data1.replies.length, 3);
+  assert.equal(data1.replies[0].text.includes(emDash), false, 'em dash must be stripped');
+  assert.equal(upstreamPayloads[0].messages[1].content.includes('123-45-6789'), false, 'SSN must be redacted before AI');
+
+  // 2) transcript-to-note masks PII, returns scenario + fields + noteText without em dashes
+  const res2 = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      host: 'jp-workspace.vercel.app',
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-token',
+    },
+    body: {
+      action: 'transcript-to-note',
+      text: 'Customer: Jane Doe wants to pay in full $444.70 via debit card with pending payment $216.04 on 12/04/2026. Call 555-123-4567.',
+    },
+  }), res2);
+  assert.equal(res2.statusCode, 200);
+  const data2 = res2.json();
+  assert.equal(data2.scenario, 'pending-pif');
+  assert.equal(data2.chatScript, 'pending-pif');
+  assert.equal(data2.fields.amount, '$444.70');
+  assert.equal(data2.fields.pendingAmount, '$216.04');
+  assert.equal(data2.fields.paymentMethod, 'Debit Card');
+  assert.equal(data2.noteText.includes(emDash), false, 'em dash must be stripped');
+  assert.equal(upstreamPayloads[1].messages[1].content.includes('555-123-4567'), false, 'phone must be redacted before AI');
+
+  // 3) Local fallbacks work without API key
+  const localReplies = aiMod.buildLocalReplyCopilotFallback('payoff-diff');
+  assert.equal(localReplies.length, 3);
+  const localDraft = aiMod.buildLocalTranscriptNoteDraft('Customer wants to skip a payment on 12/15/2026 for $180.00 via ACH.');
+  assert.equal(localDraft.scenario, 'skip-payment');
+  assert.equal(localDraft.fields.amount, '$180.00');
+  assert.equal(localDraft.fields.paymentMethod, 'ACH');
 });

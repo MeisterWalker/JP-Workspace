@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
 const statesConfigSource = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
 const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
+const situationFinderSource = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
@@ -15,6 +16,7 @@ function runAppBundle(ctx) {
   vm.runInContext(brandsConfigSource, ctx);
   vm.runInContext(statesConfigSource, ctx);
   vm.runInContext(scriptsConfigSource, ctx);
+  vm.runInContext(situationFinderSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
   vm.runInContext(apiClientSource, ctx);
   vm.runInContext(source, ctx);
@@ -2372,6 +2374,7 @@ test('Website source files contain zero em-dash characters', () => {
     'brands.config.js',
     'states.config.js',
     'scripts.config.js',
+    'situation-finder.js',
     'paymentUtils.js',
     'api-client.js',
     'bank-lookup-ui.js',
@@ -10332,8 +10335,8 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
 
   const scripts = [
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
-    'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js', 'auth-admin.js',
-    'app.js', 'bank-lookup-ui.js'
+    'situation-finder.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
+    'auth-admin.js', 'app.js', 'bank-lookup-ui.js'
   ];
   for (const s of scripts) {
     vm.runInContext(fs.readFileSync(path.join(dir, s), 'utf8'), ctx, { filename: s });
@@ -10350,4 +10353,80 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
   assert.equal(els['view-bank-directory'].hidden, false);
   els['desk-home-btn'].onclick();
   assert.equal(els['homeview'].hidden, false);
+});
+
+
+test('Features 4, 5, 6: Situation Finder intent routing, Reply Co-Pilot UI hooks, and Five9 Auto-Draft EPIC Note UI hooks', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const finder = require('../situation-finder.js');
+
+  // Feature 4: Plain-English Situation Finder matching & bundle resolution
+  const cancelMatches = finder.searchSituations('cx wants to cancel payment from yesterday');
+  assert.ok(cancelMatches.length >= 1);
+  assert.equal(cancelMatches[0].id, 'rescind-loan-payment');
+
+  const pendingBranch = finder.resolveBundle('rescind-loan-payment', 'pending');
+  assert.equal(pendingBranch.noteId, 'note-rescind-pending');
+  assert.equal(pendingBranch.scriptId, 'rescind-loan');
+
+  const processedBranch = finder.resolveBundle('rescind-loan-payment', 'processed');
+  assert.equal(processedBranch.noteId, 'note-rescind-processed');
+  assert.equal(processedBranch.scriptId, 'rescind-loan');
+
+  const freezeMatches = finder.searchSituations('frozen credit');
+  assert.equal(freezeMatches[0].id, 'credit-freeze-denial');
+  assert.equal(freezeMatches[0].scriptId, 'credit-freeze-denial');
+
+  const pifPendingMatches = finder.searchSituations('pay off with pending');
+  assert.equal(pifPendingMatches[0].id, 'payoff-pif');
+  const pifPendingBundle = finder.resolveBundle('payoff-pif', 'with-pending');
+  assert.equal(pifPendingBundle.chatScript, 'pending-pif');
+  assert.equal(pifPendingBundle.scriptId, 'pay-in-full-pending-disclosure');
+
+  // Verify HTML hooks for Features 4, 5, 6
+  for (const id of [
+    'notes-situation-bar', 'notes-situation-input', 'notes-situation-results',
+    'grammar-mode-copilot-btn', 'grammar-copilot-intents', 'grammar-copilot-results',
+    'fmt-draft-note-btn', 'fmt-draft-note-box', 'fmt-draft-scenario-badge',
+    'fmt-draft-fields-row', 'fmt-draft-note-output', 'fmt-draft-copy-btn', 'fmt-draft-open-script-btn'
+  ]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `#${id} must exist once`);
+  }
+
+  // Verify launchSituationBundle routes cleanly to Chat Desk and Phone Desk
+  const mkNode = (id = '') => {
+    const classes = new Set();
+    return {
+      id, hidden: false, value: '', textContent: '', innerHTML: '', dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      setAttribute() {},
+      addEventListener() {},
+      querySelectorAll: () => [],
+    };
+  };
+  const els = {
+    'notesview': mkNode('notesview'),
+    'payoffview': mkNode('payoffview'),
+    'pending-pif-view': mkNode('pending-pif-view'),
+    'notes-template-select': mkNode('notes-template-select'),
+  };
+  const { api, context } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
+
+  let openedScript = '';
+  context.JPShiftScratchpad = {
+    openScript(scriptId) { openedScript = scriptId; },
+  };
+  assert.equal(api.launchSituationBundle('credit-freeze-denial', '', { desk: 'phone' }), true);
+  assert.equal(els['notesview'].hidden, false);
+  assert.equal(els['notes-template-select'].value, 'note-credit-freeze-denial');
+  assert.equal(openedScript, 'credit-freeze-denial');
+
+  assert.equal(api.launchSituationBundle('payoff-pif', 'with-pending', { desk: 'chat' }), true);
+  assert.equal(els['payoffview'].hidden, false);
 });

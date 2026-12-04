@@ -17235,8 +17235,52 @@ function filterCommands(query) {
   // Remove existing dynamic items
   commandList.querySelectorAll('[data-dynamic="true"]').forEach(el => el.remove());
 
-  // If query entered, search FAQs and EPIC Notes
+  // If query entered, search Situation Finder bundles, FAQs, and EPIC Notes
   if (q.length > 1) {
+    // 0. Plain-English Situation Finder (Intent -> Paired Bundle)
+    const matchingSituations = globalThis.JPSituationFinder?.searchSituations?.(q, { limit: 3 }) || [];
+    if (matchingSituations.length > 0) {
+      const sitHeader = document.createElement('div');
+      sitHeader.className = 'command-group-title';
+      sitHeader.dataset.dynamic = 'true';
+      sitHeader.textContent = 'Situation Matches (Launch Pair)';
+      commandList.appendChild(sitHeader);
+
+      matchingSituations.forEach(sit => {
+        const itemsToRender = Array.isArray(sit.branches) && sit.branches.length
+          ? sit.branches.map(br => ({
+              action: `launch-situation:${sit.id}:${br.id}`,
+              label: `${sit.title} - ${br.label}`,
+              meta: br.scriptId && br.noteId ? 'Note + Script' : (br.chatScript ? 'Chat Script' : 'Launch'),
+            }))
+          : [{
+              action: `launch-situation:${sit.id}`,
+              label: sit.title,
+              meta: sit.scriptId && sit.noteId ? 'Note + Script' : (sit.chatScript ? 'Chat Script' : 'Launch'),
+            }];
+
+        itemsToRender.forEach(entry => {
+          const btn = document.createElement('button');
+          btn.className = 'command-item command-item-situation';
+          btn.dataset.dynamic = 'true';
+          btn.dataset.action = entry.action;
+          btn.setAttribute('role', 'option');
+          btn.innerHTML = `
+            <div class="command-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>${escapeHtml(entry.label)}</span>
+            </div>
+            <span class="command-situation-badge">${escapeHtml(entry.meta)}</span>
+          `;
+          btn.onclick = () => {
+            executeCommand(btn.dataset.action);
+            closeCommandPalette();
+          };
+          commandList.appendChild(btn);
+        });
+      });
+    }
+
     // 1. Search FAQs
     const matchingFaqs = customerFaqsData.filter(f => {
       return f.question.toLowerCase().includes(q) ||
@@ -17357,8 +17401,131 @@ if (commandInput) {
   });
 }
 
+function launchSituationBundle(situationId, branchId = '', opts = {}) {
+  const bundle = globalThis.JPSituationFinder?.resolveBundle?.(situationId, branchId);
+  if (!bundle) return false;
+
+  const preferDesk = opts.desk || (typeof currentDesk === 'string' ? currentDesk : 'phone');
+
+  if (bundle.toolSection && !bundle.noteId && !bundle.scriptId) {
+    routeTo(preferDesk, bundle.toolSection);
+    return true;
+  }
+
+  if (preferDesk === 'chat' && bundle.chatScript && !opts.forcePhone) {
+    routeTo('chat', 'payoff');
+    if (typeof selectChatScript === 'function') selectChatScript(bundle.chatScript);
+    if (bundle.chatMode && typeof responseMode === 'function') responseMode(bundle.chatMode);
+    if (typeof showEpicLoanToast === 'function') {
+      showEpicLoanToast(`Opened Chat Desk: ${bundle.branchLabel || bundle.title}`);
+    }
+    return true;
+  }
+
+  if (bundle.noteId) {
+    routeTo('phone', 'notes');
+    if (typeof selectEpicNote === 'function') {
+      selectEpicNote(bundle.noteId);
+    }
+    const sel = $('notes-template-select');
+    if (sel) sel.value = bundle.noteId;
+    if (bundle.scriptId) {
+      globalThis.JPShiftScratchpad?.openScript?.(bundle.scriptId, {
+        pairedNoteId: bundle.noteId,
+        pairedNoteTitle: bundle.title,
+      });
+    }
+    if (typeof showEpicLoanToast === 'function') {
+      const pairNote = bundle.scriptId ? ' + paired Call Script' : '';
+      showEpicLoanToast(`Launched ${bundle.branchLabel || bundle.title}${pairNote}`);
+    }
+    return true;
+  }
+
+  if (bundle.scriptId) {
+    routeTo('phone', 'scripts');
+    globalThis.JPPhoneScripts?.selectScript?.(bundle.scriptId);
+    globalThis.JPShiftScratchpad?.openScript?.(bundle.scriptId);
+    return true;
+  }
+
+  return false;
+}
+
+// Inline Situation Finder inside Phone Desk EPIC Notes Browse View
+(() => {
+  const sitInput = $('notes-situation-input');
+  const sitClear = $('notes-situation-clear');
+  const sitResults = $('notes-situation-results');
+  if (!sitInput || !sitResults) return;
+
+  function renderSituationMatches(query) {
+    const q = String(query || '').trim();
+    if (sitClear) sitClear.hidden = !q;
+    if (q.length < 2) {
+      sitResults.hidden = true;
+      sitResults.innerHTML = '';
+      return;
+    }
+    const matches = globalThis.JPSituationFinder?.searchSituations?.(q, { limit: 3 }) || [];
+    if (!matches.length) {
+      sitResults.hidden = false;
+      sitResults.innerHTML = '<div class="situation-empty">No paired situation found. Try keywords like "cancel payment", "frozen credit", "move due date", or "skip".</div>';
+      return;
+    }
+
+    sitResults.hidden = false;
+    sitResults.innerHTML = matches.map(sit => {
+      const hasBranches = Array.isArray(sit.branches) && sit.branches.length > 0;
+      const decisionHtml = sit.decisionPrompt
+        ? `<div class="situation-decision-prompt">${escapeHtml(sit.decisionPrompt)}</div>`
+        : '';
+      const actionsHtml = hasBranches
+        ? `<div class="situation-branch-actions">${sit.branches.map(br =>
+            `<button type="button" class="btn btn-sm btn-secondary situation-launch-btn" data-sit-id="${escapeHtml(sit.id)}" data-branch-id="${escapeHtml(br.id)}">${escapeHtml(br.label)}</button>`
+          ).join('')}</div>`
+        : `<div class="situation-branch-actions"><button type="button" class="btn btn-sm btn-primary situation-launch-btn" data-sit-id="${escapeHtml(sit.id)}" data-branch-id="">Launch Note${sit.scriptId ? ' + Script' : ''}</button></div>`;
+      return `
+        <article class="situation-match-card">
+          <div class="situation-match-head">
+            <strong class="situation-match-title">${escapeHtml(sit.title)}</strong>
+            <span class="situation-match-cat">${escapeHtml(sit.category)}</span>
+          </div>
+          <p class="situation-match-summary">${escapeHtml(sit.summary)}</p>
+          ${decisionHtml}
+          ${actionsHtml}
+        </article>
+      `;
+    }).join('');
+  }
+
+  sitInput.addEventListener('input', e => renderSituationMatches(e.target?.value || ''));
+  sitClear?.addEventListener('click', () => {
+    sitInput.value = '';
+    renderSituationMatches('');
+    sitInput.focus?.();
+  });
+  sitResults.addEventListener('click', e => {
+    const btn = e.target?.closest?.('.situation-launch-btn');
+    if (!btn) return;
+    const sitId = btn.dataset?.sitId || '';
+    const brId = btn.dataset?.branchId || '';
+    if (sitId) {
+      launchSituationBundle(sitId, brId, { forcePhone: true });
+      sitInput.value = '';
+      renderSituationMatches('');
+    }
+  });
+})();
+
 function executeCommand(action) {
   if (!action) return;
+
+  if (action.startsWith('launch-situation:')) {
+    const parts = action.split(':');
+    launchSituationBundle(parts[1] || '', parts[2] || '');
+    return;
+  }
 
   if (action.startsWith('select-faq:')) {
     const faqId = action.replace('select-faq:', '');
@@ -17385,6 +17552,7 @@ function executeCommand(action) {
   switch (action) {
     case 'open-bank': routeTo(currentDesk, 'bank'); $('bank-routing-number')?.focus(); break;
     case 'open-bank-directory': routeTo(currentDesk, 'bank-directory'); $('bank-dir-search')?.focus(); break;
+    case 'open-reply-copilot': routeTo(currentDesk, 'grammar'); globalThis.JPActivateGrammarMode?.('reply-copilot'); $('grammar-input')?.focus?.(); break;
     case 'open-login': routeTo(currentDesk, 'login'); break;
     case 'open-profile': routeTo(currentDesk, 'profile'); break;
     case 'open-updates': routeTo(currentDesk, 'updates'); break;
@@ -19082,6 +19250,7 @@ if (typeof module !== 'undefined' && module.exports) {
     renderBankCsDirectory,
     updateBankDirectoryPillCounts,
     renderBrandCards,
+    launchSituationBundle,
     routeTo,
     restoreRoute,
     showSection,
@@ -19627,13 +19796,19 @@ if (typeof module !== 'undefined' && module.exports) {
     return parts.join(' ');
   }
 
-  // 1) Grammar Checker Controller
+  // 1) Grammar Checker & Reply Co-Pilot Controller
   let activeGrammarMode = 'grammar';
+  let activeCopilotIntent = 'deescalate';
+  let lastCopilotReplies = [];
   let showGrammarDiff = true;
   let lastCheckedSource = '';
   const gInput = $('grammar-input');
   const gOutput = $('grammar-output');
   const gDiffView = $('grammar-diff-view');
+  const gCopilotIntentsBar = $('grammar-copilot-intents');
+  const gCopilotResults = $('grammar-copilot-results');
+  const gInputTitleText = $('grammar-input-title-text');
+  const gOutputTitleText = $('grammar-output-title-text');
   const gDiffToggle = $('grammar-diff-toggle');
   const gCheckBtn = $('grammar-check-btn');
   const gClearBtn = $('grammar-clear-btn');
@@ -19766,17 +19941,34 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function syncDiffDisplay() {
+    const isCopilotMode = activeGrammarMode === 'reply-copilot';
     const outVal = String(gOutput?.value || '').trim();
     const isToneMode = activeGrammarMode === 'tone';
-    const canDiff = Boolean(showGrammarDiff && !isToneMode && outVal && lastCheckedSource);
+    const hasCopilotCards = isCopilotMode && lastCopilotReplies.length > 0;
+    const canDiff = Boolean(!isCopilotMode && showGrammarDiff && !isToneMode && outVal && lastCheckedSource);
+    if (gCopilotResults) gCopilotResults.hidden = !hasCopilotCards;
     if (gDiffView) {
       gDiffView.hidden = !canDiff;
       if (canDiff) gDiffView.innerHTML = buildWordDiffHtml(lastCheckedSource, outVal);
     }
-    if (gOutput) gOutput.hidden = canDiff;
+    if (gOutput) gOutput.hidden = canDiff || hasCopilotCards;
     if (gDiffToggle) {
+      gDiffToggle.hidden = isCopilotMode;
       gDiffToggle.classList?.toggle?.('active', showGrammarDiff);
       gDiffToggle.setAttribute?.('aria-pressed', showGrammarDiff ? 'true' : 'false');
+    }
+    if (gCopilotIntentsBar) gCopilotIntentsBar.hidden = !isCopilotMode;
+    if (gInputTitleText) gInputTitleText.textContent = isCopilotMode ? 'Customer message' : 'Your draft';
+    if (gOutputTitleText) gOutputTitleText.textContent = isCopilotMode ? '3 ready-to-send replies' : 'Polished version';
+    if (gInput && isGrammarUnlocked()) {
+      gInput.placeholder = isCopilotMode
+        ? 'Paste the customer message here (sensitive PII is masked automatically), pick a goal above, then press Draft 3 Replies...'
+        : 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
+    }
+    if (gOutput) {
+      gOutput.placeholder = isCopilotMode
+        ? 'Your 3 calm, ready-to-send reply options (Warm & Empathetic, Policy-Clear, Short & Direct) will appear here...'
+        : 'Your polished message and highlighted fixes will appear here...';
     }
   }
 
@@ -19823,8 +20015,93 @@ if (typeof module !== 'undefined' && module.exports) {
     if (mode === 'paraphrase') return 'Paraphrase';
     if (mode === 'humanize') return 'Humanize';
     if (mode === 'tone') return 'Analyze Tone';
+    if (mode === 'reply-copilot') return 'Draft 3 Replies';
     return 'Check & Polish';
   }
+
+  function renderCopilotReplies(replies) {
+    lastCopilotReplies = Array.isArray(replies) ? replies.filter(r => r && r.text) : [];
+    if (!gCopilotResults) return;
+    if (!lastCopilotReplies.length) {
+      gCopilotResults.innerHTML = '';
+      gCopilotResults.hidden = true;
+      syncDiffDisplay();
+      return;
+    }
+    gCopilotResults.innerHTML = lastCopilotReplies.map((r, idx) => `
+      <article class="copilot-reply-card" data-copilot-idx="${idx}">
+        <div class="copilot-reply-head">
+          <span class="copilot-reply-badge copilot-style-${escapeHtml(r.style || 'empathetic')}">${escapeHtml(r.label || 'Suggested Reply')}</span>
+          <div class="copilot-reply-actions">
+            <button type="button" class="btn btn-sm btn-ghost copilot-refine-btn" data-copilot-idx="${idx}" title="Move this reply to draft for quick edits">Refine</button>
+            <button type="button" class="btn btn-sm btn-primary copilot-copy-btn" data-copilot-idx="${idx}">Copy Reply</button>
+          </div>
+        </div>
+        <p class="copilot-reply-text">${escapeHtml(r.text)}</p>
+      </article>
+    `).join('');
+    if (gOutput) gOutput.value = lastCopilotReplies[0].text;
+    syncDiffDisplay();
+    syncGrammarButtons();
+  }
+
+  function activateGrammarMode(mode) {
+    const bar = $('grammar-modes-bar');
+    const targetBtn = bar?.querySelector?.(`[data-grammar-mode="${mode}"]`);
+    activeGrammarMode = mode || 'grammar';
+    document.querySelectorAll?.('#grammar-modes-bar [data-grammar-mode]')?.forEach(b => {
+      const on = b === targetBtn || b.dataset?.grammarMode === activeGrammarMode;
+      b.classList?.toggle?.('active', on);
+      b.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+    });
+    if (gCheckBtn && !gCheckBtn.disabled) {
+      gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
+    } else if (gCheckBtn) {
+      gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
+    }
+    positionModeIndicator();
+    syncDiffDisplay();
+  }
+  globalThis.JPActivateGrammarMode = activateGrammarMode;
+
+  gCopilotIntentsBar?.addEventListener('click', e => {
+    const chip = e.target?.closest?.('[data-copilot-intent]');
+    if (!chip) return;
+    activeCopilotIntent = chip.dataset.copilotIntent || 'general';
+    gCopilotIntentsBar.querySelectorAll?.('[data-copilot-intent]')?.forEach(c => {
+      const on = c === chip;
+      c.classList?.toggle?.('active', on);
+      c.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+    });
+  });
+
+  gCopilotResults?.addEventListener('click', async e => {
+    const copyBtn = e.target?.closest?.('.copilot-copy-btn');
+    if (copyBtn) {
+      const idx = Number(copyBtn.dataset.copilotIdx);
+      const item = lastCopilotReplies[idx];
+      if (!item?.text) return;
+      try { await navigator.clipboard.writeText(item.text); } catch { }
+      globalThis.JPWorkspaceCopyHistory?.record?.(`Reply Co-Pilot: ${item.label}`, item.text);
+      globalThis.JPUsage?.trackCopy('reply-copilot', item.text);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { copyBtn.textContent = 'Copy Reply'; }, 1400);
+      return;
+    }
+    const refineBtn = e.target?.closest?.('.copilot-refine-btn');
+    if (refineBtn) {
+      const idx = Number(refineBtn.dataset.copilotIdx);
+      const item = lastCopilotReplies[idx];
+      if (!item?.text || !gInput) return;
+      gInput.value = item.text;
+      if (gOutput) gOutput.value = '';
+      lastCopilotReplies = [];
+      activateGrammarMode('grammar');
+      syncGrammarButtons();
+      gInput.focus?.();
+      if (typeof showEpicLoanToast === 'function') showEpicLoanToast('Loaded reply into Fix Grammar for quick editing.');
+    }
+  });
 
   function syncAutoCheckToggleUI() {
     if (!gAutoCheckToggle) return;
@@ -19852,7 +20129,7 @@ if (typeof module !== 'undefined' && module.exports) {
       clearTimeout(grammarAutoCheckTimer);
       grammarAutoCheckTimer = null;
     }
-    if (!autoCheckEnabled || !isGrammarUnlocked()) return;
+    if (!autoCheckEnabled || !isGrammarUnlocked() || activeGrammarMode === 'reply-copilot') return;
     const val = String(gInput?.value || '').trim();
     if (val.length < 20 || countWords(val) < 4) return;
     const endedSentence = /[.!?]$/.test(val);
@@ -20094,6 +20371,11 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     stopGrammarTimer({ hide: true });
     lastCheckedSource = '';
+    lastCopilotReplies = [];
+    if (gCopilotResults) {
+      gCopilotResults.innerHTML = '';
+      gCopilotResults.hidden = true;
+    }
     if (gInput) gInput.value = '';
     if (gOutput) gOutput.value = '';
     if (gChangesBox) gChangesBox.hidden = true;
@@ -20131,6 +20413,63 @@ if (typeof module !== 'undefined' && module.exports) {
     const text = String(gInput?.value || '').trim();
     if (!text) return;
     const { clean: safeText, maskedCount } = redactPiiClientSide(text);
+
+    if (activeGrammarMode === 'reply-copilot') {
+      const cacheKey = `copilot::${activeCopilotIntent}::${safeText}`;
+      setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before drafting.` : '');
+      if (grammarResultCache.has(cacheKey)) {
+        renderCopilotReplies(grammarResultCache.get(cacheKey).replies);
+        stopGrammarTimer({ label: 'Cached \u00b7 0.0s' });
+        syncGrammarButtons();
+        return;
+      }
+      if (grammarAbortCtrl) {
+        try { grammarAbortCtrl.abort(); } catch { }
+      }
+      grammarAbortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const myCtrl = grammarAbortCtrl;
+      gCheckBtn.disabled = true;
+      gCheckBtn.textContent = 'Drafting 3 Replies...';
+      gOutputStage?.classList?.add?.('is-checking');
+      startGrammarTimer();
+      let succeeded = false;
+      try {
+        const res = await JPApiClient.apiRequest('/api/ai-assist', {
+          method: 'POST',
+          signal: myCtrl?.signal,
+          body: {
+            action: 'reply-copilot',
+            intent: activeCopilotIntent,
+            text: safeText,
+          },
+        });
+        if (!res.ok || !Array.isArray(res.data?.replies) || !res.data.replies.length) {
+          setGrammarAlert(res.error || 'Could not draft replies right now.', 'error');
+          return;
+        }
+        if (grammarResultCache.size >= 40) {
+          const oldestKey = grammarResultCache.keys().next().value;
+          if (oldestKey !== undefined) grammarResultCache.delete(oldestKey);
+        }
+        grammarResultCache.set(cacheKey, { replies: res.data.replies });
+        renderCopilotReplies(res.data.replies);
+        if (gChangesBox) gChangesBox.hidden = true;
+        globalThis.JPUsage?.trackCopy('reply-copilot', activeCopilotIntent);
+        succeeded = true;
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setGrammarAlert('Network error while drafting replies.', 'error');
+        }
+      } finally {
+        if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
+        stopGrammarTimer({ hide: !succeeded });
+        gOutputStage?.classList?.remove?.('is-checking');
+        gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
+        syncGrammarButtons();
+      }
+      return;
+    }
+
     const cacheKey = `auto::${activeGrammarMode}::${safeText}`;
     setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before checking.` : '');
 
@@ -20332,6 +20671,160 @@ if (typeof module !== 'undefined' && module.exports) {
       fmtSummaryBtn.classList?.remove?.('is-loading');
       fmtSummaryBtn.removeAttribute?.('aria-busy');
       syncFmtSummaryBtn();
+    }
+  });
+
+  // 3) Five9 Transcript -> Auto-Draft EPIC Note Controller
+  const fmtDraftBtn = $('fmt-draft-note-btn');
+  const fmtDraftBox = $('fmt-draft-note-box');
+  const fmtDraftBadge = $('fmt-draft-scenario-badge');
+  const fmtDraftTitle = $('fmt-draft-note-title');
+  const fmtDraftFieldsRow = $('fmt-draft-fields-row');
+  const fmtDraftOutput = $('fmt-draft-note-output');
+  const fmtDraftCopyBtn = $('fmt-draft-copy-btn');
+  const fmtDraftOpenScriptBtn = $('fmt-draft-open-script-btn');
+  const fmtDraftCloseBtn = $('fmt-draft-close-btn');
+  let activeTranscriptDraft = null;
+
+  function syncFmtDraftBtn() {
+    if (!fmtDraftBtn) return;
+    const hasTranscript = Boolean(String($('output')?.value || $('raw')?.value || '').trim());
+    fmtDraftBtn.disabled = !hasTranscript;
+  }
+
+  $('raw')?.addEventListener('input', () => setTimeout(syncFmtDraftBtn, 0));
+  $('clear')?.addEventListener('click', () => {
+    activeTranscriptDraft = null;
+    if (fmtDraftBox) fmtDraftBox.hidden = true;
+    if (fmtDraftOutput) fmtDraftOutput.value = '';
+    if (fmtDraftFieldsRow) {
+      fmtDraftFieldsRow.innerHTML = '';
+      fmtDraftFieldsRow.hidden = true;
+    }
+    setTimeout(syncFmtDraftBtn, 0);
+  });
+  $('sample')?.addEventListener('click', () => setTimeout(syncFmtDraftBtn, 20));
+  $('example')?.addEventListener('click', () => setTimeout(syncFmtDraftBtn, 20));
+  syncFmtDraftBtn();
+
+  fmtDraftCloseBtn?.addEventListener('click', () => {
+    if (fmtDraftBox) fmtDraftBox.hidden = true;
+  });
+
+  fmtDraftCopyBtn?.addEventListener('click', async () => {
+    const val = String(fmtDraftOutput?.value || '').trim();
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); } catch { }
+    const label = activeTranscriptDraft?.noteTitle || 'Auto-Draft EPIC Note';
+    globalThis.JPWorkspaceCopyHistory?.record?.(`Chat Draft: ${label}`, val);
+    globalThis.JPUsage?.trackCopy('chat-transcript-to-note', val);
+    fmtDraftCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { if (fmtDraftCopyBtn) fmtDraftCopyBtn.textContent = 'Copy EPIC Note'; }, 1400);
+  });
+
+  function applyDraftToChatScript(draft) {
+    if (!draft || !draft.chatScript) return false;
+    routeTo('chat', 'payoff');
+    if (typeof selectChatScript === 'function') selectChatScript(draft.chatScript);
+    if (draft.chatMode && typeof responseMode === 'function') responseMode(draft.chatMode);
+    const f = draft.fields || {};
+    const setField = (id, val) => {
+      const el = $(id);
+      if (!el || !val) return;
+      el.value = val;
+    };
+    if (draft.chatScript === 'payoff-pif') {
+      if (draft.chatMode === 'quote') {
+        setField('quote-amount', f.amount);
+        setField('quote-date', f.paymentDate);
+        if (f.decision === 'Accepted' || f.decision === 'Declined') setField('quote-decision', f.decision);
+      } else {
+        setField('pay-amount', f.amount);
+        setField('pay-debit', f.paymentDate);
+        if (f.paymentMethod) setField('pay-method', f.paymentMethod);
+      }
+      if (typeof updateResponses === 'function') updateResponses();
+    } else if (draft.chatScript === 'pending-pif') {
+      setField('pp-pif-amount', f.amount);
+      setField('pp-pending-amount', f.pendingAmount);
+      setField('pp-debit-date', f.paymentDate);
+      if (f.paymentMethod) setField('pp-method', f.paymentMethod);
+      if (typeof updatePendingPif === 'function') updatePendingPif();
+    } else if (draft.chatScript === 'skip-payment') {
+      setField('sp-skipped-date', f.paymentDate);
+      setField('sp-next-date', f.nextDueDate);
+      setField('sp-next-amount', f.amount);
+      if (typeof updateSkipPayment === 'function') updateSkipPayment();
+    } else if (draft.chatScript === 'reschedule-payment') {
+      setField('rp-new-date', f.paymentDate);
+      setField('rp-next-date', f.nextDueDate);
+      setField('rp-amount', f.amount);
+      if (typeof updateReschedulePayment === 'function') updateReschedulePayment();
+    } else if (draft.chatScript === 'take-payment') {
+      setField('tp-amount', f.amount);
+      setField('tp-date', f.paymentDate);
+      if (f.paymentMethod) setField('tp-method', f.paymentMethod);
+      if (typeof updateTakePayment === 'function') updateTakePayment();
+    }
+    if (typeof showEpicLoanToast === 'function') {
+      showEpicLoanToast(`Loaded ${draft.scenarioLabel || draft.noteTitle} with extracted fields.`);
+    }
+    return true;
+  }
+
+  fmtDraftOpenScriptBtn?.addEventListener('click', () => {
+    if (activeTranscriptDraft) applyDraftToChatScript(activeTranscriptDraft);
+  });
+
+  function renderTranscriptDraftResult(draft) {
+    activeTranscriptDraft = draft;
+    if (fmtDraftBadge) fmtDraftBadge.textContent = `Detected: ${draft.scenarioLabel || 'Wrap-Up'}`;
+    if (fmtDraftTitle) fmtDraftTitle.textContent = draft.noteTitle || 'EPIC Note Draft';
+    if (fmtDraftOutput) fmtDraftOutput.value = draft.noteText || '';
+    if (fmtDraftOpenScriptBtn) fmtDraftOpenScriptBtn.hidden = !draft.chatScript;
+    if (fmtDraftFieldsRow) {
+      const f = draft.fields || {};
+      const pills = [
+        f.amount ? `Amount: ${f.amount}` : '',
+        f.pendingAmount ? `Pending: ${f.pendingAmount}` : '',
+        f.paymentMethod ? `Method: ${f.paymentMethod}` : '',
+        f.paymentDate ? `Date: ${f.paymentDate}` : '',
+        f.nextDueDate ? `Next Date: ${f.nextDueDate}` : '',
+        f.decision ? `Decision: ${f.decision}` : '',
+      ].filter(Boolean);
+      fmtDraftFieldsRow.innerHTML = pills.map(p => `<span class="fmt-draft-field-pill">${escapeHtml(p)}</span>`).join('');
+      fmtDraftFieldsRow.hidden = pills.length === 0;
+    }
+    if (fmtDraftBox) fmtDraftBox.hidden = false;
+  }
+
+  fmtDraftBtn?.addEventListener('click', async () => {
+    const transcript = String($('output')?.value || $('raw')?.value || '').trim();
+    if (!transcript) return;
+    const customerName = String($('customer')?.value || '').trim();
+    const { clean: safeTranscript } = redactPiiClientSide(transcript, customerName);
+    fmtDraftBtn.disabled = true;
+    fmtDraftBtn.textContent = 'Drafting Note...';
+    fmtDraftBtn.setAttribute?.('aria-busy', 'true');
+    try {
+      const res = await JPApiClient.apiRequest('/api/ai-assist', {
+        method: 'POST',
+        body: { action: 'transcript-to-note', text: safeTranscript },
+      });
+      if (res.ok && res.data && res.data.noteText) {
+        renderTranscriptDraftResult(res.data);
+        globalThis.JPUsage?.trackCopy('chat-transcript-to-note', res.data.scenario || 'draft');
+      } else if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast(res.error || 'Could not draft EPIC Note right now.');
+      }
+    } catch {
+      if (typeof showEpicLoanToast === 'function') {
+        showEpicLoanToast('Network error while drafting EPIC Note.');
+      }
+    } finally {
+      fmtDraftBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Draft EPIC Note</span>';
+      fmtDraftBtn.removeAttribute?.('aria-busy');
+      syncFmtDraftBtn();
     }
   });
 })();

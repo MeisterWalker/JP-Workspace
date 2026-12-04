@@ -194,6 +194,182 @@ function buildScratchpadNoteSystemPrompt() {
   ].join(' ');
 }
 
+const ALLOWED_COPILOT_INTENTS = new Set([
+  'general',
+  'deescalate',
+  'pending',
+  'payoff-diff',
+  'decline-refund',
+  'ach-timing',
+]);
+
+const COPILOT_INTENT_GUIDANCE = {
+  general: 'Acknowledge the customer concern clearly and offer the next helpful step.',
+  deescalate: 'Calm an upset or frustrated customer with genuine empathy, stay composed and respectful, avoid defensiveness, and guide them toward a clear solution.',
+  pending: 'Clearly explain that a scheduled payment is currently pending and will process alongside their request, and reassure them that once both payments post, their balance will update accordingly.',
+  'payoff-diff': 'Politely explain why the payoff quote amount differs from the next processing date balance due to daily interest accrual between today and the processing date.',
+  'decline-refund': 'Respectfully explain that a refund cannot be issued under the current policy while staying empathetic and offering any available alternative or next step.',
+  'ach-timing': 'Clearly explain that ACH bank payments typically take 1 to 3 business days to process and reflect in their bank account.',
+};
+
+export function buildLocalReplyCopilotFallback(intent = 'general') {
+  const key = ALLOWED_COPILOT_INTENTS.has(intent) ? intent : 'general';
+  const map = {
+    deescalate: [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'I completely understand why this feels frustrating, and I appreciate you bringing it to my attention. Let me review your account details right now so we can work through the best next step together.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'I hear your concern and want to make sure everything on your account is clear. I am checking your payment schedule and account terms now so I can give you exact details on what options are available.' },
+      { style: 'direct', label: 'Short & Direct', text: 'I understand your frustration and want to help resolve this quickly. Let me check your account now and walk you through your options.' },
+    ],
+    pending: [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'I completely understand wanting clarity on your pending payment. Because that scheduled payment is already in progress, it will finish processing as scheduled, and once everything posts your account balance will reflect the updated total.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'There is currently a regular scheduled payment pending on your account. Please note that processing may take 1 to 3 business days to reflect in your bank account, and once posted your remaining balance will update accordingly.' },
+      { style: 'direct', label: 'Short & Direct', text: 'Your scheduled payment is currently pending and will finish processing in 1 to 3 business days. Once it posts, your account balance will update automatically.' },
+    ],
+    'payoff-diff': [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'Great question, and I am glad you checked on that. The small difference between today\'s quote and the processing date amount comes from the daily interest that accrues until the payment processes.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'Payoff totals are calculated daily. When a payoff processes on the next business day rather than today, the balance reflects the additional daily interest through that processing date.' },
+      { style: 'direct', label: 'Short & Direct', text: 'The difference is due to daily interest accruing between today and the next business day processing date.' },
+    ],
+    'decline-refund': [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'I understand this is not the answer you were hoping for, and I appreciate your patience. Under our loan terms we are unable to issue a refund for that payment, though I would be glad to review your remaining schedule and see what other options we can explore.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'Per our loan agreement and payment policy, we are unable to process a refund on this payment. If you would like, I can review your upcoming payment schedule or available account options with you.' },
+      { style: 'direct', label: 'Short & Direct', text: 'I am unable to issue a refund on this payment under our current policy, but I can help review your remaining payment options if that would be helpful.' },
+    ],
+    'ach-timing': [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'I know waiting for a bank transaction to update can be stressful. ACH payments typically take 1 to 3 business days to process and show in your bank account, and you will see the update once it clears.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'ACH bank transactions generally require 1 to 3 business days to process depending on your financial institution. Your account will update automatically once the payment posts.' },
+      { style: 'direct', label: 'Short & Direct', text: 'ACH payments normally take 1 to 3 business days to process and appear on your bank statement.' },
+    ],
+    general: [
+      { style: 'empathetic', label: 'Warm & Empathetic', text: 'Thank you for reaching out and sharing that with me. I would be glad to look into this for you right away and make sure we get you clear answers.' },
+      { style: 'policy', label: 'Policy-Clear', text: 'Thank you for contacting us. I am reviewing your account details now so I can provide accurate information and walk you through the next steps.' },
+      { style: 'direct', label: 'Short & Direct', text: 'Thanks for letting me know. I am checking your account now and will share the exact next steps shortly.' },
+    ],
+  };
+  return map[key] || map.general;
+}
+
+function buildReplyCopilotSystemPrompt(intent) {
+  const goal = COPILOT_INTENT_GUIDANCE[intent] || COPILOT_INTENT_GUIDANCE.general;
+  return [
+    'You are a veteran live-chat customer support coach helping a lending support agent reply to a customer message.',
+    `Primary goal: ${goal}`,
+    AGENT_SHORTHAND_GLOSSARY,
+    'Return ONLY valid JSON matching this exact structure (no markdown fences, no commentary):',
+    '{"replies":[{"style":"empathetic","label":"Warm & Empathetic","text":"..."},{"style":"policy","label":"Policy-Clear","text":"..."},{"style":"direct","label":"Short & Direct","text":"..."}]}',
+    'Rules:',
+    '1. Write ready-to-send first-person chat replies ("I", "we") addressed to the customer.',
+    '2. Keep each reply concise (2 to 3 natural sentences max), genuinely human, calm, and respectful.',
+    '3. Never invent dollar amounts, dates, approval promises, fee waivers, or brand names not present in the customer message.',
+    '4. Never include customer PII; keep any masked tokens out unless natural.',
+    '5. Avoid AI buzzwords (delve, underscore, seamless, leverage, certainly, rest assured) and NEVER use em dashes or en dashes.',
+  ].join('\n');
+}
+
+const ALLOWED_DRAFT_SCENARIOS = new Set([
+  'payoff-pif',
+  'pending-pif',
+  'pif-quote',
+  'skip-payment',
+  'reschedule-payment',
+  'take-payment',
+  'rescind-payment',
+  'ach-reinstatement',
+  'general-wrap',
+]);
+
+const SCENARIO_META = {
+  'payoff-pif': { label: 'Pay Off / Pay in Full', noteTitle: 'PAY IN FULL', chatScript: 'payoff-pif', chatMode: 'payoff' },
+  'pending-pif': { label: 'Pending Payment + PIF', noteTitle: 'PENDING PAYMENT + PAY IN FULL', chatScript: 'pending-pif', chatMode: '' },
+  'pif-quote': { label: 'PIF Quote', noteTitle: 'PIF QUOTE', chatScript: 'payoff-pif', chatMode: 'quote' },
+  'skip-payment': { label: 'Skip Payment', noteTitle: 'SKIP PAYMENT', chatScript: 'skip-payment', chatMode: '' },
+  'reschedule-payment': { label: 'Reschedule Payment', noteTitle: 'RESCHEDULE PAYMENT', chatScript: 'reschedule-payment', chatMode: '' },
+  'take-payment': { label: 'Take a Payment', noteTitle: 'TAKE A PAYMENT', chatScript: 'take-payment', chatMode: '' },
+  'rescind-payment': { label: 'Rescind Payment', noteTitle: 'RESCIND PAYMENT', chatScript: 'rescind-payment', chatMode: '' },
+  'ach-reinstatement': { label: 'ACH Reinstatement', noteTitle: 'ACH REINSTATEMENT', chatScript: 'ach-reinstatement', chatMode: '' },
+  'general-wrap': { label: 'General Chat Wrap-Up', noteTitle: 'CHAT WRAP-UP NOTE', chatScript: '', chatMode: '' },
+};
+
+export function buildLocalTranscriptNoteDraft(transcript) {
+  const raw = String(transcript || '');
+  const lower = raw.toLowerCase();
+
+  let scenario = 'general-wrap';
+  const hasPif = /pay\s*in\s*full|payoff|\bpif\b/.test(lower);
+  const hasPending = /pending\s*payment|currently\s*pending|regular\s*scheduled\s*payment.*pending/.test(lower);
+  const hasQuote = /pif\s*quote|payoff\s*quote|quoted|quote\s*for/.test(lower);
+  const hasAgreed = /agreed\s*to\s*make\s*a\s*payment|authorizing\s*this\s*transaction|process\s*this\s*request|scheduled\s*your\s*request/.test(lower);
+
+  if (hasPif && hasPending) scenario = 'pending-pif';
+  else if (hasPif && hasQuote && !hasAgreed) scenario = 'pif-quote';
+  else if (hasPif) scenario = 'payoff-pif';
+  else if (/skip\s*(?:a\s*)?payment/.test(lower)) scenario = 'skip-payment';
+  else if (/reschedule|move\s*(?:my\s*|the\s*)?(?:payment|due\s*date)|change\s*due\s*date/.test(lower)) scenario = 'reschedule-payment';
+  else if (/rescind|cancel\s*(?:my\s*|the\s*)?loan/.test(lower)) scenario = 'rescind-payment';
+  else if (/reinstate|reinstatement|resume\s*ach/.test(lower)) scenario = 'ach-reinstatement';
+  else if (/take\s*a\s*payment|make\s*a\s*payment|process\s*(?:a\s*)?payment|one[- ]time\s*payment/.test(lower)) scenario = 'take-payment';
+
+  const amounts = [...new Set((raw.match(/\$\d[\d,]*(?:\.\d{2})?/g) || []).slice(0, 4))];
+  const dates = [...new Set((raw.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || []).slice(0, 4))];
+  let paymentMethod = '';
+  if (/debit\s*card/.test(lower)) paymentMethod = 'Debit Card';
+  else if (/cashier'?s?\s*check/.test(lower)) paymentMethod = "Cashier's Check";
+  else if (/money\s*order/.test(lower)) paymentMethod = 'Money Order';
+  else if (/\bach\b|bank\s*account|checking\s*account/.test(lower)) paymentMethod = 'ACH';
+
+  let decision = '';
+  if (scenario === 'pif-quote') {
+    decision = /declin|not\s*right\s*now|think\s*about|later|no\s*thank/.test(lower) ? 'Declined' : 'Accepted';
+  }
+
+  const fields = {
+    amount: amounts[0] || '',
+    pendingAmount: scenario === 'pending-pif' ? (amounts[1] || '') : '',
+    paymentDate: dates[0] || '',
+    nextDueDate: dates[1] || '',
+    paymentMethod,
+    decision,
+    managedFees: 'NA',
+  };
+
+  const meta = SCENARIO_META[scenario] || SCENARIO_META['general-wrap'];
+  const lines = [meta.noteTitle];
+  if (fields.amount) lines.push(`Amount: ${fields.amount}`);
+  if (fields.pendingAmount) lines.push(`Pending Payment Amount: ${fields.pendingAmount}`);
+  if (fields.paymentDate) lines.push(`Payment / Processing Date: ${fields.paymentDate}`);
+  if (fields.nextDueDate) lines.push(`Next Scheduled / Maturity Date: ${fields.nextDueDate}`);
+  if (fields.paymentMethod) lines.push(`Payment Method: ${fields.paymentMethod}`);
+  if (fields.decision) lines.push(`Customer Decision: ${fields.decision}`);
+  lines.push(`Managed Fee(s): ${fields.managedFees}`);
+  lines.push(`Summary: ${stripAiDashes(buildLocalFallbackSummary(raw).replace(/\n+/g, ' '))}`);
+
+  return {
+    scenario,
+    scenarioLabel: meta.label,
+    noteTitle: meta.noteTitle,
+    chatScript: meta.chatScript,
+    chatMode: meta.chatMode,
+    fields,
+    noteText: lines.join('\n'),
+  };
+}
+
+function buildTranscriptToNoteSystemPrompt() {
+  return [
+    'You analyze a customer-service Five9 chat transcript and produce a structured, ready-to-paste EPIC Note draft.',
+    AGENT_SHORTHAND_GLOSSARY,
+    'Allowed scenario values: payoff-pif, pending-pif, pif-quote, skip-payment, reschedule-payment, take-payment, rescind-payment, ach-reinstatement, general-wrap.',
+    'Return ONLY valid JSON matching this exact shape (no markdown fences, no extra text):',
+    '{"scenario":"payoff-pif","noteTitle":"PAY IN FULL","fields":{"amount":"$0.00 or empty","pendingAmount":"$0.00 or empty","paymentDate":"MM/DD/YY or empty","nextDueDate":"MM/DD/YY or empty","paymentMethod":"ACH | Debit Card | Cashier\'s Check | Money Order | empty","decision":"Accepted | Declined | empty","managedFees":"NA or $0.00"},"noteText":"Ready-to-paste multi-line EPIC note starting with noteTitle on line 1"}',
+    'Rules:',
+    '1. Never include customer names, phone numbers, emails, SSNs, or account/card numbers. Refer to the customer as "the customer" and the agent as "I".',
+    '2. Exclude identity verification steps and chat start date/time.',
+    '3. Copy exact monetary amounts and payment/due dates visible in the transcript; leave unknown fields as empty string "" (never invent numbers or dates).',
+    '4. Use MM/DD/YY format for extracted payment dates when possible.',
+    '5. Plain text only in noteText, no markdown bullets, and NEVER use em dashes or en dashes.',
+  ].join('\n');
+}
+
 function parseJsonLoose(content) {
   const cleaned = String(content || '')
     .trim()
@@ -623,6 +799,201 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       } catch {
         return sendJson(res, 200, {
           note: buildLocalFallbackSummary(safeNotes),
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+    }
+
+    if (action === 'reply-copilot') {
+      if (rawText.length > 3000) {
+        return sendJson(res, 400, { error: 'Customer message is too long (max 3,000 characters).' });
+      }
+      const intentRaw = String(body?.intent || 'general').trim().toLowerCase();
+      const intent = ALLOWED_COPILOT_INTENTS.has(intentRaw) ? intentRaw : 'general';
+      const safeMessage = redactSensitivePii(rawText);
+
+      if (!apiKey) {
+        return sendJson(res, 200, {
+          replies: buildLocalReplyCopilotFallback(intent),
+          intent,
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+
+      const copilotPrimaryModel = explicitEnvModel || 'gpt-6-luna';
+      const copilotFallbackModel = copilotPrimaryModel === 'gpt-6-sol' ? 'gpt-6-luna' : 'gpt-6-sol';
+      const makeCopilotPayload = targetModel => {
+        const p = {
+          model: targetModel,
+          temperature: 0.3,
+          max_tokens: 520,
+          messages: [
+            { role: 'system', content: buildReplyCopilotSystemPrompt(intent) },
+            { role: 'user', content: `Customer message:\n${safeMessage}` },
+          ],
+        };
+        if (supportsReasoningEffort(targetModel)) {
+          p.reasoning_effort = reasoningEffort;
+        }
+        return p;
+      };
+
+      try {
+        const { aiRes, activeModel: activeCopilotModel } = await callUpstreamWithFallback(fetchImpl, {
+          baseUrl,
+          apiKey,
+          primaryModel: copilotPrimaryModel,
+          fallbackModel: copilotFallbackModel,
+          buildPayload: makeCopilotPayload,
+        });
+        if (!aiRes?.ok) {
+          return sendJson(res, 200, {
+            replies: buildLocalReplyCopilotFallback(intent),
+            intent,
+            model: 'local-fallback',
+            fallback: true,
+          });
+        }
+        const data = await aiRes.json().catch(() => ({}));
+        const content = String(data?.choices?.[0]?.message?.content || '').trim();
+        const parsed = parseJsonLoose(content);
+        const rawReplies = Array.isArray(parsed?.replies) ? parsed.replies : [];
+        const cleanReplies = rawReplies
+          .map((r, idx) => {
+            const text = stripAiDashes(String(r?.text || '').trim());
+            if (!text) return null;
+            const defaultStyles = [
+              { style: 'empathetic', label: 'Warm & Empathetic' },
+              { style: 'policy', label: 'Policy-Clear' },
+              { style: 'direct', label: 'Short & Direct' },
+            ];
+            const def = defaultStyles[idx] || defaultStyles[0];
+            return {
+              style: String(r?.style || def.style).trim().toLowerCase(),
+              label: stripAiDashes(String(r?.label || def.label).trim()),
+              text,
+            };
+          })
+          .filter(Boolean)
+          .slice(0, 3);
+
+        if (cleanReplies.length > 0) {
+          return sendJson(res, 200, {
+            replies: cleanReplies,
+            intent,
+            model: activeCopilotModel,
+            fallback: false,
+          });
+        }
+
+        return sendJson(res, 200, {
+          replies: buildLocalReplyCopilotFallback(intent),
+          intent,
+          model: 'local-fallback',
+          fallback: true,
+        });
+      } catch {
+        return sendJson(res, 200, {
+          replies: buildLocalReplyCopilotFallback(intent),
+          intent,
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+    }
+
+    if (action === 'transcript-to-note') {
+      if (rawText.length > 18000) {
+        return sendJson(res, 400, { error: 'Transcript is too long (max 18,000 characters).' });
+      }
+      const safeTranscript = redactSensitivePii(rawText);
+      const localDraft = buildLocalTranscriptNoteDraft(safeTranscript);
+
+      if (!apiKey) {
+        return sendJson(res, 200, {
+          ...localDraft,
+          model: 'local-fallback',
+          fallback: true,
+        });
+      }
+
+      const draftPrimaryModel = explicitEnvModel || SUMMARY_MODEL;
+      const draftFallbackModel = draftPrimaryModel === 'gpt-6-sol' ? 'gpt-6-luna' : SUMMARY_FALLBACK_MODEL;
+      const makeDraftPayload = targetModel => {
+        const p = {
+          model: targetModel,
+          temperature: 0.1,
+          max_tokens: 520,
+          messages: [
+            { role: 'system', content: buildTranscriptToNoteSystemPrompt() },
+            { role: 'user', content: safeTranscript },
+          ],
+        };
+        if (supportsReasoningEffort(targetModel)) {
+          p.reasoning_effort = reasoningEffort;
+        }
+        return p;
+      };
+
+      try {
+        const { aiRes, activeModel: activeDraftModel } = await callUpstreamWithFallback(fetchImpl, {
+          baseUrl,
+          apiKey,
+          primaryModel: draftPrimaryModel,
+          fallbackModel: draftFallbackModel,
+          buildPayload: makeDraftPayload,
+        });
+
+        if (!aiRes?.ok) {
+          return sendJson(res, 200, {
+            ...localDraft,
+            model: 'local-fallback',
+            fallback: true,
+          });
+        }
+
+        const data = await aiRes.json().catch(() => ({}));
+        const content = String(data?.choices?.[0]?.message?.content || '').trim();
+        const parsed = parseJsonLoose(content);
+        if (parsed && typeof parsed === 'object') {
+          const scenarioRaw = String(parsed.scenario || '').trim().toLowerCase();
+          const scenario = ALLOWED_DRAFT_SCENARIOS.has(scenarioRaw) ? scenarioRaw : localDraft.scenario;
+          const meta = SCENARIO_META[scenario] || SCENARIO_META['general-wrap'];
+          const pf = parsed.fields && typeof parsed.fields === 'object' ? parsed.fields : {};
+          const fields = {
+            amount: stripAiDashes(String(pf.amount || localDraft.fields.amount || '').trim()),
+            pendingAmount: stripAiDashes(String(pf.pendingAmount || localDraft.fields.pendingAmount || '').trim()),
+            paymentDate: stripAiDashes(String(pf.paymentDate || localDraft.fields.paymentDate || '').trim()),
+            nextDueDate: stripAiDashes(String(pf.nextDueDate || localDraft.fields.nextDueDate || '').trim()),
+            paymentMethod: stripAiDashes(String(pf.paymentMethod || localDraft.fields.paymentMethod || '').trim()),
+            decision: stripAiDashes(String(pf.decision || localDraft.fields.decision || '').trim()),
+            managedFees: stripAiDashes(String(pf.managedFees || localDraft.fields.managedFees || 'NA').trim()) || 'NA',
+          };
+          const noteText = stripAiDashes(String(parsed.noteText || '').trim()) || localDraft.noteText;
+          const noteTitle = stripAiDashes(String(parsed.noteTitle || meta.noteTitle).trim()) || meta.noteTitle;
+          return sendJson(res, 200, {
+            scenario,
+            scenarioLabel: meta.label,
+            noteTitle,
+            chatScript: meta.chatScript,
+            chatMode: meta.chatMode,
+            fields,
+            noteText,
+            model: activeDraftModel,
+            fallback: false,
+          });
+        }
+
+        return sendJson(res, 200, {
+          ...localDraft,
+          model: 'local-fallback',
+          fallback: true,
+        });
+      } catch {
+        return sendJson(res, 200, {
+          ...localDraft,
           model: 'local-fallback',
           fallback: true,
         });

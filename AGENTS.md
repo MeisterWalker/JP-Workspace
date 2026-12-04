@@ -3,7 +3,7 @@
 Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 
 ## 1. Core Stack & Zero-Build Rule
-- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `states.config.js`, `scripts.config.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
+- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `states.config.js`, `scripts.config.js`, `situation-finder.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
 - **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
 - **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `usage.mjs`).
 

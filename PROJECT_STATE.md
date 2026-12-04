@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-04` on `main` (**216/216** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-12-04` on `main` (**218/218** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -68,6 +68,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `brands.config.js` | Canonical UMD/CommonJS registry (`globalThis.JPBrands`) for all 8 lending brands: CS/Fraud/Collections phones, mailing addresses, branding colors, inline SVG marks, cutoff/hours, select-population helpers, and `createBrandState()` unified Active Brand state helper. |
 | `states.config.js` | Canonical UMD/CommonJS registry (`globalThis.JPLendingStates`) for the 14 restricted lending states (`AK, AR, CT, DC, GA, IL, MD, MN, NJ, NY, PA, VT, VA, WV`) shared by Phone Desk Scripts, `JPStateLookup`, and `JPAgentDrill`. |
 | `scripts.config.js` | Canonical UMD/CommonJS data module (`globalThis.JPPhoneScriptsData`) holding all 17 verbatim Phone Desk scripts and shared HTML/plain-text renderers for both `#phone-scripts-grid` and the Call Companion Scripts tab. |
+| `situation-finder.js` | Canonical UMD/CommonJS plain-English intent router (`globalThis.JPSituationFinder`) mapping 16 real customer situations (with decision prompts and branching options) to paired EPIC Notes, verbatim Call Scripts, and Chat Desk scripts inside `Ctrl+K` and Phone Desk EPIC Notes. |
 | `paymentUtils.js` | Shared UMD/CommonJS payment/date/notation engine (`globalThis.JPPaymentUtils`): currency/date math, PIF/quote/adjustment formatters, V2 disclosure builders, Call Companion token interpolation, and `createPifFeeCalculatorController`. |
 | `api-client.js` | Shared UMD/CommonJS HTTP & SSE client (`globalThis.JPApiClient`): `apiRequest()` JSON/timeout/error wrapper and `apiStreamSse()` chunked SSE parser with JSON fallback. |
 | `index.html` | Single-page workstation shell: interactive glassy 5-group accordion sidebar (`#workspace-sidebar`: `Desks`, `Tools`, `Reference`, `About & Reviews`, `Account`), topbar with Raycast Command Palette (`Ctrl+K`), Style popover, Online Now popover (`#online-popover`) + right-click context menu (`#online-user-context-menu`), Account popover, Live Announcement Banner, Public views (`#homeview`, `#aboutview`, `#bankview`, `#view-bank-directory`, `#phoneticsview`, `#grammarview`, `#testimonialsview`, `#authview`), Private authenticated views (`#payoffview`, `#formatview`, `#notesview`, `#faqview`, `#scriptsview`, `#customnotesview`, `#brandsview`, `#payrollview`, `#worksheetview`, `#updatesview`, `#profileview`, `#memberprofileview`, `#usage-panel`), and Admin view (`#adminview`). |
