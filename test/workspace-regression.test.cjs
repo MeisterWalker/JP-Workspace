@@ -8324,7 +8324,7 @@ test('US State, Area Code & Local Time Lookup resolves all 51 jurisdictions, 14 
   assert.match(html, /data-action="open-state-lookup"/);
 
   const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
-  assert.match(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'state-lookup'/);
+  assert.doesNotMatch(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'state-lookup'/, 'State lookup contains company lending restrictions and must require sign-in');
 
   const { context } = loadApp();
   const sl = context.JPStateLookup;
@@ -10483,13 +10483,18 @@ test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes 
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `#${id} must exist once`);
   }
 
-  // Public header exposes core public routes and keeps Warmup Drill & Writing Studio out of topbar
+  // Public header exposes core public routes and keeps Warmup Drill, Writing Studio, and State Lookup out of public topbar
   const headerSlice = html.slice(html.indexOf('id="public-showcase-header"'), html.indexOf('</header>', html.indexOf('id="public-showcase-header"')));
-  for (const route of ['bank', 'bank-directory', 'state-lookup', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
+  for (const route of ['bank', 'bank-directory', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
     assert.ok(headerSlice.includes(`data-pub-route="${route}"`), `Public header must include route "${route}"`);
   }
+  assert.ok(headerSlice.includes('>Bank Lookup<'), 'Public header should label the routing tool Bank Lookup');
+  assert.ok(headerSlice.includes('pub-nav-about-glow'), 'About JP in homepage header must keep the luminous glowing pill effect');
+  assert.equal(headerSlice.includes('data-pub-route="state-lookup"'), false, 'State Lookup must be removed from public header');
   assert.equal(headerSlice.includes('data-pub-route="drill"'), false, 'Warmup Drill must be removed from public header');
   assert.equal(headerSlice.includes('data-pub-route="grammar"'), false, 'Writing Studio must be removed from public header');
+  const homeSliceCheck = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+  assert.equal(homeSliceCheck.includes('Restricted - Do Not Lend'), false, 'Public homepage must not disclose company Do Not Lend states');
   assert.match(html, /Every tool built into JP Workspace/);
   assert.match(html, /sc-vs-matrix/);
 

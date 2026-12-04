@@ -202,6 +202,72 @@ body.jp-public-showcase-mode .public-showcase-header {
   color: #ff9c75;
 }
 
+/* Signature rotating luminous border glow on About JP (matches signed-in sidebar highlight) */
+.pub-nav-link.pub-nav-about-glow {
+  position: relative;
+  z-index: 1;
+  background: #10131a;
+  color: #f3f6fb;
+  font-weight: 600;
+  padding: 7px 14px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.pub-nav-link.pub-nav-about-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  filter: blur(7px);
+  background: conic-gradient(
+    from var(--about-glow-angle, 0deg),
+    transparent 0deg 235deg,
+    #38bdf8 278deg,
+    #ffffff 308deg,
+    #c084fc 330deg,
+    var(--sc-orange) 348deg,
+    transparent 360deg
+  );
+  animation: about-beam-spin 4.2s linear infinite, about-bloom-strobe 2.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.pub-nav-link.pub-nav-about-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  z-index: 2;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--about-glow-angle, 0deg),
+    transparent 0deg 235deg,
+    #38bdf8 278deg,
+    #ffffff 308deg,
+    #c084fc 330deg,
+    var(--sc-orange) 348deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: about-beam-spin 4.2s linear infinite;
+}
+
+.pub-nav-link.pub-nav-about-glow:hover {
+  background: #161b26;
+  color: #ffffff;
+}
+
+.pub-nav-link.pub-nav-about-glow:hover::before {
+  filter: blur(9px);
+  opacity: 1;
+}
+
 .pub-nav-dropdown {
   position: relative;
 }
@@ -1420,8 +1486,26 @@ body.jp-public-showcase-mode .public-showcase-header {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #34d399;
+  background: var(--sc-subtle-bright);
   opacity: 0.85;
+}
+
+.sc-us-tile.is-nodst {
+  background: linear-gradient(160deg, rgba(143, 180, 216, 0.24), rgba(59, 88, 117, 0.28));
+  border-color: rgba(143, 180, 216, 0.48);
+  color: #e6f0fa;
+}
+
+.sc-us-tile.is-nodst .sc-us-tile-dot {
+  background: #38bdf8;
+}
+
+.leg-dot.is-standard {
+  background: var(--sc-subtle-bright);
+}
+
+.leg-dot.is-nodst {
+  background: #38bdf8;
 }
 
 .sc-us-tile.is-restricted {

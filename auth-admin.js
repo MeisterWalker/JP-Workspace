@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'state-lookup', 'drill', 'grammar', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
     'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
@@ -880,6 +880,12 @@
     if (payrollBtn) {
       payrollBtn.dataset.locked = locked ? 'true' : 'false';
       payrollBtn.title = locked ? 'Sign in required for Payroll Deposit Finder' : 'DecisionLogic Payroll Deposit Finder';
+    }
+
+    const stateLookupBtn = el('desk-state-lookup-btn');
+    if (stateLookupBtn) {
+      stateLookupBtn.dataset.locked = locked ? 'true' : 'false';
+      stateLookupBtn.title = locked ? 'Sign in required for State & Local Time Lookup' : 'US State Lending Eligibility, Area Codes & Live Local Time';
     }
 
     const homeNavBtn = el('desk-home-btn');

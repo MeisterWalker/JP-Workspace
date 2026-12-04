@@ -49,16 +49,16 @@
       </a>
 
       <nav class="pub-nav-links" aria-label="Public free tools">
-        <a href="#bank-lookup" class="pub-nav-link" data-pub-route="bank">Banks</a>
+        <a href="#bank-lookup" class="pub-nav-link" data-pub-route="bank">Bank Lookup</a>
         <div class="pub-nav-dropdown">
           <button id="pub-nav-ref-btn" class="pub-nav-dropdown-btn" type="button" aria-expanded="false" aria-controls="pub-nav-ref-menu">
             <span>Reference</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div id="pub-nav-ref-menu" class="pub-nav-dropdown-menu" role="menu" hidden>
-            <a href="#state-lookup" class="pub-dropdown-item" data-pub-route="state-lookup" role="menuitem">
-              <strong>State &amp; Local Time</strong>
-              <span>51 jurisdictions, 14 restricted states &amp; TCPA</span>
+            <a href="#bank-directory" class="pub-dropdown-item" data-pub-route="bank-directory" role="menuitem">
+              <strong>Bank CS Directory</strong>
+              <span>183 U.S. banks &amp; credit union hotlines</span>
             </a>
             <a href="#us-addresses" class="pub-dropdown-item" data-pub-route="address-guide" role="menuitem">
               <strong>US Address Guide</strong>
@@ -68,13 +68,9 @@
               <strong>Military Phonetics</strong>
               <span>NATO A-Z grid &amp; live spell-out converter</span>
             </a>
-            <a href="#bank-directory" class="pub-dropdown-item" data-pub-route="bank-directory" role="menuitem">
-              <strong>Bank CS Directory</strong>
-              <span>183 U.S. banks &amp; credit union hotlines</span>
-            </a>
           </div>
         </div>
-        <a href="#about-jp" class="pub-nav-link" data-pub-route="about">About JP</a>
+        <a href="#about-jp" class="pub-nav-link pub-nav-about-glow" data-pub-route="about">About JP</a>
         <a href="#testimonials" class="pub-nav-link" data-pub-route="testimonials">Testimonials</a>
       </nav>
 
@@ -89,9 +85,8 @@
 
     <nav id="pub-nav-mobile-drawer" class="pub-mobile-drawer" aria-label="Mobile public navigation" hidden>
       <a href="#home" data-pub-route="home">Home Showcase</a>
-      <a href="#bank-lookup" data-pub-route="bank">Banks (Routing # Lookup)</a>
-      <a href="#bank-directory" data-pub-route="bank-directory">Banks (CS Directory)</a>
-      <a href="#state-lookup" data-pub-route="state-lookup">State &amp; Local Time Lookup</a>
+      <a href="#bank-lookup" data-pub-route="bank">Bank Lookup (Routing #)</a>
+      <a href="#bank-directory" data-pub-route="bank-directory">Bank CS Directory</a>
       <a href="#us-addresses" data-pub-route="address-guide">US Address Guide</a>
       <a href="#military-phonetics" data-pub-route="phonetics">Military Phonetics</a>
       <a href="#about-jp" data-pub-route="about">About JP</a>
@@ -1057,7 +1052,7 @@
 
             <div class="sc-all-tools-grid">
               <div class="sc-tool-roster-card">
-                <span class="sc-tool-roster-kicker">PHONE DESK (8 TOOLS)</span>
+                <span class="sc-tool-roster-kicker">PHONE DESK (9 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
                   <li><strong>EPIC Notes Library</strong><span>51 active templates, Row-1 pinning &amp; QA micro-checklists</span></li>
                   <li><strong>17 Verbatim Call Scripts</strong><span>Split reader, teleprompter highlight &amp; DBA/CS # sync</span></li>
@@ -1067,6 +1062,7 @@
                   <li><strong>Customer FAQs Reference</strong><span>Searchable floor Q&amp;A catalog</span></li>
                   <li><strong>Payroll Deposit Finder</strong><span>Exact integer-cent 4-deposit DecisionLogic average</span></li>
                   <li><strong>Brand Directory (8 Brands)</strong><span>CS, Fraud, Collections lines, portals &amp; mailing addresses</span></li>
+                  <li><strong>State &amp; Area Code Compliance</strong><span>Signed-in state eligibility, 335+ area codes &amp; TCPA hours</span></li>
                 </ul>
               </div>
 
@@ -1096,11 +1092,10 @@
               </div>
 
               <div class="sc-tool-roster-card">
-                <span class="sc-tool-roster-kicker">PUBLIC REFERENCE &amp; TRAINING (6 TOOLS)</span>
+                <span class="sc-tool-roster-kicker">PUBLIC REFERENCE &amp; TRAINING (5 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
-                  <li><strong>Unified Banks Hub (Routing #)</strong><span>18,198+ live FedACH records &amp; ABA mod-10 validation</span></li>
+                  <li><strong>Bank Lookup (Routing #)</strong><span>18,198+ live FedACH records &amp; ABA mod-10 validation</span></li>
                   <li><strong>Bank CS Hotline Directory</strong><span>183 U.S. banks &amp; credit unions searchable by region</span></li>
-                  <li><strong>51-State &amp; Local Time Lookup</strong><span>335+ area codes, 14 restricted states &amp; TCPA hours</span></li>
                   <li><strong>US Address Guide (USPS)</strong><span>54 street suffix, unit &amp; direction decoders</span></li>
                   <li><strong>Military Phonetics (NATO A-Z)</strong><span>Live name/email spell-out &amp; click-to-copy grid</span></li>
                   <li><strong>Agent Warmup Drill</strong><span>60-second hard scenario sprints, 8 badges &amp; leaderboard</span></li>
@@ -1117,16 +1112,14 @@
       <section class="sc-band sc-band-dark sc-usmap-band home-reveal" id="home-philosophy" aria-labelledby="home-globe-heading">
         <div class="sc-wrap">
           <div class="sc-section-head">
-            <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Interactive U.S. Coverage Map</span>
+            <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Interactive U.S. Time Zone Map</span>
             <h2 id="home-globe-heading" class="sc-h2">All 50 states and D.C. in live 3D.</h2>
-            <p class="sc-lead">Hover or click any state to inspect live local time, TCPA calling hours, area codes, and lending eligibility across all 51 U.S. jurisdictions.</p>
+            <p class="sc-lead">Hover or click any state to inspect live local time, TCPA calling hours, Daylight Saving rules, and area codes across all 51 U.S. jurisdictions.</p>
           </div>
 
           <div class="sc-usmap-toolbar">
-            <div class="sc-usmap-filters" id="us-map-filters" role="group" aria-label="Filter U.S. map by eligibility or time zone">
+            <div class="sc-usmap-filters" id="us-map-filters" role="group" aria-label="Filter U.S. map by time zone">
               <button type="button" class="sc-usmap-filter active" data-usmap-filter="all" aria-pressed="true">All (51)</button>
-              <button type="button" class="sc-usmap-filter" data-usmap-filter="eligible" aria-pressed="false">Eligible (37)</button>
-              <button type="button" class="sc-usmap-filter is-restricted-filter" data-usmap-filter="restricted" aria-pressed="false">Restricted (14)</button>
               <button type="button" class="sc-usmap-filter" data-usmap-filter="eastern" aria-pressed="false">Eastern</button>
               <button type="button" class="sc-usmap-filter" data-usmap-filter="central" aria-pressed="false">Central</button>
               <button type="button" class="sc-usmap-filter" data-usmap-filter="mountain" aria-pressed="false">Mountain</button>
@@ -1144,8 +1137,8 @@
                 <div class="sc-usmap-grid" id="showcase-us-map-grid" role="group" aria-label="Interactive 3D United States map with all 50 states and District of Columbia"></div>
               </div>
               <div class="sc-usmap-legend" aria-label="Map legend">
-                <span class="sc-usmap-legend-item"><i class="leg-dot is-eligible"></i>Eligible (37)</span>
-                <span class="sc-usmap-legend-item"><i class="leg-dot is-restricted"></i>Restricted - Do Not Lend (14)</span>
+                <span class="sc-usmap-legend-item"><i class="leg-dot is-standard"></i>Standard DST State</span>
+                <span class="sc-usmap-legend-item"><i class="leg-dot is-nodst"></i>No DST (AZ / HI)</span>
                 <span class="sc-usmap-legend-item"><i class="leg-dot is-selected"></i>Selected State</span>
               </div>
             </div>
@@ -1156,7 +1149,7 @@
                   <span class="sc-usmap-hud-code" id="us-map-hud-code">TX</span>
                   <h3 class="sc-usmap-hud-name" id="us-map-hud-name">Texas</h3>
                 </div>
-                <span class="sc-usmap-hud-status is-eligible" id="us-map-hud-status">Eligible to Lend</span>
+                <span class="sc-usmap-hud-status is-eligible" id="us-map-hud-status">Within TCPA Hours</span>
               </div>
 
               <div class="sc-usmap-hud-clock-box">
@@ -1182,7 +1175,7 @@
               </div>
 
               <button type="button" class="sc-btn-primary sc-usmap-open-btn" id="us-map-open-lookup-btn">
-                <span>Open in State &amp; Time Lookup</span>
+                <span>Sign In for Full State Compliance</span>
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
               </button>
             </aside>
@@ -1202,9 +1195,8 @@
           </div>
 
           <div class="sc-public-tool-pills" aria-label="Open free public tools">
-            <a href="#bank-lookup" class="sc-public-tool-pill" data-pub-route="bank">Banks Routing #</a>
+            <a href="#bank-lookup" class="sc-public-tool-pill" data-pub-route="bank">Bank Lookup</a>
             <a href="#bank-directory" class="sc-public-tool-pill" data-pub-route="bank-directory">Bank CS Directory</a>
-            <a href="#state-lookup" class="sc-public-tool-pill" data-pub-route="state-lookup">State &amp; Local Time</a>
             <a href="#us-addresses" class="sc-public-tool-pill" data-pub-route="address-guide">US Address Guide</a>
             <a href="#military-phonetics" class="sc-public-tool-pill" data-pub-route="phonetics">Military Phonetics</a>
             <a href="#agent-drill" class="sc-public-tool-pill" data-pub-route="drill">Warmup Drill</a>
@@ -1594,7 +1586,6 @@
             <ul>
               <li><a href="#bank-lookup" id="footer-nav-bank">Bank Lookup</a></li>
               <li><a href="#bank-directory">Bank CS Directory</a></li>
-              <li><a href="#state-lookup">State &amp; Local Time</a></li>
               <li><a href="#us-addresses">US Address Guide</a></li>
               <li><a href="#military-phonetics">Military Phonetics</a></li>
             </ul>

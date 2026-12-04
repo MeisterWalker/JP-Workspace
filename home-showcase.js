@@ -23,7 +23,7 @@
   // --------------------------------------------------------------------------
   const PUBLIC_SHOWCASE_SECTIONS = new Set([
     'home', 'bank', 'bank-directory', 'phonetics', 'address-guide',
-    'state-lookup', 'drill', 'grammar', 'about', 'testimonials', 'login'
+    'drill', 'grammar', 'about', 'testimonials', 'login'
   ]);
 
   function isSessionAuthOrPendingHint() {
@@ -428,21 +428,20 @@
 
     US_MAP_LAYOUT.forEach(({ code, col, row }) => {
       const st = getStateDataByCode(code);
-      const isRestricted = Boolean(root.JPLendingStates?.isRestricted?.(code) ?? st.restricted);
+      const isNoDst = code === 'AZ' || code === 'HI';
       const btn = doc.createElement('button');
       btn.type = 'button';
-      btn.className = `sc-us-tile${isRestricted ? ' is-restricted' : ' is-eligible'}${code === selectedCode ? ' is-selected' : ''}`;
+      btn.className = `sc-us-tile${isNoDst ? ' is-nodst' : ''}${code === selectedCode ? ' is-selected' : ''}`;
       if (btn.style) {
         btn.style.gridColumn = String(col);
         btn.style.gridRow = String(row);
       }
       if (btn.dataset) {
         btn.dataset.stateCode = code;
-        btn.dataset.restricted = isRestricted ? 'true' : 'false';
         btn.dataset.tzGroup = st.tzGroup || 'central';
-        btn.dataset.noDst = (code === 'AZ' || code === 'HI') ? 'true' : 'false';
+        btn.dataset.noDst = isNoDst ? 'true' : 'false';
       }
-      btn.setAttribute?.('aria-label', `${st.name} (${code}) - ${isRestricted ? 'Restricted Do Not Lend' : 'Eligible to Lend'}`);
+      btn.setAttribute?.('aria-label', `${st.name} (${code}) - ${st.tzLabel || st.tz}`);
       btn.setAttribute?.('aria-pressed', code === selectedCode ? 'true' : 'false');
       btn.innerHTML = `<span class="sc-us-tile-code">${code}</span><span class="sc-us-tile-dot" aria-hidden="true"></span>`;
       grid.appendChild(btn);
@@ -452,7 +451,6 @@
     function updateHud(code) {
       selectedCode = code;
       const st = getStateDataByCode(code);
-      const isRestricted = Boolean(root.JPLendingStates?.isRestricted?.(code) ?? st.restricted);
       const timeInfo = typeof root.JPStateLookup?.getStateLocalTime === 'function'
         ? root.JPStateLookup.getStateLocalTime(st)
         : { timeText: '--:-- --', withinTcpa: true, tcpaLabel: 'Check local time' };
@@ -466,9 +464,9 @@
       if (hudCode) hudCode.textContent = st.code;
       if (hudName) hudName.textContent = st.name;
       if (hudStatus) {
-        hudStatus.textContent = isRestricted ? 'Restricted - Do Not Lend' : 'Eligible to Lend';
-        hudStatus.classList?.toggle?.('is-restricted', isRestricted);
-        hudStatus.classList?.toggle?.('is-eligible', !isRestricted);
+        hudStatus.textContent = timeInfo.withinTcpa ? 'Within TCPA Hours' : 'Outside TCPA Hours';
+        hudStatus.classList?.toggle?.('is-eligible', Boolean(timeInfo.withinTcpa));
+        hudStatus.classList?.toggle?.('is-restricted', !timeInfo.withinTcpa);
       }
       if (hudTime) hudTime.textContent = timeInfo.timeText;
       if (hudTcpa) {
@@ -490,9 +488,7 @@
       tileEls.forEach((el) => {
         const ds = el.dataset || {};
         let match = true;
-        if (activeFilter === 'eligible') match = ds.restricted === 'false';
-        else if (activeFilter === 'restricted') match = ds.restricted === 'true';
-        else if (activeFilter === 'nodst') match = ds.noDst === 'true';
+        if (activeFilter === 'nodst') match = ds.noDst === 'true';
         else if (['eastern', 'central', 'mountain', 'pacific'].includes(activeFilter)) {
           match = ds.tzGroup === activeFilter;
         }
@@ -560,7 +556,7 @@
     });
 
     openLookupBtn?.addEventListener?.('click', () => {
-      const desk = root.JPWorkspaceRouter?.getState?.()?.desk || 'phone';
+      const desk = root.JPWorkspaceRouter?.getCurrentDesk?.() || 'phone';
       if (typeof root.JPWorkspaceRouter?.routeTo === 'function') {
         root.JPWorkspaceRouter.routeTo(desk, 'state-lookup');
       } else if (root.location) {
