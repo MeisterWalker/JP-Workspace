@@ -66,7 +66,7 @@
     var publicHashes = [
       '', '#home', '#overview', '#workspace-destinations',
       '#bank-lookup', '#bank-directory', '#military-phonetics',
-      '#us-addresses', '#agent-drill',
+      '#us-addresses', '#state-lookup', '#area-codes', '#states', '#agent-drill',
       '#grammar-checker', '#about-jp', '#testimonials', '#login'
     ];
     var isPublicHash = isHomeHash || publicHashes.indexOf(rawHash) !== -1;

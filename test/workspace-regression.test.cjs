@@ -11187,3 +11187,68 @@ test('Audit Batch 5A: CSP-safe JPLazyLoader, on-demand agent-drill.js extraction
   assert.equal(storedUnloaded['jp-workspace.drill-best.v1'], undefined, 'Wipe must remove drill-best localStorage key even when drill script is unloaded');
   assert.equal(storedUnloaded['jp-workspace.drill-stats.v1'], undefined, 'Wipe must remove drill-stats localStorage key even when drill script is unloaded');
 });
+
+test('Hotfix: First-paint #homeview flash eliminated via home-showcase.css specificity fix, prepaint.js publicHashes, and app.js suppressHomeForAuth', () => {
+  const showcaseCss = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const prepaintSrc = fs.readFileSync(path.resolve(__dirname, '../prepaint.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  // 1) home-showcase.css must NOT use display: block !important on #homeview.showcase-root
+  const baseBlock = showcaseCss.match(/#homeview\.homeview-panel\.showcase-root,\s*#homeview\.showcase-root\s*\{[^}]*\}/);
+  assert.ok(baseBlock, '#homeview.showcase-root base rule must exist');
+  assert.match(baseBlock[0], /display:\s*block\s*;/);
+  assert.doesNotMatch(baseBlock[0], /display:\s*block\s*!important/, '#homeview.showcase-root must not override pre-paint hide with display: block !important');
+
+  // 2) home-showcase.css must explicitly hide :root.jp-prepaint-hide-home #homeview.showcase-root with !important
+  assert.match(
+    showcaseCss,
+    /:root\.jp-prepaint-hide-home\s+#homeview\.homeview-panel\.showcase-root,\s*:root\.jp-prepaint-hide-home\s+#homeview\.showcase-root,\s*#homeview\.showcase-root\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/
+  );
+
+  // 3) prepaint.js adds jp-prepaint-hide-home on #notes (even without auth hint) and covers state-lookup routes
+  const runPrepaint = (hash, authHint = null) => {
+    const classes = new Set();
+    const rootEl = {
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c)
+      }
+    };
+    const ctx = {
+      document: { documentElement: rootEl },
+      window: { location: { hash, search: '' } },
+      localStorage: { getItem: k => (k === 'jp-workspace.auth-hint.v1' ? authHint : null) },
+      sessionStorage: { getItem: () => null },
+      URLSearchParams
+    };
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(prepaintSrc, ctx);
+    return classes;
+  };
+
+  const notesClasses = runPrepaint('#notes');
+  assert.equal(notesClasses.has('jp-prepaint-hide-home'), true, '#notes must set jp-prepaint-hide-home before first paint');
+  assert.equal(notesClasses.has('jp-prepaint-public-showcase'), false, '#notes must not set jp-prepaint-public-showcase');
+
+  const homeClasses = runPrepaint('');
+  assert.equal(homeClasses.has('jp-prepaint-hide-home'), false, 'Signed-out root / must not hide #homeview');
+  assert.equal(homeClasses.has('jp-prepaint-public-showcase'), true, 'Signed-out root / must set jp-prepaint-public-showcase');
+  assert.equal(homeClasses.has('jp-prepaint-home-cinema'), true, 'Signed-out root / must set jp-prepaint-home-cinema');
+
+  for (const stateHash of ['#state-lookup', '#area-codes', '#states']) {
+    const sc = runPrepaint(stateHash);
+    assert.equal(sc.has('jp-prepaint-hide-home'), true, `${stateHash} must hide #homeview before first paint`);
+    assert.equal(sc.has('jp-prepaint-public-showcase'), true, `${stateHash} must be recognized in publicHashes`);
+  }
+
+  // 4) app.js hardens suppressHomeForAuth and sets homeview.hidden before removing jp-prepaint-hide-home
+  const suppressIdx = appSrc.indexOf('const suppressHomeForAuth = isHome && (');
+  const hideAssignIdx = appSrc.indexOf("if ($('homeview')) $('homeview').hidden = !isHome || suppressHomeForAuth;");
+  const classRemoveIdx = appSrc.indexOf("document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');");
+  assert.ok(suppressIdx !== -1 && hideAssignIdx > suppressIdx && classRemoveIdx > hideAssignIdx);
+  assert.match(appSrc.slice(suppressIdx, hideAssignIdx), /sessionHint\s*\|\|\s*hasStoredAuthHint/);
+});

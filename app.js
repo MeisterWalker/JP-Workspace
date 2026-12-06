@@ -13682,7 +13682,7 @@ function showSection(section) {
   const hasStoredAuthHint = hasValidStoredAuthHint();
   const authApi = globalThis.JPAuth;
   const suppressHomeForAuth = isHome && (
-    Boolean(authApi?.isSessionPending?.() && authApi?.getState?.()?.sessionHint) ||
+    Boolean(authApi?.isSessionPending?.() && (authApi?.getState?.()?.sessionHint || hasStoredAuthHint)) ||
     (!authApi && hasStoredAuthHint)
   );
   if ($('homeview')) $('homeview').hidden = !isHome || suppressHomeForAuth;

@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-06` on `main` (**226/226** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-12-06` on `main` (**227/227** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -10,6 +10,9 @@ Last verified: `2026-12-06` on `main` (**226/226** automated tests passing acros
 - **Git Snapshot (`2026-12-04`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:
+    - **Hotfix: First-Paint `#homeview` Flash Elimination (`2026-12-06`)**:
+      - **Specificity Tie Fix (`home-showcase.css`)**: Removed `!important` from `display: block` on `#homeview.homeview-panel.showcase-root, #homeview.showcase-root` (reducing `home-showcase.css` `!important` count from `25` to `24`) and added `:root.jp-prepaint-hide-home #homeview.homeview-panel.showcase-root, :root.jp-prepaint-hide-home #homeview.showcase-root, #homeview.showcase-root[hidden] { display: none !important; }` at `(1, 4, 0)` specificity so `#homeview` never flashes before `app.js` executes.
+      - **Pre-Paint Route & Auth-Hint Hardening (`prepaint.js`, `app.js`)**: Added `#state-lookup`, `#area-codes`, and `#states` to `prepaint.js` `publicHashes`, and hardened `suppressHomeForAuth` in `app.js` to check `(authApi?.getState?.()?.sessionHint || hasStoredAuthHint)` while keeping `$('homeview').hidden` assigned before removing `jp-prepaint-hide-home`.
     - **Audit Refactor Batch 5A (`2026-12-06`)**:
       - **CSP-Safe Vanilla Asset Loader (`lazy-loader.js`)**: Created zero-dependency UMD/CommonJS `globalThis.JPLazyLoader` (`loadScript`, `loadStylesheet`, `isSafeRelativeAsset`, `isLoaded`, `_resetForTests`) enforcing strict same-origin relative path validation, concurrent Promise deduplication, and `onerror` DOM removal + cache eviction for clean retries.
       - **On-Demand Agent Warmup Drill Extraction (`agent-drill.js`, `app.js`, `index.html`)**: Extracted `JPAgentDrill` out of `app.js` (`25,592` -> `23,966` lines; `1,113.0 KB` -> `1,033.3 KB`, `-79.7 KB` saved on initial boot) into standalone `agent-drill.js` (`1,700` lines, `81.3 KB`), excluded from eager `<script>` tags in `index.html` and loaded strictly on demand via `ensureAgentDrillLoaded()` when navigating to `#agent-drill`, with deferred `globalThis.__jpPendingDrillHydration` replay and unloaded `localStorage` wipe protection on logout.
@@ -110,7 +113,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `assets/badges/*.png` | 8 custom `192x192` 3D clay kawaii collectible Warmup Drill achievement medallions (`first-spark`, `sprint-ace`, `hot-streak`, `flawless-run`, `policy-pro`, `state-navigator`, `address-whisperer`, `century-club`) that agents unlock and flex publicly (up to 3) on the Leaderboard and Profiles. |
 | `assets/brands/*.svg` | Official brand SVG logos for all 8 lending brands. |
 | `supabase/migrations/*.sql` | 11 Postgres schema, RLS, RPC, FedACH, shared notes, presence, visitor, and avatar migrations (`20261122000001` to `20261127000001`). |
-| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**226/226 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
+| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**227/227 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
 
 ### Required Environment Variables (Vercel / `.env.local` Only - Never Hardcode)
 
@@ -123,7 +126,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/lazy-loader.js; node --check JP-Workspace/agent-drill.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/_pii.mjs; node --check JP-Workspace/api/_supabase.mjs; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
-(Latest verified result: **226 passed, 0 failed, 0 skipped**, covering Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 25` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
+(Latest verified result: **227 passed, 0 failed, 0 skipped**, covering First-Paint `#homeview` Flash Hotfix, Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 24` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
 
 ---
 

@@ -411,7 +411,7 @@ body.jp-public-showcase-mode .public-showcase-header {
    -------------------------------------------------------------------------- */
 #homeview.homeview-panel.showcase-root,
 #homeview.showcase-root {
-  display: block !important;
+  display: block;
   width: 100% !important;
   max-width: none !important;
   padding: 0 !important;
@@ -422,6 +422,8 @@ body.jp-public-showcase-mode .public-showcase-header {
   overflow-x: clip;
 }
 
+:root.jp-prepaint-hide-home #homeview.homeview-panel.showcase-root,
+:root.jp-prepaint-hide-home #homeview.showcase-root,
 #homeview.showcase-root[hidden] {
   display: none !important;
 }
