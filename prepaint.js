@@ -70,6 +70,9 @@
       '#grammar-checker', '#about-jp', '#testimonials', '#login'
     ];
     var isPublicHash = isHomeHash || publicHashes.indexOf(rawHash) !== -1;
+    if (hasAuthHint && (isHomeHash || !isPublicHash)) {
+      root.classList.add('jp-prepaint-auth-restoring');
+    }
     if (!hasAuthHint && isPublicHash) {
       root.classList.add('jp-prepaint-public-showcase');
       if (isHomeHash) {

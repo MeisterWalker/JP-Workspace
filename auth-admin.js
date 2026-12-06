@@ -832,6 +832,11 @@
     const shouldHoldForCheck = isSessionPending() && (Boolean(state.sessionHint) || Boolean(state.pendingRoute));
     if (checkingShell) checkingShell.hidden = !shouldHoldForCheck;
     if (splitShell) splitShell.hidden = shouldHoldForCheck;
+    if (!shouldHoldForCheck || state.sessionResolved) {
+      if (typeof document !== 'undefined') {
+        document.documentElement?.classList?.remove?.('jp-prepaint-auth-restoring');
+      }
+    }
   }
 
   function syncLockAndTopbarUI() {

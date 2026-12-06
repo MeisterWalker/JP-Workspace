@@ -12907,6 +12907,26 @@ html[data-theme="light"] .phone-script-cue {
   display: none !important;
 }
 
+:root.jp-prepaint-hide-home #subnav-container {
+  display: none !important;
+}
+
+:root.jp-prepaint-hide-home #topbar-section-title {
+  visibility: hidden;
+}
+
+:root.jp-prepaint-auth-restoring #authview {
+  display: block !important;
+}
+
+:root.jp-prepaint-auth-restoring #auth-checking-shell {
+  display: flex !important;
+}
+
+:root.jp-prepaint-auth-restoring #auth-split-shell {
+  display: none !important;
+}
+
 /* ==========================================================================
    Chat Desk Compact Studio Revamp (Reversible Override Layer)
    ========================================================================== */

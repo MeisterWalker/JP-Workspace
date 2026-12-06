@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
 const statesConfigSource = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
 const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
+const epicNotesDataSource = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
 const situationFinderSource = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
@@ -18,6 +19,7 @@ function runAppBundle(ctx, { includeAgentDrill = true } = {}) {
   vm.runInContext(brandsConfigSource, ctx);
   vm.runInContext(statesConfigSource, ctx);
   vm.runInContext(scriptsConfigSource, ctx);
+  vm.runInContext(epicNotesDataSource, ctx);
   vm.runInContext(situationFinderSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
   vm.runInContext(apiClientSource, ctx);
@@ -2380,6 +2382,7 @@ test('Website source files contain zero em-dash characters', () => {
     'brands.config.js',
     'states.config.js',
     'scripts.config.js',
+    'epic-notes-data.js',
     'situation-finder.js',
     'home-showcase.js',
     'paymentUtils.js',
@@ -10372,7 +10375,7 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
 
   const scripts = [
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
-    'situation-finder.js',
+    'epic-notes-data.js', 'situation-finder.js',
     'home-showcase.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
     'auth-admin.js', 'lazy-loader.js', 'app.js', 'bank-lookup-ui.js'
   ];
@@ -11251,4 +11254,107 @@ test('Hotfix: First-paint #homeview flash eliminated via home-showcase.css speci
   const classRemoveIdx = appSrc.indexOf("document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');");
   assert.ok(suppressIdx !== -1 && hideAssignIdx > suppressIdx && classRemoveIdx > hideAssignIdx);
   assert.match(appSrc.slice(suppressIdx, hideAssignIdx), /sessionHint\s*\|\|\s*hasStoredAuthHint/);
+});
+
+test('Hotfix: First-paint Overview title & subnav masked and instant session-restore shell shown on signed-in refresh', () => {
+  const styleCss = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const prepaintSrc = fs.readFileSync(path.resolve(__dirname, '../prepaint.js'), 'utf8');
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  // 1) style.css pre-paint rules mask subnav & Overview title and display auth-checking-shell on auth-restoring
+  assert.match(styleCss, /:root\.jp-prepaint-hide-home\s+#subnav-container\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(styleCss, /:root\.jp-prepaint-hide-home\s+#topbar-section-title\s*\{\s*visibility:\s*hidden;\s*\}/);
+  assert.match(styleCss, /:root\.jp-prepaint-auth-restoring\s+#authview\s*\{\s*display:\s*block\s*!important;\s*\}/);
+  assert.match(styleCss, /:root\.jp-prepaint-auth-restoring\s+#auth-checking-shell\s*\{\s*display:\s*flex\s*!important;\s*\}/);
+  assert.match(styleCss, /:root\.jp-prepaint-auth-restoring\s+#auth-split-shell\s*\{\s*display:\s*none\s*!important;\s*\}/);
+
+  // 2) prepaint.js sets jp-prepaint-auth-restoring ONLY when signed-in on home or protected routes
+  const runPrepaint = (hash, { authed = false } = {}) => {
+    const classes = new Set();
+    const rootEl = {
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c)
+      }
+    };
+    const ctx = {
+      document: { documentElement: rootEl },
+      window: { location: { hash, search: '' } },
+      localStorage: {
+        getItem: k => (authed && k === 'jp-workspace.auth-hint.v1'
+          ? JSON.stringify({ browserSessionBound: true, displayName: 'Agent' })
+          : null)
+      },
+      sessionStorage: {
+        getItem: k => (authed && k === 'jp-workspace.browser-session.v1' ? 'active' : null)
+      },
+      URLSearchParams
+    };
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(prepaintSrc, ctx);
+    return classes;
+  };
+
+  // Signed-in protected route & root home: MUST enable jp-prepaint-auth-restoring
+  for (const hash of ['#notes', '#pay-off', '', '#home']) {
+    const cls = runPrepaint(hash, { authed: true });
+    assert.equal(cls.has('jp-prepaint-hide-home'), true, `Signed-in ${hash || '/'} must set jp-prepaint-hide-home`);
+    assert.equal(cls.has('jp-prepaint-auth-restoring'), true, `Signed-in ${hash || '/'} must set jp-prepaint-auth-restoring`);
+    assert.equal(cls.has('jp-prepaint-public-showcase'), false);
+  }
+
+  // Signed-in public non-home routes: MUST NOT show auth-checking-shell over public tools
+  for (const hash of ['#bank-lookup', '#about-jp', '#testimonials']) {
+    const cls = runPrepaint(hash, { authed: true });
+    assert.equal(cls.has('jp-prepaint-hide-home'), true);
+    assert.equal(cls.has('jp-prepaint-auth-restoring'), false, `Signed-in public route ${hash} must not set jp-prepaint-auth-restoring`);
+  }
+
+  // Signed-out routes: MUST NEVER set jp-prepaint-auth-restoring
+  for (const hash of ['', '#home', '#bank-lookup', '#about-jp', '#notes']) {
+    const cls = runPrepaint(hash, { authed: false });
+    assert.equal(cls.has('jp-prepaint-auth-restoring'), false, `Signed-out ${hash || '/'} must not set jp-prepaint-auth-restoring`);
+  }
+
+  // 3) auth-admin.js and app.js cleanly remove jp-prepaint-auth-restoring and update title before clearing jp-prepaint-hide-home
+  assert.match(authAdminSrc, /function\s+syncAuthViewShell\(\)[\s\S]*?classList\?\.remove\?\.\('jp-prepaint-auth-restoring'\)/);
+  const titleAssignIdx = appSrc.indexOf("$('topbar-section-title').textContent = isPendingAuthRestore");
+  const removeHideIdx = appSrc.indexOf("document.documentElement?.classList?.remove?.('jp-prepaint-hide-home');");
+  const removeAuthIdx = appSrc.indexOf("document.documentElement?.classList?.remove?.('jp-prepaint-auth-restoring');");
+  assert.ok(titleAssignIdx !== -1 && removeHideIdx > titleAssignIdx && removeAuthIdx > titleAssignIdx);
+  assert.match(appSrc.slice(titleAssignIdx, removeHideIdx), /Restoring Session/);
+});
+
+test('Audit Batch 5B: JPEpicNotesData extracted cleanly into epic-notes-data.js with all 23 FAQs, 64 EPIC templates, and 51 active templates preserved', () => {
+  const catalog = require('../epic-notes-data.js');
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  // 1) Standalone UMD/CommonJS module exposes exact frozen counts
+  assert.equal(Object.isFrozen(catalog), true, 'JPEpicNotesData export must be frozen');
+  assert.equal(Array.isArray(catalog.customerFaqsData), true);
+  assert.equal(Array.isArray(catalog.epicNotesData), true);
+  assert.equal(catalog.customerFaqsData.length, 23, 'JPEpicNotesData must preserve all 23 FAQs');
+  assert.equal(catalog.epicNotesData.length, 64, 'JPEpicNotesData must preserve all 64 EPIC notes');
+
+  // 2) index.html loads epic-notes-data.js before app.js
+  const dataTagIdx = html.indexOf('<script src="epic-notes-data.js"></script>');
+  const appTagIdx = html.indexOf('<script src="app.js"></script>');
+  assert.ok(dataTagIdx !== -1 && appTagIdx !== -1 && dataTagIdx < appTagIdx, 'epic-notes-data.js must load before app.js in index.html');
+
+  // 3) app.js consumes globalThis.JPEpicNotesData instead of embedding inline literals
+  assert.match(appSrc, /globalThis\.JPEpicNotesData/);
+  assert.doesNotMatch(appSrc, /const customerFaqsData = \[/, 'app.js must not embed inline customerFaqsData literal');
+  assert.doesNotMatch(appSrc, /const epicNotesData = \[/, 'app.js must not embed inline epicNotesData literal');
+
+  // 4) Runtime app.js wiring preserves exact 23 / 64 / 51 counts and exports
+  const { api } = loadApp();
+  assert.equal(api.customerFaqsData.length, 23);
+  assert.equal(api.epicNotesData.length, 64);
+  assert.equal(api.availableEpicNotes.length, 51);
 });
