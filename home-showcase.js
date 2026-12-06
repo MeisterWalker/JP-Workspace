@@ -104,6 +104,27 @@
     if (signInBtn) signInBtn.hidden = isAuth;
     if (openDeskBtn) openDeskBtn.hidden = !isAuth;
 
+    // Swap signed-out acquisition labels inside #homeview to direct operational labels when signed in
+    const mapLookupBtn = doc.getElementById?.('us-map-open-lookup-btn');
+    const mapLookupSpan = mapLookupBtn?.querySelector?.('span') || mapLookupBtn;
+    if (mapLookupSpan) {
+      mapLookupSpan.textContent = isAuth
+        ? 'Open State Compliance'
+        : 'Sign In for Full State Compliance';
+    }
+    const finalEnterBtn = doc.getElementById?.('home-final-enter-btn');
+    if (finalEnterBtn) {
+      finalEnterBtn.textContent = isAuth
+        ? 'Enter Active Desk'
+        : 'Sign In / Enter Desk';
+    }
+
+    // Keep Band 02 word-reveal fully lit immediately when embedded inside signed-in dashboard
+    if (isAuth) {
+      const revealEl = doc.getElementById?.('showcase-word-reveal');
+      revealEl?.querySelectorAll?.('.sw-word')?.forEach?.(w => w.classList?.add?.('is-lit'));
+    }
+
     // Highlight active public nav link
     if (pubHeader && typeof pubHeader.querySelectorAll === 'function') {
       pubHeader.querySelectorAll('[data-pub-route]').forEach(link => {
@@ -441,7 +462,8 @@
 
     let selectedCode = 'TX';
     let activeFilter = 'all';
-    let is3d = !reducedMotion();
+    const isNarrowMobile = typeof root.innerWidth === 'number' && root.innerWidth > 0 && root.innerWidth <= 640;
+    let is3d = !reducedMotion() && !isNarrowMobile;
 
     const tileEls = new Map();
     if (typeof grid.replaceChildren === 'function') grid.replaceChildren();
@@ -609,7 +631,9 @@
     if (!words.length) return;
 
     const update = () => {
-      if (reducedMotion()) {
+      const isEmbeddedSignedIn = isSessionAuthOrPendingHint()
+        || Boolean(doc?.body && !doc.body.classList?.contains?.('jp-public-showcase-mode'));
+      if (reducedMotion() || isEmbeddedSignedIn) {
         words.forEach(w => w.classList?.add?.('is-lit'));
         return;
       }
@@ -622,6 +646,8 @@
     };
 
     root.addEventListener?.('scroll', update, { passive: true });
+    const mainContent = doc.getElementById?.('main-content');
+    mainContent?.addEventListener?.('scroll', update, { passive: true });
     update();
   }
 
@@ -719,12 +745,12 @@
 
   function initShowcase() {
     initPublicShowcaseHeader();
+    syncShellMode();
     initHeroBeam();
     initUsMap3D();
     initWordReveal();
     initHomePlayground();
     initHomeFaqAccordion();
-    syncShellMode();
   }
 
   if (doc) {

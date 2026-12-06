@@ -11574,3 +11574,87 @@ test('Smart Payroll Deposit Finder: policy rules, median same-date picker, frequ
   assert.equal(els['payroll-review'].hidden, true);
   assert.equal(storageWrites.filter(([, k, v]) => /payroll|logistics|1,250/i.test(String(k) + String(v))).length, 0, 'Payroll data must never be written to localStorage or sessionStorage');
 });
+
+test('Overview UI/UX Batch UI-1: Zero inline styles in #homeview/#public-showcase-header, WCAG AA primary CTAs, restrained About JP sheen, instant reveal, signed-in Light mode, and mobile 44px touch targets', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const js = fs.readFileSync(path.resolve(__dirname, '../home-showcase.js'), 'utf8');
+
+  // 1) Zero inline style="" attributes inside #public-showcase-header and #homeview
+  const headerStart = html.indexOf('id="public-showcase-header"');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  const homeSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+  assert.equal((headerSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#public-showcase-header must have zero inline style attributes');
+  assert.equal((homeSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#homeview must have zero inline style attributes');
+
+  // 2) Primary CTA gradient stops (#d43d1d -> #b83216) pass WCAG AA (>= 4.5:1) against #ffffff
+  const relLum = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const cr = (a, b) => (Math.max(relLum(a), relLum(b)) + 0.05) / (Math.min(relLum(a), relLum(b)) + 0.05);
+  assert.ok(cr('#d43d1d', '#ffffff') >= 4.5, 'CTA start stop #d43d1d must pass WCAG AA 4.5:1 with #ffffff');
+  assert.ok(cr('#b83216', '#ffffff') >= 4.5, 'CTA end stop #b83216 must pass WCAG AA 4.5:1 with #ffffff');
+  assert.match(css, /\.pub-cta-pill\s*\{[\s\S]*?#d43d1d,\s*#b83216/);
+  assert.match(css, /\.sc-btn-primary\s*\{[\s\S]*?#d43d1d,\s*#b83216/);
+
+  // 3) Restrained .pub-nav-about-glow removes clashing violet/cyan stops while keeping class & reduced-motion rule
+  const aboutGlowSlice = css.slice(css.indexOf('.pub-nav-link.pub-nav-about-glow'), css.indexOf('.pub-nav-dropdown'));
+  assert.doesNotMatch(aboutGlowSlice, /#c084fc/i, '.pub-nav-about-glow must not use violet #c084fc');
+  assert.doesNotMatch(aboutGlowSlice, /#38bdf8/i, '.pub-nav-about-glow must not use cyan #38bdf8');
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.pub-nav-link\.pub-nav-about-glow::before/);
+
+  // 4) Cascade hygiene, .home-reveal visibility, Signed-In Light mode, and mobile 44px touch targets
+  const importantCount = (css.match(/!important/g) || []).length;
+  assert.ok(importantCount < 40, `Expected < 40 !important declarations in home-showcase.css, got ${importantCount}`);
+  const baseBlock = css.match(/#homeview\.homeview-panel\.showcase-root,\s*#homeview\.showcase-root\s*\{[^}]*\}/);
+  assert.ok(baseBlock, '#homeview.showcase-root base rule must exist');
+  assert.doesNotMatch(baseBlock[0], /display:\s*block\s*!important/, '#homeview.showcase-root must not use display: block !important');
+  assert.match(css, /#homeview\.showcase-root\s+\.home-reveal\s*\{[\s\S]*?opacity:\s*1;[\s\S]*?transform:\s*none;/);
+  assert.match(css, /:root\[data-theme="light"\]\s+body:not\(\.jp-public-showcase-mode\)\s+#homeview\.showcase-root/);
+  assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.pub-mobile-menu-btn\s*\{[\s\S]*?width:\s*44px;[\s\S]*?height:\s*44px;/);
+
+  // 5) Runtime syncShellMode swaps signed-in CTA labels and lights word-reveal spans; mobile map defaults flat
+  const bodyClasses = new Set();
+  const wordNodes = [0, 1, 2].map(() => {
+    const cls = new Set();
+    return { classList: { add: c => cls.add(c), contains: c => cls.has(c) } };
+  });
+  const mapSpan = { textContent: 'Sign In for Full State Compliance' };
+  const mapBtn = { querySelector: () => mapSpan };
+  const finalEnterBtn = { textContent: 'Sign In / Enter Desk' };
+  const mockCtx = {
+    document: {
+      readyState: 'complete',
+      body: {
+        classList: {
+          toggle(cls, force) { if (force) bodyClasses.add(cls); else bodyClasses.delete(cls); },
+          contains: cls => bodyClasses.has(cls),
+        },
+      },
+      getElementById(id) {
+        if (id === 'us-map-open-lookup-btn') return mapBtn;
+        if (id === 'home-final-enter-btn') return finalEnterBtn;
+        if (id === 'showcase-word-reveal') return { querySelectorAll: () => wordNodes };
+        return null;
+      },
+      addEventListener() {},
+    },
+    innerWidth: 390,
+    addEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    scrollY: 0,
+    module: { exports: {} },
+  };
+  mockCtx.globalThis = mockCtx;
+  vm.createContext(mockCtx);
+  vm.runInContext(js, mockCtx);
+  mockCtx.JPHomeShowcase.syncShellMode({ section: 'home', authenticated: true });
+  assert.equal(mapSpan.textContent, 'Open State Compliance');
+  assert.equal(finalEnterBtn.textContent, 'Enter Active Desk');
+  assert.ok(wordNodes.every(w => w.classList.contains('is-lit')), 'Signed-in syncShellMode must light all word-reveal spans');
+  mockCtx.JPHomeShowcase.syncShellMode({ section: 'home', authenticated: false });
+  assert.equal(mapSpan.textContent, 'Sign In for Full State Compliance');
+  assert.equal(finalEnterBtn.textContent, 'Sign In / Enter Desk');
+});
