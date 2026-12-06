@@ -708,12 +708,9 @@
             <a class="sc-btn-ghost" href="#home-problem" id="home-hero-discover-btn">
               <span>Discover What It Does</span>
             </a>
-            <button type="button" class="sc-btn-ghost" id="home-hero-cmd-btn" title="Open Command Palette (Ctrl+K)">
-              <span>Ctrl + K</span>
-            </button>
           </div>
 
-          <!-- Live U.S. Time Zones Strip (preserved IDs) -->
+          <!-- Live U.S. Time Zones Strip & Quick Utility Triggers (preserved IDs) -->
           <div class="sc-hero-clocks" id="dashboard-clocks" role="region" aria-label="Live U.S. Time Zones">
             <div class="sc-hero-clock-pill" id="clock-card-et">
               <strong>ET</strong>
@@ -733,6 +730,9 @@
               <span id="clock-pt-abbr">PST</span>
               <span id="clock-pt-date" class="sr-only">Loading date...</span>
             </div>
+            <button type="button" class="sc-hero-clock-pill is-action sc-hero-kbd-pill" id="home-hero-cmd-btn" title="Open Command Palette (Ctrl+K)">
+              <kbd>Ctrl + K</kbd>
+            </button>
             <button id="home-replay-boot-btn" class="sc-hero-clock-pill is-action" type="button">Watch Intro</button>
           </div>
         </div>
@@ -747,14 +747,14 @@
                 <stop offset="100%" stop-color="#ffffff"/>
               </linearGradient>
             </defs>
-            <path class="sc-circuit-trace" d="M 490 120 L 380 120 L 320 55 L 180 55"/>
-            <path class="sc-circuit-trace" d="M 490 120 L 380 120 L 320 185 L 180 185"/>
-            <path class="sc-circuit-trace" d="M 490 120 L 600 120 L 660 55 L 800 55"/>
-            <path class="sc-circuit-trace" d="M 490 120 L 600 120 L 660 185 L 800 185"/>
-            <path class="sc-circuit-pulse" d="M 490 120 L 380 120 L 320 55 L 180 55"/>
-            <path class="sc-circuit-pulse delay-1" d="M 490 120 L 380 120 L 320 185 L 180 185"/>
-            <path class="sc-circuit-pulse delay-2" d="M 490 120 L 600 120 L 660 55 L 800 55"/>
-            <path class="sc-circuit-pulse delay-3" d="M 490 120 L 600 120 L 660 185 L 800 185"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 374 120 L 318 46 L 248 46"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 374 120 L 318 194 L 248 194"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 606 120 L 662 46 L 732 46"/>
+            <path class="sc-circuit-trace" d="M 490 120 L 606 120 L 662 194 L 732 194"/>
+            <path class="sc-circuit-pulse" d="M 490 120 L 374 120 L 318 46 L 248 46"/>
+            <path class="sc-circuit-pulse delay-1" d="M 490 120 L 374 120 L 318 194 L 248 194"/>
+            <path class="sc-circuit-pulse delay-2" d="M 490 120 L 606 120 L 662 46 L 732 46"/>
+            <path class="sc-circuit-pulse delay-3" d="M 490 120 L 606 120 L 662 194 L 732 194"/>
           </svg>
 
           <div class="sc-circuit-col is-left">
@@ -852,21 +852,17 @@
                 <div class="sc-compare-card sc-compare-before">
                   <h4>Traditional Floor Setup (5-8 Tabs)</h4>
                   <ul>
-                    <li>Sticky Notes &amp; Notepad drafts where customer details get mixed across calls</li>
-                    <li>Hunting through Knowledgebase PDFs while the customer waits on hold</li>
-                    <li>Windows Calculator &amp; manual penny math prone to PIF and payroll errors</li>
-                    <li>Manual Google Routing Lookup, state time zones, and bank hotline searches</li>
-                    <li>Typing raw Five9 wrap-ups and rewriting tough chat replies from scratch</li>
+                    <li>Sticky Notes &amp; Notepad drafts where customer details mix across calls</li>
+                    <li>Hunting Knowledgebase PDFs and Google Routing Lookup while customers wait</li>
+                    <li>Manual calculator penny math and blank-page Five9 wrap-up typing</li>
                   </ul>
                 </div>
                 <div class="sc-compare-card sc-compare-after">
                   <h4>JP Workspace 2.7 (One Built-for-Floor Tab)</h4>
                   <ul>
                     <li>4 isolated Chat Slots + Call Companion that wipe cleanly between customers</li>
-                    <li>1-click Situation Finder launches the exact EPIC Note + verbatim script together</li>
-                    <li>Exact integer-cent PIF Fee Calculator &amp; 4-deposit Payroll Finder (zero drift)</li>
-                    <li>18,198+ FedACH Banks, 183 CS Hotlines &amp; 51-state live 3D map built right in</li>
-                    <li>Instant Five9 Formatter, streaming AI Summary, Auto-Draft Note &amp; Reply Co-Pilot</li>
+                    <li>1-click Situation Finder, 18,198+ FedACH Banks &amp; 51-state live time built in</li>
+                    <li>Exact integer-cent PIF &amp; Payroll math plus Five9 Formatter &amp; Reply Co-Pilot</li>
                   </ul>
                 </div>
               </div>
@@ -904,38 +900,6 @@
               <strong>Chat Wrap-Ups &amp; Replies</strong>
               <span class="sc-vs-old">Manual timestamp cleanup &amp; blank-page typing</span>
               <span class="sc-vs-new">Auto-Formatter, Auto-Draft Note &amp; 3-reply Co-Pilot</span>
-            </div>
-          </div>
-
-          <!-- Full-Width 2-Row Capability Pill Marquee -->
-          <div class="sc-marquee-wrap sc-marquee-wide" aria-label="Workspace capabilities">
-            <div class="sc-marquee-track">
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 EPIC Notes</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Call Companion</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>4-Slot Chat Desk</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Situation Finder</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Reply Co-Pilot</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Auto-Draft Note</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 EPIC Notes</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Call Companion</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>4-Slot Chat Desk</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Situation Finder</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Reply Co-Pilot</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Auto-Draft Note</span>
-            </div>
-            <div class="sc-marquee-track is-reverse">
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>18,198+ FedACH Banks</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>17 Verbatim Scripts</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>8 Lending Brands</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 US Jurisdictions</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Warmup Drill</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Military Phonetics</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>18,198+ FedACH Banks</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>17 Verbatim Scripts</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>8 Lending Brands</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>51 US Jurisdictions</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot c-slate"></span>Warmup Drill</span>
-              <span class="sc-cap-pill"><span class="sc-cap-dot"></span>Military Phonetics</span>
             </div>
           </div>
         </div>
@@ -979,6 +943,7 @@
           <div class="sc-bento-mid">
             <article class="sc-bento-card">
               <div>
+                <span class="sc-tool-roster-kicker sc-bento-kicker">ZERO-PII ARCHITECTURE</span>
                 <h3>Double-Shield PII Privacy</h3>
                 <p>Customer names, amounts, dates, and last-4 digits stay strictly in memory. AI tools auto-mask SSNs, banking numbers, phones, and names before leaving your browser.</p>
               </div>
@@ -990,6 +955,7 @@
 
             <article class="sc-bento-card">
               <div>
+                <span class="sc-tool-roster-kicker sc-bento-kicker">AI WRITING CO-PILOT</span>
                 <h3>AI Reply Co-Pilot &amp; Writing Studio</h3>
                 <p>Paste a tough customer message and draft 3 calm, ready-to-send replies (Warm, Policy-Clear, Short &amp; Direct), plus 7 humanizer and grammar modes.</p>
               </div>
@@ -1040,7 +1006,7 @@
             </article>
           </div>
 
-          <!-- Complete Master Inventory of Every Tool Available in JP Workspace -->
+          <!-- Complete Master Inventory of Every Tool Available in JP Workspace (4-Tab Switcher) -->
           <div class="sc-all-tools-block" aria-labelledby="sc-all-tools-heading">
             <div class="sc-all-tools-head">
               <span class="sc-eyebrow"><span class="sc-eyebrow-dot" aria-hidden="true"></span>Complete Toolset</span>
@@ -1048,8 +1014,15 @@
               <p>Everything an agent needs across Phone Desk, Chat Desk, AI assistance, and live public reference tools, unified in one zero-build browser app.</p>
             </div>
 
-            <div class="sc-all-tools-grid">
-              <div class="sc-tool-roster-card">
+            <div class="sc-roster-tabs" id="home-roster-tabs" role="tablist" aria-label="Workspace tool categories">
+              <button type="button" class="sc-roster-tab active" id="home-roster-tab-phone" data-roster-tab="phone" role="tab" aria-selected="true" aria-controls="home-roster-panel-phone">Phone Desk (9)</button>
+              <button type="button" class="sc-roster-tab" id="home-roster-tab-chat" data-roster-tab="chat" role="tab" aria-selected="false" aria-controls="home-roster-panel-chat">Chat Desk (7)</button>
+              <button type="button" class="sc-roster-tab" id="home-roster-tab-ai" data-roster-tab="ai" role="tab" aria-selected="false" aria-controls="home-roster-panel-ai">AI &amp; Productivity (6)</button>
+              <button type="button" class="sc-roster-tab" id="home-roster-tab-public" data-roster-tab="public" role="tab" aria-selected="false" aria-controls="home-roster-panel-public">Public Reference (5)</button>
+            </div>
+
+            <div class="sc-roster-panels">
+              <div class="sc-tool-roster-card sc-roster-panel" id="home-roster-panel-phone" data-roster-panel="phone" role="tabpanel" aria-labelledby="home-roster-tab-phone">
                 <span class="sc-tool-roster-kicker">PHONE DESK (9 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
                   <li><strong>EPIC Notes Library</strong><span>51 active templates, Row-1 pinning &amp; QA micro-checklists</span></li>
@@ -1064,7 +1037,7 @@
                 </ul>
               </div>
 
-              <div class="sc-tool-roster-card">
+              <div class="sc-tool-roster-card sc-roster-panel" id="home-roster-panel-chat" data-roster-panel="chat" role="tabpanel" aria-labelledby="home-roster-tab-chat" hidden>
                 <span class="sc-tool-roster-kicker">CHAT DESK (7 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
                   <li><strong>4-Slot Chat Session Tabs</strong><span>4 isolated live customer slots with instant clear</span></li>
@@ -1073,11 +1046,11 @@
                   <li><strong>Live Per-Slot Quick-Fill</strong><span>Type once and sync customer details across scripts</span></li>
                   <li><strong>Five9 Chat Formatter</strong><span>Clean EpicLoan transcripts, speaker &amp; termination tags</span></li>
                   <li><strong>Streaming AI Wrap-Up Summary</strong><span>First-person anonymized summary with exact amounts/dates</span></li>
-                  <li><strong>Transcript -> Auto-Draft EPIC Note</strong><span>Auto-detects workflow, extracts fields &amp; loads Chat Script</span></li>
+                  <li><strong>Transcript -&gt; Auto-Draft EPIC Note</strong><span>Auto-detects workflow, extracts fields &amp; loads Chat Script</span></li>
                 </ul>
               </div>
 
-              <div class="sc-tool-roster-card">
+              <div class="sc-tool-roster-card sc-roster-panel" id="home-roster-panel-ai" data-roster-panel="ai" role="tabpanel" aria-labelledby="home-roster-tab-ai" hidden>
                 <span class="sc-tool-roster-kicker">AI &amp; PRODUCTIVITY (6 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
                   <li><strong>Chat Desk Reply Co-Pilot</strong><span>3 calm replies (Warm, Policy-Clear, Short) per message</span></li>
@@ -1089,7 +1062,7 @@
                 </ul>
               </div>
 
-              <div class="sc-tool-roster-card">
+              <div class="sc-tool-roster-card sc-roster-panel" id="home-roster-panel-public" data-roster-panel="public" role="tabpanel" aria-labelledby="home-roster-tab-public" hidden>
                 <span class="sc-tool-roster-kicker">PUBLIC REFERENCE &amp; TRAINING (5 TOOLS)</span>
                 <ul class="sc-tool-roster-list">
                   <li><strong>Bank Lookup (Routing #)</strong><span>18,198+ live FedACH records &amp; ABA mod-10 validation</span></li>
@@ -1367,70 +1340,7 @@
       </section>
 
       <!-- ==================================================================
-           BAND 06: CRISP WHITE 3x2 WORKFLOW USE CASES
-           ================================================================== -->
-      <section class="sc-band sc-band-light sc-band--tight-top" aria-labelledby="home-usecases-heading">
-        <div class="sc-wrap">
-          <div class="sc-section-head">
-            <span class="sc-eyebrow">Built for every floor role</span>
-            <h2 id="home-usecases-heading" class="sc-h2">A flexible workstation for diverse support workflows.</h2>
-          </div>
-
-          <div class="sc-usecase-grid">
-            <article class="sc-usecase-card">
-              <h3>Phone Representatives</h3>
-              <ul>
-                <li>51 structured EPIC Notes with instant pinning</li>
-                <li>17 verbatim scripts in side-by-side Call Companion</li>
-                <li>Five9 Worksheet Steps 1-12 &amp; 16-18</li>
-              </ul>
-            </article>
-            <article class="sc-usecase-card">
-              <h3>Chat Representatives</h3>
-              <ul>
-                <li>4 isolated customer session slots</li>
-                <li>Preserved V1 &amp; V2 canned scripts + live Quick-Fill</li>
-                <li>Five9 Formatter, streaming AI Summary &amp; Auto-Draft Note</li>
-              </ul>
-            </article>
-            <article class="sc-usecase-card">
-              <h3>Banks &amp; Routing Verification</h3>
-              <ul>
-                <li>18,198+ live FedACH routing directory records</li>
-                <li>Instant 9-digit ABA checksum verification</li>
-                <li>183 U.S. bank &amp; credit union CS hotlines</li>
-              </ul>
-            </article>
-            <article class="sc-usecase-card">
-              <h3>State &amp; Compliance Checks</h3>
-              <ul>
-                <li>All 51 US jurisdictions + 335+ area codes</li>
-                <li>Unified 14 restricted lending states alert</li>
-                <li>Live local time &amp; TCPA calling-hours badge</li>
-              </ul>
-            </article>
-            <article class="sc-usecase-card">
-              <h3>Writing &amp; De-Escalation</h3>
-              <ul>
-                <li>Reply Co-Pilot: 3 calm chat replies in 1 click</li>
-                <li>7 writing modes with double-shield PII masking</li>
-                <li>Agent shorthand expansion (Cx, BD, LA, CUHU)</li>
-              </ul>
-            </article>
-            <article class="sc-usecase-card">
-              <h3>Training &amp; Shift Warmup</h3>
-              <ul>
-                <li>60-second sprint &amp; untimed policy drills</li>
-                <li>8 collectible badges &amp; public leaderboard</li>
-                <li>US Address Guide &amp; Military Phonetics A-Z</li>
-              </ul>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================================================================
-           BAND 07: DARK 3-COLUMN ACCESS TIERS
+           BAND 06: DARK 3-COLUMN ACCESS TIERS
            ================================================================== -->
       <section class="sc-band sc-band-dark" aria-labelledby="home-tiers-heading">
         <div class="sc-wrap">

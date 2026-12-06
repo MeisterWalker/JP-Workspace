@@ -11658,3 +11658,92 @@ test('Overview UI/UX Batch UI-1: Zero inline styles in #homeview/#public-showcas
   assert.equal(mapSpan.textContent, 'Sign In for Full State Compliance');
   assert.equal(finalEnterBtn.textContent, 'Sign In / Enter Desk');
 });
+
+test('Overview UI/UX Batch UI-2: Band 06 & marquee removed, 4-tab roster switches cleanly, affordances split, hero tightened, and sandbox grammar fixed', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const js = fs.readFileSync(path.resolve(__dirname, '../home-showcase.js'), 'utf8');
+
+  // 1) Zero inline style="" inside #public-showcase-header and #homeview
+  const headerStart = html.indexOf('id="public-showcase-header"');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  const homeSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+  assert.equal((headerSlice.match(/\bstyle\s*=/gi) || []).length, 0);
+  assert.equal((homeSlice.match(/\bstyle\s*=/gi) || []).length, 0);
+
+  // 2) Redundant marquee and Band 06 use cases removed while locked contracts remain intact
+  assert.equal(homeSlice.includes('sc-marquee-wrap'), false, 'Band 02 marquee must be removed');
+  assert.equal(homeSlice.includes('home-usecases-heading'), false, 'Redundant Band 06 use-cases section must be removed');
+  assert.equal(css.includes('.sc-marquee-wrap'), false, 'Unused marquee CSS must be pruned');
+  assert.equal(css.includes('.sc-usecase-grid'), false, 'Unused usecase grid CSS must be pruned');
+  for (const required of ['Every tool built into JP Workspace', 'FEDERAL RESERVE FEDACH DIRECTORY', 'Sticky Notes', 'Knowledgebase', 'Google Routing Lookup']) {
+    assert.ok(homeSlice.includes(required), `Required text "${required}" must remain in #homeview`);
+  }
+
+  // 3) Uniform kickers on all 3 .sc-bento-mid cards & button vs span affordance split
+  assert.equal((homeSlice.match(/class="sc-tool-roster-kicker sc-bento-kicker"/g) || []).length, 3, 'All 3 .sc-bento-mid cards must carry uniform kickers');
+  assert.match(css, /button\.sc-mini-badge\s*\{/);
+  assert.match(css, /span\.sc-mini-badge\s*\{/);
+  assert.match(css, /\.sc-vs-old::before\s*\{[\s\S]*?Before:/);
+  assert.match(css, /\.sc-vs-new::before\s*\{[\s\S]*?JP Workspace:/);
+  assert.ok((css.match(/!important/g) || []).length < 40, 'home-showcase.css must keep < 40 !important declarations');
+
+  // 4) Band 03 4-tab roster switcher (#home-roster-tabs) switches active tab & hidden panel cleanly
+  const makeTab = (key, active = false) => {
+    const cls = new Set(active ? ['sc-roster-tab', 'active'] : ['sc-roster-tab']);
+    const attrs = { 'aria-selected': active ? 'true' : 'false' };
+    return {
+      dataset: { rosterTab: key },
+      classList: {
+        toggle(c, f) { if (f) cls.add(c); else cls.delete(c); },
+        contains: c => cls.has(c),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute: k => attrs[k],
+      closest(sel) { return sel === '[data-roster-tab]' ? this : null; },
+      focus() {},
+    };
+  };
+  const tabs = ['phone', 'chat', 'ai', 'public'].map((k, i) => makeTab(k, i === 0));
+  const panels = ['phone', 'chat', 'ai', 'public'].map((k, i) => ({
+    dataset: { rosterPanel: k },
+    hidden: i !== 0,
+  }));
+  const listeners = {};
+  const tablist = {
+    querySelectorAll: sel => (sel === '[data-roster-tab]' ? tabs : []),
+    closest: () => ({ querySelectorAll: sel => (sel === '[data-roster-panel]' ? panels : []) }),
+    addEventListener(ev, fn) { listeners[ev] = fn; },
+  };
+  const mockCtx = {
+    document: {
+      readyState: 'complete',
+      body: { classList: { toggle() {}, contains: () => false } },
+      getElementById: id => (id === 'home-roster-tabs' ? tablist : null),
+      addEventListener() {},
+    },
+    addEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    scrollY: 0,
+    module: { exports: {} },
+  };
+  mockCtx.globalThis = mockCtx;
+  vm.createContext(mockCtx);
+  vm.runInContext(js, mockCtx);
+  assert.equal(panels[0].hidden, false);
+  assert.equal(panels[1].hidden, true);
+  listeners.click({ target: tabs[1] });
+  assert.equal(panels[0].hidden, true);
+  assert.equal(panels[1].hidden, false);
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+  listeners.keydown({ key: 'ArrowRight', target: tabs[1], preventDefault() {} });
+  assert.equal(panels[2].hidden, false);
+  assert.equal(tabs[2].getAttribute('aria-selected'), 'true');
+
+  // 5) computeHomeSandboxPayoff uses "an ACH Debit" and "a Debit Card"
+  const { api } = loadApp({});
+  const ach = api.computeHomeSandboxPayoff({ quote: '1245.50', pending: '320.00', acct: '4821', method: 'ACH Debit', customer: 'Alex Morgan' });
+  const debit = api.computeHomeSandboxPayoff({ quote: '1245.50', pending: '320.00', acct: '4821', method: 'Debit Card', customer: 'Alex Morgan' });
+  assert.match(ach.scriptText, /authorize an ACH Debit of \$925\.50/);
+  assert.match(debit.scriptText, /authorize a Debit Card of \$925\.50/);
+});

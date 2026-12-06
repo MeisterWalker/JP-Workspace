@@ -723,6 +723,58 @@
     });
   }
 
+  function initToolRosterTabs() {
+    const tablist = doc?.getElementById?.('home-roster-tabs');
+    if (!tablist) return;
+    const tabs = Array.from(tablist.querySelectorAll?.('[data-roster-tab]') || []);
+    if (!tabs.length) return;
+    const block = tablist.closest?.('.sc-all-tools-block') || doc;
+    const panels = Array.from(block.querySelectorAll?.('[data-roster-panel]') || []);
+
+    const activate = (key, { focusTab = false } = {}) => {
+      const targetKey = key || tabs[0]?.dataset?.rosterTab || 'phone';
+      tabs.forEach(tab => {
+        const active = tab.dataset?.rosterTab === targetKey;
+        tab.classList?.toggle?.('active', active);
+        tab.setAttribute?.('aria-selected', active ? 'true' : 'false');
+        if (active && focusTab) tab.focus?.();
+      });
+      panels.forEach(panel => {
+        const match = panel.dataset?.rosterPanel === targetKey;
+        panel.hidden = !match;
+      });
+    };
+
+    tablist.addEventListener?.('click', e => {
+      const btn = e.target?.closest?.('[data-roster-tab]');
+      if (!btn) return;
+      activate(btn.dataset?.rosterTab);
+    });
+
+    tablist.addEventListener?.('keydown', e => {
+      const btn = e.target?.closest?.('[data-roster-tab]');
+      if (!btn) return;
+      const idx = tabs.indexOf(btn);
+      if (idx < 0) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault?.();
+        activate(tabs[(idx + 1) % tabs.length]?.dataset?.rosterTab, { focusTab: true });
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault?.();
+        activate(tabs[(idx - 1 + tabs.length) % tabs.length]?.dataset?.rosterTab, { focusTab: true });
+      } else if (e.key === 'Home') {
+        e.preventDefault?.();
+        activate(tabs[0]?.dataset?.rosterTab, { focusTab: true });
+      } else if (e.key === 'End') {
+        e.preventDefault?.();
+        activate(tabs[tabs.length - 1]?.dataset?.rosterTab, { focusTab: true });
+      }
+    });
+
+    const initialTab = tabs.find(t => t.classList?.contains?.('active')) || tabs[0];
+    activate(initialTab?.dataset?.rosterTab || 'phone');
+  }
+
   function initHomeFaqAccordion() {
     const list = doc?.getElementById?.('showcase-faq-list');
     if (!list) return;
@@ -749,6 +801,7 @@
     initHeroBeam();
     initUsMap3D();
     initWordReveal();
+    initToolRosterTabs();
     initHomePlayground();
     initHomeFaqAccordion();
   }

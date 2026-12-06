@@ -17527,10 +17527,11 @@ function computeHomeSandboxPayoff(state = homeSandboxPayoffState) {
       ? `Cx ${customer} authorized remaining payoff balance of ${remainingFormatted} via ${method} from account ending ****${acctDigits} after ${formatCurrency(pendingCents)} pending payment clears (PIF quote: ${quoteFormatted}). Debit date: Next U.S. Business Day. Verbatim payoff disclosure read & accepted.`
       : `Cx ${customer} authorized full PIF payoff of ${remainingFormatted} via ${method} from account ending ****${acctDigits} (No pending payment). Debit date: Next U.S. Business Day. Verbatim payoff disclosure read & accepted.`;
 
+  const article = /^[aeiou]/i.test(method) ? 'an' : 'a';
   const scriptText = exceedsQuote
     ? '"Before we process anything today, let me double-check your pending payment against your current payoff balance so you are never overcharged."'
     : hasPending
-      ? `"Your full payoff quote today is ${quoteFormatted}. After subtracting your pending ${formatCurrency(pendingCents)} payment, do you authorize a ${method} of ${remainingFormatted} from account ending in ${acctDigits} for the next U.S. business day?"`
+      ? `"Your full payoff quote today is ${quoteFormatted}. After subtracting your pending ${formatCurrency(pendingCents)} payment, do you authorize ${article} ${method} of ${remainingFormatted} from account ending in ${acctDigits} for the next U.S. business day?"`
       : `"Your full payoff quote today is ${remainingFormatted}. Do you authorize a one-time ${method} of ${remainingFormatted} from account ending in ${acctDigits} on the next U.S. business day?"`;
 
   return {
