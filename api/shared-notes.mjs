@@ -105,7 +105,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
           ),
           supabaseRequest(
             config,
-            '/rest/v1/profiles?status=eq.active&select=id,display_name,avatar_key,role,workspace_prefs&order=display_name.asc&limit=500',
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,avatar_key,role,pref_nickname:workspace_prefs->>nickname,pref_avatar_key:workspace_prefs->>avatarKey&order=display_name.asc&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -186,7 +186,7 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         }
         const recRes = await supabaseRequest(
           config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(recipientIdRaw)}&status=eq.active&select=id,display_name,avatar_key,workspace_prefs&limit=1`,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(recipientIdRaw)}&status=eq.active&select=id,display_name,avatar_key,pref_nickname:workspace_prefs->>nickname,pref_avatar_key:workspace_prefs->>avatarKey&limit=1`,
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         );

@@ -1,8 +1,10 @@
 import {
   ACCESS_COOKIE,
+  REFRESH_COOKIE,
   checkSameOrigin,
   clearSessionCookies,
   deriveSyntheticEmailFromNickname,
+  enforceRateLimit,
   extractClientNetworkInfo,
   fetchRawWorkspacePrefs,
   generateSessionId,
@@ -20,6 +22,7 @@ import {
   readJsonBody,
   sanitizeProfile,
   sendJson,
+  sendRateLimited,
   setSessionCookies,
   supabaseRequest,
 } from './_supabase.mjs';
@@ -566,7 +569,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         if (reqView === 'drill-leaderboard') {
           const lbRes = await supabaseRequest(
             config,
-            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&order=created_at.asc&limit=300',
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,created_at,pref_nickname:workspace_prefs->>nickname,pref_agent_type:workspace_prefs->>agentType,pref_avatar_key:workspace_prefs->>avatarKey,pref_drill_stats:workspace_prefs->drillStats&order=created_at.asc&limit=300',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );
@@ -621,7 +624,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           }
           const dirRes = await supabaseRequest(
             config,
-            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&order=created_at.asc&limit=200',
+            '/rest/v1/profiles?status=eq.active&select=id,display_name,role,status,avatar_key,created_at,pref_nickname:workspace_prefs->>nickname,pref_agent_type:workspace_prefs->>agentType,pref_avatar_key:workspace_prefs->>avatarKey&order=created_at.asc&limit=200',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );
@@ -768,6 +771,37 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
     if (action === 'logout') {
       const cookies = parseCookies(req);
+      if (config.configured && (cookies[ACCESS_COOKIE] || cookies[REFRESH_COOKIE])) {
+        try {
+          const noopRes = { setHeader() {}, getHeader() { return undefined; } };
+          const logoutSession = await getSessionContext(req, noopRes, { env, fetchImpl });
+          if (logoutSession?.authenticated && logoutSession.user?.id) {
+            const rawPrefsRes = await fetchRawWorkspacePrefs(config, logoutSession.user.id, fetchImpl);
+            if (rawPrefsRes.ok && rawPrefsRes.prefs) {
+              const existingSec = getRawSecurityState(rawPrefsRes.prefs);
+              if (existingSec.activeSessionId) {
+                await supabaseRequest(
+                  config,
+                  `/rest/v1/profiles?id=eq.${encodeURIComponent(logoutSession.user.id)}`,
+                  {
+                    method: 'PATCH',
+                    keyType: 'secret',
+                    body: {
+                      workspace_prefs: {
+                        ...rawPrefsRes.prefs,
+                        security: { ...existingSec, activeSessionId: '' },
+                      },
+                    },
+                  },
+                  fetchImpl
+                );
+              }
+            }
+          }
+        } catch {
+          // Best-effort server-side session ID invalidation; always clear cookies below
+        }
+      }
       await logoutAuthTokenBestEffort(config, cookies[ACCESS_COOKIE] || '', fetchImpl);
       clearSessionCookies(req, res, env);
       return sendJson(res, 200, { authenticated: false, user: null });
@@ -782,6 +816,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
     try {
       if (action === 'login') {
+        const net = extractClientNetworkInfo(req, env);
+        if (net.ipHash) {
+          const loginLimit = await enforceRateLimit(
+            config,
+            { bucketKey: `auth:login:${net.ipHash}`, windowSec: 60, maxRequests: 10 },
+            fetchImpl
+          );
+          if (!loginLimit.allowed) {
+            return sendRateLimited(res, loginLimit.retryAfterSec, 'Too many sign-in attempts. Please wait a minute and try again.');
+          }
+        }
         const rawIdentifier = String(body.identifier || body.email || body.nickname || '').trim();
         const password = typeof body.password === 'string' ? body.password : '';
 
@@ -857,7 +902,6 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           ? profile.workspace_prefs
           : {};
         const sec = getRawSecurityState(existingPrefs);
-        const net = extractClientNetworkInfo(req, env);
         const isNonAdmin = profile.role !== 'admin';
 
         // Strict IP Lock enforcement on login for non-admin accounts
@@ -917,6 +961,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
       }
 
       if (action === 'register') {
+        const rateNet = extractClientNetworkInfo(req, env);
+        if (rateNet.ipHash) {
+          const regLimit = await enforceRateLimit(
+            config,
+            { bucketKey: `auth:register:${rateNet.ipHash}`, windowSec: 60, maxRequests: 10 },
+            fetchImpl
+          );
+          if (!regLimit.allowed) {
+            return sendRateLimited(res, regLimit.retryAfterSec, 'Too many registration attempts. Please wait a minute and try again.');
+          }
+        }
         const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ');
         const rawEmail = String(body.email || '').trim();
         const parsedNickname = parseNicknameInput(body.nickname);

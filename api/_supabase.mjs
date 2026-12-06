@@ -49,11 +49,33 @@ export function parseAvatarKeyInput(value) {
   return { valid: true, value: key };
 }
 
+export function extractProjectedPrefs(row) {
+  if (!row || typeof row !== 'object') return {};
+  const nested = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
+    ? row.workspace_prefs
+    : {};
+  const out = { ...nested };
+  if (Object.hasOwn(row, 'pref_nickname') && row.pref_nickname !== undefined && row.pref_nickname !== null) {
+    out.nickname = row.pref_nickname;
+  }
+  if (Object.hasOwn(row, 'pref_agent_type') && row.pref_agent_type !== undefined && row.pref_agent_type !== null) {
+    out.agentType = row.pref_agent_type;
+  }
+  if (Object.hasOwn(row, 'pref_avatar_key') && row.pref_avatar_key !== undefined && row.pref_avatar_key !== null) {
+    out.avatarKey = row.pref_avatar_key;
+  }
+  if (Object.hasOwn(row, 'pref_review_name_mode') && row.pref_review_name_mode !== undefined && row.pref_review_name_mode !== null) {
+    out.reviewNameMode = row.pref_review_name_mode;
+  }
+  if (Object.hasOwn(row, 'pref_drill_stats') && row.pref_drill_stats && typeof row.pref_drill_stats === 'object' && !Array.isArray(row.pref_drill_stats)) {
+    out.drillStats = row.pref_drill_stats;
+  }
+  return out;
+}
+
 export function resolvePublicProfileName(profile, fallback = 'Workspace Member') {
   if (!profile || typeof profile !== 'object') return fallback;
-  const rawPrefs = profile.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
-    ? profile.workspace_prefs
-    : {};
+  const rawPrefs = extractProjectedPrefs(profile);
   const nick = normalizeNickname(rawPrefs.nickname || profile.nickname);
   const display = String(profile.display_name || profile.displayName || '').trim();
   return nick || display || fallback;
@@ -92,6 +114,51 @@ export function sendJson(res, status, data) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.end(JSON.stringify(data));
+}
+
+export async function enforceRateLimit(
+  config,
+  { bucketKey, windowSec = 60, maxRequests = 60 } = {},
+  fetchImpl = globalThis.fetch
+) {
+  const safeMax = Math.max(1, Math.min(10000, Math.floor(Number(maxRequests) || 60)));
+  const safeWindow = Math.max(1, Math.min(86400, Math.floor(Number(windowSec) || 60)));
+  const cleanKey = String(bucketKey || '').trim().slice(0, 160);
+  if (!config?.configured || !cleanKey) {
+    return { allowed: true, remaining: safeMax, retryAfterSec: 0, skipped: true };
+  }
+  try {
+    const res = await supabaseRequest(
+      config,
+      '/rest/v1/rpc/check_api_rate_limit',
+      {
+        method: 'POST',
+        keyType: 'secret',
+        body: {
+          p_bucket_key: cleanKey,
+          p_window_sec: safeWindow,
+          p_max_requests: safeMax,
+        },
+      },
+      fetchImpl
+    );
+    if (res.ok && res.data && typeof res.data.allowed === 'boolean') {
+      return {
+        allowed: res.data.allowed,
+        remaining: Math.max(0, Number(res.data.remaining || 0)),
+        retryAfterSec: res.data.allowed ? 0 : Math.max(1, Number(res.data.retryAfterSec || safeWindow)),
+      };
+    }
+  } catch {
+    // Fail open gracefully if rate-limit RPC is unavailable or not yet deployed
+  }
+  return { allowed: true, remaining: safeMax, retryAfterSec: 0, skipped: true };
+}
+
+export function sendRateLimited(res, retryAfterSec = 60, message = 'Too many requests. Please wait a moment and try again.') {
+  const safeRetry = Math.max(1, Math.ceil(Number(retryAfterSec) || 60));
+  res.setHeader('Retry-After', String(safeRetry));
+  return sendJson(res, 429, { error: message, retryAfterSec: safeRetry });
 }
 
 export async function readJsonBody(req, maxBytes = 8192) {
@@ -485,9 +552,7 @@ export function normalizeReviewNameMode(value) {
 
 export function resolveTestimonialAuthorName(profile) {
   if (!profile || typeof profile !== 'object') return 'Workspace Member';
-  const rawPrefs = profile.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
-    ? profile.workspace_prefs
-    : {};
+  const rawPrefs = extractProjectedPrefs(profile);
   const mode = normalizeReviewNameMode(rawPrefs.reviewNameMode || profile.reviewNameMode);
   const fullName = String(profile.display_name || profile.displayName || '').trim();
   const nick = normalizeNickname(rawPrefs.nickname || profile.nickname);
@@ -499,9 +564,7 @@ export function resolveTestimonialAuthorName(profile) {
 
 export function resolveProfileAvatarKey(row) {
   if (!row || typeof row !== 'object') return null;
-  const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
-    ? row.workspace_prefs
-    : {};
+  const rawPrefs = extractProjectedPrefs(row);
   if (Object.hasOwn(rawPrefs, 'avatarKey')) {
     return normalizeAvatarKey(rawPrefs.avatarKey);
   }
@@ -543,9 +606,7 @@ export async function fetchRawWorkspacePrefs(config, userId, fetchImpl = globalT
 
 export function sanitizeProfile(row) {
   if (!row) return null;
-  const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)
-    ? row.workspace_prefs
-    : {};
+  const rawPrefs = extractProjectedPrefs(row);
   const { security: _hiddenSec, ...publicPrefs } = rawPrefs;
   const nickname = normalizeNickname(rawPrefs.nickname);
   const agentType = normalizeAgentType(rawPrefs.agentType);

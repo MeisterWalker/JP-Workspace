@@ -1,7 +1,9 @@
 import {
+  enforceRateLimit,
   getSessionContext,
   getSupabaseConfig,
   sendJson,
+  sendRateLimited,
   supabaseRequest,
 } from './_supabase.mjs';
 
@@ -119,6 +121,14 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
 
         const ninjaKey = String(env.API_NINJAS_KEY || '').trim();
         if (ninjaKey) {
+          const extLimit = await enforceRateLimit(
+            config,
+            { bucketKey: `routing:ext:${session.user.id}`, windowSec: 60, maxRequests: 15 },
+            fetchImpl
+          );
+          if (!extLimit.allowed) {
+            return sendRateLimited(res, extLimit.retryAfterSec, 'External routing lookup limit reached. Please wait a minute and try again.');
+          }
           const ninjaRow = await fetchFromApiNinjas(routing, ninjaKey, fetchImpl);
           if (ninjaRow) {
             // Auto-cache into Supabase fedach_banks so repeat team lookups use 0 API calls

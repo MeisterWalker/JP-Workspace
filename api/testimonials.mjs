@@ -1,5 +1,6 @@
 import {
   checkSameOrigin,
+  extractProjectedPrefs,
   fetchRawWorkspacePrefs,
   getSessionContext,
   getSupabaseConfig,
@@ -29,9 +30,7 @@ export const ALLOWED_TESTIMONIAL_FEATURES = new Set([
 function mapTestimonialRow(row, profileById, currentUserId = null) {
   const profile = profileById.get(row.user_id) || null;
   const authorName = resolveTestimonialAuthorName(profile);
-  const rawPrefs = profile?.workspace_prefs && typeof profile.workspace_prefs === 'object' && !Array.isArray(profile.workspace_prefs)
-    ? profile.workspace_prefs
-    : {};
+  const rawPrefs = extractProjectedPrefs(profile);
   return {
     id: row.id,
     authorId: row.user_id || null,
@@ -189,7 +188,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
           ),
           supabaseRequest(
             config,
-            '/rest/v1/profiles?select=id,display_name,avatar_key,workspace_prefs&limit=500',
+            '/rest/v1/profiles?select=id,display_name,avatar_key,pref_nickname:workspace_prefs->>nickname,pref_agent_type:workspace_prefs->>agentType,pref_avatar_key:workspace_prefs->>avatarKey,pref_review_name_mode:workspace_prefs->>reviewNameMode&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),

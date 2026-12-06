@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {ACCESS_COOKIE,REFRESH_COOKIE,checkSameOrigin,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,supabaseRequest} from './_supabase.mjs';
+import {ACCESS_COOKIE,REFRESH_COOKIE,checkSameOrigin,enforceRateLimit,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,sendRateLimited,supabaseRequest} from './_supabase.mjs';
 
 const BOT_UA_RE=/bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|postman|insomnia|ahrefs|semrush|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vercel-screenshot|playwright|puppeteer|selenium/i;
 
@@ -162,6 +162,10 @@ async function bodyOf(req){
     return send(res,200,{ok:true,counted:false});
    }
    const net=extractClientNetworkInfo(req,process.env);
+   if(net.ipHash){
+    const rlVisit=await enforceRateLimit(sbConfigVisit,{bucketKey:`usage:post:${net.ipHash}`,windowSec:60,maxRequests:60});
+    if(!rlVisit.allowed)return sendRateLimited(res,rlVisit.retryAfterSec,'Too many requests');
+   }
    const salt=String(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||sbConfigVisit.url||'jpw-visitor-salt');
    const identitySeed=net.rawIp?`${net.rawIp}|${getBrowserFamily(ua)}`:`cid:${clientId}`;
    const visitorHash=createHash('sha256').update(`${salt}|visit|${identitySeed}`).digest('hex').slice(0,32);
@@ -246,6 +250,13 @@ async function bodyOf(req){
   }
  }
  if(sbConfig.configured){
+  if(req.method==='POST'){
+   const postNet=extractClientNetworkInfo(req,process.env);
+   if(postNet.ipHash){
+    const rlPost=await enforceRateLimit(sbConfig,{bucketKey:`usage:post:${postNet.ipHash}`,windowSec:60,maxRequests:60});
+    if(!rlPost.allowed)return sendRateLimited(res,rlPost.retryAfterSec,'Too many requests');
+   }
+  }
   try{
    const sbRes=await supabaseRequest(sbConfig,'/rest/v1/rpc/workspace_usage_sync',{
     method:'POST',

@@ -3955,6 +3955,8 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
   const { createAdminHandler } = await import('../api/admin.mjs');
 
   const now = new Date().toISOString();
+  const targetUserId = '22222222-2222-4222-8222-222222222222';
+  const missingUserId = '99999999-9999-4999-8999-999999999999';
   const handler = createAdminHandler({
     env: BASE_ENV,
     fetchImpl: async url => {
@@ -3971,12 +3973,12 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
           status: 'active',
         }]);
       }
-      if (target.includes('/rest/v1/profiles?id=eq.missing-user-9')) {
+      if (target.includes(`/rest/v1/profiles?id=eq.${missingUserId}`)) {
         return makeResponse(200, []);
       }
-      if (target.includes('/rest/v1/profiles?id=eq.target-agent-1')) {
+      if (target.includes(`/rest/v1/profiles?id=eq.${targetUserId}`)) {
         return makeResponse(200, [{
-          id: 'target-agent-1',
+          id: targetUserId,
           email: 'target@example.com',
           display_name: 'Taylor Agent',
           role: 'agent',
@@ -3987,13 +3989,13 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
           workspace_prefs: { nickname: 'FoxAce', pinnedNoteIds: ['note-pay-in-full'] },
         }]);
       }
-      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.target-agent-1')) {
+      if (target.includes(`/rest/v1/tool_usage_events?user_id=eq.${targetUserId}`)) {
         return makeResponse(200, [
           { event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off', note_id: null, created_at: now },
           { event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'note-pay-in-full', created_at: now },
         ]);
       }
-      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.missing-user-9')) {
+      if (target.includes(`/rest/v1/tool_usage_events?user_id=eq.${missingUserId}`)) {
         return makeResponse(200, []);
       }
       return makeResponse(404, {});
@@ -4015,7 +4017,7 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
   const forbiddenRes = makeMockRes();
   await nonAdminHandler(makeReq({
     method: 'GET',
-    url: '/api/admin?view=user-stats&userId=target-agent-1',
+    url: `/api/admin?view=user-stats&userId=${targetUserId}`,
     headers: { cookie: 'jpw_at=valid-agent' },
   }), forbiddenRes);
   assert.equal(forbiddenRes.statusCode, 403);
@@ -4033,7 +4035,7 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
   const missingRes = makeMockRes();
   await handler(makeReq({
     method: 'GET',
-    url: '/api/admin?view=user-stats&userId=missing-user-9',
+    url: `/api/admin?view=user-stats&userId=${missingUserId}`,
     headers: { cookie: 'jpw_at=valid-admin' },
   }), missingRes);
   assert.equal(missingRes.statusCode, 404);
@@ -4042,7 +4044,7 @@ test('GET /api/admin?view=user-stats enforces admin role, validates userId, and 
   const okRes = makeMockRes();
   await handler(makeReq({
     method: 'GET',
-    url: '/api/admin?view=user-stats&userId=target-agent-1',
+    url: `/api/admin?view=user-stats&userId=${targetUserId}`,
     headers: { cookie: 'jpw_at=valid-admin' },
   }), okRes);
   assert.equal(okRes.statusCode, 200);
@@ -6386,4 +6388,405 @@ test('Security Batch 6B: H3 edge IP priority & fail-closed, H4 CSRF/Content-Type
   await sseAiHandler(sseReq, sseRes);
   assert.equal(readerCancelled, true, 'Upstream SSE reader must be cancelled when client closes connection');
   assert.equal(closeListeners.length, 0, 'Close listener must be cleaned up in finally');
+});
+
+test('Security Batch 6C: Postgres hardening migration (M1/M2/M3) and slim JSONB subkey projections across multi-user list endpoints', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const { createUpdatesHandler } = await import('../api/updates.mjs');
+  const { createSharedNotesHandler } = await import('../api/shared-notes.mjs');
+
+  // 1) Verify SQL migration contents
+  const migPath = path.resolve(__dirname, '../supabase/migrations/20261206000001_security_rls_grants_indexes.sql');
+  const sql = fs.readFileSync(migPath, 'utf8');
+  assert.equal(new RegExp('\\u2014|&' + 'mdash;').test(sql), false, 'Migration must contain zero em dashes');
+  assert.doesNotMatch(sql, /\bconcurrently\b/i, 'Migration must not use CREATE INDEX CONCURRENTLY inside transaction');
+
+  assert.match(sql, /alter function public\.workspace_usage_sync\(text, text, text, text, text, text, text, text, text, text\)\s+set search_path = public, pg_temp;/i);
+  assert.match(sql, /alter function public\.record_unique_visitor\(text, text, boolean\)\s+set search_path = public, pg_temp;/i);
+
+  const serverTables = [
+    'profiles',
+    'invite_codes',
+    'tool_usage_events',
+    'site_updates',
+    'testimonials',
+    'fedach_banks',
+    'shared_custom_notes',
+    'workspace_live_presence',
+    'workspace_usage_counters',
+    'workspace_usage_dedupe',
+    'workspace_unique_visitors',
+  ];
+  for (const tbl of serverTables) {
+    assert.match(sql, new RegExp(`revoke all on table public\\.${tbl} from public, anon, authenticated;`, 'i'), `Must revoke direct grants on ${tbl}`);
+    assert.match(sql, new RegExp(`grant all on table public\\.${tbl} to service_role;`, 'i'), `Must preserve service_role grant on ${tbl}`);
+  }
+
+  assert.match(sql, /add constraint site_updates_summary_length_check/i);
+  assert.match(sql, /category = 'announcement' and char_length\(trim\(summary\)\) between 3 and 2000/i);
+  assert.match(sql, /create extension if not exists pg_trgm;/i);
+  assert.match(sql, /create index if not exists fedach_banks_customer_name_trgm_idx[\s\S]*using gin \(customer_name gin_trgm_ops\)/i);
+  assert.match(sql, /create index if not exists tool_usage_events_user_created_idx[\s\S]*on public\.tool_usage_events \(user_id, created_at desc\)/i);
+
+  // 2) Verify all 5 multi-user list queries use slim pref_* projections (never full workspace_prefs) and render flat projected rows accurately
+  const capturedProfileUrls = [];
+  const callerId = '33333333-3333-4333-8333-333333333333';
+  const flatProjectedRow = {
+    id: '44444444-4444-4444-8444-444444444444',
+    display_name: 'Taylor Fullname',
+    role: 'agent',
+    status: 'active',
+    avatar_key: 'fox',
+    created_at: '2026-12-01T00:00:00.000Z',
+    pref_nickname: 'TayAce',
+    pref_agent_type: 'chat',
+    pref_avatar_key: 'cyber-shiba',
+    pref_review_name_mode: 'nickname',
+    pref_drill_stats: { bestScore: 155, bestStreak: 8, bestAccuracy: 100, totalRuns: 4, totalCorrect: 24, badges: ['first-spark', 'sprint-ace'], equippedBadges: ['sprint-ace'] },
+  };
+  const sharedFetch = async url => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: callerId, email: 'caller@example.com' });
+    if (target.includes(`/rest/v1/profiles?id=eq.${callerId}`)) {
+      return makeResponse(200, [{ id: callerId, email: 'caller@example.com', display_name: 'Caller', role: 'agent', status: 'active', workspace_prefs: {} }]);
+    }
+    if (target.includes('/rest/v1/profiles?')) {
+      capturedProfileUrls.push(target);
+      return makeResponse(200, [flatProjectedRow]);
+    }
+    if (target.includes('/rest/v1/testimonials?')) {
+      return makeResponse(200, [{ id: 10, user_id: flatProjectedRow.id, rating: 5, best_feature: 'Five9 Chat Formatter', feedback: 'Fastest tool on the floor!', created_at: '2026-12-01T00:00:00.000Z' }]);
+    }
+    if (target.includes('/rest/v1/site_updates?')) {
+      return makeResponse(200, [{ id: 20, title: 'Release 2.7', summary: 'Faster workspace everywhere.', category: 'feature', version_tag: 'v2.7', is_pinned: true, published_by: flatProjectedRow.id, created_at: '2026-12-01T00:00:00.000Z' }]);
+    }
+    if (target.includes('/rest/v1/shared_custom_notes?')) {
+      return makeResponse(200, [{ id: 30, author_id: flatProjectedRow.id, recipient_id: null, share_scope: 'team', title: 'Greeting', category: 'Script', tag: 'chat', body: 'Hello!', is_pinned: false, direct_status: 'accepted', created_at: '2026-12-01T00:00:00.000Z' }]);
+    }
+    return makeResponse(404, {});
+  };
+
+  // a) drill-leaderboard
+  const lbRes = makeMockRes();
+  await createAuthHandler({ env: BASE_ENV, fetchImpl: sharedFetch })(makeReq({ method: 'GET', url: '/api/auth?view=drill-leaderboard' }), lbRes);
+  assert.equal(lbRes.statusCode, 200);
+  const lbEntry = lbRes.json().leaderboard[0];
+  assert.equal(lbEntry.publicName, 'TayAce');
+  assert.equal(lbEntry.avatarKey, 'cyber-shiba');
+  assert.equal(lbEntry.agentType, 'chat');
+  assert.equal(lbEntry.bestScore, 155);
+
+  // b) team-directory
+  const dirRes = makeMockRes();
+  await createAuthHandler({ env: BASE_ENV, fetchImpl: sharedFetch })(makeReq({ method: 'GET', url: '/api/auth?view=team-directory', headers: { cookie: 'jpw_at=valid' } }), dirRes);
+  assert.equal(dirRes.statusCode, 200);
+  const member = dirRes.json().members[0];
+  assert.equal(member.publicName, 'TayAce');
+  assert.equal(member.avatarKey, 'cyber-shiba');
+  assert.equal(member.agentType, 'chat');
+
+  // c) testimonials
+  const tRes = makeMockRes();
+  await createTestimonialsHandler({ env: BASE_ENV, fetchImpl: sharedFetch })(makeReq({ method: 'GET' }), tRes);
+  assert.equal(tRes.statusCode, 200);
+  const tItem = tRes.json().testimonials[0];
+  assert.equal(tItem.authorName, 'TayAce');
+  assert.equal(tItem.authorAvatarKey, 'cyber-shiba');
+  assert.equal(tItem.authorAgentType, 'chat');
+
+  // d) updates
+  const uRes = makeMockRes();
+  await createUpdatesHandler({ env: BASE_ENV, fetchImpl: sharedFetch })(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=valid' } }), uRes);
+  assert.equal(uRes.statusCode, 200);
+  const uItem = uRes.json().updates[0];
+  assert.equal(uItem.authorName, 'TayAce');
+  assert.equal(uItem.authorAvatarKey, 'cyber-shiba');
+
+  // e) shared-notes
+  const sRes = makeMockRes();
+  await createSharedNotesHandler({ env: BASE_ENV, fetchImpl: sharedFetch })(makeReq({ method: 'GET', headers: { cookie: 'jpw_at=valid' } }), sRes);
+  assert.equal(sRes.statusCode, 200);
+  assert.equal(sRes.json().teamNotes[0].authorName, 'TayAce');
+  assert.equal(sRes.json().teamNotes[0].authorAvatarKey, 'cyber-shiba');
+  assert.equal(sRes.json().teammates[0].displayName, 'TayAce');
+
+  // Confirm all 5 list queries used JSONB subkey projections and NONE selected raw workspace_prefs
+  assert.equal(capturedProfileUrls.length, 5);
+  for (const u of capturedProfileUrls) {
+    assert.match(u, /workspace_prefs->>/, `Expected JSONB subkey projection in ${u}`);
+    assert.doesNotMatch(u, /,workspace_prefs(?:,|&|$)/, `Must not select full workspace_prefs blob in ${u}`);
+  }
+});
+
+test('Security Batch 6D: Supabase rate limiting (H1), HSTS header, redacted chat-summary fallback, UUID user-stats & logout session clear (L2)', async () => {
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createRoutingLookupHandler } = await import('../api/routing-lookup.mjs');
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const usageMod = await import('../api/usage.mjs');
+
+  // 1) Verify SQL migration 20261206000002_api_rate_limits.sql
+  const migPath = path.resolve(__dirname, '../supabase/migrations/20261206000002_api_rate_limits.sql');
+  const sql = fs.readFileSync(migPath, 'utf8');
+  assert.equal(new RegExp('\\u2014|&' + 'mdash;').test(sql), false, 'Rate-limit migration must contain zero em dashes');
+  assert.match(sql, /create table if not exists public\.api_rate_limits/i);
+  assert.match(sql, /alter table public\.api_rate_limits enable row level security;/i);
+  assert.match(sql, /revoke all on table public\.api_rate_limits from public, anon, authenticated;/i);
+  assert.match(sql, /grant all on table public\.api_rate_limits to service_role;/i);
+  assert.match(sql, /create or replace function public\.check_api_rate_limit\([\s\S]*security definer[\s\S]*set search_path = public, pg_temp/i);
+  assert.match(sql, /on conflict \(bucket_key\) do update/i);
+  assert.match(sql, /revoke all on function public\.check_api_rate_limit\(text, integer, integer\)\s+from public, anon, authenticated;/i);
+  assert.match(sql, /grant execute on function public\.check_api_rate_limit\(text, integer, integer\)\s+to service_role;/i);
+
+  const userId = '55555555-5555-4555-8555-555555555555';
+
+  // 2) POST /api/ai-assist returns 429 + Retry-After when rate-limited, and fails open on 404 RPC
+  const aiBlocked = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-ai-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{ id: userId, email: 'agent@example.com', display_name: 'Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        const body = JSON.parse(init.body || '{}');
+        assert.equal(body.p_bucket_key, `ai:min:${userId}`);
+        return makeResponse(200, { allowed: false, count: 21, remaining: 0, retryAfterSec: 42 });
+      }
+      throw new Error(`Unexpected upstream call when rate-limited: ${target}`);
+    },
+  });
+  const ai429Res = makeMockRes();
+  await aiBlocked(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'grammar', text: 'hello world' },
+  }), ai429Res);
+  assert.equal(ai429Res.statusCode, 429);
+  assert.equal(ai429Res.getHeader('retry-after'), '42');
+
+  // Fail open on 404 RPC + redacted chat-summary local fallback (no apiKey)
+  const aiOpen = createAiAssistHandler({
+    env: { ...BASE_ENV },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{ id: userId, email: 'agent@example.com', display_name: 'Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(404, { message: 'function not found' });
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const aiSummaryRes = makeMockRes();
+  await aiOpen(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: {
+      action: 'chat-summary',
+      text: 'Customer: My SSN is 123-45-6789, email is jane.doe@example.com, phone 555-234-5678 and I want to pay off my loan today.\nAgent: Thank you, I can help with your payoff quote.',
+    },
+  }), aiSummaryRes);
+  assert.equal(aiSummaryRes.statusCode, 200);
+  const summaryText = String(aiSummaryRes.json().summary || '');
+  assert.equal(aiSummaryRes.json().fallback, true);
+  assert.ok(!summaryText.includes('123-45-6789'), 'Fallback summary must redact SSN');
+  assert.ok(!summaryText.includes('jane.doe@example.com'), 'Fallback summary must redact email');
+  assert.ok(!summaryText.includes('555-234-5678'), 'Fallback summary must redact phone');
+
+  // 3) POST /api/auth login & register return 429 + Retry-After when rate-limited by IP hash
+  const authRateLimited = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        const body = JSON.parse(init.body || '{}');
+        assert.match(body.p_bucket_key, /^auth:(login|register):[a-f0-9]{32}$/);
+        return makeResponse(200, { allowed: false, count: 11, remaining: 0, retryAfterSec: 55 });
+      }
+      throw new Error(`Auth should not query Supabase when rate-limited: ${target}`);
+    },
+  });
+  for (const payload of [
+    { action: 'login', email: 'a@example.com', password: 'password123' },
+    { action: 'register', displayName: 'Test User', email: 'new@example.com', password: 'password123', inviteCode: 'ABCD-1234-EFGH' },
+  ]) {
+    const authRes = makeMockRes();
+    await authRateLimited(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.77',
+      },
+      body: payload,
+    }), authRes);
+    assert.equal(authRes.statusCode, 429, `Expected 429 for ${payload.action}`);
+    assert.equal(authRes.getHeader('retry-after'), '55');
+  }
+
+  // 4) POST /api/auth logout clears workspace_prefs.security.activeSessionId server-side and clears cookies
+  let logoutPatchedPrefs = null;
+  const authLogout = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`) && method === 'GET') {
+        return makeResponse(200, [{
+          id: userId,
+          email: 'agent@example.com',
+          display_name: 'Agent',
+          role: 'agent',
+          status: 'active',
+          workspace_prefs: {
+            nickname: 'AgentNick',
+            security: {
+              ipLockEnabled: true,
+              trustedIpHash: 'trusted-hash-1',
+              trustedLocation: 'Austin, US',
+              boundAt: '2026-12-01T00:00:00.000Z',
+              activeSessionId: 'active-sid-999',
+              lastBlockedLocation: '',
+              lastBlockedAt: null,
+            },
+          },
+        }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`) && method === 'PATCH') {
+        logoutPatchedPrefs = JSON.parse(init.body || '{}').workspace_prefs;
+        return makeResponse(204, null);
+      }
+      if (target.endsWith('/auth/v1/logout')) return makeResponse(204, null);
+      return makeResponse(404, {});
+    },
+  });
+  const logoutRes = makeMockRes();
+  await authLogout(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-token; jpw_sid=active-sid-999',
+    },
+    body: { action: 'logout' },
+  }), logoutRes);
+  assert.equal(logoutRes.statusCode, 200);
+  assert.equal(logoutRes.json().authenticated, false);
+  assert.ok(logoutPatchedPrefs, 'Logout must PATCH workspace_prefs to clear activeSessionId');
+  assert.equal(logoutPatchedPrefs.security.activeSessionId, '');
+  assert.equal(logoutPatchedPrefs.security.trustedIpHash, 'trusted-hash-1');
+  assert.equal(logoutPatchedPrefs.nickname, 'AgentNick');
+  const setCookies = logoutRes.getHeader('set-cookie');
+  assert.ok(Array.isArray(setCookies) && setCookies.length === 3 && setCookies.every(c => c.includes('Max-Age=0')));
+
+  // 5) GET /api/routing-lookup skips external API Ninjas and returns 429 when rate-limited
+  let externalNinjaCalled = false;
+  const routingHandler = createRoutingLookupHandler({
+    env: { ...BASE_ENV, API_NINJAS_KEY: 'ninja-test-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: userId, email: 'agent@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${userId}`)) {
+        return makeResponse(200, [{ id: userId, email: 'agent@example.com', display_name: 'Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.includes('/rest/v1/fedach_banks?routing_number=eq.021000021')) {
+        return makeResponse(200, []);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        const body = JSON.parse(init.body || '{}');
+        assert.equal(body.p_bucket_key, `routing:ext:${userId}`);
+        return makeResponse(200, { allowed: false, count: 16, remaining: 0, retryAfterSec: 30 });
+      }
+      if (target.startsWith('https://api.api-ninjas.com/')) {
+        externalNinjaCalled = true;
+        return makeResponse(200, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const routingRes = makeMockRes();
+  await routingHandler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?routing=021000021',
+    headers: { cookie: 'jpw_at=valid-token' },
+  }), routingRes);
+  assert.equal(routingRes.statusCode, 429);
+  assert.equal(routingRes.getHeader('retry-after'), '30');
+  assert.equal(externalNinjaCalled, false, 'External API Ninjas must not be called when rate-limited');
+
+  // 6) POST /api/usage returns 429 + Retry-After when rate-limited on Supabase path
+  const origSbUrl = process.env.SUPABASE_URL;
+  const origSbPub = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const origSbSec = process.env.SUPABASE_SECRET_KEY;
+  const origFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = BASE_ENV.SUPABASE_URL;
+  process.env.SUPABASE_PUBLISHABLE_KEY = BASE_ENV.SUPABASE_PUBLISHABLE_KEY;
+  process.env.SUPABASE_SECRET_KEY = BASE_ENV.SUPABASE_SECRET_KEY;
+  let usageSyncCalled = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+      const body = JSON.parse(init.body || '{}');
+      assert.match(body.p_bucket_key, /^usage:post:[a-f0-9]{32}$/);
+      return makeResponse(200, { allowed: false, count: 61, remaining: 0, retryAfterSec: 19 });
+    }
+    if (target.endsWith('/rest/v1/rpc/workspace_usage_sync')) {
+      usageSyncCalled = true;
+    }
+    return makeResponse(404, {});
+  };
+  try {
+    const usageRes = makeMockRes();
+    await usageMod.default(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '198.51.100.22',
+      },
+      body: {
+        action: 'heartbeat',
+        clientId: 'anon_client_1234567890',
+        tabId: 'tab_1234567890abcdef',
+        tool: 'workspace',
+      },
+    }), usageRes);
+    assert.equal(usageRes.statusCode, 429);
+    assert.equal(usageRes.getHeader('retry-after'), '19');
+    assert.equal(usageSyncCalled, false, 'workspace_usage_sync must not run when rate-limited');
+  } finally {
+    if (origSbUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = origSbUrl;
+    if (origSbPub === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY; else process.env.SUPABASE_PUBLISHABLE_KEY = origSbPub;
+    if (origSbSec === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = origSbSec;
+    globalThis.fetch = origFetch;
+  }
+
+  // 7) vercel.json contains HSTS header & GET /api/admin?view=user-stats rejects non-UUID userId with 400
+  const vercelJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'));
+  const rootHeaders = vercelJson.headers.find(h => h.source === '/(.*)')?.headers || [];
+  const hsts = rootHeaders.find(h => h.key === 'Strict-Transport-Security');
+  assert.ok(hsts, 'vercel.json must define Strict-Transport-Security');
+  assert.equal(hsts.value, 'max-age=63072000; includeSubDomains');
+
+  const adminHandler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'admin-uid-1', email: 'admin@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.admin-uid-1')) {
+        return makeResponse(200, [{ id: 'admin-uid-1', email: 'admin@example.com', display_name: 'Admin', role: 'admin', status: 'active' }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const nonUuidRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'GET',
+    url: '/api/admin?view=user-stats&userId=not-a-uuid',
+    headers: { cookie: 'jpw_at=valid-admin' },
+  }), nonUuidRes);
+  assert.equal(nonUuidRes.statusCode, 400);
 });

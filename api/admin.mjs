@@ -390,7 +390,7 @@ export function createAdminHandler({
 
         if (reqView === 'user-stats') {
           const cleanUserId = String(targetUserId || '').trim();
-          if (!/^[a-zA-Z0-9_-]{6,80}$/.test(cleanUserId)) {
+          if (!UUID_RE.test(cleanUserId)) {
             return sendJson(res, 400, { error: 'Valid userId is required.' });
           }
 

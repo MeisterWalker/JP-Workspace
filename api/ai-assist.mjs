@@ -1,8 +1,10 @@
 import {
   checkSameOrigin,
+  enforceRateLimit,
   getSessionContext,
   readJsonBody,
   sendJson,
+  sendRateLimited,
 } from './_supabase.mjs';
 import { redactSensitivePii } from './_pii.mjs';
 
@@ -542,6 +544,23 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       });
     }
 
+    const minLimit = await enforceRateLimit(
+      session.config,
+      { bucketKey: `ai:min:${session.user.id}`, windowSec: 60, maxRequests: 20 },
+      fetchImpl
+    );
+    if (!minLimit.allowed) {
+      return sendRateLimited(res, minLimit.retryAfterSec, 'AI rate limit reached. Please wait a moment and try again.');
+    }
+    const dayLimit = await enforceRateLimit(
+      session.config,
+      { bucketKey: `ai:day:${session.user.id}`, windowSec: 86400, maxRequests: 250 },
+      fetchImpl
+    );
+    if (!dayLimit.allowed) {
+      return sendRateLimited(res, dayLimit.retryAfterSec, 'Daily AI usage limit reached. Please try again later.');
+    }
+
     let body;
     try {
       body = await readJsonBody(req, 32768);
@@ -668,15 +687,15 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 400, { error: 'Transcript is too long (max 18,000 characters).' });
       }
 
+      const safeTranscript = redactSensitivePii(rawText);
       if (!apiKey) {
         return sendJson(res, 200, {
-          summary: buildLocalFallbackSummary(rawText),
+          summary: buildLocalFallbackSummary(safeTranscript),
           model: 'local-fallback',
           fallback: true,
         });
       }
 
-      const safeTranscript = redactSensitivePii(rawText);
       const summaryPrimaryModel = explicitEnvModel || SUMMARY_MODEL;
       const summaryFallbackModel = summaryPrimaryModel === 'gpt-6-sol' ? 'gpt-6-luna' : SUMMARY_FALLBACK_MODEL;
       const wantStream = body?.stream === true;
@@ -709,7 +728,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
 
         if (!aiRes?.ok) {
           return sendJson(res, 200, {
-            summary: buildLocalFallbackSummary(rawText),
+            summary: buildLocalFallbackSummary(safeTranscript),
             model: 'local-fallback',
             fallback: true,
           });
@@ -719,7 +738,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         if (wantStream && contentType.includes('text/event-stream') && aiRes.body && typeof aiRes.body.getReader === 'function') {
           return pipeUpstreamSseStream(res, aiRes, {
             activeModel: activeSummaryModel,
-            emptyFallbackText: buildLocalFallbackSummary(rawText),
+            emptyFallbackText: buildLocalFallbackSummary(safeTranscript),
             req,
           });
         }
@@ -727,13 +746,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         const data = await aiRes.json().catch(() => ({}));
         const summary = stripAiDashes(String(data?.choices?.[0]?.message?.content || '').trim());
         return sendJson(res, 200, {
-          summary: summary || buildLocalFallbackSummary(rawText),
+          summary: summary || buildLocalFallbackSummary(safeTranscript),
           model: summary ? activeSummaryModel : 'local-fallback',
           fallback: !summary,
         });
       } catch {
         return sendJson(res, 200, {
-          summary: buildLocalFallbackSummary(rawText),
+          summary: buildLocalFallbackSummary(safeTranscript),
           model: 'local-fallback',
           fallback: true,
         });
