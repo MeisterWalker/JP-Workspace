@@ -9,9 +9,11 @@ const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.
 const situationFinderSource = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
+const lazyLoaderSource = fs.readFileSync(path.resolve(__dirname, '../lazy-loader.js'), 'utf8');
+const agentDrillSource = fs.readFileSync(path.resolve(__dirname, '../agent-drill.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
 
-function runAppBundle(ctx) {
+function runAppBundle(ctx, { includeAgentDrill = true } = {}) {
   if (!ctx.globalThis) ctx.globalThis = ctx;
   vm.runInContext(brandsConfigSource, ctx);
   vm.runInContext(statesConfigSource, ctx);
@@ -19,7 +21,11 @@ function runAppBundle(ctx) {
   vm.runInContext(situationFinderSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
   vm.runInContext(apiClientSource, ctx);
+  vm.runInContext(lazyLoaderSource, ctx);
   vm.runInContext(source, ctx);
+  if (includeAgentDrill) {
+    vm.runInContext(agentDrillSource, ctx);
+  }
 }
 
 // Run the complete existing application with a minimal, empty document.
@@ -2378,6 +2384,8 @@ test('Website source files contain zero em-dash characters', () => {
     'home-showcase.js',
     'paymentUtils.js',
     'api-client.js',
+    'lazy-loader.js',
+    'agent-drill.js',
     'bank-lookup-ui.js',
     'bank-lookup-service.js'
   ];
@@ -9709,6 +9717,7 @@ test('JPWorkspaceCopyHistory remains strictly in-memory without writing to sessi
       addEventListener() {},
     },
     window: { addEventListener() {}, scrollTo() {} },
+    history: { pushState() {}, replaceState() {} },
     location: { protocol: 'file:', hash: '', search: '' },
     localStorage: { getItem: k => stored[k], setItem: (k, v) => { stored[k] = v; } },
     sessionStorage,
@@ -10365,7 +10374,7 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
     'situation-finder.js',
     'home-showcase.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
-    'auth-admin.js', 'app.js', 'bank-lookup-ui.js'
+    'auth-admin.js', 'lazy-loader.js', 'app.js', 'bank-lookup-ui.js'
   ];
   for (const s of scripts) {
     vm.runInContext(fs.readFileSync(path.join(dir, s), 'utf8'), ctx, { filename: s });
@@ -10974,4 +10983,207 @@ test('Audit Batch 4A: Dead legacy .home-* CSS pruned from style.css, redundant !
   };
   checkBalancedBraces(styleCss, 'style.css');
   checkBalancedBraces(showcaseCss, 'home-showcase.css');
+});
+
+test('Audit Batch 5A: CSP-safe JPLazyLoader, on-demand agent-drill.js extraction, deferred hydration replay, and unloaded logout wipe', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+
+  // 1) index.html loads lazy-loader.js before app.js and does NOT eagerly include agent-drill.js
+  const lazyIdx = html.indexOf('<script src="lazy-loader.js"></script>');
+  const appIdx = html.indexOf('<script src="app.js"></script>');
+  assert.ok(lazyIdx !== -1 && appIdx !== -1 && lazyIdx < appIdx, 'lazy-loader.js must load before app.js in index.html');
+  assert.doesNotMatch(html, /<script[^>]+src="agent-drill\.js"/i, 'agent-drill.js must NOT be eagerly loaded in index.html');
+  assert.doesNotMatch(appSrc, /HARD_SCENARIO_BANK/, 'JPAgentDrill implementation must be extracted out of app.js');
+
+  // 2) Unit test JPLazyLoader security validation, deduplication, error eviction & retry
+  const appendedScripts = [];
+  const appendedLinks = [];
+  const makeFakeEl = tag => {
+    const attrs = {};
+    const el = {
+      tagName: tag.toUpperCase(),
+      dataset: {},
+      parentNode: null,
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] ?? el[k] ?? null; },
+      remove() {
+        const list = tag === 'script' ? appendedScripts : appendedLinks;
+        const idx = list.indexOf(el);
+        if (idx !== -1) list.splice(idx, 1);
+      }
+    };
+    return el;
+  };
+  const fakeHead = {
+    appendChild(el) {
+      el.parentNode = fakeHead;
+      if (el.tagName === 'SCRIPT') appendedScripts.push(el);
+      else appendedLinks.push(el);
+      return el;
+    },
+    removeChild(el) { el.remove(); }
+  };
+  const loaderCtx = {
+    document: {
+      head: fakeHead,
+      createElement: tag => makeFakeEl(tag),
+      querySelectorAll: sel => (sel.startsWith('script') ? appendedScripts : appendedLinks)
+    }
+  };
+  loaderCtx.globalThis = loaderCtx;
+  vm.createContext(loaderCtx);
+  vm.runInContext(lazyLoaderSource, loaderCtx);
+  const loader = loaderCtx.JPLazyLoader;
+  assert.ok(loader, 'JPLazyLoader must be exposed on globalThis');
+
+  // Unsafe URLs must be rejected
+  for (const unsafe of [
+    'https://evil.com/x.js',
+    'http://evil.com/x.js',
+    '//evil.com/x.js',
+    '../secret.js',
+    '/abs/path.js',
+    'javascript:alert(1)',
+    'data:text/javascript,alert(1)',
+    'style.css'
+  ]) {
+    await assert.rejects(() => loader.loadScript(unsafe), /Unsafe or invalid script path/);
+  }
+  assert.equal(appendedScripts.length, 0, 'Unsafe URLs must never append script elements');
+
+  // Deduplicate concurrent same-origin script loads into a single <script> tag
+  const p1 = loader.loadScript('agent-drill.js');
+  const p2 = loader.loadScript('agent-drill.js');
+  assert.equal(appendedScripts.length, 1, 'Concurrent loadScript calls must append only one <script> tag');
+  assert.equal(appendedScripts[0].getAttribute('data-jp-lazy'), 'true');
+  assert.equal(loader.isLoaded('agent-drill.js'), false);
+
+  // Error eviction removes failed element and allows a clean retry
+  appendedScripts[0].onerror();
+  await assert.rejects(() => p1, /Failed to load script/);
+  await assert.rejects(() => p2, /Failed to load script/);
+  assert.equal(appendedScripts.length, 0, 'Failed script tag must be removed from DOM');
+  assert.equal(loader.isLoaded('agent-drill.js'), false);
+
+  // Retry succeeds and resolves subsequent calls immediately
+  const p3 = loader.loadScript('agent-drill.js');
+  assert.equal(appendedScripts.length, 1, 'Retry must append a fresh <script> tag');
+  appendedScripts[0].onload();
+  assert.equal(await p3, 'agent-drill.js');
+  assert.equal(loader.isLoaded('agent-drill.js'), true);
+  assert.equal(await loader.loadScript('agent-drill.js'), 'agent-drill.js');
+  assert.equal(appendedScripts.length, 1, 'Loaded script must not be re-appended');
+
+  // Stylesheet loader validates & deduplicates too
+  await assert.rejects(() => loader.loadStylesheet('https://evil.com/x.css'), /Unsafe or invalid stylesheet path/);
+  const cssP1 = loader.loadStylesheet('extra.css');
+  const cssP2 = loader.loadStylesheet('extra.css');
+  assert.equal(appendedLinks.length, 1);
+  appendedLinks[0].onload();
+  assert.equal(await cssP1, 'extra.css');
+  assert.equal(await cssP2, 'extra.css');
+
+  // 3) Deferred hydration & on-demand load when app.js boots WITHOUT agent-drill.js
+  const stored = {
+    'jp-workspace.drill-best.v1': '95',
+    'jp-workspace.drill-stats.v1': JSON.stringify({ bestScore: 95, ownerUserId: 'prev-agent' })
+  };
+  const loadedScripts = [];
+  const rootEl = { dataset: {}, style: {} };
+  const lazyAppCtx = {
+    document: {
+      documentElement: rootEl,
+      head: { appendChild() {} },
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {}
+    },
+    window: { addEventListener() {}, scrollTo() {} },
+    history: { pushState() {}, replaceState() {} },
+    location: { protocol: 'file:', hash: '', search: '' },
+    localStorage: {
+      getItem: k => (k in stored ? stored[k] : null),
+      setItem: (k, v) => { stored[k] = String(v); },
+      removeItem: k => { delete stored[k]; }
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch() { throw Error('Must not fetch in unit test'); },
+    module: { exports: {} }
+  };
+  lazyAppCtx.window.location = lazyAppCtx.location;
+  lazyAppCtx.globalThis = lazyAppCtx;
+  vm.createContext(lazyAppCtx);
+  runAppBundle(lazyAppCtx, { includeAgentDrill: false });
+
+  assert.equal(lazyAppCtx.JPAgentDrill, undefined, 'agent-drill.js must not be loaded initially');
+
+  // Cloud hydration queues pending drill stats without loading agent-drill.js
+  lazyAppCtx.JPWorkspaceCloudSync.hydrate(
+    { drillStats: { bestScore: 140, totalRuns: 4, badges: ['first-spark', 'sprint-ace'] } },
+    'user-lazy'
+  );
+  assert.equal(lazyAppCtx.__jpPendingDrillHydration?.stats?.bestScore, 140);
+  assert.equal(lazyAppCtx.__jpPendingDrillHydration?.userId, 'user-lazy');
+
+  // Mock JPLazyLoader.loadScript to dynamically execute agent-drill.js when navigating to #agent-drill
+  lazyAppCtx.JPLazyLoader = {
+    loadScript: async src => {
+      loadedScripts.push(src);
+      if (src === 'agent-drill.js') {
+        vm.runInContext(agentDrillSource, lazyAppCtx);
+      }
+      return src;
+    }
+  };
+  lazyAppCtx.JPWorkspaceRouter.routeTo('phone', 'drill');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(loadedScripts, ['agent-drill.js'], 'Navigating to #agent-drill must lazy-load agent-drill.js');
+  assert.ok(lazyAppCtx.JPAgentDrill, 'JPAgentDrill must initialize after lazy load');
+  assert.equal(lazyAppCtx.__jpPendingDrillHydration, null, 'Pending hydration must be cleared after replay');
+  assert.equal(lazyAppCtx.JPAgentDrill.getStats().bestScore, 140, 'Deferred hydration must replay bestScore into JPAgentDrill');
+
+  // 4) Logout wipe clears __jpPendingDrillHydration and localStorage drill keys even when agent-drill.js is never loaded
+  const storedUnloaded = {
+    'jp-workspace.drill-best.v1': '110',
+    'jp-workspace.drill-stats.v1': JSON.stringify({ bestScore: 110, ownerUserId: 'agent-a' })
+  };
+  const wipeCtx = {
+    document: {
+      documentElement: { dataset: {}, style: {} },
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {}
+    },
+    window: { addEventListener() {}, scrollTo() {} },
+    history: { pushState() {}, replaceState() {} },
+    location: { protocol: 'file:', hash: '', search: '' },
+    localStorage: {
+      getItem: k => (k in storedUnloaded ? storedUnloaded[k] : null),
+      setItem: (k, v) => { storedUnloaded[k] = String(v); },
+      removeItem: k => { delete storedUnloaded[k]; }
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch() { throw Error('Must not fetch in unit test'); },
+    module: { exports: {} }
+  };
+  wipeCtx.window.location = wipeCtx.location;
+  wipeCtx.globalThis = wipeCtx;
+  vm.createContext(wipeCtx);
+  runAppBundle(wipeCtx, { includeAgentDrill: false });
+
+  wipeCtx.JPWorkspaceCloudSync.hydrate({ drillStats: { bestScore: 110 } }, 'agent-a');
+  assert.ok(wipeCtx.__jpPendingDrillHydration, 'Pending hydration should be queued before wipe');
+  wipeCtx.JPWorkspaceWipeSession({ resetDrillLocal: true });
+  assert.equal(wipeCtx.__jpPendingDrillHydration, null, 'Wipe must clear __jpPendingDrillHydration');
+  assert.equal(storedUnloaded['jp-workspace.drill-best.v1'], undefined, 'Wipe must remove drill-best localStorage key even when drill script is unloaded');
+  assert.equal(storedUnloaded['jp-workspace.drill-stats.v1'], undefined, 'Wipe must remove drill-stats localStorage key even when drill script is unloaded');
 });
