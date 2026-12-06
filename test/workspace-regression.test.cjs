@@ -6302,7 +6302,7 @@ test('Phone Desk Custom Scripts & Notes tab supports creating, reordering, styli
   assert.match(html, /id="custom-folder-context-menu"/);
   assert.match(html, /id="custom-note-context-menu"/);
   assert.doesNotMatch(html, /data-folder-select="unfiled"/);
-  assert.match(html, /JP Workspace 2\.6/);
+  assert.match(html, /JP Workspace 2\.7/);
   assert.doesNotMatch(html, /JP Desk v2\.5/);
   assert.doesNotMatch(html, /JP Worksheet 2\.6/);
   assert.equal(customApi.isTourDismissed(), false);
