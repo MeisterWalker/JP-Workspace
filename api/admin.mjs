@@ -50,6 +50,20 @@ const ALLOWED_ADMIN_ACTIONS = new Set([
 ]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+async function revokeSupabaseUserSessions(config, userId, fetchImpl) {
+  if (!config?.configured || !userId) return;
+  try {
+    await supabaseRequest(
+      config,
+      `/auth/v1/admin/users/${encodeURIComponent(userId)}/logout`,
+      { method: 'POST', keyType: 'secret' },
+      fetchImpl
+    );
+  } catch {
+    // Best-effort Supabase Auth session revocation
+  }
+}
+
 export function generateInviteCode(randomBytesFn = randomBytes) {
   const bytes = randomBytesFn(12);
   let chars = '';
@@ -545,7 +559,7 @@ export function createAdminHandler({
         }
 
         if (!createdInvite) {
-          return sendJson(res, 503, { error: lastErr?.data?.message || 'Unable to generate invite code.' });
+          return sendJson(res, 503, { error: 'Unable to generate invite code.' });
         }
 
         return sendJson(res, 201, {
@@ -656,6 +670,9 @@ export function createAdminHandler({
           },
           fetchImpl
         );
+        if (status === 'suspended') {
+          await revokeSupabaseUserSessions(config, userId, fetchImpl);
+        }
 
         return sendJson(res, 200, {
           user: sanitizeProfile(updatedProfile),
@@ -756,16 +773,25 @@ export function createAdminHandler({
         }
         const updatedProfile = Array.isArray(patchRes.data) ? patchRes.data[0] : null;
         if (!patchRes.ok || !updatedProfile) {
+          const errCode = String(patchRes.data?.code || '');
+          const errMsg = String(patchRes.data?.message || patchRes.data?.details || '');
+          if (!patchRes.ok && (patchRes.status === 409 || errCode === '23505' || /profiles_single_admin_idx/i.test(errMsg))) {
+            return sendJson(res, 409, { error: 'Another administrator account already exists.' });
+          }
           return sendJson(res, patchRes.ok ? 404 : 503, { error: patchRes.ok ? 'User not found.' : 'Unable to update user profile.' });
         }
 
+        const authUserUpdate = { user_metadata: { display_name: displayName } };
+        if (Object.prototype.hasOwnProperty.call(patchPayload, 'role')) {
+          authUserUpdate.app_metadata = { role: patchPayload.role };
+        }
         await supabaseRequest(
           config,
           `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
           {
             method: 'PUT',
             keyType: 'secret',
-            body: { user_metadata: { display_name: displayName } },
+            body: authUserUpdate,
           },
           fetchImpl
         ).catch(() => null);
@@ -862,6 +888,9 @@ export function createAdminHandler({
         );
         if (!patchRes.ok) {
           return sendJson(res, 503, { error: 'Unable to update user security settings right now.' });
+        }
+        if (action === 'admin-force-logout') {
+          await revokeSupabaseUserSessions(config, userId, fetchImpl);
         }
         const updated = Array.isArray(patchRes.data) ? patchRes.data[0] : { ...targetProfile, workspace_prefs: existingPrefs };
         return sendJson(res, 200, {

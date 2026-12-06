@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-06` on `main` (**230/230** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-12-06` on `main` (**231/231** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -10,6 +10,10 @@ Last verified: `2026-12-06` on `main` (**230/230** automated tests passing acros
 - **Git Snapshot (`2026-12-04`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:
+    - **Security Audit Refactor Batch 6B (`2026-12-06`)**:
+      - **H3 & H4 Edge IP Priority, Fail-Closed IP Lock & CSRF/Content-Type (`api/_supabase.mjs`, `api/usage.mjs`)**: Prioritized `x-vercel-forwarded-for` and `x-real-ip` over leftmost `x-forwarded-for`; failed closed (`ip_mismatch`) on Vercel when `ipLockEnabled && trustedIpHash` is active and client IP is missing; hardened `checkSameOrigin()` with `Sec-Fetch-Site` and `Referer` host verification and unified `api/usage.mjs` to consume it; rejected explicit non-JSON `Content-Type` headers inside `readJsonBody()`.
+      - **H5 Server-Side Timeout, Session Revocation & Role Sync (`api/ai-assist.mjs`, `api/shared-notes.mjs`, `api/admin.mjs`)**: Enforced active `timeout.scope === 'both'` (`403`) server-side on `/api/ai-assist` and `/api/shared-notes`; revoked Supabase Auth sessions (`POST /auth/v1/admin/users/{id}/logout`) on `admin-force-logout` and `update-user-status: suspended`; synced `app_metadata.role` on role edits and returned `409` on `profiles_single_admin_idx` conflict.
+      - **H6 & M4 Query Escaping, Error Sanitization & SSE Cleanup (`api/auth.mjs`, `api/routing-lookup.mjs`, `api/ai-assist.mjs`, `api/admin.mjs`)**: Escaped `\` and `_` `ILIKE` wildcards with exact case-insensitive verification on nickname login/registration and capped `routing-lookup` `q` to `64` chars; removed raw upstream error echoes in `ai-assist`, `admin`, and `auth`; cancelled upstream SSE readers on `req.on('close')` with `!res.writableEnded` guards.
     - **Security Audit Refactor Batch 6A (`2026-12-06`)**:
       - **C1 Direct-Shared Note IDOR Fix (`api/shared-notes.mjs`)**: Added an unconditional top-level ownership/recipient/admin authorization gate on `PATCH /api/shared-notes` immediately after row lookup and rejected empty mutations (`Object.keys(patch).length <= 1` -> `400`).
       - **C2 Fail-Closed Security State Preservation (`api/_supabase.mjs`, `api/auth.mjs`, `api/testimonials.mjs`)**: Added shared `fetchRawWorkspacePrefs()` helper and wired all `workspace_prefs` write paths (`update-profile` nickname/mode, `avatarKey` sync, avatar CHECK fallback, `save-workspace-prefs`, and testimonial identity updates) to read raw DB preferences and fail closed with `503` on read failure (never falling back to sanitized `session.user.workspacePrefs`), preserving both `security` and `adminTimeout`.
@@ -123,7 +127,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `assets/badges/*.png` | 8 custom `192x192` 3D clay kawaii collectible Warmup Drill achievement medallions (`first-spark`, `sprint-ace`, `hot-streak`, `flawless-run`, `policy-pro`, `state-navigator`, `address-whisperer`, `century-club`) that agents unlock and flex publicly (up to 3) on the Leaderboard and Profiles. |
 | `assets/brands/*.svg` | Official brand SVG logos for all 8 lending brands. |
 | `supabase/migrations/*.sql` | 11 Postgres schema, RLS, RPC, FedACH, shared notes, presence, visitor, and avatar migrations (`20261122000001` to `20261127000001`). |
-| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**230/230 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
+| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**231/231 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
 
 ### Required Environment Variables (Vercel / `.env.local` Only - Never Hardcode)
 
@@ -136,7 +140,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/epic-notes-data.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/lazy-loader.js; node --check JP-Workspace/agent-drill.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/_pii.mjs; node --check JP-Workspace/api/_supabase.mjs; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
-(Latest verified result: **230 passed, 0 failed, 0 skipped**, covering Security Audit Batch 6A C1/C2/H2 fixes, Audit Refactor Batch 5B `epic-notes-data.js` extraction, First-Paint Overview Title/Subnav & `#homeview` Flash Hotfixes, Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 24` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
+(Latest verified result: **231 passed, 0 failed, 0 skipped**, covering Security Audit Batch 6B H3/H4/H5/H6/M4 hardening, Batch 6A C1/C2/H2 fixes, Audit Refactor Batch 5B `epic-notes-data.js` extraction, First-Paint Overview Title/Subnav & `#homeview` Flash Hotfixes, Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 24` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
 
 ---
 

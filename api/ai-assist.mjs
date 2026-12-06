@@ -375,7 +375,7 @@ function extractCorrectedText(content, fallbackText) {
   };
 }
 
-async function pipeUpstreamSseStream(res, aiRes, { activeModel, emptyFallbackText = '' } = {}) {
+async function pipeUpstreamSseStream(res, aiRes, { activeModel, emptyFallbackText = '', req = null } = {}) {
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -388,39 +388,72 @@ async function pipeUpstreamSseStream(res, aiRes, { activeModel, emptyFallbackTex
   let buffer = '';
   let emittedText = false;
   let finalModel = activeModel;
+  let aborted = false;
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nlIdx;
-    while ((nlIdx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nlIdx).trim();
-      buffer = buffer.slice(nlIdx + 1);
-      if (!line.startsWith('data:')) continue;
-      const dataStr = line.slice(5).trim();
-      if (!dataStr || dataStr === '[DONE]') continue;
+  const onClose = () => {
+    aborted = true;
+    try {
+      const cancelPromise = reader.cancel?.();
+      if (cancelPromise && typeof cancelPromise.catch === 'function') {
+        cancelPromise.catch(() => { });
+      }
+    } catch { }
+  };
+  if (req && typeof req.on === 'function') {
+    req.on('close', onClose);
+  }
+
+  try {
+    while (!aborted && !res.writableEnded) {
+      let chunkResult;
       try {
-        const chunk = JSON.parse(dataStr);
-        const rawDelta = chunk?.choices?.[0]?.delta?.content;
-        if (typeof rawDelta === 'string' && rawDelta.length > 0) {
-          const delta = rawDelta.replace(/[\u2014\u2013]/g, ',');
-          if (delta.trim()) emittedText = true;
-          res.write(`data: ${JSON.stringify({ delta })}\n\n`);
-        }
+        chunkResult = await reader.read();
       } catch {
-        // ignore malformed keep-alive or partial chunk
+        if (aborted || res.writableEnded) break;
+        throw new Error('Upstream stream read failed');
+      }
+      const { value, done } = chunkResult || {};
+      if (done || aborted || res.writableEnded) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nlIdx;
+      while ((nlIdx = buffer.indexOf('\n')) !== -1) {
+        if (aborted || res.writableEnded) break;
+        const line = buffer.slice(0, nlIdx).trim();
+        buffer = buffer.slice(nlIdx + 1);
+        if (!line.startsWith('data:')) continue;
+        const dataStr = line.slice(5).trim();
+        if (!dataStr || dataStr === '[DONE]') continue;
+        try {
+          const chunk = JSON.parse(dataStr);
+          const rawDelta = chunk?.choices?.[0]?.delta?.content;
+          if (typeof rawDelta === 'string' && rawDelta.length > 0) {
+            const delta = rawDelta.replace(/[\u2014\u2013]/g, ',');
+            if (delta.trim()) emittedText = true;
+            if (!aborted && !res.writableEnded) {
+              res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+            }
+          }
+        } catch {
+          // ignore malformed keep-alive or partial chunk
+        }
       }
     }
-  }
 
-  if (!emittedText && emptyFallbackText) {
-    finalModel = 'local-fallback';
-    res.write(`data: ${JSON.stringify({ delta: emptyFallbackText })}\n\n`);
+    if (!aborted && !res.writableEnded) {
+      if (!emittedText && emptyFallbackText) {
+        finalModel = 'local-fallback';
+        res.write(`data: ${JSON.stringify({ delta: emptyFallbackText })}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ done: true, model: finalModel })}\n\n`);
+      return res.end();
+    }
+  } finally {
+    if (req) {
+      if (typeof req.off === 'function') req.off('close', onClose);
+      else if (typeof req.removeListener === 'function') req.removeListener('close', onClose);
+    }
   }
-
-  res.write(`data: ${JSON.stringify({ done: true, model: finalModel })}\n\n`);
-  return res.end();
+  return undefined;
 }
 
 async function callUpstreamChat(fetchImpl, { baseUrl, apiKey, payload }) {
@@ -501,6 +534,13 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
     if (!session.authenticated || !session.user) {
       return sendJson(res, 401, { error: 'Please sign in to use AI tools.' });
     }
+    const activeTimeout = session.user.timeout || null;
+    if (session.user.role !== 'admin' && activeTimeout?.scope === 'both') {
+      return sendJson(res, 403, {
+        error: 'Your workspace access is currently paused by an administrator.',
+        adminTimeout: activeTimeout,
+      });
+    }
 
     let body;
     try {
@@ -574,14 +614,12 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             },
           });
           if (!aiRes.ok) {
-            const errData = await aiRes.json().catch(() => ({}));
-            const msg = errData?.error?.message || 'AI grammar service returned an error.';
-            return sendJson(res, 502, { error: msg });
+            return sendJson(res, 502, { error: 'AI grammar service returned an error. Please try again shortly.' });
           }
 
           const contentType = String(aiRes.headers?.get?.('content-type') || '').toLowerCase();
           if (contentType.includes('text/event-stream') && aiRes.body && typeof aiRes.body.getReader === 'function') {
-            return pipeUpstreamSseStream(res, aiRes, { activeModel });
+            return pipeUpstreamSseStream(res, aiRes, { activeModel, req });
           }
 
           const data = await aiRes.json().catch(() => ({}));
@@ -608,8 +646,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         });
         const data = await aiRes.json().catch(() => ({}));
         if (!aiRes.ok) {
-          const msg = data?.error?.message || 'AI grammar service returned an error.';
-          return sendJson(res, 502, { error: msg });
+          return sendJson(res, 502, { error: 'AI grammar service returned an error. Please try again shortly.' });
         }
 
         const content = data?.choices?.[0]?.message?.content || '';
@@ -683,6 +720,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           return pipeUpstreamSseStream(res, aiRes, {
             activeModel: activeSummaryModel,
             emptyFallbackText: buildLocalFallbackSummary(rawText),
+            req,
           });
         }
 

@@ -6077,3 +6077,313 @@ test('Security Batch 6A: C1 shared-notes empty-PATCH IDOR blocked, C2 fail-close
   assert.equal(bigAiRes.statusCode, 200, '12,000-char chat-summary transcript must pass body-size check');
   assert.ok(bigAiRes.json().summary.length > 0);
 });
+
+test('Security Batch 6B: H3 edge IP priority & fail-closed, H4 CSRF/Content-Type, H5 timeout/logout/role sync, H6 ILIKE escape, M4 error sanitization & SSE abort', async () => {
+  const sbMod = await import('../api/_supabase.mjs');
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+  const { createSharedNotesHandler } = await import('../api/shared-notes.mjs');
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createRoutingLookupHandler } = await import('../api/routing-lookup.mjs');
+
+  // --- H3: Edge IP priority & Vercel fail-closed IP lock ---
+  const net = sbMod.extractClientNetworkInfo(
+    makeReq({
+      headers: {
+        'x-forwarded-for': '198.51.100.99',
+        'x-vercel-forwarded-for': '203.0.113.42, 10.0.0.1',
+      },
+    }),
+    BASE_ENV
+  );
+  assert.equal(net.rawIp, '203.0.113.42', 'Must prefer x-vercel-forwarded-for over spoofed x-forwarded-for');
+
+  const vercelNoIpRes = makeMockRes();
+  const lockedSession = await sbMod.getSessionContext(
+    makeReq({ headers: { cookie: 'jpw_at=valid-token; jpw_sid=sid-lock' } }),
+    vercelNoIpRes,
+    {
+      env: { ...BASE_ENV, VERCEL: '1' },
+      fetchImpl: async url => {
+        const target = String(url);
+        if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent-lock', email: 'lock@example.com' });
+        if (target.includes('/rest/v1/profiles?id=eq.agent-lock')) {
+          return makeResponse(200, [{
+            id: 'agent-lock',
+            email: 'lock@example.com',
+            display_name: 'Locked Agent',
+            role: 'agent',
+            status: 'active',
+            workspace_prefs: { security: { ipLockEnabled: true, trustedIpHash: 'trusted-hash-abc', activeSessionId: 'sid-lock' } },
+          }]);
+        }
+        return makeResponse(404, {});
+      },
+    }
+  );
+  assert.equal(lockedSession.authenticated, false);
+  assert.equal(lockedSession.reason, 'ip_mismatch', 'Missing client IP on Vercel with IP lock enabled must fail closed');
+
+  // --- H4: checkSameOrigin (Sec-Fetch-Site & Referer) and readJsonBody Content-Type ---
+  assert.equal(sbMod.checkSameOrigin(makeReq({ headers: { host: 'jp-workspace.vercel.app', 'sec-fetch-site': 'cross-site' } })), false);
+  assert.equal(sbMod.checkSameOrigin(makeReq({ headers: { host: 'jp-workspace.vercel.app', 'sec-fetch-site': 'same-site' } })), false);
+  assert.equal(sbMod.checkSameOrigin(makeReq({ headers: { host: 'jp-workspace.vercel.app', 'sec-fetch-site': 'same-origin' } })), true);
+  assert.equal(sbMod.checkSameOrigin(makeReq({ headers: { host: 'jp-workspace.vercel.app', referer: 'https://evil.example/phish' } })), false);
+  assert.equal(sbMod.checkSameOrigin(makeReq({ headers: { host: 'jp-workspace.vercel.app', referer: 'https://jp-workspace.vercel.app/#notes' } })), true);
+
+  await assert.rejects(
+    () => sbMod.readJsonBody(makeReq({ headers: { 'content-type': 'text/plain' }, body: '{"a":1}' })),
+    /Unsupported content type/
+  );
+  await assert.rejects(
+    () => sbMod.readJsonBody(makeReq({ headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '{"a":1}' })),
+    /Unsupported content type/
+  );
+  const parsedJson = await sbMod.readJsonBody(makeReq({ headers: { 'content-type': 'application/json; charset=utf-8' }, body: '{"a":1}' }));
+  assert.deepEqual(parsedJson, { a: 1 });
+
+  // --- H5: Server-side adminTimeout (scope: both), Supabase Admin logout, and single-admin 409 + role sync ---
+  const timedOutProfile = {
+    id: 'agent-to-1',
+    email: 'to@example.com',
+    display_name: 'Timed Out Agent',
+    role: 'agent',
+    status: 'active',
+    workspace_prefs: {
+      adminTimeout: {
+        scope: 'both',
+        until: new Date(Date.now() + 3600 * 1000).toISOString(),
+        durationValue: 1,
+        durationUnit: 'hour',
+        reason: 'Policy review',
+      },
+    },
+  };
+  const timeoutFetch = async url => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: timedOutProfile.id, email: timedOutProfile.email });
+    if (target.includes(`/rest/v1/profiles?id=eq.${timedOutProfile.id}`)) return makeResponse(200, [timedOutProfile]);
+    return makeResponse(404, {});
+  };
+  const aiTimeoutRes = makeMockRes();
+  await createAiAssistHandler({ env: BASE_ENV, fetchImpl: timeoutFetch })(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'grammar', text: 'hello world' },
+  }), aiTimeoutRes);
+  assert.equal(aiTimeoutRes.statusCode, 403);
+  assert.equal(aiTimeoutRes.json().adminTimeout.scope, 'both');
+
+  const sharedTimeoutRes = makeMockRes();
+  await createSharedNotesHandler({ env: BASE_ENV, fetchImpl: timeoutFetch })(makeReq({
+    method: 'GET',
+    headers: { cookie: 'jpw_at=valid-token' },
+  }), sharedTimeoutRes);
+  assert.equal(sharedTimeoutRes.statusCode, 403);
+  assert.equal(sharedTimeoutRes.json().adminTimeout.scope, 'both');
+
+  // Admin force-logout & suspend call Supabase Admin logout; admin-edit-user returns 409 on single-admin collision & syncs app_metadata.role
+  const adminId = '11111111-1111-4111-8111-111111111111';
+  const targetId = '22222222-2222-4222-8222-222222222222';
+  const logoutCalls = [];
+  let lastAdminUserPut = null;
+  let simulateAdminConflict = false;
+  const adminHandler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: adminId, email: 'admin@example.com' });
+      if (target.includes(`/rest/v1/profiles?id=eq.${adminId}`) && method === 'GET') {
+        return makeResponse(200, [{ id: adminId, email: 'admin@example.com', display_name: 'Admin User', role: 'admin', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${targetId}`) && method === 'GET') {
+        return makeResponse(200, [{ id: targetId, email: 'agent@example.com', display_name: 'Target Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${targetId}`) && method === 'PATCH') {
+        if (simulateAdminConflict) {
+          return makeResponse(409, { code: '23505', message: 'duplicate key value violates unique constraint "profiles_single_admin_idx"' });
+        }
+        const b = JSON.parse(init.body || '{}');
+        return makeResponse(200, [{ id: targetId, email: 'agent@example.com', display_name: b.display_name || 'Target Agent', role: b.role || 'agent', status: b.status || 'active', workspace_prefs: b.workspace_prefs || {} }]);
+      }
+      if (target.endsWith(`/auth/v1/admin/users/${targetId}/logout`) && method === 'POST') {
+        logoutCalls.push(target);
+        return makeResponse(204, {});
+      }
+      if (target.endsWith(`/auth/v1/admin/users/${targetId}`) && method === 'PUT') {
+        lastAdminUserPut = JSON.parse(init.body || '{}');
+        return makeResponse(200, { id: targetId });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  const forceRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=admin-token' },
+    body: { action: 'admin-force-logout', userId: targetId },
+  }), forceRes);
+  assert.equal(forceRes.statusCode, 200);
+  assert.equal(logoutCalls.length, 1, 'admin-force-logout must call Supabase Admin user logout');
+
+  const suspRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=admin-token' },
+    body: { action: 'update-user-status', userId: targetId, status: 'suspended' },
+  }), suspRes);
+  assert.equal(suspRes.statusCode, 200);
+  assert.equal(logoutCalls.length, 2, 'Suspending a user must also revoke Supabase Admin user sessions');
+
+  simulateAdminConflict = true;
+  const conflictRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=admin-token' },
+    body: { action: 'admin-edit-user', userId: targetId, displayName: 'Second Admin', role: 'admin' },
+  }), conflictRes);
+  assert.equal(conflictRes.statusCode, 409);
+  assert.match(conflictRes.json().error, /Another administrator account already exists/i);
+
+  simulateAdminConflict = false;
+  const roleSyncRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=admin-token' },
+    body: { action: 'admin-edit-user', userId: targetId, displayName: 'Updated Agent', role: 'agent' },
+  }), roleSyncRes);
+  assert.equal(roleSyncRes.statusCode, 200);
+  assert.deepEqual(lastAdminUserPut?.app_metadata, { role: 'agent' });
+
+  // --- H6: ILIKE wildcard escaping on login/register & routing-lookup q cap + escape ---
+  let capturedLookupUrl = '';
+  const wildcardAuthHandler = createAuthHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.includes('/rest/v1/profiles') && target.includes('ilike')) {
+        capturedLookupUrl = target;
+        // Even if a naive backend returned 'Alex' for '____', exact JS check must reject it
+        return makeResponse(200, [{ id: 'u-alex', email: 'alex@users.jpworkspace.app', workspace_prefs: { nickname: 'Alex' } }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const wildLoginRes = makeMockRes();
+  await wildcardAuthHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'login', identifier: '____', password: 'password123' },
+  }), wildLoginRes);
+  assert.equal(wildLoginRes.statusCode, 401, 'Wildcard ____ must never match user Alex');
+  assert.ok(capturedLookupUrl.includes(encodeURIComponent('\\_\\_\\_\\_')), 'Underscore wildcards must be escaped in PostgREST ilike query');
+
+  let capturedRoutingUrl = '';
+  const routingHandler = createRoutingLookupHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'u-r1', email: 'r1@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.u-r1')) {
+        return makeResponse(200, [{ id: 'u-r1', email: 'r1@example.com', display_name: 'Routing Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      if (target.includes('/rest/v1/fedach_banks?customer_name=ilike.')) {
+        capturedRoutingUrl = target;
+        return makeResponse(200, []);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  const longQuery = 'Chase_' + 'A'.repeat(100);
+  const rRes = makeMockRes();
+  await routingHandler(makeReq({
+    method: 'GET',
+    url: `/api/routing-lookup?q=${encodeURIComponent(longQuery)}`,
+    headers: { cookie: 'jpw_at=valid-token' },
+  }), rRes);
+  assert.equal(rRes.statusCode, 200);
+  assert.ok(capturedRoutingUrl.includes(encodeURIComponent('*Chase\\_')), 'fedach_banks ilike query must escape _');
+  const decodedIlike = decodeURIComponent(capturedRoutingUrl.split('customer_name=ilike.')[1].split('&')[0]);
+  assert.ok(decodedIlike.length <= 68, `Expected capped ilike pattern (<= 64 chars + escape + *), got ${decodedIlike.length}`);
+
+  // --- M4: Sanitized upstream grammar errors & SSE reader cancel on client disconnect ---
+  const errAiHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'sk-test-secret' },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'u-ai', email: 'ai@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.u-ai')) {
+        return makeResponse(200, [{ id: 'u-ai', email: 'ai@example.com', display_name: 'AI Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      return makeResponse(502, { error: { message: 'INTERNAL_UPSTREAM_QUOTA_KEY_LEAK_XYZ' } });
+    },
+  });
+  const gramErrRes = makeMockRes();
+  await errAiHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { action: 'grammar', text: 'test sentence' },
+  }), gramErrRes);
+  assert.equal(gramErrRes.statusCode, 502);
+  assert.doesNotMatch(gramErrRes.bodyText, /INTERNAL_UPSTREAM_QUOTA_KEY_LEAK_XYZ/, 'Raw upstream provider errors must never be echoed');
+
+  // SSE disconnect cancels upstream reader cleanly
+  let readerCancelled = false;
+  let readCount = 0;
+  let closeListeners = [];
+  const sseReq = {
+    ...makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+      body: { action: 'chat-summary', text: 'Customer asked about next payment date.', stream: true },
+    }),
+    on(evt, fn) { if (evt === 'close') closeListeners.push(fn); },
+    off(evt, fn) { if (evt === 'close') closeListeners = closeListeners.filter(f => f !== fn); },
+  };
+  const sseRes = {
+    ...makeMockRes(),
+    writableEnded: false,
+    chunks: [],
+    write(chunk) { this.chunks.push(String(chunk)); },
+    end() { this.writableEnded = true; },
+  };
+  const enc = new TextEncoder();
+  const sseAiHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'sk-test-secret' },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'u-ai', email: 'ai@example.com' });
+      if (target.includes('/rest/v1/profiles?id=eq.u-ai')) {
+        return makeResponse(200, [{ id: 'u-ai', email: 'ai@example.com', display_name: 'AI Agent', role: 'agent', status: 'active', workspace_prefs: {} }]);
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'text/event-stream' }),
+        body: {
+          getReader() {
+            return {
+              async read() {
+                readCount += 1;
+                if (readCount === 1) {
+                  return { done: false, value: enc.encode('data: {"choices":[{"delta":{"content":"First chunk"}}]}\n\n') };
+                }
+                // Simulate client closing connection while waiting for chunk 2
+                closeListeners.slice().forEach(fn => fn());
+                return { done: true, value: undefined };
+              },
+              async cancel() {
+                readerCancelled = true;
+              },
+            };
+          },
+        },
+      };
+    },
+  });
+  await sseAiHandler(sseReq, sseRes);
+  assert.equal(readerCancelled, true, 'Upstream SSE reader must be cancelled when client closes connection');
+  assert.equal(closeListeners.length, 0, 'Close listener must be cleaned up in finally');
+});

@@ -95,6 +95,10 @@ export function sendJson(res, status, data) {
 }
 
 export async function readJsonBody(req, maxBytes = 8192) {
+  const ct = String(req?.headers?.['content-type'] || '').trim();
+  if (ct && !/^application\/json(?:\s*;|$)/i.test(ct)) {
+    throw new Error('Unsupported content type');
+  }
   if (typeof req.body === 'object' && req.body !== null && !Buffer.isBuffer(req.body)) {
     if (Buffer.byteLength(JSON.stringify(req.body)) > maxBytes) throw new Error('Body too large');
     return req.body;
@@ -116,15 +120,30 @@ export async function readJsonBody(req, maxBytes = 8192) {
 }
 
 export function checkSameOrigin(req) {
-  const origin = req.headers?.origin;
-  const host = req.headers?.host;
-  if (!origin) return true;
-  if (!host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
+  const secFetchSite = String(req.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return false;
   }
+  const origin = req.headers?.origin;
+  const referer = req.headers?.referer;
+  const host = req.headers?.host;
+  if (origin) {
+    if (!host) return false;
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  if (referer) {
+    if (!host) return false;
+    try {
+      return new URL(referer).host === host;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isValidEmail(email) {
@@ -305,10 +324,11 @@ export function generateSessionId() {
 
 export function extractClientNetworkInfo(req, env = process.env) {
   const headers = req?.headers || {};
-  const forwarded = String(headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const vercelForwarded = String(headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
   const realIp = String(headers['x-real-ip'] || '').trim();
+  const forwarded = String(headers['x-forwarded-for'] || '').split(',')[0].trim();
   const socketIp = String(req?.socket?.remoteAddress || '').trim();
-  const rawIp = (forwarded || realIp || socketIp).replace(/^::ffff:/i, '').trim();
+  const rawIp = (vercelForwarded || realIp || forwarded || socketIp).replace(/^::ffff:/i, '').trim();
   const salt = String(env?.SUPABASE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || env?.SUPABASE_URL || 'jpw-ip-salt');
   const ipHash = rawIp
     ? createHash('sha256').update(`${salt}|${rawIp}`).digest('hex').slice(0, 32)
@@ -642,7 +662,11 @@ export async function getSessionContext(req, res, { env = process.env, fetchImpl
   const isNonAdmin = profile.role !== 'admin';
 
   if (isNonAdmin) {
-    // 1) Strict IP Lock check
+    // 1) Strict IP Lock check (fail closed on Vercel when client IP cannot be determined)
+    if (sec.ipLockEnabled && sec.trustedIpHash && !net.ipHash && Boolean(env?.VERCEL)) {
+      clearSessionCookies(req, res, env);
+      return { configured: true, authenticated: false, user: null, reason: 'ip_mismatch', config };
+    }
     if (sec.ipLockEnabled && net.ipHash) {
       if (sec.trustedIpHash && sec.trustedIpHash !== net.ipHash) {
         const updatedSec = {

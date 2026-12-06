@@ -71,6 +71,13 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
     if (!session.authenticated || !session.user) {
       return sendJson(res, 401, { error: 'Please sign in to access shared notes.' });
     }
+    const activeTimeout = session.user.timeout || null;
+    if (session.user.role !== 'admin' && activeTimeout?.scope === 'both') {
+      return sendJson(res, 403, {
+        error: 'Your workspace access is currently paused by an administrator.',
+        adminTimeout: activeTimeout,
+      });
+    }
 
     const user = session.user;
     const isAdmin = user.role === 'admin';

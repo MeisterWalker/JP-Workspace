@@ -199,6 +199,10 @@ const VALID_TOOL_KEY_RE = /^[a-z0-9-]{2,48}$/;
 const VALID_NOTE_ID_RE = /^note-[a-z0-9-]{2,64}$/;
 const VALID_EVENT_ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
 
+function escapePostgrestIlike(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/_/g, '\\_');
+}
+
 async function rollbackClaimedInvite(config, inviteId, fetchImpl) {
   if (!inviteId) return;
   try {
@@ -792,20 +796,27 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
             return sendJson(res, 400, { error: 'Enter a valid email address and password.' });
           }
         } else {
-          if (rawIdentifier.length < 2 || /[%*,()]/.test(rawIdentifier)) {
+          if (rawIdentifier.length < 2 || /[%*,()"']/.test(rawIdentifier)) {
             return sendJson(res, 401, { error: 'Invalid nickname/email or password.' });
           }
           const derivedEmail = deriveSyntheticEmailFromNickname(rawIdentifier);
+          const escapedIdentifier = escapePostgrestIlike(rawIdentifier);
           const lookupQuery = derivedEmail
-            ? `/rest/v1/profiles?select=id,email,workspace_prefs&or=(email.eq.${encodeURIComponent(derivedEmail)},workspace_prefs->>nickname.ilike.${encodeURIComponent(rawIdentifier)})&limit=1`
-            : `/rest/v1/profiles?select=id,email,workspace_prefs&workspace_prefs->>nickname=ilike.${encodeURIComponent(rawIdentifier)}&limit=1`;
+            ? `/rest/v1/profiles?select=id,email,workspace_prefs&or=(email.eq.${encodeURIComponent(derivedEmail)},workspace_prefs->>nickname.ilike.${encodeURIComponent(escapedIdentifier)})&limit=5`
+            : `/rest/v1/profiles?select=id,email,workspace_prefs&workspace_prefs->>nickname=ilike.${encodeURIComponent(escapedIdentifier)}&limit=5`;
           const lookupRes = await supabaseRequest(
             config,
             lookupQuery,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );
-          const matchedRow = lookupRes.ok && Array.isArray(lookupRes.data) ? lookupRes.data[0] : null;
+          const normalizedIdLower = rawIdentifier.toLowerCase();
+          const matchedRow = (lookupRes.ok && Array.isArray(lookupRes.data) ? lookupRes.data : []).find(row => {
+            const rowEmail = normalizeEmail(row?.email || '');
+            const rowNick = String(row?.workspace_prefs?.nickname || '').trim().toLowerCase();
+            if (derivedEmail && rowEmail === derivedEmail) return true;
+            return Boolean(rowNick && rowNick === normalizedIdLower);
+          }) || null;
           email = matchedRow?.email ? normalizeEmail(matchedRow.email) : '';
           if (!isValidEmail(email)) {
             return sendJson(res, 401, { error: 'Invalid nickname/email or password.' });
@@ -977,14 +988,22 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           });
         }
 
-        if (nickname && !/[%*,()]/.test(nickname)) {
+        if (nickname && !/[%*,()"']/.test(nickname)) {
+          const escapedNick = escapePostgrestIlike(nickname);
           const existingNickRes = await supabaseRequest(
             config,
-            `/rest/v1/profiles?workspace_prefs->>nickname=ilike.${encodeURIComponent(nickname)}&select=id&limit=1`,
+            `/rest/v1/profiles?workspace_prefs->>nickname=ilike.${encodeURIComponent(escapedNick)}&select=id,workspace_prefs&limit=5`,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           );
-          if (existingNickRes.ok && Array.isArray(existingNickRes.data) && existingNickRes.data.length > 0) {
+          const targetNickLower = nickname.toLowerCase();
+          const hasExactNick = (existingNickRes.ok && Array.isArray(existingNickRes.data) ? existingNickRes.data : []).some(row => {
+            const rowNick = row?.workspace_prefs && typeof row.workspace_prefs === 'object'
+              ? String(row.workspace_prefs.nickname || '').trim().toLowerCase()
+              : '';
+            return rowNick ? rowNick === targetNickLower : !/[_\\]/.test(nickname);
+          });
+          if (hasExactNick) {
             return sendJson(res, 409, { error: 'This nickname is already taken. Please choose another one.' });
           }
         }
@@ -1040,7 +1059,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
                 : 'This nickname is already taken. Please choose another one.',
             });
           }
-          return sendJson(res, 400, { error: msg || 'Unable to create account.' });
+          return sendJson(res, 400, { error: 'Unable to create account. Please verify your details and try again.' });
         }
 
         const createdUserId = createUserRes.data.id;

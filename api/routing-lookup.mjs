@@ -148,14 +148,15 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
     }
 
     if (query.length >= 2) {
-      const sanitized = query.replace(/[*%(),]/g, ' ').trim();
+      const sanitized = query.slice(0, 64).replace(/[*%(),]/g, ' ').trim();
       if (sanitized.length < 2) {
         return sendJson(res, 400, { error: 'Enter at least 2 characters to search by bank name.' });
       }
+      const escaped = sanitized.replace(/\\/g, '\\\\').replace(/_/g, '\\_');
       try {
         const dbRes = await supabaseRequest(
           config,
-          `/rest/v1/fedach_banks?customer_name=ilike.${encodeURIComponent(`*${sanitized}*`)}&select=routing_number,office_code,servicing_frb,record_type,new_routing_number,customer_name,address,city,state_code,zip_code,phone&order=customer_name.asc&limit=20`,
+          `/rest/v1/fedach_banks?customer_name=ilike.${encodeURIComponent(`*${escaped}*`)}&select=routing_number,office_code,servicing_frb,record_type,new_routing_number,customer_name,address,city,state_code,zip_code,phone&order=customer_name.asc&limit=20`,
           { method: 'GET', keyType: 'secret' },
           fetchImpl
         );

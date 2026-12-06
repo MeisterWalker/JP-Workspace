@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {ACCESS_COOKIE,REFRESH_COOKIE,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,supabaseRequest} from './_supabase.mjs';
+import {ACCESS_COOKIE,REFRESH_COOKIE,checkSameOrigin,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,supabaseRequest} from './_supabase.mjs';
 
 const BOT_UA_RE=/bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|postman|insomnia|ahrefs|semrush|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vercel-screenshot|playwright|puppeteer|selenium/i;
 
@@ -143,8 +143,7 @@ async function bodyOf(req){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(res,405,{error:'Method not allowed'});}
  let action='stats',clientId='',tabId='',tool='',eventId='none',noteId='',userMeta='',cleanName='',cleanRole='agent',cleanAvatar='',cleanSection='';
  if(req.method==='POST'){
-  const origin=req.headers.origin,host=req.headers.host;
-  if(origin){try{if(new URL(origin).host!==host)return send(res,403,{error:'Origin not allowed'});}catch{return send(res,403,{error:'Origin not allowed'});}}
+  if(!checkSameOrigin(req))return send(res,403,{error:'Origin not allowed'});
   let body;try{body=await bodyOf(req);}catch{return send(res,400,{error:'Invalid request'});}
   const allowed=['action','clientId','tabId','tool','eventId','noteId','userName','userRole','userAvatar','section','idleSec','engaged','registered'];
   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))return send(res,400,{error:'Invalid request'});
