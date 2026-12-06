@@ -1018,9 +1018,9 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
   const expectedColors = {
     'Minto Money': ['#7CE878', '#1B9CFC', '#1A1A1A'],
     'Birch Lending': ['#0D422C', '#166544', '#FFFFFF'],
-    'Three Sticks Lending': ['#C96928', '#1A1A1A', '#FFFFFF'],
+    'Three Sticks Lending': ['#C96928', '#1A1A1A', '#111318'],
     'Willow Lake Lending': ['#1E6B7B', '#489FB5', '#FFFFFF'],
-    'Deer Creek Lending': ['#F2545B', '#F78852', '#FFFFFF'],
+    'Deer Creek Lending': ['#F2545B', '#F78852', '#111318'],
     'Desert Ridge Lending': ['#C61D4B', '#29172B', '#FFFFFF'],
     'Rise Up Lending': ['#0E3D46', '#BE6223', '#FFFFFF'],
     'River Valley': ['#2C3947', '#687786', '#FFFFFF']
@@ -5901,7 +5901,6 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
     'home-hero-explore-btn', 'home-hero-discover-btn', 'home-hero-cmd-btn',
     'home-problem-grid', 'home-problem-toggle-both', 'home-problem-toggle-fragmented', 'home-problem-toggle-unified',
     'home-card-chat', 'home-card-phone', 'home-card-bank',
-    'home-env-chat-toggle', 'home-env-phone-toggle',
     'home-sandbox', 'home-sandbox-tabs', 'home-sandbox-chat', 'home-sandbox-phone', 'home-sandbox-bank',
     'sandbox-bank-input', 'sandbox-bank-validate', 'sandbox-bank-output',
     'home-final-enter-btn', 'footer-nav-home', 'footer-nav-chat', 'footer-nav-phone', 'footer-nav-bank', 'footer-nav-about'
@@ -5931,7 +5930,9 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
   const cr = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   assert.ok(cr('#c93a1c', '#ffffff') >= 4.5, 'Day Mode default Coral CTA must meet WCAG AA 4.5:1');
   assert.ok(cr('#bf3619', '#ffffff') >= 4.5, 'Night Mode default Coral CTA must meet WCAG AA 4.5:1');
-  assert.match(style, /prefers-reduced-motion:\s*reduce[\s\S]*\.home-hub-path/);
+  const showcaseStyle = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  assert.match(showcaseStyle, /prefers-reduced-motion:\s*reduce[\s\S]*\.sc-circuit-pulse/);
+  assert.match(showcaseStyle, /prefers-reduced-motion:\s*reduce[\s\S]*\.pub-nav-link\.pub-nav-about-glow::before/);
 
   // 4. Interactive sandbox & section state logic
   const els = {};
@@ -5964,7 +5965,6 @@ test('Revamped 6-section interactive homepage renders all sections, enforces moc
     'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'notesview', 'faqview', 'formatview',
     'payoffview', 'brandsview', 'payrollview', 'worksheetview', 'usage-panel',
     'home-problem-grid', 'home-problem-toggle-both', 'home-problem-toggle-fragmented', 'home-problem-toggle-unified',
-    'home-env-chat-toggle', 'home-env-chat-preview', 'home-env-phone-toggle', 'home-env-phone-preview',
     'home-sandbox-chat', 'home-sandbox-phone', 'home-sandbox-bank',
     'sandbox-chat-ts', 'sandbox-chat-concern', 'sandbox-chat-term', 'sandbox-chat-raw', 'sandbox-chat-formatted', 'sandbox-chat-concern-box',
     'sandbox-phone-left-title', 'sandbox-phone-right-title', 'sandbox-phone-right-badge', 'sandbox-phone-employer', 'sandbox-phone-meta', 'sandbox-phone-input', 'sandbox-phone-output',
@@ -10594,4 +10594,384 @@ test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes 
   shell.syncShellMode({ section: 'notes' });
   assert.equal(bodyClasses.has('jp-public-showcase-mode'), false, 'Private desk routes must always show workspace sidebar/topbar');
   assert.equal(pubHeader.hidden, true);
+});
+
+test('Audit Batch 1: Chat Desk sessionStorage persists only allowlisted non-PII slot metadata, purges legacy PII key, and app.js validates browserSessionBound auth hints', () => {
+  const mkInput = (id, value = '') => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      id,
+      value,
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      checked: false,
+      dataset: {},
+      style: { setProperty() {} },
+      options: [],
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      add(opt) { this.options.push(opt); if (!this.value) this.value = opt.value; },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute: k => attrs[k],
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() {},
+      dispatchEvent() {},
+    };
+  };
+
+  const sessionMap = {
+    jp_workspace_chat_slots_v1: JSON.stringify({
+      activeIndex: 0,
+      slots: [{ payName: 'Legacy Leak', payLastFour: '9999' }],
+    }),
+  };
+  const localMap = {
+    'jp-workspace.auth-hint.v1': JSON.stringify({
+      role: 'agent',
+      browserSessionBound: true,
+      ts: Date.now(),
+    }),
+  };
+  const sessionStorageMock = {
+    getItem: k => (Object.prototype.hasOwnProperty.call(sessionMap, k) ? sessionMap[k] : null),
+    setItem: (k, v) => { sessionMap[k] = String(v); },
+    removeItem: k => { delete sessionMap[k]; },
+  };
+  const localStorageMock = {
+    getItem: k => (Object.prototype.hasOwnProperty.call(localMap, k) ? localMap[k] : null),
+    setItem: (k, v) => { localMap[k] = String(v); },
+    removeItem: k => { delete localMap[k]; },
+  };
+
+  const els = {
+    'pay-brand': mkInput('pay-brand', 'Minto Money'),
+    'pay-name': mkInput('pay-name', ''),
+    'pay-amount': mkInput('pay-amount', '$'),
+    'pay-lastfour': mkInput('pay-lastfour', ''),
+    'pay-phone': mkInput('pay-phone', ''),
+    'raw': mkInput('raw', ''),
+    'pay-tab': mkInput('pay-tab', ''),
+    'quote-tab': mkInput('quote-tab', ''),
+  };
+  els['pay-tab'].classList.add('active');
+
+  const ctx = {
+    document: {
+      documentElement: { dataset: {}, style: {}, classList: { add() {}, remove() {} } },
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: tag => mkInput(`dyn-${tag}`),
+      addEventListener() {},
+    },
+    window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    location: { protocol: 'file:', hash: '#pay-off', search: '' },
+    localStorage: localStorageMock,
+    sessionStorage: sessionStorageMock,
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch() { throw Error('No network'); },
+    module: { exports: {} },
+  };
+  ctx.window.location = ctx.location;
+  vm.createContext(ctx);
+  runAppBundle(ctx);
+  const api = ctx.module.exports;
+
+  // 1) Legacy PII key must be purged on boot by restoreChatSlots()
+  assert.equal(sessionMap['jp_workspace_chat_slots_v1'], undefined, 'Legacy chat slots key must be purged on restore');
+
+  // 2) Populate slot 0 with rich customer PII and switch to slot 1
+  els['pay-brand'].value = 'Birch Lending';
+  els['pay-name'].value = 'Alice Confidential';
+  els['pay-amount'].value = '$1,245.50';
+  els['pay-lastfour'].value = '4821';
+  els['raw'].value = 'Customer: Alice Confidential SSN 123-45-6789 acct 4821';
+  const stateBefore = api.getChatSessionState();
+  stateBefore.slots[0].brandTouched = true;
+  stateBefore.slots[0].ppName = 'Alice Confidential';
+  stateBefore.slots[0].tpCustomerName = 'Alice Confidential';
+  stateBefore.slots[0].fmtSummary = 'Alice paid $1,245.50';
+  stateBefore.slots[0].quickFill = { name: 'Alice Confidential', last4: '4821', amount: '$1,245.50' };
+  api.switchChatSlot(1);
+
+  // In-memory switching still holds all customer PII in RAM
+  assert.equal(api.getChatSessionState().slots[0].payName, 'Alice Confidential');
+  assert.equal(api.getChatSessionState().slots[0].payLastFour, '4821');
+  assert.equal(api.getChatSessionState().activeIndex, 1);
+
+  // sessionStorage must contain ONLY allowlisted non-PII metadata under jp-workspace.chat-slots-meta.v1
+  assert.equal(sessionMap['jp_workspace_chat_slots_v1'], undefined);
+  const rawStored = sessionMap[api.CHAT_SLOTS_META_STORAGE_KEY];
+  assert.ok(rawStored, 'Allowlisted metadata key must be persisted');
+  for (const forbidden of ['Alice Confidential', '1,245.50', '4821', '123-45-6789', 'payName', 'payAmount', 'payLastFour', 'fmtSummary', 'quickFill', 'ppName', 'tpCustomerName', '"raw"']) {
+    assert.equal(rawStored.includes(forbidden), false, `sessionStorage must never contain PII or form key: ${forbidden}`);
+  }
+
+  const parsedMeta = JSON.parse(rawStored);
+  assert.equal(parsedMeta.activeIndex, 1);
+  assert.equal(parsedMeta.slots.length, 4);
+  assert.deepEqual(
+    Object.keys(parsedMeta.slots[0]).sort(),
+    ['activeScript', 'brand', 'brandTouched', 'payScriptVersion', 'payoffMode', 'section']
+  );
+  assert.equal(parsedMeta.slots[0].brand, 'Birch Lending');
+  assert.equal(parsedMeta.slots[0].brandTouched, true);
+
+  // 3) Restoring from sessionStorage recreates empty PII fields while restoring non-PII brand & brand phone
+  sessionMap['jp_workspace_chat_slots_v1'] = '{"slots":[{"payName":"Stale Leak"}]}';
+  api.restoreChatSlots();
+  assert.equal(sessionMap['jp_workspace_chat_slots_v1'], undefined, 'Legacy key must be purged again on restore');
+  const restored = api.getChatSessionState();
+  assert.equal(restored.activeIndex, 1);
+  assert.equal(restored.slots[0].brand, 'Birch Lending');
+  assert.equal(restored.slots[0].payPhone, '(833) 742-4724');
+  assert.equal(restored.slots[0].payName, '');
+  assert.equal(restored.slots[0].payLastFour, '');
+  assert.equal(restored.slots[0].raw, '');
+  assert.equal(restored.slots[0].quickFill, null);
+
+  // 4) app.js hasValidStoredAuthHint() respects browserSessionBound against sessionStorage
+  assert.equal(api.hasValidStoredAuthHint(), false, 'Stale browserSessionBound hint without active sessionStorage must be false');
+  sessionMap['jp-workspace.browser-session.v1'] = 'active';
+  assert.equal(api.hasValidStoredAuthHint(), true, 'Active browserSessionBound hint with active sessionStorage must be true');
+});
+
+test('Audit Batch 2: All 8 brands pass WCAG AA contrast (>= 4.5:1), dark-mode brand logo plates and container-query chat tabs work cleanly', () => {
+  const brandsMod = require('../brands.config.js');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  const relLum = hex => {
+    const ch = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const contrastRatio = (a, b) => (Math.max(relLum(a), relLum(b)) + 0.05) / (Math.min(relLum(a), relLum(b)) + 0.05);
+
+  const allBrands = brandsMod.BRAND_REGISTRY;
+  assert.equal(allBrands.length, 8);
+  for (const brand of allBrands) {
+    const ratio = contrastRatio(brand.primaryColor, brand.textOnPrimary);
+    assert.ok(
+      ratio >= 4.5,
+      `${brand.name} (${brand.primaryColor} on ${brand.textOnPrimary}) must meet WCAG AA 4.5:1 (got ${ratio.toFixed(2)}:1)`
+    );
+  }
+
+  // Dark-mode light-plate backdrop on brand logos
+  assert.match(
+    css,
+    /:root\[data-theme="dark"\]\s+\.brand-logo-wrap,\s*:root\[data-theme="dark"\]\s+\.brand-logo-badge[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.92\)/
+  );
+
+  // Brand-aware color-mix() active slot background (no hardcoded blue active background)
+  assert.match(css, /\.chat-slot-item\.active\s*\{[\s\S]*?background:\s*color-mix\(in srgb,\s*var\(--brand-primary/);
+  assert.match(css, /:root\[data-theme="dark"\]\s+\.chat-slot-item\.active\s*\{[\s\S]*?background:\s*color-mix\(in srgb,\s*var\(--brand-primary/);
+  assert.doesNotMatch(css, /\.chat-slot-item\.active\s*\{[^}]*background:\s*rgba\(59,\s*130,\s*246/);
+
+  // Container query on .chat-session-bar for 2x2 responsive tabs
+  assert.match(css, /\.chat-session-bar\s*\{[^}]*container-type:\s*inline-size;/);
+  assert.match(css, /@container\s+chat-session-bar\s*\(max-width:\s*860px\)\s*\{[\s\S]*?\.chat-session-tabs\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+
+  // Active empty tab renders .chat-slot-brand-pill immediately (zero layout shift), while untouched inactive tabs omit it
+  const mkNode = (id, tag = 'DIV') => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      id,
+      tagName: tag,
+      className: '',
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: { setProperty(k, v) { this[k] = v; }, getPropertyValue(k) { return this[k] || ''; } },
+      options: [],
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      add(opt) { this.options.push(opt); if (!this.value) this.value = opt.value; },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute: k => attrs[k],
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
+      addEventListener() {},
+    };
+    return node;
+  };
+  const els = {
+    'pay-brand': mkNode('pay-brand', 'SELECT'),
+    'pay-phone': mkNode('pay-phone', 'INPUT'),
+    'chat-session-tabs': mkNode('chat-session-tabs', 'DIV'),
+  };
+  const ctx = {
+    document: {
+      documentElement: { dataset: {}, style: {}, classList: { add() {}, remove() {} } },
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: tag => mkNode(`dyn-${tag}`, tag.toUpperCase()),
+      addEventListener() {},
+    },
+    window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    location: { protocol: 'file:', hash: '#pay-off', search: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    fetch() { throw Error('No network'); },
+    module: { exports: {} },
+  };
+  ctx.window.location = ctx.location;
+  vm.createContext(ctx);
+  runAppBundle(ctx);
+
+  const tab1Btn = els['chat-session-tabs'].children[0].children[0];
+  assert.equal(tab1Btn.children.length, 4, 'Active empty tab must render [logo, title, brandPill, summary] immediately');
+  assert.equal(tab1Btn.children[2].className, 'chat-slot-brand-pill');
+  assert.equal(tab1Btn.children[2].textContent, 'MM');
+  assert.equal(tab1Btn.children[3].textContent, 'Empty');
+
+  const tab2Btn = els['chat-session-tabs'].children[1].children[0];
+  assert.equal(tab2Btn.children.length, 3, 'Untouched inactive tab must remain [dot, title, summary] without brand pill');
+  assert.equal(tab2Btn.children[2].textContent, 'Empty');
+});
+
+test('Audit Batch 3: Dead code removed, template counts standardized to 51, .form-row container query & alignment fixed, and reduced-motion/mobile map polish active', () => {
+  const appSrc = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const aiAssistSrc = fs.readFileSync(path.resolve(__dirname, '../api/ai-assist.mjs'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const showcaseCss = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+
+  // 1) Dead code and no-op buttons removed
+  assert.doesNotMatch(appSrc, /\brenderBrandQuickRefStrip\b/);
+  assert.doesNotMatch(appSrc, /\brenderHomeEnvChatPreview\b/);
+  assert.doesNotMatch(appSrc, /\brenderHomeEnvPhonePreview\b/);
+  assert.doesNotMatch(html, /id="home-env-chat-toggle"/);
+  assert.doesNotMatch(html, /id="home-env-phone-toggle"/);
+  assert.doesNotMatch(aiAssistSrc, /\bALLOWED_GRAMMAR_MODELS\b/);
+
+  // auth-admin.js requestJson delegates cleanly to JPApiClient without duplicate manual fetch fallback
+  const reqJsonBlock = authAdminSrc.slice(
+    authAdminSrc.indexOf('async function requestJson('),
+    authAdminSrc.indexOf('const UPDATE_CATEGORY_LABELS')
+  );
+  assert.match(reqJsonBlock, /client\.apiRequest\(/);
+  assert.doesNotMatch(reqJsonBlock, /await\s+globalThis\.fetch\(/, 'requestJson must not duplicate manual fetch fallback');
+
+  // 2) Stale template counts standardized to 51
+  for (const [label, src] of [['index.html', html], ['app.js', appSrc], ['auth-admin.js', authAdminSrc]]) {
+    assert.doesNotMatch(src, /\b62\s+(?:EPIC|required)/i, `${label} must not contain stale 62 EPIC template count`);
+    assert.doesNotMatch(src, /\b49\s+EPIC/i, `${label} must not contain stale 49 EPIC template count`);
+    assert.doesNotMatch(src, /\b50\s+templates\b/i, `${label} must not contain stale 50 templates count`);
+  }
+  assert.match(html, /Search 51 EPIC note templates/);
+  assert.match(html, />All \(51\)</);
+  assert.match(html, />51 templates</);
+  assert.match(authAdminSrc, /51 required templates/);
+  assert.match(authAdminSrc, /51 EPIC templates/);
+
+  // 3) #use-quote inline style removed + .form-row alignment & container query
+  const useQuoteTag = html.match(/<button[^>]*id="use-quote"[^>]*>/);
+  assert.ok(useQuoteTag, '#use-quote button must exist');
+  assert.doesNotMatch(useQuoteTag[0], /\bstyle="/, '#use-quote must not use inline style attribute');
+  assert.match(useQuoteTag[0], /use-quote-inline-btn/);
+  assert.match(css, /\.use-quote-inline-btn\s*\{/);
+  assert.match(css, /#payoffview\s+\.prompter-grid\s+\.card-body\s*\{[\s\S]*?container-type:\s*inline-size;/);
+  assert.match(css, /@container\s+prompter-form\s*\(max-width:\s*420px\)\s*\{[\s\S]*?grid-template-columns:\s*1fr;/);
+
+  // 4) Homepage reduced-motion pauses About JP glow and mobile map has scroll affordance
+  assert.match(
+    showcaseCss,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.pub-nav-link\.pub-nav-about-glow::before,\s*\.pub-nav-link\.pub-nav-about-glow::after[\s\S]*?animation:\s*none\s*!important/
+  );
+  assert.match(showcaseCss, /\.sc-usmap-stage::before\s*\{[\s\S]*?pointer-events:\s*none/);
+  assert.match(showcaseCss, /\.sc-usmap-stage::after\s*\{[\s\S]*?pointer-events:\s*none/);
+});
+
+test('Audit Batch 4A: Dead legacy .home-* CSS pruned from style.css, redundant !important stripped from home-showcase.css, and CSS braces stay balanced', () => {
+  const styleCss = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const showcaseCss = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+
+  // 1) Dead legacy .home-* selectors and keyframes must be absent from style.css
+  for (const deadSelector of [
+    /\.home-hero\b/,
+    /\.home-hub-path\b/,
+    /\.home-env-band\b/,
+    /\.home-finale-card\b/,
+    /\.home-footer-brand\b/,
+    /@keyframes\s+home-enter-rise\b/,
+    /@keyframes\s+home-signal-flow\b/
+  ]) {
+    assert.doesNotMatch(styleCss, deadSelector, `Dead legacy rule ${deadSelector} must be pruned from style.css`);
+  }
+
+  // 2) Live .home-* / .homeview-* selectors must remain intact in style.css
+  for (const liveSelector of [
+    /\.home-sandbox\b/,
+    /\.home-story-body\s*>\s*p\s*\{/,
+    /\.home-example\s*\{/,
+    /\.homeview-panel\b/,
+    /\.home-problem-grid\b/,
+    /\.home-demo-chrome\b/
+  ]) {
+    assert.match(styleCss, liveSelector, `Live selector ${liveSelector} must remain in style.css`);
+  }
+
+  // 3) Redundant !important declarations stripped from #homeview.showcase-root rules in home-showcase.css
+  const totalImportant = (showcaseCss.match(/!important/g) || []).length;
+  assert.ok(totalImportant < 40, `Expected < 40 !important declarations in home-showcase.css, got ${totalImportant}`);
+
+  const sandboxBlock = showcaseCss.match(/#homeview\.showcase-root\s+\.home-sandbox\s*\{[^}]*\}/);
+  assert.ok(sandboxBlock, '#homeview.showcase-root .home-sandbox rule must exist');
+  assert.doesNotMatch(sandboxBlock[0], /!important/, '#homeview.showcase-root .home-sandbox must not use !important');
+
+  const bankStatBlock = showcaseCss.match(/#homeview\.showcase-root\s+\.home-bank-stat\s*\{[^}]*\}/);
+  assert.ok(bankStatBlock, '#homeview.showcase-root .home-bank-stat rule must exist');
+  assert.doesNotMatch(bankStatBlock[0], /!important/, '#homeview.showcase-root .home-bank-stat must not use !important');
+
+  // 4) Balanced braces check across both stylesheets (ignoring comments & strings)
+  const checkBalancedBraces = (cssText, label) => {
+    let depth = 0;
+    let inComment = false;
+    let inStr = null;
+    for (let i = 0; i < cssText.length; i++) {
+      const ch = cssText[i];
+      const nx = cssText[i + 1];
+      if (inComment) {
+        if (ch === '*' && nx === '/') { inComment = false; i++; }
+        continue;
+      }
+      if (inStr) {
+        if (ch === '\\') { i++; continue; }
+        if (ch === inStr) inStr = null;
+        continue;
+      }
+      if (ch === '/' && nx === '*') { inComment = true; i++; continue; }
+      if (ch === '"' || ch === "'") { inStr = ch; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        assert.ok(depth >= 0, `${label} has unexpected closing brace`);
+      }
+    }
+    assert.equal(depth, 0, `${label} must have balanced CSS braces`);
+  };
+  checkBalancedBraces(styleCss, 'style.css');
+  checkBalancedBraces(showcaseCss, 'home-showcase.css');
 });

@@ -26,17 +26,38 @@
     'drill', 'grammar', 'about', 'testimonials', 'login'
   ]);
 
+  function hasValidRootAuthHint() {
+    try {
+      const prepaint = root.JPPrepaint || root.window?.JPPrepaint;
+      if (prepaint && typeof prepaint.hasValidAuthHint === 'function') {
+        return Boolean(prepaint.hasValidAuthHint(root.localStorage, root.sessionStorage));
+      }
+      const ls = root.localStorage;
+      if (!ls || typeof ls.getItem !== 'function') return false;
+      const rawHint = ls.getItem('jp-workspace.auth-hint.v1');
+      if (!rawHint) return false;
+      const parsedHint = JSON.parse(rawHint);
+      if (!parsedHint) return false;
+      if (parsedHint.browserSessionBound === true) {
+        const ss = root.sessionStorage;
+        if (!ss || typeof ss.getItem !== 'function') return false;
+        return ss.getItem('jp-workspace.browser-session.v1') === 'active';
+      }
+      return Boolean(parsedHint);
+    } catch {
+      return false;
+    }
+  }
+
   function isSessionAuthOrPendingHint() {
     const authApi = root.JPAuth;
     if (authApi?.isAuthenticated?.()) return true;
     const authState = authApi?.getState?.();
     if (authState?.authenticated) return true;
     if (authApi?.isSessionPending?.() && authState?.sessionHint) return true;
-    try {
-      if (!authApi && typeof root.localStorage !== 'undefined' && root.localStorage.getItem('jp-workspace.auth-hint.v1')) {
-        return true;
-      }
-    } catch { }
+    if (!authApi && hasValidRootAuthHint()) {
+      return true;
+    }
     return false;
   }
 

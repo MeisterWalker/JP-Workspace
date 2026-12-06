@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { detectSharedNotePii } from './_pii.mjs';
+
+export { detectSharedNotePii };
 
 export const ACCESS_COOKIE = 'jpw_at';
 export const REFRESH_COOKIE = 'jpw_rt';
@@ -54,60 +57,6 @@ export function resolvePublicProfileName(profile, fallback = 'Workspace Member')
   const nick = normalizeNickname(rawPrefs.nickname || profile.nickname);
   const display = String(profile.display_name || profile.displayName || '').trim();
   return nick || display || fallback;
-}
-
-export function detectSharedNotePii(text) {
-  const src = String(text || '');
-  if (!src.trim()) return [];
-  const findings = [];
-  const addFinding = label => {
-    if (!findings.includes(label)) findings.push(label);
-  };
-  // Full SSN (xxx-xx-xxxx) or labeled SSN last 4
-  if (/\b\d{3}-\d{2}-\d{4}\b/.test(src) ||
-      /(?:x{3}|\*{3})[- ]?(?:x{2}|\*{2})[- ]?\d{4}\b/i.test(src) ||
-      /\b(?:last\s*(?:4|four)(?:\s*digits?)?\s*(?:of\s*(?:your\s*|the\s*)?)?(?:ssn|social(?:\s*security)?)|(?:ssn|social(?:\s*security)?)\s*(?:ending\s*in|last\s*(?:4|four)(?:\s*digits?)?|#|number)?)\s*[:#-]?\s*\d{4}\b/i.test(src)) {
-    addFinding('SSN');
-  }
-  // Personal email addresses (allow placeholder domains like insertdba.com / example.com)
-  const emailMatches = src.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi) || [];
-  for (const em of emailMatches) {
-    const domain = em.split('@')[1]?.toLowerCase() || '';
-    if (!/^(?:insertdba|example|sample|placeholder|yourdomain|company|domain)\./i.test(domain) &&
-        !domain.includes('insert')) {
-      addFinding('email address');
-      break;
-    }
-  }
-  // Non-toll-free US phone numbers (allow 800/833/844/855/866/877/888 brand CS lines & 555/000 placeholders)
-  const phoneRe = /(?:\+?1[-.\s]?)?(?:\((\d{3})\)|(\d{3}))[-.\s](\d{3})[-.\s](\d{4})\b/g;
-  let pm;
-  while ((pm = phoneRe.exec(src)) !== null) {
-    const area = pm[1] || pm[2] || '';
-    const exch = pm[3] || '';
-    if (!/^(?:800|833|844|855|866|877|888|555|000)$/.test(area) && exch !== '555' && exch !== '000') {
-      addFinding('customer phone number');
-      break;
-    }
-  }
-  // Labeled bank / routing / account / card numbers or standalone 9-19 digit account/card numbers
-  if (/\b(?:routing|aba|account|acct|checking|savings|bank|debit(?:\s*card)?|credit(?:\s*card)?|card)\s*(?:number|num|no\.?|#|ending\s*in|last\s*(?:4|four)(?:\s*digits?)?)?\s*[:#-]?\s*\d{4,19}\b/i.test(src)) {
-    addFinding('bank/card number');
-  } else {
-    const longNums = src.match(/\b\d(?:[ -]?\d){8,18}\b/g) || [];
-    for (const num of longNums) {
-      const digits = num.replace(/\D/g, '');
-      if (digits.length === 10 && /^(?:800|833|844|855|866|877|888)/.test(digits)) continue;
-      if (digits.length === 11 && /^1(?:800|833|844|855|866|877|888)/.test(digits)) continue;
-      addFinding('account/routing/card number');
-      break;
-    }
-  }
-  // Explicit Date of Birth
-  if (/\b(?:dob|date\s+of\s+birth|birthdate)\s*[:#-]?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/i.test(src)) {
-    addFinding('date of birth');
-  }
-  return findings;
 }
 
 export function formatSiteUpdateRow(row, profileById = new Map()) {

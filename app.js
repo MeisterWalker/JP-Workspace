@@ -5609,108 +5609,6 @@ function createBrandLogoNode(info, size = 16) {
   return wrap;
 }
 
-function renderBrandQuickRefStrip(containerEl, brand, { includeSelector = false } = {}) {
-  if (!containerEl) return;
-  const info = getBrandQuickRef(brand);
-  containerEl.dataset.brand = info.brand;
-  applyBrandThemeVars(containerEl, info);
-
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
-    containerEl.textContent = `${info.brand} | ${info.phone} | ${info.cutoff} | ${info.hours} | ${info.note}`;
-    return;
-  }
-
-  const prevExpanded = containerEl.dataset.expanded === 'true';
-  containerEl.replaceChildren();
-
-  const row = document.createElement('div');
-  row.className = 'quickref-row';
-
-  if (includeSelector) {
-    const label = document.createElement('label');
-    label.className = 'quickref-brand-picker';
-    const logoNode = createBrandLogoNode(info, 16);
-    if (logoNode) label.appendChild(logoNode);
-    const select = document.createElement('select');
-    select.id = 'notes-brand-select';
-    select.className = 'config-select quickref-brand-select';
-    select.setAttribute('aria-label', 'Active Servicing Brand');
-    for (const b of payoffBrands) {
-      const opt = document.createElement('option');
-      opt.value = b;
-      opt.textContent = b;
-      if (b === info.brand) opt.selected = true;
-      select.appendChild(opt);
-    }
-    select.addEventListener('change', () => {
-      syncBrandQuickRefStrips(select.value);
-    });
-    label.appendChild(select);
-    row.appendChild(label);
-  } else {
-    const brandBadge = document.createElement('span');
-    brandBadge.className = 'quickref-brand-badge';
-    const logoNode = createBrandLogoNode(info, 15);
-    if (logoNode) brandBadge.appendChild(logoNode);
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = info.brand;
-    brandBadge.appendChild(nameSpan);
-    row.appendChild(brandBadge);
-  }
-
-  const phoneBtn = document.createElement('button');
-  phoneBtn.type = 'button';
-  phoneBtn.className = 'quickref-pill quickref-phone-btn';
-  phoneBtn.title = `Copy ${info.brand} Customer Care phone`;
-  phoneBtn.textContent = `${info.phone} • Copy`;
-  phoneBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(info.phone);
-    } catch { }
-    phoneBtn.textContent = `${info.phone} • Copied!`;
-    setTimeout(() => { phoneBtn.textContent = `${info.phone} • Copy`; }, 1500);
-  });
-  row.appendChild(phoneBtn);
-
-  const cutoffPill = document.createElement('span');
-  cutoffPill.className = 'quickref-pill';
-  cutoffPill.textContent = info.cutoff;
-  row.appendChild(cutoffPill);
-
-  const hoursPill = document.createElement('span');
-  hoursPill.className = 'quickref-pill quickref-hours';
-  hoursPill.textContent = info.hours;
-  row.appendChild(hoursPill);
-
-  const noteSnippet = document.createElement('span');
-  noteSnippet.className = 'quickref-note-snippet';
-  noteSnippet.textContent = info.note;
-  row.appendChild(noteSnippet);
-
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.className = 'quickref-toggle-btn';
-  toggleBtn.setAttribute('aria-expanded', prevExpanded ? 'true' : 'false');
-  toggleBtn.textContent = prevExpanded ? 'Details ▴' : 'Details ▾';
-
-  const detailsBox = document.createElement('div');
-  detailsBox.className = 'quickref-details';
-  detailsBox.hidden = !prevExpanded;
-  detailsBox.textContent = `${info.brand} Servicing Note: ${info.note}`;
-
-  toggleBtn.addEventListener('click', () => {
-    const nextExpanded = detailsBox.hidden;
-    detailsBox.hidden = !nextExpanded;
-    containerEl.dataset.expanded = nextExpanded ? 'true' : 'false';
-    toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
-    toggleBtn.textContent = nextExpanded ? 'Details ▴' : 'Details ▾';
-  });
-
-  row.appendChild(toggleBtn);
-  containerEl.appendChild(row);
-  containerEl.appendChild(detailsBox);
-}
-
 function syncBrandQuickRefStrips(brand, opts = {}) {
   const silent = Boolean(opts && opts.silent);
   const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
@@ -5752,8 +5650,9 @@ function syncBrandQuickRefStrips(brand, opts = {}) {
 }
 
 
-// ─── 4-Slot Multi-Customer Chat Desk Session Tabs ───────────────────────────
-const CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
+// --- 4-Slot Multi-Customer Chat Desk Session Tabs ---
+const LEGACY_CHAT_SLOTS_STORAGE_KEY = 'jp_workspace_chat_slots_v1';
+const CHAT_SLOTS_META_STORAGE_KEY = 'jp-workspace.chat-slots-meta.v1';
 const CHAT_SLOT_COUNT = 4;
 var activeChatSlotIndex = 0;
 var isRestoringChatSlot = false;
@@ -6075,13 +5974,39 @@ function formatChatSlotSummary(slot) {
   return name ? `${name} \u2022 ${initials} \u2022 ${modeLabel}` : `${initials} \u2022 ${modeLabel}`;
 }
 
+function serializeChatSlotMeta(slot) {
+  const rawSection = String(slot?.section || '').trim();
+  const section = (rawSection === 'payoff' || rawSection === 'quote' || rawSection === 'formatter')
+    ? rawSection
+    : 'payoff';
+  const rawBrand = String(slot?.brand || '').trim();
+  const brand = payoffBrands.includes(rawBrand) ? rawBrand : payoffBrands[0];
+  const payScriptVersion = slot?.payScriptVersion === 'v2' ? 'v2' : 'v1';
+  const activeScript = (typeof slot?.activeScript === 'string' && slot.activeScript.trim())
+    ? slot.activeScript.trim()
+    : 'payoff-pif';
+  return {
+    section,
+    activeScript,
+    payoffMode: Boolean(slot?.payoffMode),
+    brand,
+    brandTouched: Boolean(slot?.brandTouched),
+    payScriptVersion,
+  };
+}
+
 function persistChatSlots() {
   try {
-    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.setItem === 'function') {
-      sessionStorage.setItem(CHAT_SLOTS_STORAGE_KEY, JSON.stringify({
-        activeIndex: activeChatSlotIndex,
-        slots: chatSessionSlots
-      }));
+    if (typeof sessionStorage !== 'undefined') {
+      if (typeof sessionStorage.setItem === 'function') {
+        sessionStorage.setItem(CHAT_SLOTS_META_STORAGE_KEY, JSON.stringify({
+          activeIndex: activeChatSlotIndex,
+          slots: chatSessionSlots.map(serializeChatSlotMeta),
+        }));
+      }
+      if (typeof sessionStorage.removeItem === 'function') {
+        sessionStorage.removeItem(LEGACY_CHAT_SLOTS_STORAGE_KEY);
+      }
     }
   } catch { }
 }
@@ -6553,7 +6478,7 @@ function renderChatSessionTabs() {
     summary.textContent = formatChatSlotSummary(slot);
 
     btn.appendChild(title);
-    if (populated) {
+    if (hasBrandStamp) {
       const brandPill = document.createElement('span');
       brandPill.className = 'chat-slot-brand-pill';
       brandPill.textContent = getBrandInitials(brandInfo.brand);
@@ -6614,12 +6539,31 @@ function resetChatSlot(index, { keepCurrentView = false } = {}) {
 function restoreChatSlots() {
   let hasSavedSlots = false;
   try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.removeItem === 'function') {
+      sessionStorage.removeItem(LEGACY_CHAT_SLOTS_STORAGE_KEY);
+    }
+  } catch { }
+  try {
     if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.getItem === 'function') {
-      const raw = sessionStorage.getItem(CHAT_SLOTS_STORAGE_KEY);
+      const raw = sessionStorage.getItem(CHAT_SLOTS_META_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.slots) && parsed.slots.length === CHAT_SLOT_COUNT) {
-          chatSessionSlots = parsed.slots.map(s => ({ ...createEmptyChatSlot(), ...(s || {}) }));
+          chatSessionSlots = parsed.slots.map(s => {
+            const meta = serializeChatSlotMeta(s || {});
+            const brandPhone = resolveBrandPhone(meta.brand);
+            return {
+              ...createEmptyChatSlot(),
+              ...meta,
+              payPhone: brandPhone,
+              rescindDba: meta.brand,
+              rescindPhone: brandPhone,
+              spPhone: brandPhone,
+              ppDba: meta.brand,
+              ppPhone: brandPhone,
+              arDba: meta.brand,
+            };
+          });
           const idx = Number(parsed.activeIndex);
           activeChatSlotIndex = Number.isInteger(idx) && idx >= 0 && idx < CHAT_SLOT_COUNT ? idx : 0;
           hasSavedSlots = true;
@@ -13660,6 +13604,30 @@ function setDesk(desk) {
   if ($('subnav-chat')) $('subnav-chat').hidden = isPhone;
 }
 
+function hasValidStoredAuthHint() {
+  try {
+    const prepaint = globalThis.JPPrepaint || (typeof window !== 'undefined' ? window.JPPrepaint : null);
+    if (prepaint && typeof prepaint.hasValidAuthHint === 'function') {
+      return Boolean(prepaint.hasValidAuthHint(
+        typeof localStorage !== 'undefined' ? localStorage : null,
+        typeof sessionStorage !== 'undefined' ? sessionStorage : null
+      ));
+    }
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return false;
+    const rawHint = localStorage.getItem('jp-workspace.auth-hint.v1');
+    if (!rawHint) return false;
+    const parsedHint = JSON.parse(rawHint);
+    if (!parsedHint) return false;
+    if (parsedHint.browserSessionBound === true) {
+      if (typeof sessionStorage === 'undefined' || typeof sessionStorage.getItem !== 'function') return false;
+      return sessionStorage.getItem('jp-workspace.browser-session.v1') === 'active';
+    }
+    return Boolean(parsedHint);
+  } catch {
+    return false;
+  }
+}
+
 function showSection(section) {
   currentSection = section;
   const isHome = section === 'home';
@@ -13689,10 +13657,7 @@ function showSection(section) {
   const isUsage = section === 'usage';
 
   // Toggle Section Views
-  let hasStoredAuthHint = false;
-  try {
-    hasStoredAuthHint = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('jp-workspace.auth-hint.v1'));
-  } catch { }
+  const hasStoredAuthHint = hasValidStoredAuthHint();
   const authApi = globalThis.JPAuth;
   const suppressHomeForAuth = isHome && (
     Boolean(authApi?.isSessionPending?.() && authApi?.getState?.()?.sessionHint) ||
@@ -17091,7 +17056,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
           try { renderChatSessionTabs(); } catch { }
         }
       }
-      try { globalThis.sessionStorage?.removeItem?.(CHAT_SLOTS_STORAGE_KEY); } catch { }
+      try { globalThis.sessionStorage?.removeItem?.(CHAT_SLOTS_META_STORAGE_KEY); } catch { }
+      try { globalThis.sessionStorage?.removeItem?.(LEGACY_CHAT_SLOTS_STORAGE_KEY); } catch { }
     } catch { }
 
     // 2) Wipe Phone Desk Copy History
@@ -17848,7 +17814,7 @@ updateCategoryChipCounts();
 // --- 13. INTERACTIVE HOMEPAGE, CREATOR STORY & FRESH-VISIT BOOT SCREEN ---
 const WORKSPACE_BOOT_KEY = 'jp_workspace_booted_v1';
 const BOOT_STEPS_CONFIG = [
-  { width: '25%', status: 'Loading 62 EPIC required note templates & 23 Customer FAQs...' },
+  { width: '25%', status: 'Loading 51 EPIC required note templates & 23 Customer FAQs...' },
   { width: '55%', status: 'Mounting 8 brand routing profiles & 183 U.S. bank directories...' },
   { width: '85%', status: 'Initializing 4-slot Five9 Chat Desk & DecisionLogic Payroll Finder...' },
   { width: '100%', status: 'Workstation ready. Client-side privacy active.' }
@@ -18640,8 +18606,6 @@ const HOME_SANDBOX_PHONE_SCENARIOS = {
 };
 
 let activeHomeProblemView = 'both';
-let homeEnvChatShowConcern = false;
-let homeEnvPhoneShowNote = false;
 let activeHomeSandboxDesk = 'chat';
 let activeHomeSandboxChatScenario = 'payment';
 let activeHomeSandboxChatOpts = { timestamps: false, concern: true, termination: true };
@@ -18674,74 +18638,6 @@ function setHomeProblemView(focus = 'both') {
     btn.setAttribute?.('aria-pressed', isActive ? 'true' : 'false');
   });
   return safeFocus;
-}
-
-function renderHomeEnvChatPreview() {
-  const container = $('home-env-chat-preview');
-  const toggleBtn = $('home-env-chat-toggle');
-  if (toggleBtn) {
-    toggleBtn.setAttribute?.('aria-pressed', homeEnvChatShowConcern ? 'true' : 'false');
-    toggleBtn.textContent = homeEnvChatShowConcern ? 'View: Clean Transcript' : 'View: Concern Extract';
-  }
-  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-  const entries = homeEnvChatShowConcern
-    ? [
-        ['Detected Concern:', 'Borrower requested a Friday payoff quote figure.'],
-        ['Formatted Lead:', 'Payoff quote inquiry | Channel: Five9 Chat'],
-        ['Status:', 'Ready for Payoff Quote calculator in 1 click']
-      ]
-    : [
-        ['Customer (Jordan Taylor):', 'Hi, can I request a payoff quote for Friday?'],
-        ['Agent:', 'I would be glad to help review your payoff quote.'],
-        ['System:', 'Chat terminated by the agent']
-      ];
-  container.replaceChildren();
-  entries.forEach(([speaker, text]) => {
-    const row = document.createElement('div');
-    row.className = 'home-mini-line';
-    const s1 = document.createElement('span');
-    s1.textContent = speaker;
-    const s2 = document.createElement('span');
-    s2.textContent = text;
-    row.appendChild(s1);
-    row.appendChild(s2);
-    container.appendChild(row);
-  });
-}
-
-function renderHomeEnvPhonePreview() {
-  const container = $('home-env-phone-preview');
-  const toggleBtn = $('home-env-phone-toggle');
-  if (toggleBtn) {
-    toggleBtn.setAttribute?.('aria-pressed', homeEnvPhoneShowNote ? 'true' : 'false');
-    toggleBtn.textContent = homeEnvPhoneShowNote ? 'View: Payroll Finder' : 'View: Payoff Note';
-  }
-  if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-  const rows = homeEnvPhoneShowNote
-    ? [
-        ['Customer (Sample)', 'Jordan Taylor (****4210)', false],
-        ['Quoted Payoff', '$845.00 (Next U.S. Business Day)', false],
-        ['Pending Payment', 'NA (Verified before notation copy)', false],
-        ['Notation Status', 'Required Fields Complete & Verified', true]
-      ]
-    : [
-        ['11/01/2026 · NORTHWIND LOGISTICS', '$1,350.00', false],
-        ['10/18/2026 · NORTHWIND LOGISTICS', '$1,400.00', false],
-        ['10/04/2026 · NORTHWIND LOGISTICS', '$1,360.00', false],
-        ['4-Deposit Synthetic Average', '$1,375.00', true]
-      ];
-  container.replaceChildren();
-  rows.forEach(([left, right, isTotal]) => {
-    const row = document.createElement('div');
-    row.className = isTotal ? 'home-mini-ledger-total' : 'home-mini-ledger-row';
-    const s = document.createElement('span');
-    s.textContent = left;
-    const st = document.createElement('strong');
-    st.textContent = right;
-    row.appendChild(s);
-    row.appendChild(st);
-    container.appendChild(row);
-  });
 }
 
 function renderHomeSandboxChat() {
@@ -19366,19 +19262,6 @@ function initHomeExperience() {
   if ($('home-problem-toggle-fragmented')) $('home-problem-toggle-fragmented').onclick = () => setHomeProblemView('before');
   if ($('home-problem-toggle-unified')) $('home-problem-toggle-unified').onclick = () => setHomeProblemView('after');
 
-  if ($('home-env-chat-toggle')) {
-    $('home-env-chat-toggle').onclick = () => {
-      homeEnvChatShowConcern = !homeEnvChatShowConcern;
-      renderHomeEnvChatPreview();
-    };
-  }
-  if ($('home-env-phone-toggle')) {
-    $('home-env-phone-toggle').onclick = () => {
-      homeEnvPhoneShowNote = !homeEnvPhoneShowNote;
-      renderHomeEnvPhonePreview();
-    };
-  }
-
   if ($('sandbox-chat-ts')) {
     $('sandbox-chat-ts').onclick = () => {
       activeHomeSandboxChatOpts.timestamps = !activeHomeSandboxChatOpts.timestamps;
@@ -19486,8 +19369,6 @@ function initHomeExperience() {
 
   setHomeDemoMode('formatter', false);
   setHomeProblemView('both');
-  renderHomeEnvChatPreview();
-  renderHomeEnvPhonePreview();
   setHomeSandboxDesk('chat');
   setStoryChapter('bottleneck');
   setStoryCompareMode('after');
@@ -19725,6 +19606,12 @@ if (typeof module !== 'undefined' && module.exports) {
     clearChatQuickFill,
     openChatQuickFillModal,
     closeChatQuickFillModal,
+    CHAT_SLOTS_META_STORAGE_KEY,
+    LEGACY_CHAT_SLOTS_STORAGE_KEY,
+    serializeChatSlotMeta,
+    persistChatSlots,
+    restoreChatSlots,
+    hasValidStoredAuthHint,
     getChatSessionState: () => ({ activeIndex: activeChatSlotIndex, slots: chatSessionSlots }),
     manualPayDateSelected: () => manualPayDateSelected,
   };

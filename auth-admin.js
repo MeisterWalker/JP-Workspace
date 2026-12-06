@@ -36,25 +36,11 @@
     try { globalThis.sessionStorage?.removeItem(key); } catch { }
   }
   async function requestJson(url, opts = {}) {
-    if (typeof globalThis.fetch !== 'function') {
-      return { ok: false, status: 0, data: {}, response: null, error: 'Fetch unavailable.' };
-    }
     const client = globalThis.JPApiClient;
-    if (client && typeof client.apiRequest === 'function') {
-      return client.apiRequest(url, { ...opts, fetchImpl: globalThis.fetch });
+    if (typeof globalThis.fetch !== 'function' || !client || typeof client.apiRequest !== 'function') {
+      return { ok: false, status: 0, data: {}, response: null, error: 'API client unavailable.' };
     }
-    const { method = 'GET', body, headers = {}, credentials = 'same-origin', cache, keepalive } = opts;
-    const mergedHeaders = body !== undefined && typeof body !== 'string'
-      ? { 'Content-Type': 'application/json', ...headers }
-      : { ...headers };
-    const init = { method, credentials };
-    if (Object.keys(mergedHeaders).length) init.headers = mergedHeaders;
-    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
-    if (cache !== undefined) init.cache = cache;
-    if (keepalive !== undefined) init.keepalive = keepalive;
-    const res = await globalThis.fetch(url, init);
-    const data = await res?.json?.().catch(() => ({})) || {};
-    return { ok: Boolean(res?.ok), status: Number(res?.status || 0), data, response: res, error: res?.ok ? '' : String(data?.error || '') };
+    return client.apiRequest(url, { ...opts, fetchImpl: globalThis.fetch });
   }
   const UPDATE_CATEGORY_LABELS = Object.freeze({
     feature: 'Feature',
@@ -69,14 +55,14 @@
       targetId: 'subnav-phone',
       tag: 'Tool Bar',
       title: 'Phone Desk Tool Switcher',
-      description: 'Switch between your 4 core phone call tools here: EPIC Notes (62 required templates), Customer FAQs, Quick-Read Scripts, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.',
+      description: 'Switch between your 4 core phone call tools here: EPIC Notes (51 required templates), Customer FAQs, Quick-Read Scripts, and the Five9 Guided Worksheet. Shared references like Brand Directory and Payroll Deposit Finder are always one click away in the left sidebar.',
     }),
     Object.freeze({
       step: 2,
       targetId: 'notes-command-top-row',
       tag: 'Search & Filter',
       title: 'Template Picker & Instant Search',
-      description: 'Select any notation from the Active Template dropdown, or type keywords (like ACH revoke, settlement, or bankruptcy) to filter all 62 EPIC templates in real time.',
+      description: 'Select any notation from the Active Template dropdown, or type keywords (like ACH revoke, settlement, or bankruptcy) to filter all 51 EPIC templates in real time.',
     }),
     Object.freeze({
       step: 3,

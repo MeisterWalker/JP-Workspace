@@ -5680,3 +5680,144 @@ test('POST /api/ai-assist supports reply-copilot (3 calm replies) and transcript
   assert.equal(localDraft.fields.amount, '$180.00');
   assert.equal(localDraft.fields.paymentMethod, 'ACH');
 });
+
+test('JPPrepaint.hasValidAuthHint is exported on window and globalThis and guards stale browserSessionBound hints across prepaint.js and home-showcase.js', () => {
+  const prepaintSrc = fs.readFileSync(path.join(__dirname, '..', 'prepaint.js'), 'utf8');
+  const showcaseSrc = fs.readFileSync(path.join(__dirname, '..', 'home-showcase.js'), 'utf8');
+
+  const addedClasses = new Set();
+  const rootEl = {
+    dataset: {},
+    style: {},
+    classList: { add(c) { addedClasses.add(c); }, remove(c) { addedClasses.delete(c); } },
+  };
+  const localMap = {
+    'jp-workspace.auth-hint.v1': JSON.stringify({
+      role: 'agent',
+      browserSessionBound: true,
+      ts: Date.now(),
+    }),
+  };
+  let sessionActive = false;
+  const localStore = { getItem: k => localMap[k] ?? null };
+  const sessionStore = {
+    getItem: k => (sessionActive && k === 'jp-workspace.browser-session.v1' ? 'active' : null),
+  };
+  const winObj = { location: { search: '', hash: '#home' } };
+  const ctx = vm.createContext({
+    document: { documentElement: rootEl },
+    window: winObj,
+    localStorage: localStore,
+    sessionStorage: sessionStore,
+    URLSearchParams,
+  });
+  vm.runInContext(prepaintSrc, ctx);
+
+  assert.equal(typeof winObj.JPPrepaint?.hasValidAuthHint, 'function');
+  assert.equal(typeof ctx.JPPrepaint?.hasValidAuthHint, 'function');
+  assert.equal(ctx.JPPrepaint.hasValidAuthHint(localStore, sessionStore), false);
+  assert.equal(ctx.JPPrepaint.hasValidAuthHint({ getItem: () => '{bad json' }, sessionStore), false);
+  assert.equal(ctx.JPPrepaint.hasValidAuthHint(localStore, null), false);
+
+  sessionActive = true;
+  assert.equal(ctx.JPPrepaint.hasValidAuthHint(localStore, sessionStore), true);
+  assert.equal(
+    ctx.JPPrepaint.hasValidAuthHint({ getItem: () => JSON.stringify({ role: 'agent' }) }, null),
+    true
+  );
+
+  // Verify home-showcase.js ignores stale browserSessionBound hint without active sessionStorage
+  const runShowcaseWithHint = (activeFlag, providePrepaint) => {
+    const bodyClasses = new Set();
+    const pubHeader = { hidden: false, dataset: {}, querySelectorAll: () => [] };
+    const sCtx = {
+      document: {
+        readyState: 'complete',
+        documentElement: { classList: { remove() {} } },
+        body: {
+          classList: {
+            toggle(c, force) { if (force) bodyClasses.add(c); else bodyClasses.delete(c); },
+            contains: c => bodyClasses.has(c),
+          },
+        },
+        getElementById: id => (id === 'public-showcase-header' ? pubHeader : null),
+        addEventListener() {},
+      },
+      localStorage: localStore,
+      sessionStorage: {
+        getItem: k => (activeFlag && k === 'jp-workspace.browser-session.v1' ? 'active' : null),
+      },
+      JPPrepaint: providePrepaint ? ctx.JPPrepaint : undefined,
+      JPWorkspaceRouter: { getCurrentSection: () => 'home', getCurrentDesk: () => 'phone' },
+      addEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      scrollY: 0,
+      module: { exports: {} },
+    };
+    sCtx.globalThis = sCtx;
+    vm.createContext(sCtx);
+    vm.runInContext(showcaseSrc, sCtx);
+    return { bodyClasses, pubHeader };
+  };
+
+  const staleWithPrepaint = runShowcaseWithHint(false, true);
+  assert.equal(staleWithPrepaint.bodyClasses.has('jp-public-showcase-mode'), true);
+  assert.equal(staleWithPrepaint.pubHeader.hidden, false);
+
+  const staleFallback = runShowcaseWithHint(false, false);
+  assert.equal(staleFallback.bodyClasses.has('jp-public-showcase-mode'), true);
+  assert.equal(staleFallback.pubHeader.hidden, false);
+
+  const activeWithPrepaint = runShowcaseWithHint(true, true);
+  assert.equal(activeWithPrepaint.bodyClasses.has('jp-public-showcase-mode'), false);
+  assert.equal(activeWithPrepaint.pubHeader.hidden, true);
+
+  const activeFallback = runShowcaseWithHint(true, false);
+  assert.equal(activeFallback.bodyClasses.has('jp-public-showcase-mode'), false);
+  assert.equal(activeFallback.pubHeader.hidden, true);
+});
+
+test('Audit Batch 4B: api/_pii.mjs is the single stateless source of truth for redactSensitivePii and detectSharedNotePii', async () => {
+  const piiMod = await import('../api/_pii.mjs');
+  const aiMod = await import('../api/ai-assist.mjs');
+  const sbMod = await import('../api/_supabase.mjs');
+
+  assert.equal(typeof piiMod.redactSensitivePii, 'function');
+  assert.equal(typeof piiMod.detectSharedNotePii, 'function');
+  assert.ok(piiMod.PII_PATTERNS && typeof piiMod.PII_PATTERNS === 'object');
+
+  // Exact re-export identity confirms zero duplicated implementations
+  assert.strictEqual(aiMod.redactSensitivePii, piiMod.redactSensitivePii);
+  assert.strictEqual(sbMod.detectSharedNotePii, piiMod.detectSharedNotePii);
+
+  // Every canonical pattern in PII_PATTERNS must remain non-global (stateless)
+  for (const [name, re] of Object.entries(piiMod.PII_PATTERNS)) {
+    assert.ok(re instanceof RegExp, `${name} must be a RegExp`);
+    assert.equal(re.global, false, `${name} must be non-global to prevent lastIndex state leaks`);
+  }
+
+  // Repeated consecutive calls must be 100% deterministic
+  const aiSample = 'Hi Jane Doe, Customer: John Smith, SSN 123-45-6789, SSN ending in 4321, call 312-555-8899 or email real.person@gmail.com, routing 021000021, acct ending in 9876.';
+  const expectedRedacted = piiMod.redactSensitivePii(aiSample);
+  assert.match(expectedRedacted, /\[SSN\]/);
+  assert.match(expectedRedacted, /\[SSN_LAST4\]/);
+  assert.match(expectedRedacted, /\[PHONE\]/);
+  assert.match(expectedRedacted, /\[EMAIL\]/);
+  assert.match(expectedRedacted, /\[ACCOUNT_NUM\]/);
+  assert.match(expectedRedacted, /\[BANK_INFO\]/);
+  assert.match(expectedRedacted, /\[NAME\]/);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(piiMod.redactSensitivePii(aiSample), expectedRedacted);
+  }
+
+  // Shared Notes guard: allow toll-free CS lines & placeholder emails, flag real PII deterministically
+  const safeTemplate = 'Please call our Customer Care team at (844) 456-4686 or email agent@insertdba.com for assistance.';
+  assert.deepEqual(piiMod.detectSharedNotePii(safeTemplate), []);
+  assert.deepEqual(piiMod.detectSharedNotePii(safeTemplate), []);
+
+  const riskyNote = 'SSN 123-45-6789, phone (312) 444-7788, email john.doe@gmail.com, acct ending in 4321, DOB 04/12/1991';
+  const expectedHits = ['SSN', 'email address', 'customer phone number', 'bank/card number', 'date of birth'];
+  for (let i = 0; i < 4; i++) {
+    assert.deepEqual(piiMod.detectSharedNotePii(riskyNote), expectedHits);
+  }
+});

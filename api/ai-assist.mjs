@@ -4,6 +4,9 @@ import {
   readJsonBody,
   sendJson,
 } from './_supabase.mjs';
+import { redactSensitivePii } from './_pii.mjs';
+
+export { redactSensitivePii };
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
 const DEFAULT_MODEL = 'gpt-6-luna';
@@ -28,51 +31,9 @@ export const MODE_MODEL_MAP = Object.freeze({
 });
 export const SUMMARY_MODEL = 'gpt-5.6-sol';
 export const SUMMARY_FALLBACK_MODEL = 'gpt-6-sol';
-const ALLOWED_GRAMMAR_MODELS = new Set([
-  'gpt-6-luna',
-  'glm-5.3-flash',
-  'gpt-6-sol',
-  'gpt-5.6-sol',
-  'gpt-5.6-terra',
-]);
 
 function supportsReasoningEffort(modelName) {
   return /(?:^|\/)(?:gpt-[56]|o[134])/i.test(String(modelName || '').trim());
-}
-
-export function redactSensitivePii(text) {
-  let clean = String(text || '');
-  // Mask full SSN patterns (xxx-xx-xxxx)
-  clean = clean.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]');
-  // Mask partial/masked SSN patterns (xxx-xx-1234, ***-**-1234)
-  clean = clean.replace(/(?:x{3}|\*{3})[- ]?(?:x{2}|\*{2})[- ]?\d{4}\b/gi, '[SSN_LAST4]');
-  // Mask spoken/written last 4 of SSN/Social
-  clean = clean.replace(
-    /\b((?:last\s*(?:4|four)(?:\s*digits?)?\s*(?:of\s*(?:your\s*|the\s*)?)?(?:ssn|social(?:\s*security)?)|(?:ssn|social(?:\s*security)?)\s*(?:ending\s*in|last\s*(?:4|four)(?:\s*digits?)?|#|number)?)\s*[:#-]?\s*)\d{4}\b/gi,
-    '$1[SSN_LAST4]'
-  );
-  // Mask U.S. phone numbers before generic long-digit account numbers
-  clean = clean.replace(/(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]');
-  // Mask email addresses
-  clean = clean.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL]');
-  // Mask long account / card / routing-like numbers (9 to 19 digits)
-  clean = clean.replace(/\b\d(?:[ -]?\d){8,18}\b/g, '[ACCOUNT_NUM]');
-  // Mask shorter banking / card ending-in or labeled account/routing numbers (4 to 8 digits)
-  clean = clean.replace(
-    /\b((?:routing|aba|account|acct|checking|savings|bank|debit(?:\s*card)?|credit(?:\s*card)?|card)\s*(?:number|num|no\.?|#|ending\s*in|last\s*(?:4|four)(?:\s*digits?)?)?\s*[:#-]?\s*)\d{4,8}\b/gi,
-    '$1[BANK_INFO]'
-  );
-  // Mask explicit customer/name labels (e.g. "Customer: Jane Doe", "Full Name: John Smith")
-  clean = clean.replace(
-    /\b((?:Customer|Client|Caller|Full\s*Name|Name|customer|client|caller|full\s*name|name)\s*:\s*)([A-Z][a-z]{1,24}(?:\s+[A-Z][a-z]{1,24}){1,2})\b/g,
-    '$1[NAME]'
-  );
-  // Mask full names in direct greetings (e.g. "Hi John Smith,", "Dear Mrs. Jane Doe,")
-  clean = clean.replace(
-    /\b((?:Hi|Hello|Dear|Good\s+(?:morning|afternoon|evening)|hi|hello|dear|good\s+(?:morning|afternoon|evening))\s+(?:(?:Mr|Mrs|Ms|Miss|Dr|mr|mrs|ms|miss|dr)\.?\s+)?)([A-Z][a-z]{1,24}\s+[A-Z][a-z]{1,24})\b/g,
-    '$1[NAME]'
-  );
-  return clean;
 }
 
 export function buildLocalFallbackSummary(transcript) {

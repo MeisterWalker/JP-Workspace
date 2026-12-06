@@ -1,4 +1,35 @@
 (function () {
+  function hasValidAuthHint(localStore, sessionStore) {
+    try {
+      var ls = localStore || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!ls || typeof ls.getItem !== 'function') return false;
+      var rawHint = ls.getItem('jp-workspace.auth-hint.v1');
+      if (!rawHint) return false;
+      var parsedHint = JSON.parse(rawHint);
+      if (!parsedHint) return false;
+      if (parsedHint.browserSessionBound === true) {
+        var ss = sessionStore || (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+        if (!ss || typeof ss.getItem !== 'function') return false;
+        return ss.getItem('jp-workspace.browser-session.v1') === 'active';
+      }
+      return Boolean(parsedHint);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  var prepaintApi = { hasValidAuthHint: hasValidAuthHint };
+  try {
+    if (typeof window !== 'undefined' && window) {
+      window.JPPrepaint = prepaintApi;
+    }
+  } catch (e) { }
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis) {
+      globalThis.JPPrepaint = prepaintApi;
+    }
+  } catch (e) { }
+
   try {
     var root = document.documentElement;
     var params = new URLSearchParams(window.location.search || '');
@@ -27,19 +58,7 @@
 
     var rawHash = (window.location.hash || '').split('?')[0].toLowerCase();
     var isHomeHash = !rawHash || rawHash === '#home' || rawHash === '#overview' || rawHash.indexOf('#home-') === 0 || rawHash === '#workspace-destinations';
-    var hasAuthHint = false;
-    try {
-      var rawHint = localStorage.getItem('jp-workspace.auth-hint.v1');
-      if (rawHint) {
-        var parsedHint = JSON.parse(rawHint);
-        var hasSessionStorage = typeof sessionStorage !== 'undefined' && sessionStorage;
-        if (parsedHint && parsedHint.browserSessionBound === true && hasSessionStorage) {
-          hasAuthHint = sessionStorage.getItem('jp-workspace.browser-session.v1') === 'active';
-        } else {
-          hasAuthHint = Boolean(parsedHint);
-        }
-      }
-    } catch (e) { }
+    var hasAuthHint = hasValidAuthHint();
     if (hasAuthHint || !isHomeHash) {
       root.classList.add('jp-prepaint-hide-home');
     }
