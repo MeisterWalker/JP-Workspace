@@ -18743,3 +18743,301 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   font-size: 12px;
   min-height: 120px;
 }
+
+/* ==========================================================================
+   Smart Payroll Deposit Finder (Policy Toggles, Insights, Outlier & Review)
+   ========================================================================== */
+
+.payroll-header-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.payroll-policy-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.payroll-policy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.payroll-policy-toggle:hover {
+  border-color: var(--border-line);
+}
+
+.payroll-policy-toggle:focus-within {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.payroll-policy-toggle input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.payroll-insights {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.payroll-insights[hidden] {
+  display: none;
+}
+
+.payroll-insight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.payroll-insight-pill[hidden] {
+  display: none;
+}
+
+.payroll-insight-pill.is-filtered {
+  border-color: rgba(234, 88, 12, 0.35);
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+:root[data-theme="dark"] .payroll-insight-pill.is-filtered {
+  border-color: rgba(251, 146, 60, 0.4);
+  background: rgba(234, 88, 12, 0.22);
+  color: #fdba74;
+}
+
+.payroll-outlier-banner {
+  margin: 10px 14px 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid #d97706;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.payroll-outlier-banner[hidden] {
+  display: none;
+}
+
+:root[data-theme="dark"] .payroll-outlier-banner {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.payroll-review {
+  margin-top: 14px;
+}
+
+.payroll-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.payroll-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.payroll-review table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.payroll-review th,
+.payroll-review td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.payroll-review th {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+}
+
+.payroll-review tr.payroll-row-excluded {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.payroll-review tr.payroll-row-excluded .payroll-amount-val {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.payroll-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.payroll-status-badge.is-included {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.payroll-status-badge.is-bonus {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.payroll-status-badge.is-same-date {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.payroll-status-badge.is-manual {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.payroll-status-badge.is-older {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+:root[data-theme="dark"] .payroll-status-badge.is-included {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .payroll-status-badge.is-bonus {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+}
+
+:root[data-theme="dark"] .payroll-status-badge.is-same-date {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .payroll-status-badge.is-manual {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .payroll-status-badge.is-older {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.payroll-amount-cell {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.payroll-outlier-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: #fef3c7;
+  color: #92400e;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"] .payroll-outlier-tag {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+.payroll-reason-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.payroll-override-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.payroll-override-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+.payroll-override-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.payroll-skipped {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+
+.payroll-skipped summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-primary);
+}

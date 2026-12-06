@@ -9,6 +9,7 @@ const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.
 const epicNotesDataSource = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
 const situationFinderSource = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
+const payrollEngineSource = fs.readFileSync(path.resolve(__dirname, '../payroll-engine.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.resolve(__dirname, '../api-client.js'), 'utf8');
 const lazyLoaderSource = fs.readFileSync(path.resolve(__dirname, '../lazy-loader.js'), 'utf8');
 const agentDrillSource = fs.readFileSync(path.resolve(__dirname, '../agent-drill.js'), 'utf8');
@@ -22,6 +23,7 @@ function runAppBundle(ctx, { includeAgentDrill = true } = {}) {
   vm.runInContext(epicNotesDataSource, ctx);
   vm.runInContext(situationFinderSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
+  vm.runInContext(payrollEngineSource, ctx);
   vm.runInContext(apiClientSource, ctx);
   vm.runInContext(lazyLoaderSource, ctx);
   vm.runInContext(source, ctx);
@@ -2386,6 +2388,7 @@ test('Website source files contain zero em-dash characters', () => {
     'situation-finder.js',
     'home-showcase.js',
     'paymentUtils.js',
+    'payroll-engine.js',
     'api-client.js',
     'lazy-loader.js',
     'agent-drill.js',
@@ -10376,7 +10379,7 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
   const scripts = [
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
     'epic-notes-data.js', 'situation-finder.js',
-    'home-showcase.js', 'paymentUtils.js', 'api-client.js', 'bank-lookup-service.js',
+    'home-showcase.js', 'paymentUtils.js', 'payroll-engine.js', 'api-client.js', 'bank-lookup-service.js',
     'auth-admin.js', 'lazy-loader.js', 'app.js', 'bank-lookup-ui.js'
   ];
   for (const s of scripts) {
@@ -11357,4 +11360,217 @@ test('Audit Batch 5B: JPEpicNotesData extracted cleanly into epic-notes-data.js 
   assert.equal(api.customerFaqsData.length, 23);
   assert.equal(api.epicNotesData.length, 64);
   assert.equal(api.availableEpicNotes.length, 51);
+});
+
+test('Smart Payroll Deposit Finder: policy rules, median same-date picker, frequency projections, outliers, overrides, and zero-PII', () => {
+  const engine = require('../payroll-engine.js');
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+
+  // 1) Same-date bonus keyword exclusion pulls the real 4th pay date
+  const bonusStatement = [
+    'Date\tType Code\tDescription\tAmount\tRunning Total',
+    '11/08/26\tpy,dp\tACME PAYROLL\t$1,250.00\t$2,500.00',
+    '11/08/26\tpy,dp\tACME BONUS\t$300.00\t$2,800.00',
+    '10/25/26\tpy,dp\tACME PAYROLL\t$1,200.00\t$2,000.00',
+    '10/11/26\tpy,dp\tACME PAYROLL\t$1,180.00\t$1,800.00',
+    '09/27/26\tpy,dp\tACME PAYROLL\t$1,170.00\t$1,600.00',
+  ].join('\n');
+  const bonusParsed = engine.parsePayrollStatement(bonusStatement);
+  const bonusFound = engine.findPayrollDeposits(bonusParsed, 'acme');
+  assert.equal(bonusFound.matched, 5);
+  assert.equal(bonusFound.rows.length, 4);
+  assert.equal(bonusFound.excludedBonusCount, 1);
+  assert.equal(bonusFound.excludedSameDateCount, 0);
+  assert.deepEqual(bonusFound.rows.map(r => r.date), ['11/08/2026', '10/25/2026', '10/11/2026', '09/27/2026']);
+  assert.equal(bonusFound.rows[0].cents, 125000);
+  const bonusSummary = engine.formatPayrollSummary(bonusFound.rows);
+  assert.equal(
+    bonusSummary,
+    '11/08/2026 - $1,250.00\n10/25/2026 - $1,200.00\n10/11/2026 - $1,180.00\n09/27/2026 - $1,170.00\n\nAverage per paycheck: $1,200.00'
+  );
+
+  // 2) Same-date identical description (unlabeled huge bonus): median baseline selects regular paycheck
+  const unlabeledBonusStmt = [
+    'Date\tDescription\tAmount\tRunning Total',
+    '11/08/26\tACME PAYROLL\t$2,800.00\t$5,000.00',
+    '11/08/26\tACME PAYROLL\t$1,160.00\t$2,200.00',
+    '10/25/26\tACME PAYROLL\t$1,150.00\t$2,000.00',
+    '10/11/26\tACME PAYROLL\t$1,180.00\t$1,800.00',
+    '09/27/26\tACME PAYROLL\t$1,120.00\t$1,600.00',
+  ].join('\n');
+  const unlabeledParsed = engine.parsePayrollStatement(unlabeledBonusStmt);
+  const unlabeledFound = engine.findPayrollDeposits(unlabeledParsed, 'acme');
+  assert.equal(unlabeledFound.baselineMedianCents, 115000);
+  assert.equal(unlabeledFound.excludedSameDateCount, 1);
+  assert.equal(unlabeledFound.sameDateGroupCount, 1);
+  assert.equal(unlabeledFound.rows[0].cents, 116000, 'Median baseline must pick $1,160.00 over unlabeled $2,800.00 spike');
+  const excludedSameDateRow = unlabeledFound.reviewRows.find(r => r.cents === 280000);
+  assert.equal(excludedSameDateRow.status, 'excluded');
+  assert.equal(excludedSameDateRow.reasonCode, 'same-date');
+
+  // 3) 1-click manual override swap replaces same-date winner and recalculates exact cent average
+  const swappedFound = engine.findPayrollDeposits(unlabeledParsed, 'acme', {
+    overrides: { [excludedSameDateRow.rowKey]: 'include' },
+  });
+  assert.equal(swappedFound.rows[0].cents, 280000);
+  // (280000 + 115000 + 118000 + 112000) / 4 = 625000 / 4 = 156250 ($1,562.50)
+  assert.equal(engine.payrollAverage(swappedFound.rows), 156250);
+  assert.equal(swappedFound.outliers.length, 1, 'Swapping in $2,800.00 must trigger >35% outlier alert');
+  assert.equal(swappedFound.outliers[0].direction, 'above');
+
+  // 4) Same-date fallback with no baseline picks the larger deposit
+  const singleDateStmt = [
+    'Date\tDescription\tAmount\tRunning Total',
+    '11/08/26\tACME PAYROLL\t$250.00\t$1,450.00',
+    '11/08/26\tACME PAYROLL\t$1,200.00\t$1,200.00',
+  ].join('\n');
+  const singleDateFound = engine.findPayrollDeposits(engine.parsePayrollStatement(singleDateStmt), 'acme');
+  assert.equal(singleDateFound.baselineMedianCents, null);
+  assert.equal(singleDateFound.rows.length, 1);
+  assert.equal(singleDateFound.rows[0].cents, 120000);
+  assert.equal(singleDateFound.excludedSameDateCount, 1);
+
+  // 5) Pay frequency detection & exact BigInt monthly net projections
+  const makeRows = (dates, cents) => dates.map((d, i) => {
+    const pd = engine.payrollDate(d);
+    return { date: pd.text, time: pd.time, cents, description: 'ACME PAYROLL', index: i, rowKey: `${pd.text}|${cents}|${i}` };
+  });
+  const weekly = engine.detectPayFrequency(makeRows(['11/22/26', '11/15/26', '11/08/26', '11/01/26'], 50000));
+  assert.equal(weekly.code, 'weekly');
+  assert.equal(weekly.estimatedMonthlyCents, 216667); // 50000 * 52 / 12 = 216666.67 -> 216667
+
+  const biweekly = engine.detectPayFrequency(makeRows(['11/08/26', '10/25/26', '10/11/26', '09/27/26'], 120000));
+  assert.equal(biweekly.code, 'biweekly');
+  assert.equal(biweekly.estimatedMonthlyCents, 260000); // 120000 * 26 / 12
+
+  const semimonthly = engine.detectPayFrequency(makeRows(['11/15/26', '11/01/26', '10/15/26', '10/01/26'], 150000));
+  assert.equal(semimonthly.code, 'semimonthly');
+  assert.equal(semimonthly.estimatedMonthlyCents, 300000); // 150000 * 2
+
+  const monthly = engine.detectPayFrequency(makeRows(['11/01/26', '10/01/26', '09/01/26'], 320000));
+  assert.equal(monthly.code, 'monthly');
+  assert.equal(monthly.estimatedMonthlyCents, 320000);
+
+  const irregular = engine.detectPayFrequency(makeRows(['11/20/26', '11/01/26', '10/12/26'], 100000));
+  assert.equal(irregular.code, 'irregular');
+  assert.equal(irregular.estimatedMonthlyCents, null);
+
+  // 6) Outlier alert triggers > 35% and stays quiet on normal < 15% paycheck variance
+  const normalVarStmt = [
+    'Date\tDescription\tAmount\tRunning Total',
+    '11/08/26\tACME PAYROLL\t$1,100.00\t$2,100.00',
+    '10/25/26\tACME PAYROLL\t$1,020.00\t$1,900.00',
+    '10/11/26\tACME PAYROLL\t$980.00\t$1,700.00',
+    '09/27/26\tACME PAYROLL\t$1,050.00\t$1,500.00',
+  ].join('\n');
+  const normalVarFound = engine.findPayrollDeposits(engine.parsePayrollStatement(normalVarStmt), 'acme');
+  assert.equal(normalVarFound.outliers.length, 0);
+
+  const spikeStmt = [
+    'Date\tDescription\tAmount\tRunning Total',
+    '11/08/26\tACME PAYROLL\t$1,600.00\t$3,000.00',
+    '10/25/26\tACME PAYROLL\t$1,000.00\t$2,000.00',
+    '10/11/26\tACME PAYROLL\t$1,000.00\t$1,800.00',
+    '09/27/26\tACME PAYROLL\t$1,000.00\t$1,600.00',
+  ].join('\n');
+  const spikeFound = engine.findPayrollDeposits(engine.parsePayrollStatement(spikeStmt), 'acme');
+  assert.equal(spikeFound.outliers.length, 1);
+  assert.equal(spikeFound.outliers[0].deviationPct, 60);
+  assert.equal(spikeFound.reviewRows[0].isOutlier, true);
+
+  // 7) Non-bonus false-positive guard ("COMMUNITY HEALTH PAYROLL" must NOT trigger "comm")
+  assert.equal(engine.detectBonusReason('COMMUNITY HEALTH PAYROLL'), '');
+  assert.equal(engine.detectBonusReason('COMMENT MEDIA DIRECT DEPOSIT'), '');
+  assert.match(engine.detectBonusReason('ACME SALES COMM PAYOUT'), /comm/i);
+  assert.match(engine.detectBonusReason('ACME OFF-CYCLE BONUS'), /bonus|off-cycle/i);
+
+  // 8) Zero-PII storage + DOM integration + wipe verification
+  assert.ok(html.indexOf('<script src="payroll-engine.js"></script>') > 0);
+  assert.ok(html.indexOf('<script src="payroll-engine.js"></script>') < html.indexOf('<script src="app.js"></script>'));
+  for (const id of [
+    'payroll-one-per-date', 'payroll-exclude-bonuses', 'payroll-insights',
+    'payroll-freq-pill', 'payroll-avg-pill', 'payroll-monthly-pill',
+    'payroll-filtered-pill', 'payroll-outlier-banner', 'payroll-reset-overrides',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+
+  const makeMockNode = (tag = 'div', id = '') => {
+    const listeners = {};
+    const children = [];
+    return {
+      tagName: tag.toUpperCase(),
+      id,
+      value: '',
+      checked: id === 'payroll-one-per-date' || id === 'payroll-exclude-bonuses',
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      className: '',
+      children,
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute() {},
+      getAttribute: () => null,
+      addEventListener(ev, fn) { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+      dispatch(ev) { (listeners[ev] || []).forEach(fn => fn({ target: this })); },
+      appendChild(child) { children.push(child); return child; },
+      replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+      focus() {},
+      select() {},
+    };
+  };
+
+  const els = {};
+  for (const id of [
+    'payrollview', 'payroll-raw', 'payroll-keyword', 'payroll-output', 'payroll-copy', 'payroll-clear',
+    'payroll-example', 'payroll-source-count', 'payroll-match-count', 'payroll-status', 'payroll-blocker-banner',
+    'payroll-one-per-date', 'payroll-exclude-bonuses', 'payroll-insights', 'payroll-freq-pill', 'payroll-avg-pill',
+    'payroll-monthly-pill', 'payroll-filtered-pill', 'payroll-outlier-banner', 'payroll-reset-overrides',
+    'payroll-warning', 'payroll-skipped', 'payroll-skipped-body', 'payroll-review', 'payroll-review-body',
+  ]) {
+    els[id] = makeMockNode('div', id);
+  }
+  const storageWrites = [];
+  const { context } = loadApp(els, {}, {
+    createElement: tag => makeMockNode(tag),
+  });
+  const origLocalSet = context.localStorage?.setItem?.bind(context.localStorage);
+  context.localStorage = {
+    ...(context.localStorage || { getItem: () => null, removeItem() {} }),
+    setItem: (k, v) => { storageWrites.push(['local', k, v]); return origLocalSet ? origLocalSet(k, v) : undefined; },
+  };
+  const origSessionSet = context.sessionStorage?.setItem?.bind(context.sessionStorage);
+  context.sessionStorage = {
+    ...(context.sessionStorage || { getItem: () => null, removeItem() {} }),
+    setItem: (k, v) => { storageWrites.push(['session', k, v]); return origSessionSet ? origSessionSet(k, v) : undefined; },
+  };
+
+  // Trigger sample statement -> 1 bonus disregarded, 4 qualifying deposits shown, zero storage writes
+  els['payroll-example'].onclick();
+  assert.equal(els['payroll-insights'].hidden, false);
+  assert.match(els['payroll-freq-pill'].textContent, /Bi-Weekly/);
+  assert.match(els['payroll-filtered-pill'].textContent, /1 bonus/);
+  assert.equal(els['payroll-review'].hidden, false);
+  assert.equal(els['payroll-review-body'].children.length, 6);
+
+  // Click Include on the bonus row -> overrides appear, reset button visible
+  const bonusTr = els['payroll-review-body'].children.find(tr => tr.className === 'payroll-row-excluded');
+  assert.ok(bonusTr, 'Sample statement must render excluded bonus row in Matched Deposit Review');
+  const overrideBtn = bonusTr.children[4].children[0];
+  assert.equal(overrideBtn.textContent, 'Include');
+  overrideBtn.onclick();
+  assert.equal(els['payroll-reset-overrides'].hidden, false);
+
+  // Reset overrides hides reset button again
+  els['payroll-reset-overrides'].onclick();
+  assert.equal(els['payroll-reset-overrides'].hidden, true);
+
+  // Wipe session clears inputs, insights, review table, and wrote zero payroll PII to storage
+  context.JPWorkspaceWipeSession();
+  assert.equal(els['payroll-raw'].value, '');
+  assert.equal(els['payroll-output'].value, '');
+  assert.equal(els['payroll-insights'].hidden, true);
+  assert.equal(els['payroll-review'].hidden, true);
+  assert.equal(storageWrites.filter(([, k, v]) => /payroll|logistics|1,250/i.test(String(k) + String(v))).length, 0, 'Payroll data must never be written to localStorage or sessionStorage');
 });

@@ -6283,7 +6283,11 @@
               <span>Payroll Keyword:</span>
               <input id="payroll-keyword" type="text" placeholder="e.g. LOGISTICS, PAYROLL" autocomplete="off" spellcheck="false" class="config-select" style="height: 30px; width: 100%;">
             </label>
-            <span style="font-size: 11px; color: var(--text-muted);">Matches partial description &bull; Positive deposits only</span>
+            <div class="payroll-policy-toggles" role="group" aria-label="Underwriting policy rules">
+              <label class="payroll-policy-toggle"><input id="payroll-one-per-date" type="checkbox" checked> <span>1 paycheck per date</span></label>
+              <label class="payroll-policy-toggle"><input id="payroll-exclude-bonuses" type="checkbox" checked> <span>Exclude bonuses</span></label>
+            </div>
+            <span class="payroll-header-hint">Matches partial description &bull; Positive deposits only</span>
           </div>
           <div class="pane-actions">
             <button id="payroll-example" class="btn btn-sm btn-ghost" type="button">
@@ -6337,6 +6341,13 @@
               </div>
             </div>
             <div id="payroll-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
+            <div id="payroll-insights" class="payroll-insights" hidden aria-label="Smart payroll insights">
+              <span id="payroll-freq-pill" class="payroll-insight-pill"></span>
+              <span id="payroll-avg-pill" class="payroll-insight-pill"></span>
+              <span id="payroll-monthly-pill" class="payroll-insight-pill" hidden></span>
+              <span id="payroll-filtered-pill" class="payroll-insight-pill is-filtered" hidden></span>
+            </div>
+            <div id="payroll-outlier-banner" class="payroll-outlier-banner" role="status" hidden></div>
             <div class="pane-editor">
               <textarea id="payroll-output" aria-label="Four most recent matching deposits" readonly spellcheck="false" placeholder="Matching deposits and paycheck average will appear here.&#10;&#10;MM/DD/YYYY - $0.00"></textarea>
               <div id="payroll-status" class="field-hint-text" style="padding: 12px;" role="status">Paste transactions and enter a payroll keyword.</div>
@@ -6358,16 +6369,19 @@
 
       <!-- Matched Rows Review Table -->
       <section class="card payroll-review" id="payroll-review" hidden aria-label="Matched transaction descriptions">
-        <div class="card-header">
+        <div class="card-header payroll-review-header">
           <h2>Matched Deposit Review</h2>
+          <button id="payroll-reset-overrides" class="btn btn-sm btn-ghost" type="button" hidden>Reset Overrides</button>
         </div>
         <div class="payroll-table-wrap">
           <table>
             <thead>
               <tr>
+                <th scope="col">Status</th>
                 <th scope="col">Date</th>
                 <th scope="col">Amount</th>
                 <th scope="col">Description</th>
+                <th scope="col">Action</th>
               </tr>
             </thead>
             <tbody id="payroll-review-body"></tbody>
@@ -8869,6 +8883,7 @@
   <script src="epic-notes-data.js"></script>
   <script src="situation-finder.js"></script>
   <script src="paymentUtils.js"></script>
+  <script src="payroll-engine.js"></script>
   <script src="api-client.js"></script>
   <script src="bank-lookup-service.js"></script>
   <script src="auth-admin.js"></script>

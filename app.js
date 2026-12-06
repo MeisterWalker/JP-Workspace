@@ -1117,103 +1117,21 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
 }
 
-// --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER ---
-function payrollDate(value) {
-  let year, month, day, m = value.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4}|\d{2})$/);
-  if (m) {
-    month = Number(m[1]); day = Number(m[2]); year = Number(m[3]);
-    if (m[3].length === 2) year += 2000;
-  } else {
-    m = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!m) return null;
-    year = Number(m[1]); month = Number(m[2]); day = Number(m[3]);
+// --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER (delegated to JPPayrollEngine) ---
+function getPayrollEngine() {
+  if (globalThis.JPPayrollEngine) return globalThis.JPPayrollEngine;
+  if (typeof require === 'function') {
+    try { return require('./payroll-engine.js'); } catch { }
   }
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-  return { time: date.getTime(), text: `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${year}` };
+  throw new Error('JPPayrollEngine (payroll-engine.js) must be loaded before app.js.');
 }
-function payrollMoney(value) {
-  let text = value.trim(), negative = false;
-  if (text.startsWith('(') !== text.endsWith(')')) return null;
-  if (text.startsWith('(')) { negative = true; text = text.slice(1, -1).trim(); }
-  text = text.replace(/\$/g, '').replace(/\s/g, '');
-  if (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}$/.test(text)) return null;
-  const sign = text.startsWith('-') || negative ? -1 : 1;
-  const [whole, fraction] = text.replace(/^[+-]/, '').replaceAll(',', '').split('.');
-  const cents = Number(whole) * 100 + Number(fraction);
-  return Number.isSafeInteger(cents) ? cents * sign : null;
-}
-function parsePayrollStatement(raw) {
-  const clean = s => s.replace(/\u00a0/g, ' ').replace(/\\([*_.])/g, '$1').trim();
-  const lines = raw.replace(/\r\n?/g, '\n').split('\n').map(clean).filter(s => s && !/^```/.test(s));
-  const blocks = []; let current = null; const heading = [];
-  for (const line of lines) {
-    const m = line.match(/^\s*\|?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[\/-]\d{1,2}[\/-](?:\d{4}|\d{2}))(?=\s|\||$)(.*)$/);
-    if (m) {
-      current = { date: m[1], lines: [], index: blocks.length };
-      blocks.push(current);
-      if (m[2].trim()) current.lines.push(m[2].trim());
-    } else if (current) current.lines.push(line);
-    else heading.push(line);
-  }
-  const amountOnly = /\bamount\b/i.test(heading.join(' ')) && !/running\s*(?:total|balance)|\bbalance\b/i.test(heading.join(' '));
-  const moneyToken = '(?:\\(\\s*)?[+-]?\\s*\\$?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2}\\s*\\)?';
-  const tail = new RegExp('^(.*?)(' + moneyToken + ')\\s+(' + moneyToken + ')\\s*$');
-  const records = [], unreadable = []; let withdrawals = 0;
-  for (const block of blocks) {
-    const cells = block.lines.flatMap(s => s.split(/[\t|]/)).map(s => s.trim()).filter(Boolean);
-    let at = cells.findIndex(s => payrollMoney(s) !== null), amount = null, description = '';
-    if (at >= 0) {
-      const money = cells.slice(at).filter(s => payrollMoney(s) !== null);
-      if (money.length >= 2 || amountOnly) {
-        amount = payrollMoney(cells[at]);
-        description = cells.slice(0, at).join(' ');
-      }
-    }
-    if (amount === null) {
-      const inline = block.lines.join(' ').replace(/\|/g, ' ').match(tail);
-      if (inline) { amount = payrollMoney(inline[2]); description = inline[1].trim(); }
-    }
-    description = description.replace(/^(?:py|dp|oi|cc|ka|ld|lc|kc)(?:\s*,\s*(?:py|dp|oi|cc|ka|ld|lc|kc))*\s+/i, '').replace(/\*\*/g, '').trim();
-    const date = payrollDate(block.date);
-    if (!date || amount === null || !description) {
-      unreadable.push({
-        date: block.date,
-        text: block.lines.join(' '),
-        reason: !date ? 'Invalid or incomplete transaction date' : amount === null ? 'Amount and running total could not be separated' : 'Transaction description is missing'
-      });
-      continue;
-    }
-    if (amount <= 0) { withdrawals++; continue; }
-    records.push({ date: date.text, time: date.time, cents: amount, description, index: block.index });
-  }
-  return { records, unreadable, withdrawals, totalRows: blocks.length };
-}
-function findPayrollDeposits(parsed, keyword) {
-  const normalized = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-  const term = normalized(keyword);
-  if (!term) return { rows: [], matched: 0, unreadableMatches: 0, skippedRows: [], couldAffectRecent: false };
-  const all = parsed.records.filter(r => normalized(r.description).includes(term)).sort((a, b) => b.time - a.time || a.index - b.index);
-  const rows = all.slice(0, 4), skippedRows = parsed.unreadable.filter(r => normalized(r.text).includes(term));
-  const couldAffectRecent = skippedRows.some(row => {
-    const date = payrollDate(row.date);
-    return rows.length < 4 || !date || date.time >= rows[rows.length - 1].time;
-  });
-  return { rows, matched: all.length, unreadableMatches: skippedRows.length, skippedRows, couldAffectRecent };
-}
-function formatPayrollDeposits(rows) {
-  return rows.map(r => `${r.date} - ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(r.cents / 100)}`).join('\n');
-}
-function payrollAverage(rows) {
-  if (!rows.length) return null;
-  const sum = rows.reduce((total, row) => total + BigInt(row.cents), 0n), count = BigInt(rows.length);
-  return Number((sum + count / 2n) / count);
-}
-function formatPayrollSummary(rows, includeAverage = true) {
-  const deposits = formatPayrollDeposits(rows), average = payrollAverage(rows);
-  if (!deposits || average === null || !includeAverage) return deposits;
-  return deposits + '\n\nAverage per paycheck: ' + new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(average / 100);
-}
+function payrollDate(value) { return getPayrollEngine().payrollDate(value); }
+function payrollMoney(value) { return getPayrollEngine().payrollMoney(value); }
+function parsePayrollStatement(raw) { return getPayrollEngine().parsePayrollStatement(raw); }
+function findPayrollDeposits(parsed, keyword, options) { return getPayrollEngine().findPayrollDeposits(parsed, keyword, options); }
+function formatPayrollDeposits(rows) { return getPayrollEngine().formatPayrollDeposits(rows); }
+function payrollAverage(rows) { return getPayrollEngine().payrollAverage(rows); }
+function formatPayrollSummary(rows, includeAverage = true) { return getPayrollEngine().formatPayrollSummary(rows, includeAverage); }
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
@@ -11000,18 +10918,62 @@ renderBankCsDirectory();
 
 // --- 8. PAYROLL DEPOSIT FINDER VIEW CONTROLLER ---
 let payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
+let payrollOverrides = {};
 const payrollExample = `Date\tType Code\tDescription\tAmount\tRunning Total
 10/11/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,140.25\t$1,500.00
 11/08/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,250.50\t$1,600.00
-11/09/26\tka,ld\tSAMPLE LOGISTICS - REPAYMENT\t($100.00)\t$1,500.00
+11/08/26\tpy,dp\tSAMPLE LOGISTICS - BONUS\t$300.00\t$1,900.00
+11/09/26\tka,ld\tSAMPLE LOGISTICS - REPAYMENT\t($100.00)\t$1,800.00
 09/13/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,100.00\t$1,400.00
 10/25/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,180.75\t$1,540.00
 09/27/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,120.00\t$1,460.00
-11/09/26\tlc,dp\tUNRELATED TRANSFER\t$200.00\t$1,700.00`;
+11/09/26\tlc,dp\tUNRELATED TRANSFER\t$200.00\t$2,000.00`;
+
+function formatPayrollUsd(cents) {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+}
+
+function getPayrollBadgeMeta(row) {
+  if (row.status === 'included') return { label: 'Included', cls: 'is-included' };
+  if (row.reasonCode === 'bonus') return { label: 'Bonus', cls: 'is-bonus' };
+  if (row.reasonCode === 'same-date') return { label: 'Same-Date', cls: 'is-same-date' };
+  if (row.reasonCode === 'manual-exclude') return { label: 'Manual Out', cls: 'is-manual' };
+  return { label: 'Older', cls: 'is-older' };
+}
+
+function applyPayrollOverride(row, action, reviewRows, onePerDate) {
+  if (!row || !row.rowKey) return;
+  if (action === 'exclude') {
+    payrollOverrides[row.rowKey] = 'exclude';
+  } else if (action === 'include') {
+    if (onePerDate && Array.isArray(reviewRows)) {
+      for (const sibling of reviewRows) {
+        if (sibling.date === row.date && sibling.rowKey !== row.rowKey && payrollOverrides[sibling.rowKey] === 'include') {
+          delete payrollOverrides[sibling.rowKey];
+        }
+      }
+    }
+    payrollOverrides[row.rowKey] = 'include';
+  }
+  updatePayroll(false);
+}
 
 function updatePayroll(reparse = false) {
-  if (reparse && $('payroll-raw')) payrollParsed = parsePayrollStatement($('payroll-raw').value);
-  const keyword = $('payroll-keyword')?.value.trim() || '', found = findPayrollDeposits(payrollParsed, keyword), rows = found.rows;
+  if (reparse) {
+    payrollOverrides = {};
+    if ($('payroll-raw')) payrollParsed = parsePayrollStatement($('payroll-raw').value);
+    else payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
+  }
+  const keyword = $('payroll-keyword')?.value.trim() || '';
+  const onePerDate = $('payroll-one-per-date') ? Boolean($('payroll-one-per-date').checked) : true;
+  const excludeBonuses = $('payroll-exclude-bonuses') ? Boolean($('payroll-exclude-bonuses').checked) : true;
+  const found = findPayrollDeposits(payrollParsed, keyword, {
+    onePerDate,
+    excludeBonuses,
+    overrides: payrollOverrides,
+  });
+  const rows = found.rows;
+  const reviewRows = Array.isArray(found.reviewRows) ? found.reviewRows : [];
   const output = formatPayrollSummary(rows);
   if ($('payroll-output')) $('payroll-output').value = output;
   if ($('payroll-copy')) {
@@ -11022,13 +10984,82 @@ function updatePayroll(reparse = false) {
   if ($('payroll-source-count')) $('payroll-source-count').textContent = payrollParsed.totalRows + ' rows / ' + payrollParsed.records.length + ' positive deposits';
   if ($('payroll-match-count')) $('payroll-match-count').textContent = rows.length + ' shown / ' + found.matched + ' matching';
   if ($('payroll-status')) {
-    $('payroll-status').textContent = !$('payroll-raw')?.value ? 'Paste transaction table to start.' : !keyword ? 'Enter payroll keyword.' : !payrollParsed.totalRows ? 'No transactions recognized.' : !found.matched ? 'No deposits match this keyword.' : 'Showing ' + rows.length + ' most recent deposits.';
+    const filteredTotal = (found.excludedBonusCount || 0) + (found.excludedSameDateCount || 0);
+    $('payroll-status').textContent = !$('payroll-raw')?.value
+      ? 'Paste transaction table to start.'
+      : !keyword
+        ? 'Enter payroll keyword.'
+        : !payrollParsed.totalRows
+          ? 'No transactions recognized.'
+          : !found.matched
+            ? 'No deposits match this keyword.'
+            : !rows.length
+              ? 'All matching deposits were filtered out. Use Matched Deposit Review below to include one.'
+              : filteredTotal > 0
+                ? 'Showing ' + rows.length + ' qualifying paycheck(s) (' + filteredTotal + ' disregarded by policy).'
+                : 'Showing ' + rows.length + ' most recent deposits.';
   }
   const payrollMissing = syncRequiredFieldHighlights($('payrollview'), [
     { el: $('payroll-raw'), label: 'Transaction Table', valid: Boolean(payrollParsed.totalRows > 0) },
     { el: $('payroll-keyword'), label: 'Payroll Keyword', valid: Boolean(keyword) }
   ]);
   renderBlockerBanner($('payroll-blocker-banner'), payrollMissing);
+
+  // Smart Payroll Insights Strip
+  if ($('payroll-insights')) {
+    const hasRows = rows.length > 0;
+    $('payroll-insights').hidden = !hasRows;
+    if (hasRows) {
+      const freq = found.frequency || { code: 'insufficient', label: 'Need 2+ pay dates', medianGapDays: null, estimatedMonthlyCents: null };
+      const avgCents = payrollAverage(rows);
+      if ($('payroll-freq-pill')) {
+        $('payroll-freq-pill').textContent = freq.medianGapDays !== null
+          ? `Schedule: ${freq.label} (~${freq.medianGapDays}d)`
+          : `Schedule: ${freq.label}`;
+      }
+      if ($('payroll-avg-pill')) {
+        $('payroll-avg-pill').textContent = avgCents !== null
+          ? `Avg / Paycheck: ${formatPayrollUsd(avgCents)}`
+          : '';
+      }
+      if ($('payroll-monthly-pill')) {
+        const showMonthly = freq.estimatedMonthlyCents !== null;
+        $('payroll-monthly-pill').hidden = !showMonthly;
+        $('payroll-monthly-pill').textContent = showMonthly
+          ? `Est. Monthly Net: ${formatPayrollUsd(freq.estimatedMonthlyCents)}`
+          : '';
+      }
+      if ($('payroll-filtered-pill')) {
+        const parts = [];
+        if (found.excludedBonusCount > 0) parts.push(`${found.excludedBonusCount} bonus`);
+        if (found.excludedSameDateCount > 0) parts.push(`${found.excludedSameDateCount} same-date`);
+        const totalFiltered = (found.excludedBonusCount || 0) + (found.excludedSameDateCount || 0);
+        $('payroll-filtered-pill').hidden = totalFiltered === 0;
+        $('payroll-filtered-pill').textContent = totalFiltered > 0
+          ? `${totalFiltered} disregarded: ${parts.join(', ')}`
+          : '';
+      }
+    }
+  }
+
+  // Outlier / Variance Alert Banner
+  if ($('payroll-outlier-banner')) {
+    const outliers = Array.isArray(found.outliers) ? found.outliers : [];
+    $('payroll-outlier-banner').hidden = !outliers.length;
+    if (outliers.length) {
+      const details = outliers
+        .map(o => `${o.date} (${formatPayrollUsd(o.cents)}, ${o.direction === 'above' ? '+' : '-'}${o.deviationPct}% vs median)`)
+        .join(', ');
+      $('payroll-outlier-banner').textContent = `Variance Alert: ${details}. Verify no unlabeled bonus or holiday lump sum is included.`;
+    } else {
+      $('payroll-outlier-banner').textContent = '';
+    }
+  }
+
+  if ($('payroll-reset-overrides')) {
+    $('payroll-reset-overrides').hidden = Object.keys(payrollOverrides).length === 0;
+  }
+
   if ($('payroll-warning')) {
     $('payroll-warning').hidden = !payrollParsed.unreadable.length;
     $('payroll-warning').textContent = payrollParsed.unreadable.length ? payrollParsed.unreadable.length + ' transaction row(s) could not be read.' : '';
@@ -11048,16 +11079,74 @@ function updatePayroll(reparse = false) {
     }
   }
   if ($('payroll-review')) {
-    $('payroll-review').hidden = !rows.length;
+    $('payroll-review').hidden = !reviewRows.length;
     if ($('payroll-review-body')) {
       $('payroll-review-body').replaceChildren();
-      for (const row of rows) {
+      for (const row of reviewRows) {
         const tr = document.createElement('tr');
-        for (const value of [row.date, new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(row.cents / 100), row.description]) {
-          const td = document.createElement('td');
-          td.textContent = value;
-          tr.appendChild(td);
+        if (row.status === 'excluded') tr.className = 'payroll-row-excluded';
+
+        // 1) Status badge
+        const tdStatus = document.createElement('td');
+        const badge = document.createElement('span');
+        const meta = getPayrollBadgeMeta(row);
+        badge.className = `payroll-status-badge ${meta.cls}`;
+        badge.textContent = meta.label;
+        tdStatus.appendChild(badge);
+        tr.appendChild(tdStatus);
+
+        // 2) Date
+        const tdDate = document.createElement('td');
+        tdDate.textContent = row.date;
+        tr.appendChild(tdDate);
+
+        // 3) Amount + optional outlier tag
+        const tdAmount = document.createElement('td');
+        tdAmount.className = 'payroll-amount-cell';
+        const amtSpan = document.createElement('span');
+        amtSpan.className = 'payroll-amount-val';
+        amtSpan.textContent = formatPayrollUsd(row.cents);
+        tdAmount.appendChild(amtSpan);
+        if (row.isOutlier) {
+          const tag = document.createElement('span');
+          tag.className = 'payroll-outlier-tag';
+          tag.textContent = `${row.outlierDirection === 'above' ? '+' : '-'}${row.deviationPct}%`;
+          tdAmount.appendChild(tag);
         }
+        tr.appendChild(tdAmount);
+
+        // 4) Description + exclusion reason hint
+        const tdDesc = document.createElement('td');
+        tdDesc.textContent = row.description;
+        if (row.status !== 'included' && row.reasonLabel && row.reasonLabel !== meta.label) {
+          const reasonSub = document.createElement('span');
+          reasonSub.className = 'payroll-reason-sub';
+          reasonSub.textContent = row.reasonLabel;
+          tdDesc.appendChild(reasonSub);
+        }
+        tr.appendChild(tdDesc);
+
+        // 5) 1-click Override Action
+        const tdAction = document.createElement('td');
+        if (row.status === 'included') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'payroll-override-btn';
+          btn.textContent = 'Exclude';
+          btn.onclick = () => applyPayrollOverride(row, 'exclude', reviewRows, onePerDate);
+          tdAction.appendChild(btn);
+        } else if (row.status === 'excluded') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'payroll-override-btn';
+          btn.textContent = row.reasonCode === 'same-date' ? 'Use Instead' : 'Include';
+          btn.onclick = () => applyPayrollOverride(row, 'include', reviewRows, onePerDate);
+          tdAction.appendChild(btn);
+        } else {
+          tdAction.textContent = '-';
+        }
+        tr.appendChild(tdAction);
+
         $('payroll-review-body').appendChild(tr);
       }
     }
@@ -11065,8 +11154,15 @@ function updatePayroll(reparse = false) {
 }
 
 if ($('payroll-raw')) $('payroll-raw').addEventListener('input', () => updatePayroll(true));
-if ($('payroll-keyword')) $('payroll-keyword').addEventListener('input', () => updatePayroll());
+if ($('payroll-keyword')) $('payroll-keyword').addEventListener('input', () => updatePayroll(false));
+if ($('payroll-one-per-date')) $('payroll-one-per-date').addEventListener('change', () => updatePayroll(false));
+if ($('payroll-exclude-bonuses')) $('payroll-exclude-bonuses').addEventListener('change', () => updatePayroll(false));
+if ($('payroll-reset-overrides')) $('payroll-reset-overrides').onclick = () => {
+  payrollOverrides = {};
+  updatePayroll(false);
+};
 if ($('payroll-clear')) $('payroll-clear').onclick = () => {
+  payrollOverrides = {};
   if ($('payroll-raw')) $('payroll-raw').value = '';
   if ($('payroll-keyword')) $('payroll-keyword').value = '';
   updatePayroll(true);
@@ -15779,10 +15875,17 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
     // 4) Wipe Payroll Finder, Grammar Studio, Bank Lookup recent lookups, and Shift Scratchpad
     try {
+      payrollOverrides = {};
+      payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
       for (const id of ['payroll-raw', 'payroll-keyword', 'payroll-output']) {
         if ($(id)) $(id).value = '';
       }
       if ($('payroll-results')) $('payroll-results').innerHTML = '';
+      for (const id of ['payroll-insights', 'payroll-outlier-banner', 'payroll-review', 'payroll-reset-overrides', 'payroll-warning', 'payroll-skipped']) {
+        if ($(id)) $(id).hidden = true;
+      }
+      if ($('payroll-review-body')?.replaceChildren) $('payroll-review-body').replaceChildren();
+      try { updatePayroll(true); } catch { }
       globalThis.JPGrammarStudio?.clear?.();
       globalThis.JPBankLookupSession?.clear?.();
       globalThis.JPShiftScratchpad?.clearAll?.();
@@ -18127,6 +18230,11 @@ if (typeof module !== 'undefined' && module.exports) {
     calculateInterestAdjustment,
     formatCurrency,
     parseCents,
+    parsePayrollStatement,
+    findPayrollDeposits,
+    formatPayrollDeposits,
+    payrollAverage,
+    formatPayrollSummary,
     getDayOfWeek,
     formatDateStr,
     normalizeFlexibleDateToIso,
