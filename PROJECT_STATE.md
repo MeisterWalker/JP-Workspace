@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-06` on `main` (**229/229** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-12-06` on `main` (**230/230** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -10,6 +10,10 @@ Last verified: `2026-12-06` on `main` (**229/229** automated tests passing acros
 - **Git Snapshot (`2026-12-04`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:
+    - **Security Audit Refactor Batch 6A (`2026-12-06`)**:
+      - **C1 Direct-Shared Note IDOR Fix (`api/shared-notes.mjs`)**: Added an unconditional top-level ownership/recipient/admin authorization gate on `PATCH /api/shared-notes` immediately after row lookup and rejected empty mutations (`Object.keys(patch).length <= 1` -> `400`).
+      - **C2 Fail-Closed Security State Preservation (`api/_supabase.mjs`, `api/auth.mjs`, `api/testimonials.mjs`)**: Added shared `fetchRawWorkspacePrefs()` helper and wired all `workspace_prefs` write paths (`update-profile` nickname/mode, `avatarKey` sync, avatar CHECK fallback, `save-workspace-prefs`, and testimonial identity updates) to read raw DB preferences and fail closed with `503` on read failure (never falling back to sanitized `session.user.workspacePrefs`), preserving both `security` and `adminTimeout`.
+      - **H2 Request Body Limit Alignment (`api/ai-assist.mjs`, `api/auth.mjs`)**: Raised `readJsonBody` caps to `32,768` bytes in `api/ai-assist.mjs` (supporting 18,000-char transcripts) and `73,728` bytes in `api/auth.mjs` (supporting 65,536-byte `save-workspace-prefs` payloads) while enforcing a strict `8,192`-byte JSON cap on all non-`save-workspace-prefs` auth actions.
     - **Audit Refactor Batch 5B (`2026-12-06`)**:
       - **Phone Desk Catalog Data Extraction (`epic-notes-data.js`, `app.js`, `index.html`)**: Extracted all `23` verbatim `customerFaqsData` entries and all `64` verbatim `epicNotesData` entries (`1,352` inline lines) out of `app.js` (`23,976` -> `22,627` lines; `1,033.7 KB` -> `971.2 KB`, `-62.5 KB`, bringing `app.js` below `1 MB`) into frozen UMD/CommonJS module `epic-notes-data.js` (`globalThis.JPEpicNotesData`, `1,370` lines, `64.6 KB`), loaded alongside `scripts.config.js` before `app.js` while preserving `EXCLUDED_NOTE_IDS`, `availableEpicNotes` (`51` active templates), and `app.js` `module.exports`.
     - **Hotfix: First-Paint Overview Title & Subnav Flash Elimination (`2026-12-06`)**:
@@ -119,7 +123,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 | `assets/badges/*.png` | 8 custom `192x192` 3D clay kawaii collectible Warmup Drill achievement medallions (`first-spark`, `sprint-ace`, `hot-streak`, `flawless-run`, `policy-pro`, `state-navigator`, `address-whisperer`, `century-club`) that agents unlock and flex publicly (up to 3) on the Leaderboard and Profiles. |
 | `assets/brands/*.svg` | Official brand SVG logos for all 8 lending brands. |
 | `supabase/migrations/*.sql` | 11 Postgres schema, RLS, RPC, FedACH, shared notes, presence, visitor, and avatar migrations (`20261122000001` to `20261127000001`). |
-| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**229/229 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
+| `test/*.test.cjs` | Automated Node test suites: `workspace-regression.test.cjs`, `bank-lookup.test.cjs`, and `auth-admin.test.cjs` (**230/230 passing**). `test/bank-lookup.browser.cjs` is an optional standalone Puppeteer script. |
 
 ### Required Environment Variables (Vercel / `.env.local` Only - Never Hardcode)
 
@@ -132,7 +136,7 @@ Pure vanilla HTML5 / CSS3 / JavaScript frontend (zero frameworks, zero bundlers,
 node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/epic-notes-data.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/lazy-loader.js; node --check JP-Workspace/agent-drill.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/_pii.mjs; node --check JP-Workspace/api/_supabase.mjs; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
 ```
-(Latest verified result: **229 passed, 0 failed, 0 skipped**, covering Audit Refactor Batch 5B `epic-notes-data.js` extraction, First-Paint Overview Title/Subnav & `#homeview` Flash Hotfixes, Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 24` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
+(Latest verified result: **230 passed, 0 failed, 0 skipped**, covering Security Audit Batch 6A C1/C2/H2 fixes, Audit Refactor Batch 5B `epic-notes-data.js` extraction, First-Paint Overview Title/Subnav & `#homeview` Flash Hotfixes, Audit Refactor Batch 5A `JPLazyLoader` + on-demand `agent-drill.js` extraction, Batch 4A CSS cascade cleanup (`-1,373` dead lines in `style.css`, `!important` reduced `179 -> 24` in `home-showcase.css`), Batch 4B consolidated `api/_pii.mjs`, Batch 3 dead-code removal & `.form-row` container-query alignment, Batch 2 WCAG AA brand contrast & `@container` Chat Session tabs, Batch 1 zero-PII Chat Desk `sessionStorage` allowlisting + `JPPrepaint.hasValidAuthHint()`, full-bleed Cinema Showcase & 3D 51-state U.S. map, Features 4-6, and all 4 phases of overlap cleanup.)
 
 ---
 

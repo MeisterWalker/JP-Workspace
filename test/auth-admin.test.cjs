@@ -4255,6 +4255,7 @@ test('POST /api/auth update-profile falls back to workspace_prefs.avatarKey when
   assert.equal(resetRes.statusCode, 200);
   assert.equal(resetRes.json().user.avatarKey, null);
   assert.equal(currentRow.workspace_prefs.avatarKey, null);
+  assert.equal(currentRow.workspace_prefs.security.trustedIpHash, 'hash-av');
 
   // Migration file exists and expands profiles_avatar_key_check
   const migPath = path.resolve(__dirname, '..', 'supabase', 'migrations', '20261127000001_expand_profile_avatars.sql');
@@ -5822,4 +5823,257 @@ test('Audit Batch 4B: api/_pii.mjs is the single stateless source of truth for r
   for (let i = 0; i < 4; i++) {
     assert.deepEqual(piiMod.detectSharedNotePii(riskyNote), expectedHits);
   }
+});
+
+test('Security Batch 6A: C1 shared-notes empty-PATCH IDOR blocked, C2 fail-closed workspace_prefs preserves security & adminTimeout, and H2 large payload caps enforced', async () => {
+  const { createSharedNotesHandler } = await import('../api/shared-notes.mjs');
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const { createAiAssistHandler } = await import('../api/ai-assist.mjs');
+
+  // --- C1: Private direct-shared note IDOR & empty PATCH rejection ---
+  let sharedPatchCalls = 0;
+  const directNoteRow = {
+    id: 777,
+    author_id: 'author-uuid-1111-1111-1111-111111111111',
+    recipient_id: 'recip-uuid-2222-2222-2222-222222222222',
+    share_scope: 'direct',
+    title: 'Private Direct Note',
+    category: 'Note',
+    tag: 'private',
+    body: 'Secret teammate handoff details',
+    is_pinned: false,
+    direct_status: 'pending',
+    created_at: '2026-12-01T00:00:00.000Z',
+    updated_at: '2026-12-01T00:00:00.000Z',
+  };
+  let activeSharedCaller = {
+    id: 'other-uuid-3333-3333-3333-333333333333',
+    email: 'other@example.com',
+    display_name: 'Other Agent',
+    role: 'agent',
+    status: 'active',
+    workspace_prefs: {},
+  };
+  const sharedHandler = createSharedNotesHandler({
+    env: BASE_ENV,
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: activeSharedCaller.id, email: activeSharedCaller.email });
+      }
+      if (target.includes(`/rest/v1/profiles?id=eq.${encodeURIComponent(activeSharedCaller.id)}`) && method === 'GET') {
+        return makeResponse(200, [activeSharedCaller]);
+      }
+      if (target.includes('/rest/v1/shared_custom_notes?id=eq.777') && method === 'GET') {
+        return makeResponse(200, [directNoteRow]);
+      }
+      if (target.includes('/rest/v1/shared_custom_notes') && method === 'PATCH') {
+        sharedPatchCalls += 1;
+        return makeResponse(200, [directNoteRow]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // Unrelated authenticated user sending empty PATCH -> 403, zero leakage, zero DB PATCH
+  const idorRes = makeMockRes();
+  await sharedHandler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { id: 777 },
+  }), idorRes);
+  assert.equal(idorRes.statusCode, 403);
+  assert.equal(sharedPatchCalls, 0);
+  assert.doesNotMatch(idorRes.bodyText, /Private Direct Note|Secret teammate handoff/);
+
+  // Author sending empty PATCH -> 400 No valid changes were submitted, zero DB PATCH
+  activeSharedCaller = {
+    id: directNoteRow.author_id,
+    email: 'author@example.com',
+    display_name: 'Author Agent',
+    role: 'agent',
+    status: 'active',
+    workspace_prefs: {},
+  };
+  const emptyAuthorPatchRes = makeMockRes();
+  await sharedHandler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token' },
+    body: { id: 777 },
+  }), emptyAuthorPatchRes);
+  assert.equal(emptyAuthorPatchRes.statusCode, 400);
+  assert.match(emptyAuthorPatchRes.json().error, /No valid changes/i);
+  assert.equal(sharedPatchCalls, 0);
+
+  // --- C2: Fail-closed raw workspace_prefs preserves security & adminTimeout ---
+  let failRawPrefsGet = false;
+  let profilePatchCalls = [];
+  let profileRow = {
+    id: 'agent-sec-1',
+    email: 'sec@example.com',
+    display_name: 'Sec Agent',
+    role: 'agent',
+    status: 'active',
+    avatar_key: 'fox',
+    workspace_prefs: {
+      avatarKey: 'anime-kitsune',
+      security: {
+        ipLockEnabled: true,
+        trustedIpHash: 'hash123',
+        activeSessionId: 'sid-1',
+        trustedLocation: 'Austin, US',
+      },
+      adminTimeout: {
+        scope: 'chat',
+        until: '2027-01-01T00:00:00.000Z',
+        durationValue: 1,
+        durationUnit: 'day',
+        reason: 'QA review',
+      },
+    },
+  };
+  const makeSecFetch = () => async (url, init = {}) => {
+    const target = String(url);
+    const method = String(init.method || 'GET').toUpperCase();
+    if (target.endsWith('/auth/v1/user')) {
+      return makeResponse(200, { id: profileRow.id, email: profileRow.email });
+    }
+    if (target.includes('/rest/v1/profiles?id=eq.agent-sec-1&select=workspace_prefs&limit=1') && method === 'GET') {
+      if (failRawPrefsGet) {
+        return makeResponse(500, { message: 'transient db read error' });
+      }
+      return makeResponse(200, [{ workspace_prefs: profileRow.workspace_prefs }]);
+    }
+    if (target.includes('/rest/v1/profiles?id=eq.agent-sec-1') && method === 'GET') {
+      return makeResponse(200, [profileRow]);
+    }
+    if (target.includes('/rest/v1/profiles?id=eq.agent-sec-1') && method === 'PATCH') {
+      const body = JSON.parse(init.body || '{}');
+      profilePatchCalls.push(body);
+      profileRow = {
+        ...profileRow,
+        ...(Object.hasOwn(body, 'avatar_key') ? { avatar_key: body.avatar_key } : {}),
+        ...(Object.hasOwn(body, 'display_name') ? { display_name: body.display_name } : {}),
+        ...(Object.hasOwn(body, 'workspace_prefs') ? { workspace_prefs: body.workspace_prefs } : {}),
+      };
+      return makeResponse(200, [profileRow]);
+    }
+    if (target.includes('/rest/v1/testimonials') && method === 'PATCH') {
+      return makeResponse(200, [{ id: 1, user_id: profileRow.id, rating: 5, best_feature: 'Five9 Chat Formatter', feedback: 'Great tool for daily shifts!' }]);
+    }
+    return makeResponse(404, {});
+  };
+
+  const authHandler = createAuthHandler({ env: BASE_ENV, fetchImpl: makeSecFetch() });
+  const testiHandler = createTestimonialsHandler({ env: BASE_ENV, fetchImpl: makeSecFetch() });
+
+  // 1) update-profile changing ONLY avatarKey when workspace_prefs.avatarKey exists MUST preserve security & adminTimeout
+  const avOnlyRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: { action: 'update-profile', avatarKey: 'owl' },
+  }), avOnlyRes);
+  assert.equal(avOnlyRes.statusCode, 200);
+  assert.equal(profilePatchCalls.length, 1);
+  assert.equal(profilePatchCalls[0].workspace_prefs.avatarKey, 'owl');
+  assert.equal(profilePatchCalls[0].workspace_prefs.security.trustedIpHash, 'hash123');
+  assert.equal(profilePatchCalls[0].workspace_prefs.security.activeSessionId, 'sid-1');
+  assert.equal(profilePatchCalls[0].workspace_prefs.adminTimeout.scope, 'chat');
+
+  // 2) save-workspace-prefs preserves BOTH security and adminTimeout even if client tries to overwrite/omit them
+  profilePatchCalls = [];
+  const prefsRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: {
+      action: 'save-workspace-prefs',
+      workspacePrefs: {
+        pinnedNoteIds: ['note-pay-in-full'],
+        security: { ipLockEnabled: false, trustedIpHash: '' },
+        adminTimeout: null,
+      },
+    },
+  }), prefsRes);
+  assert.equal(prefsRes.statusCode, 200);
+  assert.equal(profilePatchCalls.length, 1);
+  assert.equal(profilePatchCalls[0].workspace_prefs.security.trustedIpHash, 'hash123');
+  assert.equal(profilePatchCalls[0].workspace_prefs.security.ipLockEnabled, true);
+  assert.equal(profilePatchCalls[0].workspace_prefs.adminTimeout.scope, 'chat');
+
+  // 3) Transient raw workspace_prefs GET failure -> fail closed with 503 & ZERO profile PATCHes across all 3 endpoints
+  failRawPrefsGet = true;
+  profilePatchCalls = [];
+
+  const failUpdRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: { action: 'update-profile', avatarKey: 'cat' },
+  }), failUpdRes);
+  assert.equal(failUpdRes.statusCode, 503);
+
+  const failPrefsRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: { action: 'save-workspace-prefs', workspacePrefs: { pinnedNoteIds: ['note-pay-in-full'] } },
+  }), failPrefsRes);
+  assert.equal(failPrefsRes.statusCode, 503);
+
+  const failTestiRes = makeMockRes();
+  await testiHandler(makeReq({
+    method: 'PATCH',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: {
+      rating: 5,
+      bestFeature: 'Five9 Chat Formatter',
+      feedback: 'Really helps speed up Five9 chats daily.',
+      nickname: 'NewNick',
+    },
+  }), failTestiRes);
+  assert.equal(failTestiRes.statusCode, 503);
+  assert.equal(profilePatchCalls.length, 0, 'Fail-closed raw prefs read must never issue a profile PATCH');
+
+  // --- H2: Large payload support for ai-assist (12k chars) & save-workspace-prefs (16 KB), strict 8 KB cap for login ---
+  failRawPrefsGet = false;
+  const bigNotes = Array.from({ length: 16 }, (_, idx) => ({
+    id: `note-${idx}`,
+    title: `Template ${idx}`,
+    category: 'Script',
+    body: 'A'.repeat(1000),
+  }));
+  const bigPrefsRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: { action: 'save-workspace-prefs', workspacePrefs: { customNotes: bigNotes } },
+  }), bigPrefsRes);
+  assert.equal(bigPrefsRes.statusCode, 200, '16 KB save-workspace-prefs payload must succeed under 72 KB cap');
+
+  const bigLoginRes = makeMockRes();
+  await authHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app' },
+    body: { action: 'login', identifier: 'agent', password: 'password123', padding: 'X'.repeat(9000) },
+  }), bigLoginRes);
+  assert.equal(bigLoginRes.statusCode, 400, 'Oversized (> 8 KB) login payload must be rejected with 400');
+
+  const aiHandler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: '' },
+    fetchImpl: makeSecFetch(),
+  });
+  const bigTranscript = 'Customer asked about payoff schedule. '.repeat(320); // ~12,160 chars (> 8 KB, < 18,000)
+  assert.ok(bigTranscript.length > 10000 && bigTranscript.length < 18000);
+  const bigAiRes = makeMockRes();
+  await aiHandler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-token; jpw_sid=sid-1' },
+    body: { action: 'chat-summary', text: bigTranscript },
+  }), bigAiRes);
+  assert.equal(bigAiRes.statusCode, 200, '12,000-char chat-summary transcript must pass body-size check');
+  assert.ok(bigAiRes.json().summary.length > 0);
 });

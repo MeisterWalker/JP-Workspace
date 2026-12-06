@@ -255,6 +255,13 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
         return sendJson(res, 404, { error: 'Shared note not found.' });
       }
 
+      const canTouchNote = isAdmin
+        || existing.author_id === user.id
+        || (existing.share_scope === 'direct' && existing.recipient_id === user.id);
+      if (!canTouchNote) {
+        return sendJson(res, 403, { error: 'You do not have permission to modify this shared note.' });
+      }
+
       const patch = { updated_at: new Date().toISOString() };
       if (Object.hasOwn(body, 'directStatus')) {
         const nextStatus = String(body.directStatus || '').trim().toLowerCase();
@@ -299,6 +306,10 @@ export function createSharedNotesHandler({ env = process.env, fetchImpl = global
             piiFields: editPiiHits,
           });
         }
+      }
+
+      if (Object.keys(patch).length <= 1) {
+        return sendJson(res, 400, { error: 'No valid changes were submitted.' });
       }
 
       const patchRes = await supabaseRequest(

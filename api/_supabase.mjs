@@ -498,6 +498,29 @@ export function isAvatarConstraintError(res) {
   );
 }
 
+export async function fetchRawWorkspacePrefs(config, userId, fetchImpl = globalThis.fetch) {
+  if (!config?.configured || !userId) {
+    return { ok: false, prefs: null };
+  }
+  const res = await supabaseRequest(
+    config,
+    `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=workspace_prefs&limit=1`,
+    { method: 'GET', keyType: 'secret' },
+    fetchImpl
+  );
+  if (!res.ok || !Array.isArray(res.data) || !res.data[0]) {
+    return { ok: false, prefs: null };
+  }
+  const raw = res.data[0].workspace_prefs;
+  if (raw === null || raw === undefined) {
+    return { ok: true, prefs: {} };
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ok: true, prefs: { ...raw } };
+  }
+  return { ok: false, prefs: null };
+}
+
 export function sanitizeProfile(row) {
   if (!row) return null;
   const rawPrefs = row.workspace_prefs && typeof row.workspace_prefs === 'object' && !Array.isArray(row.workspace_prefs)

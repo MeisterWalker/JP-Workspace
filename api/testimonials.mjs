@@ -1,5 +1,6 @@
 import {
   checkSameOrigin,
+  fetchRawWorkspacePrefs,
   getSessionContext,
   getSupabaseConfig,
   normalizeAgentType,
@@ -83,16 +84,11 @@ async function applyReviewIdentityUpdates(config, session, body, fetchImpl) {
 
   const nextMode = hasMode ? normalizeReviewNameMode(body.reviewNameMode) : null;
   if (hasMode || hasNickname) {
-    const rawPrefRes = await supabaseRequest(
-      config,
-      `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
-      { method: 'GET', keyType: 'secret' },
-      fetchImpl
-    );
-    const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
-    const basePrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
-      ? { ...rawRow.workspace_prefs }
-      : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? { ...session.user.workspacePrefs } : {});
+    const rawPrefRes = await fetchRawWorkspacePrefs(config, session.user.id, fetchImpl);
+    if (!rawPrefRes.ok) {
+      return { ok: false, status: 503, error: 'Unable to update your review identity right now.' };
+    }
+    const basePrefs = rawPrefRes.prefs;
     if (hasNickname) {
       if (parsedNick.value) {
         basePrefs.nickname = parsedNick.value;

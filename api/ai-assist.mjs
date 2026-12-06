@@ -504,7 +504,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
 
     let body;
     try {
-      body = await readJsonBody(req);
+      body = await readJsonBody(req, 32768);
     } catch {
       return sendJson(res, 400, { error: 'Invalid request payload.' });
     }

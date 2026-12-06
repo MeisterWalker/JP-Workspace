@@ -4,6 +4,7 @@ import {
   clearSessionCookies,
   deriveSyntheticEmailFromNickname,
   extractClientNetworkInfo,
+  fetchRawWorkspacePrefs,
   generateSessionId,
   getRawSecurityState,
   getSessionContext,
@@ -744,7 +745,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
 
     let body;
     try {
-      body = await readJsonBody(req, 8192);
+      body = await readJsonBody(req, 73728);
     } catch {
       return sendJson(res, 400, { error: 'Invalid request body.' });
     }
@@ -756,6 +757,9 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
     const action = String(body.action || '');
     if (!ALLOWED_POST_ACTIONS.has(action)) {
       return sendJson(res, 400, { error: 'Unknown authentication action.' });
+    }
+    if (action !== 'save-workspace-prefs' && Buffer.byteLength(JSON.stringify(body), 'utf8') > 8192) {
+      return sendJson(res, 400, { error: 'Invalid request body.' });
     }
 
     if (action === 'logout') {
@@ -1179,6 +1183,7 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           patch.display_name = cleanName;
         }
 
+        let rawPrefsLoaded = false;
         if (Object.hasOwn(body, 'nickname') || Object.hasOwn(body, 'reviewNameMode')) {
           let parsedNick = null;
           if (Object.hasOwn(body, 'nickname')) {
@@ -1187,16 +1192,12 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
               return sendJson(res, 400, { error: 'Nickname must be between 2 and 32 characters (or leave blank to clear).' });
             }
           }
-          const rawPrefRes = await supabaseRequest(
-            config,
-            `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
-            { method: 'GET', keyType: 'secret' },
-            fetchImpl
-          );
-          const rawPrefsRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
-          const basePrefs = rawPrefsRow?.workspace_prefs && typeof rawPrefsRow.workspace_prefs === 'object' && !Array.isArray(rawPrefsRow.workspace_prefs)
-            ? { ...rawPrefsRow.workspace_prefs }
-            : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? { ...session.user.workspacePrefs } : {});
+          const rawPrefRes = await fetchRawWorkspacePrefs(config, session.user.id, fetchImpl);
+          if (!rawPrefRes.ok) {
+            return sendJson(res, 503, { error: 'Unable to load your profile preferences right now.' });
+          }
+          const basePrefs = rawPrefRes.prefs;
+          rawPrefsLoaded = true;
           if (parsedNick) {
             if (parsedNick.value) {
               basePrefs.nickname = parsedNick.value;
@@ -1214,11 +1215,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           return sendJson(res, 400, { error: 'No profile changes were submitted.' });
         }
 
-        // If user previously used the workspace_prefs avatarKey fallback, keep it synced when switching back
+        // If user previously used the workspace_prefs avatarKey fallback, keep it synced using raw DB prefs (preserving security & adminTimeout)
         if (Object.hasOwn(patch, 'avatar_key') && session.user?.workspacePrefs && Object.hasOwn(session.user.workspacePrefs, 'avatarKey')) {
-          const basePrefs = patch.workspace_prefs
-            ? { ...patch.workspace_prefs }
-            : { ...session.user.workspacePrefs };
+          let basePrefs = patch.workspace_prefs ? { ...patch.workspace_prefs } : null;
+          if (!basePrefs) {
+            const rawPrefRes = await fetchRawWorkspacePrefs(config, session.user.id, fetchImpl);
+            if (!rawPrefRes.ok) {
+              return sendJson(res, 503, { error: 'Unable to load your profile preferences right now.' });
+            }
+            basePrefs = rawPrefRes.prefs;
+            rawPrefsLoaded = true;
+          }
           basePrefs.avatarKey = patch.avatar_key;
           patch.workspace_prefs = basePrefs;
         }
@@ -1238,16 +1245,16 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         // Fallback cleanly to workspace_prefs.avatarKey if Postgres CHECK constraint rejects newer avatar keys
         if (!patchRes.ok && Object.hasOwn(patch, 'avatar_key') && isAvatarConstraintError(patchRes)) {
           const desiredAvatar = patch.avatar_key;
-          const rawPrefRes = await supabaseRequest(
-            config,
-            `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
-            { method: 'GET', keyType: 'secret' },
-            fetchImpl
-          );
-          const rawRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
-          const mergedPrefs = rawRow?.workspace_prefs && typeof rawRow.workspace_prefs === 'object' && !Array.isArray(rawRow.workspace_prefs)
-            ? { ...rawRow.workspace_prefs }
-            : (patch.workspace_prefs ? { ...patch.workspace_prefs } : { ...(session.user.workspacePrefs || {}) });
+          let mergedPrefs;
+          if (rawPrefsLoaded && patch.workspace_prefs) {
+            mergedPrefs = { ...patch.workspace_prefs };
+          } else {
+            const rawPrefRes = await fetchRawWorkspacePrefs(config, session.user.id, fetchImpl);
+            if (!rawPrefRes.ok) {
+              return sendJson(res, 503, { error: 'Unable to save your profile right now.' });
+            }
+            mergedPrefs = rawPrefRes.prefs;
+          }
           mergedPrefs.avatarKey = desiredAvatar;
           const fallbackPatch = { ...patch, workspace_prefs: mergedPrefs };
           delete fallbackPatch.avatar_key;
@@ -1281,19 +1288,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
         if (!session.authenticated || !session.user?.id) {
           return sendJson(res, 401, { error: 'Authentication required.' });
         }
-        const rawPrefRes = await supabaseRequest(
-          config,
-          `/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=workspace_prefs&limit=1`,
-          { method: 'GET', keyType: 'secret' },
-          fetchImpl
-        );
-        const rawPrefsRow = rawPrefRes.ok && Array.isArray(rawPrefRes.data) ? rawPrefRes.data[0] : null;
-        const rawExistingPrefs = rawPrefsRow?.workspace_prefs && typeof rawPrefsRow.workspace_prefs === 'object' && !Array.isArray(rawPrefsRow.workspace_prefs)
-          ? rawPrefsRow.workspace_prefs
-          : (session.user.workspacePrefs && typeof session.user.workspacePrefs === 'object' ? session.user.workspacePrefs : {});
+        const rawPrefRes = await fetchRawWorkspacePrefs(config, session.user.id, fetchImpl);
+        if (!rawPrefRes.ok) {
+          return sendJson(res, 503, { error: 'Unable to load your workspace preferences right now.' });
+        }
+        const rawExistingPrefs = rawPrefRes.prefs;
         const merged = sanitizeWorkspacePrefsPayload(body.workspacePrefs, rawExistingPrefs);
         if (rawExistingPrefs.security && typeof rawExistingPrefs.security === 'object' && !Array.isArray(rawExistingPrefs.security)) {
           merged.security = rawExistingPrefs.security;
+        }
+        if (rawExistingPrefs.adminTimeout && typeof rawExistingPrefs.adminTimeout === 'object' && !Array.isArray(rawExistingPrefs.adminTimeout)) {
+          merged.adminTimeout = rawExistingPrefs.adminTimeout;
         }
         if (Buffer.byteLength(JSON.stringify(merged), 'utf8') > 65536) {
           return sendJson(res, 400, { error: 'Workspace preferences exceed maximum size.' });
