@@ -466,23 +466,32 @@ body.jp-public-showcase-mode .public-showcase-header {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 14px;
-  border-radius: 999px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 
-.sc-band-dark .sc-eyebrow,
 .sc-hero .sc-eyebrow {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 700;
   background: var(--sc-subtle-dark-bg);
   border: 1px solid var(--sc-subtle-dark-border);
   color: #d6e4f2;
 }
 
+.sc-band .sc-eyebrow {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+}
+
+.sc-band-dark .sc-eyebrow {
+  color: var(--sc-subtle-bright);
+}
+
 .sc-band-light .sc-eyebrow {
-  background: var(--sc-subtle-soft);
-  border: 1px solid var(--sc-subtle-border);
   color: var(--sc-subtle-deep);
 }
 
@@ -501,15 +510,15 @@ body.jp-public-showcase-mode .public-showcase-header {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .sc-h2 {
   margin: 0;
   font-size: clamp(2rem, 4.2vw, 3.35rem);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.08;
-  letter-spacing: -0.032em;
+  letter-spacing: -0.03em;
 }
 
 .sc-lead {
@@ -565,19 +574,12 @@ body.jp-public-showcase-mode .public-showcase-header {
 
 .sc-hero-title {
   margin: 0;
-  font-size: clamp(2.65rem, 6.2vw, 4.85rem);
+  font-size: clamp(2.5rem, 5.4vw, 4.45rem);
   font-weight: 700;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
   color: #ffffff;
   text-wrap: balance;
-}
-
-.sc-hero-title span {
-  background: linear-gradient(180deg, #ffffff 30%, rgba(255, 200, 175, 0.85) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 .sc-hero-sub {
@@ -828,10 +830,10 @@ body.jp-public-showcase-mode .public-showcase-header {
 }
 
 .sc-circuit-core-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: rgba(255, 180, 140, 0.8);
+  letter-spacing: 0.1em;
+  color: rgba(255, 180, 140, 0.86);
 }
 
 /* --------------------------------------------------------------------------
@@ -1742,10 +1744,10 @@ span.sc-mini-badge.is-hot {
 }
 
 .sc-usmap-hud-kicker {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.5);
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .sc-usmap-hud-time {
@@ -1779,9 +1781,9 @@ span.sc-mini-badge.is-hot {
 }
 
 .sc-usmap-hud-meta dt {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .sc-usmap-hud-meta dd {
@@ -1825,43 +1827,14 @@ span.sc-mini-badge.is-hot {
 }
 
 /* --------------------------------------------------------------------------
-   8. SECTION 05: CRISP WHITE "EXPERIENCE IT NOW" LIVE PLAYGROUND & SANDBOX
+   8. SECTION 05: CRISP WHITE LIVE WORKBENCH (EQUAL-EDGE 1180px)
    -------------------------------------------------------------------------- */
-.sc-public-tool-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: -24px auto 34px;
-}
-
-.sc-public-tool-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: var(--sc-light-surface);
-  border: 1px solid var(--sc-light-border);
-  color: var(--sc-ink-dark);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease;
-}
-
-.sc-public-tool-pill:hover {
-  transform: translateY(-2px);
-  border-color: var(--sc-orange);
-  background: #fff5f1;
-}
-
 .sc-playground-card {
-  max-width: 920px;
-  margin: 0 auto 38px;
-  border-radius: 26px;
-  padding: 40px 32px 28px;
+  width: 100%;
+  max-width: var(--sc-wrap);
+  margin: 0 auto 28px;
+  border-radius: 24px;
+  padding: 36px 32px 28px;
   background:
     radial-gradient(circle at 50% 0%, rgba(255, 120, 56, 0.14), transparent 52%),
     #ffffff;
@@ -2043,13 +2016,77 @@ span.sc-mini-badge.is-hot {
   border-color: var(--sc-orange);
 }
 
-/* Interactive Demo & Sandbox Unified Crisp Light Stack (Zero Mismatched Dark Boxes) */
+/* Interactive Sandbox & Collapsible Quick Snapshots (Equal-Edge 1180px) */
 .sc-live-demos-grid {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  max-width: 920px;
+  gap: 20px;
+  width: 100%;
+  max-width: var(--sc-wrap);
   margin: 0 auto;
+}
+
+.sc-sandbox-assurance {
+  margin-top: auto;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--sc-subtle-border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sc-ink-muted);
+}
+
+.sc-quick-preview-drawer {
+  border-radius: 18px;
+  border: 1px solid var(--sc-subtle-border);
+  background: var(--sc-subtle-surface);
+  overflow: hidden;
+}
+
+.sc-quick-preview-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  padding: 13px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sc-subtle-deep);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.sc-quick-preview-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-quick-preview-summary:hover {
+  background: var(--sc-subtle-soft);
+  color: var(--sc-ink-dark);
+}
+
+.sc-quick-preview-summary svg {
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.sc-quick-preview-drawer[open] .sc-quick-preview-summary {
+  border-bottom: 1px solid var(--sc-subtle-border);
+  color: var(--sc-ink-dark);
+}
+
+.sc-quick-preview-drawer[open] .sc-quick-preview-summary svg {
+  transform: rotate(180deg);
+}
+
+.sc-quick-preview-body {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .sc-demo-panel {
@@ -2577,10 +2614,10 @@ span.sc-mini-badge.is-hot {
 }
 
 .sc-tier-kicker {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.56);
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.64);
 }
 
 .sc-tier-card.is-featured .sc-tier-kicker {
@@ -2620,6 +2657,12 @@ span.sc-mini-badge.is-hot {
   border-radius: 50%;
   background: var(--sc-orange);
   flex-shrink: 0;
+}
+
+.sc-tier-card .sc-btn-primary,
+.sc-tier-card .sc-btn-ghost {
+  width: 100%;
+  justify-content: center;
 }
 
 /* --------------------------------------------------------------------------
@@ -2723,6 +2766,19 @@ span.sc-mini-badge.is-hot {
   transform: translateY(-2px);
 }
 
+.sc-horizon-cta .sc-btn-ghost {
+  background: rgba(7, 7, 10, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.sc-horizon-cta .sc-btn-ghost:hover {
+  background: rgba(7, 7, 10, 0.76);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
 /* Structured Multi-Column Footer */
 .sc-footer {
   background: #060609;
@@ -2789,7 +2845,7 @@ span.sc-mini-badge.is-hot {
   flex-wrap: wrap;
   gap: 12px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 /* Focus visibility & accessibility */
@@ -3069,13 +3125,6 @@ body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-hero {
   color: #0f172a;
 }
 
-:root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-hero-title span {
-  background: none;
-  -webkit-background-clip: border-box;
-  background-clip: border-box;
-  color: #b83216;
-}
-
 :root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-hero-sub {
   color: #475569;
 }
@@ -3143,9 +3192,9 @@ body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-hero {
 }
 
 :root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-band-dark .sc-eyebrow {
-  background: #e2e8f0;
-  border-color: #cbd5e1;
-  color: #1e293b;
+  background: transparent;
+  border: 0;
+  color: #334155;
 }
 
 :root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-band-dark .sc-lead {
@@ -3446,6 +3495,19 @@ body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-hero {
 :root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-horizon-btn {
   background: #0f172a;
   color: #ffffff;
+}
+
+:root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-horizon-cta .sc-btn-ghost {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-horizon-cta .sc-btn-ghost:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
 }
 
 :root[data-theme="light"] body:not(.jp-public-showcase-mode) #homeview.showcase-root .sc-footer {

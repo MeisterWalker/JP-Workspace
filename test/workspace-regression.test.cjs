@@ -11747,3 +11747,52 @@ test('Overview UI/UX Batch UI-2: Band 06 & marquee removed, 4-tab roster switche
   assert.match(ach.scriptText, /authorize an ACH Debit of \$925\.50/);
   assert.match(debit.scriptText, /authorize a Debit Card of \$925\.50/);
 });
+
+test('Overview UI/UX Batch UI-3: Equal-edge 1180px workbench, collapsible quick-preview drawer, typographic restraint, centered tier CTAs, Horizon ghost backdrop, deduplicated footer, and anti-slop operational copy', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+
+  const headerStart = html.indexOf('id="public-showcase-header"');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  const homeSlice = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
+
+  // 1) Zero inline styles in #public-showcase-header and #homeview, zero em dashes
+  assert.equal((headerSlice.match(/\bstyle\s*=/gi) || []).length, 0);
+  assert.equal((homeSlice.match(/\bstyle\s*=/gi) || []).length, 0);
+  assert.equal(homeSlice.includes('\u2014') || /&mdash;/i.test(homeSlice), false, '#homeview must contain zero em dashes');
+
+  // 2) Anti-slop headlines & CTAs present, marketing clichés removed
+  for (const line of [
+    'One browser desk for phone and chat agents.',
+    'Try Live Sandbox',
+    'See All Tools',
+    'Two desks and public reference tools, built to share state.',
+    'Live local time and TCPA hours for all 51 jurisdictions.',
+    'Test Situation Finder and both desks before signing in.',
+    'Use public reference tools free, or sign in for both desks.',
+    'Close the extra tabs before your next call.',
+  ]) {
+    assert.ok(homeSlice.includes(line), `Anti-slop copy "${line}" must be present in #homeview`);
+  }
+  for (const banned of ['Unleash your desk', 'Operations at full speed', 'command center', 'Explore the Workspace', 'Discover What It Does']) {
+    assert.equal(homeSlice.includes(banned), false, `Cliché phrase "${banned}" must be removed from #homeview`);
+  }
+
+  // 3) Band 05 equal-edge 1180px workbench, redundant tool pills removed, quick-preview drawer wraps #home-interactive-demo
+  assert.equal(homeSlice.includes('sc-public-tool-pills'), false, 'Redundant Band 05 .sc-public-tool-pills must be removed');
+  assert.equal(css.includes('.sc-public-tool-pills'), false, 'Unused .sc-public-tool-pills CSS must be pruned');
+  assert.match(homeSlice, /<details class="sc-quick-preview-drawer">[\s\S]*?id="home-interactive-demo"/, '.sc-quick-preview-drawer must wrap #home-interactive-demo');
+  assert.match(homeSlice, /class="sc-sandbox-assurance"/, 'Phone Desk sandbox left pane must include balanced assurance footer');
+  assert.match(css, /\.sc-playground-card\s*\{[\s\S]*?max-width:\s*var\(--sc-wrap\);/);
+  assert.match(css, /\.sc-live-demos-grid\s*\{[\s\S]*?max-width:\s*var\(--sc-wrap\);/);
+
+  // 4) Typographic restraint, centered tier buttons, Horizon ghost backdrop, FAQ #1 accuracy, deduplicated footer
+  assert.match(css, /\.sc-band\s+\.sc-eyebrow\s*\{[\s\S]*?background:\s*transparent;[\s\S]*?border:\s*0;/);
+  assert.match(css, /\.sc-h2\s*\{[\s\S]*?font-weight:\s*600;/);
+  assert.match(css, /\.sc-tier-card\s+\.sc-btn-primary,\s*\.sc-tier-card\s+\.sc-btn-ghost\s*\{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*center;/);
+  assert.match(css, /\.sc-horizon-cta\s+\.sc-btn-ghost\s*\{[\s\S]*?background:\s*rgba\(7,\s*7,\s*10,\s*0\.58\);/);
+  assert.equal(homeSlice.includes('Agent Warmup Drill &amp; Leaderboard, About JP, and Team Testimonials are all freely accessible directly from the top header.'), false, 'FAQ #1 must not claim Warmup Drill is in the top header');
+  assert.match(homeSlice, /href="#about-jp"\s+id="footer-nav-about">About JP<\/a>/);
+  assert.match(homeSlice, /href="#why-built"\s+id="home-about-link">Why JP Built This<\/a>/);
+  assert.ok((css.match(/!important/g) || []).length < 40, 'home-showcase.css must keep < 40 !important declarations');
+});

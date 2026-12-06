@@ -13195,13 +13195,13 @@ if ($('home-about-link')) {
 if ($('home-hero-explore-btn')) {
   $('home-hero-explore-btn').onclick = e => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('home-preview-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 }
 if ($('home-hero-discover-btn')) {
   $('home-hero-discover-btn').onclick = e => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    $('home-problem')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('workspace-destinations')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 }
 if ($('home-hero-cmd-btn')) $('home-hero-cmd-btn').onclick = () => openCommandPalette();
