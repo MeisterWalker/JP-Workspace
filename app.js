@@ -19162,11 +19162,12 @@ if (typeof module !== 'undefined' && module.exports) {
   const gGuestLockTitle = $('grammar-guest-lock-title');
   const gGuestLockDesc = $('grammar-guest-lock-desc');
 
+  const DEFAULT_GUEST_TRIAL_LIMIT = 10;
   let guestTrialState = {
     loaded: false,
-    grammar: { limit: 5, remaining: 5 },
-    companion: { limit: 3, remaining: 3 },
-    formatter: { limit: 3, remaining: 3 },
+    grammar: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
+    companion: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
+    formatter: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
   };
   let guestTrialFetchInFlight = false;
 
@@ -19212,8 +19213,8 @@ if (typeof module !== 'undefined' && module.exports) {
   function renderFormatterTrialPill() {
     const pill = $('fmt-public-trial-pill');
     if (!pill) return;
-    const rem = Math.max(0, Number(guestTrialState.formatter?.remaining ?? 3));
-    const lim = Math.max(1, Number(guestTrialState.formatter?.limit ?? 3));
+    const rem = Math.max(0, Number(guestTrialState.formatter?.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT));
+    const lim = Math.max(1, Number(guestTrialState.formatter?.limit ?? DEFAULT_GUEST_TRIAL_LIMIT));
     pill.textContent = `Free AI Tries: ${rem} / ${lim} left`;
     pill.classList?.toggle?.('is-exhausted', rem === 0);
     pill.classList?.toggle?.('is-low', rem === 1);
@@ -19243,7 +19244,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     if ((group === 'grammar' || group === 'companion' || group === 'formatter') && remaining !== null && Number.isFinite(remaining)) {
       guestTrialState[group] = {
-        limit: limit > 0 ? limit : (group === 'grammar' ? 5 : 3),
+        limit: limit > 0 ? limit : DEFAULT_GUEST_TRIAL_LIMIT,
         remaining,
       };
       guestTrialState.loaded = true;
@@ -19262,9 +19263,9 @@ if (typeof module !== 'undefined' && module.exports) {
         const g = res.data.trials.grammar;
         const c = res.data.trials.companion;
         const f = res.data.trials.formatter;
-        if (g) guestTrialState.grammar = { limit: Number(g.limit || 5), remaining: Math.max(0, Number(g.remaining ?? 5)) };
-        if (c) guestTrialState.companion = { limit: Number(c.limit || 3), remaining: Math.max(0, Number(c.remaining ?? 3)) };
-        if (f) guestTrialState.formatter = { limit: Number(f.limit || 3), remaining: Math.max(0, Number(f.remaining ?? 3)) };
+        if (g) guestTrialState.grammar = { limit: Number(g.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(g.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
+        if (c) guestTrialState.companion = { limit: Number(c.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(c.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
+        if (f) guestTrialState.formatter = { limit: Number(f.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(f.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
         guestTrialState.loaded = true;
         syncGrammarAuthLock();
         renderFormatterTrialPill();
@@ -19288,10 +19289,11 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!unlocked) {
       const otherGroup = activeGroup === 'grammar' ? 'companion' : 'grammar';
       const otherRem = Number(guestTrialState[otherGroup]?.remaining ?? 0);
+      const activeLimit = Math.max(1, Number(guestTrialState[activeGroup]?.limit || DEFAULT_GUEST_TRIAL_LIMIT));
       if (gGuestLockTitle) {
         gGuestLockTitle.textContent = activeGroup === 'grammar'
-          ? 'You have used all 5 free Grammar checks.'
-          : 'You have used all 3 free AI Companion sample tries.';
+          ? `You have used all ${activeLimit} free Grammar checks.`
+          : `You have used all ${activeLimit} free AI Companion sample tries.`;
       }
       if (gGuestLockDesc) {
         gGuestLockDesc.textContent = otherRem > 0
@@ -19904,9 +19906,10 @@ if (typeof module !== 'undefined' && module.exports) {
         });
         applyServerTrialUpdate(res.data?.trial, res.response?.headers);
         if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          guestTrialState.companion = { limit: 3, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState.companion?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState.companion = { limit: lim, remaining: 0 };
           syncGrammarAuthLock();
-          setGrammarAlert(res.error || 'You have used all 3 free AI Companion sample tries. Sign in for unlimited access.', 'error');
+          setGrammarAlert(res.error || `You have used all ${lim} free AI Companion sample tries. Sign in for unlimited access.`, 'error');
           return;
         }
         if (!res.ok || !Array.isArray(res.data?.replies) || !res.data.replies.length) {
@@ -19969,9 +19972,10 @@ if (typeof module !== 'undefined' && module.exports) {
         });
         applyServerTrialUpdate(res.data?.trial, res.response?.headers);
         if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          guestTrialState.companion = { limit: 3, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState.companion?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState.companion = { limit: lim, remaining: 0 };
           syncGrammarAuthLock();
-          setGrammarAlert(res.error || 'You have used all 3 free AI Companion sample tries. Sign in for unlimited access.', 'error');
+          setGrammarAlert(res.error || `You have used all ${lim} free AI Companion sample tries. Sign in for unlimited access.`, 'error');
           return;
         }
         const polishedNote = String(res.data?.note || '').trim();
@@ -20051,9 +20055,10 @@ if (typeof module !== 'undefined' && module.exports) {
 
       applyServerTrialUpdate(result.data?.trial, result.response?.headers);
       if (result.status === 401 && result.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-        guestTrialState.grammar = { limit: 5, remaining: 0 };
+        const lim = Number(result.data?.trial?.limit || guestTrialState.grammar?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+        guestTrialState.grammar = { limit: lim, remaining: 0 };
         syncGrammarAuthLock();
-        setGrammarAlert(result.error || 'You have used all 5 free Grammar checks. Sign in for unlimited access.', 'error');
+        setGrammarAlert(result.error || `You have used all ${lim} free Grammar checks. Sign in for unlimited access.`, 'error');
         return;
       }
       if (!result.ok) {
@@ -20174,10 +20179,11 @@ if (typeof module !== 'undefined' && module.exports) {
   fmtSummaryBtn?.addEventListener('click', async () => {
     const isGuest = !isGrammarAuthSignedIn();
     if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
+      const lim = Number(guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.'
+        `You have used all ${lim} free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.`
       );
       routeTo('chat', 'login');
       return;
@@ -20212,7 +20218,8 @@ if (typeof module !== 'undefined' && module.exports) {
       applyServerTrialUpdate(result.data?.trial, result.response?.headers);
       if (result.status === 401 && isGuest) {
         if (result.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          guestTrialState.formatter = { limit: 3, remaining: 0 };
+          const lim = Number(result.data?.trial?.limit || guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState.formatter = { limit: lim, remaining: 0 };
           renderFormatterTrialPill();
         }
         globalThis.JPAuth?.setPendingRoute?.(
@@ -20376,10 +20383,11 @@ if (typeof module !== 'undefined' && module.exports) {
   fmtDraftBtn?.addEventListener('click', async () => {
     const isGuest = !isGrammarAuthSignedIn();
     if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
+      const lim = Number(guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.'
+        `You have used all ${lim} free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.`
       );
       routeTo('chat', 'login');
       return;
@@ -20399,7 +20407,8 @@ if (typeof module !== 'undefined' && module.exports) {
       applyServerTrialUpdate(res.data?.trial, res.response?.headers);
       if (res.status === 401 && isGuest) {
         if (res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          guestTrialState.formatter = { limit: 3, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState.formatter = { limit: lim, remaining: 0 };
           renderFormatterTrialPill();
         }
         globalThis.JPAuth?.setPendingRoute?.(

@@ -17,11 +17,11 @@ import { redactSensitivePii } from './_pii.mjs';
 export { GUEST_COOKIE_NAME, redactSensitivePii };
 
 export const GUEST_TRIAL_CONFIG = Object.freeze({
-  grammar: Object.freeze({ group: 'grammar', limit: 5, windowSec: 86400, maxChars: 2500 }),
-  'reply-copilot': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
-  'scratchpad-note': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
-  'chat-summary': Object.freeze({ group: 'formatter', limit: 3, windowSec: 86400, maxChars: 4000 }),
-  'transcript-to-note': Object.freeze({ group: 'formatter', limit: 3, windowSec: 86400, maxChars: 4000 }),
+  grammar: Object.freeze({ group: 'grammar', limit: 10, windowSec: 86400, maxChars: 2500 }),
+  'reply-copilot': Object.freeze({ group: 'companion', limit: 10, windowSec: 86400, maxChars: 1500 }),
+  'scratchpad-note': Object.freeze({ group: 'companion', limit: 10, windowSec: 86400, maxChars: 1500 }),
+  'chat-summary': Object.freeze({ group: 'formatter', limit: 10, windowSec: 86400, maxChars: 4000 }),
+  'transcript-to-note': Object.freeze({ group: 'formatter', limit: 10, windowSec: 86400, maxChars: 4000 }),
 });
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
@@ -618,7 +618,16 @@ async function callUpstreamWithFallback(fetchImpl, {
 }
 
 async function readGuestTrialStatus(config, { guestId, ipHash }, fetchImpl = globalThis.fetch) {
-  return readGuestTrialBuckets(config, { grammar: 5, companion: 3, formatter: 3 }, { guestId, ipHash }, fetchImpl);
+  return readGuestTrialBuckets(
+    config,
+    {
+      grammar: GUEST_TRIAL_CONFIG.grammar.limit,
+      companion: GUEST_TRIAL_CONFIG['reply-copilot'].limit,
+      formatter: GUEST_TRIAL_CONFIG['chat-summary'].limit,
+    },
+    { guestId, ipHash },
+    fetchImpl
+  );
 }
 
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -752,10 +761,10 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       if (!trial.allowed) {
         return sendJson(res, 401, {
           error: trial.group === 'grammar'
-            ? 'You have used all 5 free Grammar checks. Sign in to unlock unlimited AI writing tools.'
+            ? `You have used all ${trial.limit} free Grammar checks. Sign in to unlock unlimited AI writing tools.`
             : trial.group === 'formatter'
-              ? 'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI summaries and EPIC note drafting.'
-              : 'You have used all 3 free AI Companion sample tries. Sign in to unlock unlimited access.',
+              ? `You have used all ${trial.limit} free Five9 Formatter AI tries. Sign in to unlock unlimited AI summaries and EPIC note drafting.`
+              : `You have used all ${trial.limit} free AI Companion sample tries. Sign in to unlock unlimited access.`,
           code: 'GUEST_TRIAL_EXHAUSTED',
           trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: 0 },
         });

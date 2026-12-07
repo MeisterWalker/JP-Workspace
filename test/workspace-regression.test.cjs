@@ -11900,7 +11900,7 @@ test('Public Freemium Batch 7A: Separate Public Bank Routing # vs Directory, Pub
 
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    formatter: { limit: 3, remaining: 0 },
+    formatter: { limit: 10, remaining: 0 },
   });
   api.routeTo('chat', 'formatter', false);
   els['fmt-summary-btn'].dispatch('click');
@@ -11996,38 +11996,38 @@ test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note P
     setPendingRoute() {},
   };
 
-  // Signed-out with 5/5 grammar & 3/3 companion -> unlocked, trial strip visible, lock hidden, auto-check hidden
+  // Signed-out with 10/10 grammar & 10/10 companion -> unlocked, trial strip visible, lock hidden, auto-check hidden
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    grammar: { limit: 5, remaining: 5 },
-    companion: { limit: 3, remaining: 3 },
+    grammar: { limit: 10, remaining: 10 },
+    companion: { limit: 10, remaining: 10 },
   });
   assert.equal(els['grammar-trial-strip'].hidden, false);
   assert.equal(els['grammar-guest-lock'].hidden, true);
   assert.equal(els['grammar-input'].disabled, false);
   assert.equal(els['grammar-autocheck-toggle'].hidden, true);
-  assert.match(els['grammar-trial-grammar-pill'].textContent, /5 \/ 5 left/);
-  assert.match(els['grammar-trial-companion-pill'].textContent, /3 \/ 3 left/);
+  assert.match(els['grammar-trial-grammar-pill'].textContent, /10 \/ 10 left/);
+  assert.match(els['grammar-trial-companion-pill'].textContent, /10 \/ 10 left/);
 
-  // Grammar exhausted (0/5), Companion still has 3/3 -> Grammar mode locks, switching to companion-note unlocks
+  // Grammar exhausted (0/10), Companion still has 10/10 -> Grammar mode locks, switching to companion-note unlocks
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    grammar: { limit: 5, remaining: 0 },
-    companion: { limit: 3, remaining: 3 },
+    grammar: { limit: 10, remaining: 0 },
+    companion: { limit: 10, remaining: 10 },
   });
   assert.equal(els['grammar-guest-lock'].hidden, false);
   assert.equal(els['grammar-input'].disabled, true);
   assert.equal(els['grammar-trial-grammar-pill'].classList.contains('is-exhausted'), true);
 
   context.JPActivateGrammarMode('companion-note');
-  assert.equal(els['grammar-guest-lock'].hidden, true, 'Switching to AI Note Polish with 3 tries left must unlock editor');
+  assert.equal(els['grammar-guest-lock'].hidden, true, 'Switching to AI Note Polish with 10 tries left must unlock editor');
   assert.equal(els['grammar-input'].disabled, false);
   assert.equal(els['grammar-check-btn'].textContent, 'Polish into EPIC Note');
 
   // Companion exhausted too -> locks again
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    companion: { limit: 3, remaining: 0 },
+    companion: { limit: 10, remaining: 0 },
   });
   assert.equal(els['grammar-guest-lock'].hidden, false);
   assert.equal(els['grammar-input'].disabled, true);
@@ -12063,7 +12063,7 @@ test('Public Freemium Batch 7C: #formatview has hidden attribute (all 23 non-hom
   assert.equal((barSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#bank-guest-trial-bar must contain zero inline styles');
 });
 
-test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 3-try guest pill, and Admin all-site statistics table', () => {
+test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 10-try guest pill, and Admin all-site statistics table', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
 
@@ -12075,6 +12075,7 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 3-
 
   const fmtSlice = html.slice(html.indexOf('<section id="formatview"'), html.indexOf('<section id="payoffview"'));
   assert.ok(fmtSlice.includes('id="fmt-public-trial-pill"'), 'Missing #fmt-public-trial-pill in #fmt-public-banner');
+  assert.ok(fmtSlice.includes('Free AI Tries: 10 / 10 left'), '#fmt-public-trial-pill must default to 10 / 10 left');
   const summaryBtnSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-summary-btn"'), fmtSlice.indexOf('</button>', fmtSlice.indexOf('id="fmt-summary-btn"')));
   assert.equal((summaryBtnSlice.match(/<svg\b/g) || []).length, 1, '#fmt-summary-btn must contain exactly 1 inline SVG sparkle icon');
   const fmtBannerSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-public-banner"'), fmtSlice.indexOf('</div>', fmtSlice.indexOf('id="fmt-public-signin-btn"')));
@@ -12121,16 +12122,16 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 3-
   };
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    formatter: { limit: 3, remaining: 2 },
+    formatter: { limit: 10, remaining: 7 },
   });
-  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 2 / 3 left');
+  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 7 / 10 left');
   assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), false);
 
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    formatter: { limit: 3, remaining: 0 },
+    formatter: { limit: 10, remaining: 0 },
   });
-  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 0 / 3 left');
+  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 0 / 10 left');
   assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), true);
 });
 
