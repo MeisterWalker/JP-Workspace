@@ -7774,3 +7774,110 @@ test('Auto EPIC Required Note Detection: /api/ai-assist 51-template prompt + mis
   assert.equal(agg.tools[0].guest, 7);
   assert.equal(agg.tools[0].signedIn, 12);
 });
+
+test('3 Live-Dated Five9 Demo Roleplays: POST /api/ai-assist transcript-to-note enforces exact verbatim SKIP PAYMENT and PAY IN FULL EPIC Notes', async () => {
+  const aiMod = await import('../api/ai-assist.mjs');
+
+  const skipTranscript = [
+    'Customer Concern: Skip payment',
+    'Customer: Hi, can I skip my upcoming payment on 12/09/2026? I have an unexpected car repair this week.',
+    'Advice: Hi, thank you for contacting us. I can help you process a skip payment for 12/09/2026. Please note this skipped payment is a one-time courtesy and is being added to your final payment on 02/04/2027 for a total final payment amount of $625.00. Your next payment due date will be 12/21/2026 for $275.00. Do you understand and agree to this skip payment?',
+    'Customer: Yes, I understand this is a one-time courtesy and agree to add it to my final payment on 02/04/2027.',
+    'Advice: You are all set. Your 12/09/2026 payment has been skipped and I have sent your Skip Payment Email confirmation.',
+  ].join('\n');
+
+  const pifTranscript = [
+    'Customer Concern: Pay in full',
+    'Customer: Hi, I would like to pay my loan in full today 12/07/2026 using my ACH bank account on file.',
+    'Advice: Hi, thank you for contacting us. Your Pay in Full amount is $842.50 with an ACH processing date of 12/08/2026. There are no managed fees (NA) and no pending payments on your account (NA). Payment Disclosure: You agree to authorize a one-time ACH Pay in Full payment of $842.50 on 12/08/2026 using your bank account on file. Do you understand and agree?',
+    'Customer: Yes, I agree to the $842.50 ACH payoff on 12/08/2026.',
+    'Advice: Thank you. Your Pay in Full request for $842.50 has been scheduled for 12/08/2026 via ACH, and I have sent your Payment Authorization Email.',
+  ].join('\n');
+
+  // Even when upstream LLM returns freeform prose, server normalizes to exact verbatim EPIC template
+  const handler = aiMod.createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-key', SEVENAPI_BASE_URL: 'https://7api.st/v1' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '33333333-3333-4333-8333-333333333333', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.33333333-3333-4333-8333-333333333333')) {
+        return makeResponse(200, [{
+          id: '33333333-3333-4333-8333-333333333333',
+          email: 'agent@example.com',
+          display_name: 'Agent Roleplay',
+          role: 'user',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(200, { allowed: true, count: 1, remaining: 19, retryAfterSec: 0 });
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        const body = JSON.parse(init.body || '{}');
+        const userText = body.messages?.[1]?.content || '';
+        const isSkip = userText.toLowerCase().includes('skip');
+        return makeResponse(200, {
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                matchedNoteId: isSkip ? 'note-skip-payment' : 'note-pay-in-full',
+                scenario: isSkip ? 'skip-payment' : 'payoff-pif',
+                noteTitle: isSkip ? 'SKIP PAYMENT' : 'PAY IN FULL',
+                fields: {},
+                noteText: 'Freeform summary that ignored template lines.',
+              }),
+            },
+          }],
+        });
+      }
+      return makeResponse(200, {});
+    },
+  });
+
+  const skipRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-tok', 'x-vercel-forwarded-for': '203.0.113.51' },
+    body: { action: 'transcript-to-note', text: skipTranscript },
+  }), skipRes);
+  assert.equal(skipRes.statusCode, 200);
+  const skipData = skipRes.json();
+  assert.equal(skipData.matchedNoteId, 'note-skip-payment');
+  assert.deepEqual(skipData.missingFields, []);
+  assert.equal(skipData.noteText, [
+    'SKIP PAYMENT',
+    'Customer Requested to Skip Payment Date of: 12/09/2026.',
+    'Advised Payment Skipped is a one-time courtesy: Y',
+    'Advised Skip Payment is being Added to the Final Payment on: Y 02/04/2027 for the amount of $625.00',
+    'Advised Customer of the Next Payment Due Date and Amount: Y',
+    'SKIP PAYMENT EMAIL SENT: Y',
+  ].join('\n'));
+
+  const pifRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=valid-tok', 'x-vercel-forwarded-for': '203.0.113.51' },
+    body: { action: 'transcript-to-note', text: pifTranscript },
+  }), pifRes);
+  assert.equal(pifRes.statusCode, 200);
+  const pifData = pifRes.json();
+  assert.equal(pifData.matchedNoteId, 'note-pay-in-full');
+  assert.deepEqual(pifData.missingFields, []);
+  assert.equal(pifData.noteText, [
+    'PAY IN FULL',
+    'Customer requested to Pay in Full on: 12/07/2026',
+    'PIF Processing Date: 12/08/2026',
+    'PIF Amount: $842.50',
+    'Payment Method: ACH',
+    'If Payment Method is Debit Card:',
+    '• Agent validated there is no DC Dispute Flag on the account: NA',
+    '• Agent reviewed the Policy for utilizing bank account on file via ACH NA',
+    'PAYMENT DISCLOSURE READ: Y',
+    'Managed Fee(s) (if applicable): NA',
+    'Notified Customer of Pending Payment (if applicable): NA',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+  ].join('\n'));
+});

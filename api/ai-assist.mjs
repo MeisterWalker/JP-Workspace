@@ -349,7 +349,7 @@ export function buildLocalTranscriptNoteDraft(transcript) {
 
   let scenario = 'general-wrap';
   const hasPif = /pay\s*in\s*full|payoff|\bpif\b/.test(lower);
-  const hasPending = /pending\s*payment|currently\s*pending|regular\s*scheduled\s*payment.*pending/.test(lower);
+  const hasPending = !/\bno\s+pending\s*payments?\b/.test(lower) && /pending\s*payment|currently\s*pending|regular\s*scheduled\s*payment.*pending/.test(lower);
   const hasQuote = /pif\s*quote|payoff\s*quote|quoted|quote\s*for/.test(lower);
   const hasAgreed = /agreed\s*to\s*make\s*a\s*payment|authorizing\s*this\s*transaction|process\s*this\s*request|scheduled\s*your\s*request/.test(lower);
 
@@ -1303,6 +1303,30 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
                   managedFees: fields.managedFees || resched.managedFees,
                 });
               }
+            }
+          }
+          if (scenario === 'skip-payment') {
+            const hasSkipTemplate =
+              /^SKIP PAYMENT\b/i.test(noteText) &&
+              /Customer Requested to Skip Payment Date of:/i.test(noteText) &&
+              /Advised Payment Skipped is a one-time courtesy:/i.test(noteText) &&
+              /Advised Skip Payment is being Added to the Final Payment on:/i.test(noteText) &&
+              /Advised Customer of the Next Payment Due Date and Amount:/i.test(noteText) &&
+              /SKIP PAYMENT EMAIL SENT:/i.test(noteText);
+            if (!hasSkipTemplate && localDraft.matchedNoteId === 'note-skip-payment' && localDraft.noteText) {
+              noteText = localDraft.noteText;
+            }
+          } else if (scenario === 'payoff-pif') {
+            const hasPifTemplate =
+              /^PAY IN FULL\b/i.test(noteText) &&
+              /Customer requested to Pay in Full on:/i.test(noteText) &&
+              /PIF Processing Date:/i.test(noteText) &&
+              /PIF Amount:/i.test(noteText) &&
+              /Payment Method:/i.test(noteText) &&
+              /PAYMENT DISCLOSURE READ:/i.test(noteText) &&
+              /PAYMENT AUTHORIZATION EMAIL SENT:/i.test(noteText);
+            if (!hasPifTemplate && localDraft.matchedNoteId === 'note-pay-in-full' && localDraft.noteText) {
+              noteText = localDraft.noteText;
             }
           }
           const noteTitle = stripAiDashes(String(parsed.noteTitle || meta.noteTitle).trim()) || meta.noteTitle;

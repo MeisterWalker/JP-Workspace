@@ -1139,6 +1139,12 @@ for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originteres
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
+const DEMO_CHAT_SCENARIOS = Object.freeze([
+  'reschedule-payment',
+  'skip-payment',
+  'pay-in-full',
+]);
+
 function addUsBusinessDays(isoDate, count = 1) {
   let cursor = normalizeFlexibleDateToIso(isoDate) || getUsBusinessToday();
   const steps = Math.max(0, Math.floor(Number(count) || 0));
@@ -1147,7 +1153,7 @@ function addUsBusinessDays(isoDate, count = 1) {
   }
   return cursor;
 }
-function buildDemoChatTranscript(baseToday = getUsBusinessToday()) {
+function buildDemoChatTranscript(baseToday = getUsBusinessToday(), scenario = 'reschedule-payment') {
   let baseIso = '';
   if (baseToday instanceof Date && !Number.isNaN(baseToday.getTime())) {
     baseIso = formatDateStr(baseToday.getFullYear(), baseToday.getMonth() + 1, baseToday.getDate());
@@ -1155,6 +1161,60 @@ function buildDemoChatTranscript(baseToday = getUsBusinessToday()) {
     baseIso = normalizeFlexibleDateToIso(baseToday) || getUsBusinessToday();
   }
   const [by, bm, bd] = baseIso.split('-').map(Number);
+  const cleanScenario = String(scenario || 'reschedule-payment').trim().toLowerCase();
+
+  if (cleanScenario === 'skip-payment') {
+    const skipIso = addUsBusinessDays(baseIso, 2);
+    const nextDueIso = addUsBusinessDays(baseIso, 10);
+    const finalPayIso = addUsBusinessDays(baseIso, 40);
+    const skipDate = formatDateMMDDYYYY(skipIso);
+    const nextDueDate = formatDateMMDDYYYY(nextDueIso);
+    const finalPayDate = formatDateMMDDYYYY(finalPayIso);
+    return [
+      'DCL Chat Campaign8:16 am',
+      'System Message8:16 am',
+      'Your expected wait time to be serviced by an agent is 4 minutes',
+      'Sample Customer8:22 am',
+      'Skip payment',
+      `Hi, can I skip my upcoming payment on ${skipDate}? I have an unexpected car repair this week.`,
+      'Sample Agent8:23 am',
+      `Hi, thank you for contacting us. I can help you process a skip payment for ${skipDate}. Please note this skipped payment is a one-time courtesy and is being added to your final payment on ${finalPayDate} for a total final payment amount of $625.00. Your next payment due date will be ${nextDueDate} for $275.00. Do you understand and agree to this skip payment?`,
+      'Sample Customer8:25 am',
+      `Yes, I understand this is a one-time courtesy and agree to add it to my final payment on ${finalPayDate}.`,
+      'Sample Agent8:26 am',
+      `You are all set. Your ${skipDate} payment has been skipped and I have sent your Skip Payment Email confirmation. Is there anything else I can assist you with today?`,
+      'Sample Customer8:27 am',
+      'No, thank you so much!',
+      'Sample Agent8:28 am',
+      'Chat terminated by the agent',
+    ].join('\n');
+  }
+
+  if (cleanScenario === 'pay-in-full') {
+    const requestIso = isBusinessDay(by, bm, bd) ? baseIso : getNextBusinessDay(baseIso);
+    const processingIso = addUsBusinessDays(requestIso, 1);
+    const requestDate = formatDateMMDDYYYY(requestIso);
+    const processingDate = formatDateMMDDYYYY(processingIso);
+    return [
+      'DCL Chat Campaign8:16 am',
+      'System Message8:16 am',
+      'Your expected wait time to be serviced by an agent is 4 minutes',
+      'Sample Customer8:22 am',
+      'Pay in full',
+      `Hi, I would like to pay my loan in full today ${requestDate} using my ACH bank account on file.`,
+      'Sample Agent8:23 am',
+      `Hi, thank you for contacting us. Your Pay in Full amount is $842.50 with an ACH processing date of ${processingDate}. There are no managed fees (NA) and no pending payments on your account (NA). Payment Disclosure: You agree to authorize a one-time ACH Pay in Full payment of $842.50 on ${processingDate} using your bank account on file. Do you understand and agree?`,
+      'Sample Customer8:25 am',
+      `Yes, I agree to the $842.50 ACH payoff on ${processingDate}.`,
+      'Sample Agent8:26 am',
+      `Thank you. Your Pay in Full request for $842.50 has been scheduled for ${processingDate} via ACH, and I have sent your Payment Authorization Email. Is there anything else I can help with today?`,
+      'Sample Customer8:27 am',
+      'That is everything, thanks!',
+      'Sample Agent8:28 am',
+      'Chat terminated by the agent',
+    ].join('\n');
+  }
+
   const candidateOrig = addUsBusinessDays(baseIso, 1);
   const candidateNew = addUsBusinessDays(baseIso, 5);
   const [newY, newM] = candidateNew.split('-').map(Number);
@@ -1280,7 +1340,15 @@ for (const key of ['customer', 'agent']) {
   });
 }
 if ($('opening-speaker')) $('opening-speaker').addEventListener('change', () => { manualOpening = true; update(); });
-if ($('example')) $('example').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = buildDemoChatTranscript(); update(true); };
+function loadSelectedDemoChat() {
+  manualRoles = false;
+  manualOpening = false;
+  const scenario = $('fmt-demo-scenario')?.value || 'reschedule-payment';
+  if ($('raw')) $('raw').value = buildDemoChatTranscript(getUsBusinessToday(), scenario);
+  update(true);
+}
+if ($('example')) $('example').onclick = loadSelectedDemoChat;
+if ($('fmt-demo-scenario')) $('fmt-demo-scenario').addEventListener('change', loadSelectedDemoChat);
 if ($('clear')) $('clear').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = ''; update(true); if ($('raw')) $('raw').focus(); };
 if ($('paste')) $('paste').onclick = async () => {
   try {
@@ -18324,6 +18392,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getNextBusinessDay,
     getUsBusinessToday,
     getDateStatus,
+    DEMO_CHAT_SCENARIOS,
     buildDemoChatTranscript,
     proceedToPayInFull,
     US_TIME_ZONES,
@@ -20377,6 +20446,12 @@ if (typeof module !== 'undefined' && module.exports) {
     scheduleInstantEpicNoteAutoDetect(40);
   });
   $('example')?.addEventListener('click', () => {
+    dismissedAutoDetectText = '';
+    aiDraftedText = '';
+    setTimeout(syncFmtDraftBtn, 20);
+    scheduleInstantEpicNoteAutoDetect(40);
+  });
+  $('fmt-demo-scenario')?.addEventListener('change', () => {
     dismissedAutoDetectText = '';
     aiDraftedText = '';
     setTimeout(syncFmtDraftBtn, 20);

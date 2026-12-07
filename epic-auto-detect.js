@@ -383,12 +383,36 @@
     }
 
     let managedFees = null;
-    if (/no\s+managed\s+fee|managed\s+fee(?:\(s\))?\s*(?:is|:|\(if applicable\):)?\s*(?:none|na|n\/a|\$0(?:\.00)?)\b/i.test(raw)) {
+    if (/no\s+managed\s+fees?|managed\s+fee(?:\(s\))?\s*(?:is|:|\(if applicable\):)?\s*(?:none|na|n\/a|\$0(?:\.00)?)\b/i.test(raw)) {
       managedFees = 'NA';
     } else {
       const feeMatch = raw.match(/managed\s+fee(?:\(s\))?[^.\n$]{0,30}(\$\d[\d,]*(?:\.\d{2})?)/i);
       if (feeMatch) managedFees = feeMatch[1];
     }
+
+    const skipDateMatch = raw.match(/skip\s+(?:my\s+|the\s+|upcoming\s+|a\s+)?payment\s+(?:on|for|date\s+of)?\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    const skipDate = skipDateMatch ? skipDateMatch[1] : (dates[0] || '');
+    const skipAddedToFinalAdvised = /added\s+to\s+(?:your\s+|the\s+)?final\s+payment/i.test(raw) ? 'Y' : null;
+    const skipFinalDateMatch = raw.match(/final\s+payment\s+(?:date\s+)?on\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    const skipFinalDate = skipFinalDateMatch ? skipFinalDateMatch[1] : '';
+    const skipFinalAmountMatch = raw.match(/(?:total\s+)?final\s+payment\s+(?:amount\s+)?(?:of|for)\s*(\$\d[\d,]*(?:\.\d{2})?)/i);
+    const skipFinalAmount = skipFinalAmountMatch ? skipFinalAmountMatch[1] : '';
+    const skipNextDueDateMatch = raw.match(/next\s+payment\s+due\s+date[^.\n]{0,40}?(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    const skipNextDueDate = skipNextDueDateMatch ? skipNextDueDateMatch[1] : '';
+    const skipNextDueAdvised = /next\s+payment\s+due\s+date[^.\n]{0,50}?\d{1,2}\/\d{1,2}\/\d{2,4}[^.\n]{0,30}?\$\d/i.test(raw) ? 'Y' : null;
+
+    const pifProcessDateMatch = raw.match(/(?:processing\s+date\s+(?:of\s+)?|scheduled\s+for\s+|payoff\s+on\s+)(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    const pifRequestDateMatch = raw.match(/(?:pay\s+(?:my\s+loan\s+)?in\s+full|pif\s+request(?:ed)?)\s+(?:today\s+|on\s+)?(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    const pifProcessDate = pifProcessDateMatch ? pifProcessDateMatch[1] : (dates.length >= 2 ? dates[1] : '');
+    const pifRequestDate = pifRequestDateMatch
+      ? pifRequestDateMatch[1]
+      : (dates.length >= 2 ? dates[0] : (!pifProcessDateMatch && dates[0] ? dates[0] : ''));
+    const dcDisputeFlag = (paymentMethod && paymentMethod !== 'Debit Card')
+      ? 'NA'
+      : (/validated\s+there\s+is\s+no\s+dc\s+dispute|no\s+dc\s+dispute\s+flag/i.test(raw) ? 'Y' : null);
+    const dcAchPolicyReviewed = (paymentMethod && paymentMethod !== 'Debit Card')
+      ? 'NA'
+      : (/reviewed\s+(?:the\s+)?policy\s+for\s+utilizing\s+bank\s+account\s+on\s+file\s+via\s+ach/i.test(raw) ? 'Y' : null);
 
     const customerAgreed = /\b(?:i\s+understand\s+and\s+agree|understand\s+and\s+agree\s+to|yes\b[^.\n]{0,40}(?:understand|agree|reschedule|move|go\s+ahead|authorize)|do\s+you\s+understand\s+and\s+agree[\s\S]{0,120}\byes\b|customer\s+(?:understood|agreed))\b/i.test(raw)
       ? 'Y'
@@ -425,9 +449,9 @@
       : null;
 
     const skipOneTimeAdvised = /\bone[- ]time\s+courtesy\b/i.test(raw) ? 'Y' : null;
-    const pendingNotified = /\b(?:notified\s+(?:the\s+)?customer\s+of\s+(?:the\s+)?pending\s+payment|pending\s+payment\s+will\s+still\s+process)\b/i.test(raw)
-      ? 'Y'
-      : null;
+    const pendingNotified = /no\s+pending\s+payments?(?:\s+on\s+(?:your|the)\s+account)?|pending\s+payment(?:\(s\))?\s*(?:\(if applicable\))?\s*(?:is|:)?\s*(?:none|na|n\/a)\b/i.test(raw)
+      ? 'NA'
+      : (/\b(?:notified\s+(?:the\s+)?customer\s+of\s+(?:the\s+)?pending\s+payment|pending\s+payment\s+will\s+still\s+process)\b/i.test(raw) ? 'Y' : null);
 
     let pifDecision = null;
     if (/\bdeclin(?:e|ed)\b|\bnot\s+right\s+now\b|\bthink\s+about\s+it\b|\bwait\s+for\s+now\b/.test(lower)) {
@@ -460,6 +484,16 @@
       accountFlaggedRevoke,
       skipEmailSent,
       skipOneTimeAdvised,
+      skipDate,
+      skipAddedToFinalAdvised,
+      skipFinalDate,
+      skipFinalAmount,
+      skipNextDueDate,
+      skipNextDueAdvised,
+      pifRequestDate,
+      pifProcessDate,
+      dcDisputeFlag,
+      dcAchPolicyReviewed,
       pendingNotified,
       pifDecision,
       payFrequency,
@@ -507,6 +541,69 @@
         }
         if (/reschedule payment disclosure read:/i.test(out) && facts.disclosureRead) {
           out = out.replace(/\(Y\/N\)/i, facts.disclosureRead);
+        }
+        return out;
+      }
+
+      // 1b) Specific Skip Payment line placeholders (preserve untouched if absent)
+      if (template.id === 'note-skip-payment') {
+        if (facts.skipDate) {
+          out = out.replace(/\(Insert Date of Payment Requested to Skip MM\/DD\/YY\)/i, facts.skipDate);
+        }
+        if (/one-time courtesy:/i.test(out) && facts.skipOneTimeAdvised) {
+          out = out.replace(/\(Y\/N\)/i, facts.skipOneTimeAdvised);
+        }
+        if (/added to the final payment on:/i.test(out)) {
+          if (facts.skipAddedToFinalAdvised) {
+            out = out.replace(/\(Y\/N\)/i, facts.skipAddedToFinalAdvised);
+          }
+          if (facts.skipFinalDate) {
+            out = out.replace(/\(Insert Final Payment Date MM\/DD\/YY\)/i, facts.skipFinalDate);
+          }
+          if (facts.skipFinalAmount) {
+            out = out.replace(/\(Insert Total of Final Payment \$XXX\.XX\)/i, facts.skipFinalAmount);
+          }
+        }
+        if (/next payment due date and amount:/i.test(out) && facts.skipNextDueAdvised) {
+          out = out.replace(/\(Y\/N\)/i, facts.skipNextDueAdvised);
+        }
+        if (/skip payment email sent:/i.test(out) && facts.skipEmailSent) {
+          out = out.replace(/\(Y\/N\)/i, facts.skipEmailSent);
+        }
+        return out;
+      }
+
+      // 1c) Specific Pay in Full line placeholders (preserve untouched if absent)
+      if (template.id === 'note-pay-in-full') {
+        if (facts.pifRequestDate) {
+          out = out.replace(/\(Insert Date the PIF was Requested MM\/DD\/YY\)/i, facts.pifRequestDate);
+        }
+        if (facts.pifProcessDate) {
+          out = out.replace(/\(Insert Date when PIF will be Processed MM\/DD\/YY\)/i, facts.pifProcessDate);
+        }
+        if (facts.amounts[0]) {
+          out = out.replace(/\(Insert PIF Amount\)/i, facts.amounts[0]);
+        }
+        if (/payment method:/i.test(out) && facts.paymentMethod) {
+          out = out.replace(/\(Insert Payment Method [^)\n]+\)/i, facts.paymentMethod);
+        }
+        if (/dc dispute flag/i.test(out) && facts.dcDisputeFlag) {
+          out = out.replace(/\(Y\/N\)/i, facts.dcDisputeFlag);
+        }
+        if (/bank account on file via ach/i.test(out) && facts.dcAchPolicyReviewed) {
+          out = out.replace(/\(Y\/N\)/i, facts.dcAchPolicyReviewed);
+        }
+        if (/payment disclosure read:/i.test(out) && facts.disclosureRead) {
+          out = out.replace(/\(Y\/N\)/i, facts.disclosureRead);
+        }
+        if (/managed fee\(s\)/i.test(out) && facts.managedFees !== null) {
+          out = out.replace(/\(Insert Amount of Fees Managed \$XXX\.XX\)/i, facts.managedFees);
+        }
+        if (/notified customer of pending payment/i.test(out) && facts.pendingNotified) {
+          out = out.replace(/\(Y\/N\)/i, facts.pendingNotified);
+        }
+        if (/payment authorization email sent:/i.test(out) && facts.authEmailSent) {
+          out = out.replace(/\(Y\/N\)/i, facts.authEmailSent);
         }
         return out;
       }
@@ -585,8 +682,18 @@
     const fields = {
       amount: facts.amounts[0] || '',
       pendingAmount: '',
-      paymentDate: template.id === 'note-reschedule-payment' ? facts.originalDate : (facts.dates[0] || ''),
-      nextDueDate: template.id === 'note-reschedule-payment' ? facts.newDate : (facts.dates[1] || ''),
+      paymentDate: template.id === 'note-reschedule-payment'
+        ? facts.originalDate
+        : template.id === 'note-skip-payment'
+          ? facts.skipDate
+          : template.id === 'note-pay-in-full'
+            ? (facts.pifProcessDate || facts.pifRequestDate)
+            : (facts.dates[0] || ''),
+      nextDueDate: template.id === 'note-reschedule-payment'
+        ? facts.newDate
+        : template.id === 'note-skip-payment'
+          ? (facts.skipNextDueDate || facts.skipFinalDate)
+          : (facts.dates[1] || ''),
       paymentMethod: template.id === 'note-ach-revoke-all-payments' ? facts.nonAchPaymentMethod : facts.paymentMethod,
       decision: facts.pifDecision || '',
       managedFees: facts.managedFees || 'NA',

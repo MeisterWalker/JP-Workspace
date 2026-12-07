@@ -12292,3 +12292,129 @@ test('Auto EPIC Required Note Detection: 51 active templates, missing-placeholde
   els['fmt-draft-note-output'].dispatch('input');
   assert.ok(els['fmt-draft-missing-row'].innerHTML.includes('All required fields detected'));
 });
+
+test('3 Live-Dated Five9 Demo Roleplays: Reschedule Payment, Skip Payment, and Pay in Full pair with exact verbatim EPIC Required Notes', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const catalog = require('../epic-notes-data.js');
+  const detector = require('../epic-auto-detect.js');
+  const active = detector.getActiveEpicTemplates(catalog.epicNotesData);
+
+  // 1) #fmt-demo-scenario exists beside #example with all 3 options and zero inline styles
+  const fmtHeadStart = html.indexOf('id="fmt-demo-scenario"');
+  assert.ok(fmtHeadStart !== -1, 'Missing #fmt-demo-scenario select in #formatview');
+  const fmtHeadSlice = html.slice(fmtHeadStart, html.indexOf('</header>', fmtHeadStart));
+  for (const val of ['reschedule-payment', 'skip-payment', 'pay-in-full']) {
+    assert.ok(fmtHeadSlice.includes(`value="${val}"`), `Missing demo scenario option ${val}`);
+  }
+  assert.equal((fmtHeadSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#fmt-demo-scenario block must contain zero inline styles');
+
+  // 2) Verify all 3 generated roleplays for Dec 7, 2026 (Mon)
+  const { context, api } = loadApp({});
+  assert.deepEqual(Array.from(api.DEMO_CHAT_SCENARIOS), ['reschedule-payment', 'skip-payment', 'pay-in-full']);
+
+  const baseDate = new Date(2026, 11, 7);
+  const expectedByScenario = {
+    'reschedule-payment': {
+      noteId: 'note-reschedule-payment',
+      title: 'RESCHEDULE PAYMENT',
+      dates: ['12/08/2026', '12/14/2026'],
+      mustInclude: [
+        'Customer Requested to Reschedule Payment from: 12/08/2026 to 12/14/2026.',
+        'Advised Customer Next Scheduled Payment is: 12/14/2026',
+        'Customer Understood/Agreed: Y',
+        'Managed Fee(s) (if applicable): NA',
+        'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+        'RESCHEDULE PAYMENT DISCLOSURE READ: Y',
+      ],
+    },
+    'skip-payment': {
+      noteId: 'note-skip-payment',
+      title: 'SKIP PAYMENT',
+      dates: ['12/09/2026', '02/04/2027', '12/21/2026'],
+      mustInclude: [
+        'Customer Requested to Skip Payment Date of: 12/09/2026.',
+        'Advised Payment Skipped is a one-time courtesy: Y',
+        'Advised Skip Payment is being Added to the Final Payment on: Y 02/04/2027 for the amount of $625.00',
+        'Advised Customer of the Next Payment Due Date and Amount: Y',
+        'SKIP PAYMENT EMAIL SENT: Y',
+      ],
+    },
+    'pay-in-full': {
+      noteId: 'note-pay-in-full',
+      title: 'PAY IN FULL',
+      dates: ['12/07/2026', '12/08/2026'],
+      mustInclude: [
+        'Customer requested to Pay in Full on: 12/07/2026',
+        'PIF Processing Date: 12/08/2026',
+        'PIF Amount: $842.50',
+        'Payment Method: ACH',
+        '• Agent validated there is no DC Dispute Flag on the account: NA',
+        '• Agent reviewed the Policy for utilizing bank account on file via ACH NA',
+        'PAYMENT DISCLOSURE READ: Y',
+        'Managed Fee(s) (if applicable): NA',
+        'Notified Customer of Pending Payment (if applicable): NA',
+        'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+      ],
+    },
+  };
+
+  for (const scenario of api.DEMO_CHAT_SCENARIOS) {
+    const exp = expectedByScenario[scenario];
+    const raw = api.buildDemoChatTranscript(baseDate, scenario);
+    assert.ok(!/[\u2014]|&mdash;/i.test(raw), `${scenario} demo must have zero em dashes`);
+    assert.ok(!/\b\d{3}-\d{2}-\d{4}\b|@[a-z0-9.-]+\.[a-z]{2,}|\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b/i.test(raw), `${scenario} demo must have zero PII`);
+
+    const dates = [...new Set(raw.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || [])];
+    assert.deepEqual(dates, exp.dates, `${scenario} dates must be holiday-safe U.S. business days`);
+    for (const d of dates) {
+      assert.equal(api.getDateStatus(d).isBusinessDay, true, `${scenario} date ${d} must be a valid U.S. business day`);
+    }
+
+    const parsed = context.parseTranscript(raw);
+    const roles = context.detectTranscriptRoles(parsed);
+    assert.equal(roles.customer, 'Sample Customer');
+    assert.equal(roles.agent, 'Sample Agent');
+
+    const formatted = context.formatTranscript(parsed, {
+      customer: roles.customer,
+      agent: roles.agent,
+      label: 'Advice',
+      system: true,
+      timestamps: false,
+    });
+    const draft = detector.buildAutoEpicNoteDraft(formatted, active);
+    assert.equal(draft.matchedNoteId, exp.noteId);
+    assert.equal(draft.noteTitle, exp.title);
+    assert.deepEqual(draft.missingFields, [], `${scenario} complete demo must have 0 missing fields`);
+    for (const line of exp.mustInclude) {
+      assert.ok(draft.noteText.includes(line), `${scenario} noteText missing verbatim line: ${line}`);
+    }
+  }
+
+  // 3) Partial Skip Payment and Pay in Full transcripts keep missing placeholders untouched verbatim
+  const partialSkip = detector.buildAutoEpicNoteDraft(
+    'Customer: Can I skip my payment on 12/09/2026?',
+    active
+  );
+  assert.equal(partialSkip.matchedNoteId, 'note-skip-payment');
+  assert.ok(partialSkip.noteText.includes('12/09/2026.'));
+  assert.ok(partialSkip.noteText.includes('(Insert Final Payment Date MM/DD/YY)'));
+  assert.ok(partialSkip.noteText.includes('(Insert Total of Final Payment $XXX.XX)'));
+  assert.ok(partialSkip.missingFields.includes('(Y/N)'));
+  assert.ok(partialSkip.missingFields.includes('(Insert Final Payment Date MM/DD/YY)'));
+  assert.ok(partialSkip.missingFields.includes('(Insert Total of Final Payment $XXX.XX)'));
+
+  const partialPif = detector.buildAutoEpicNoteDraft(
+    'Customer: I want to pay in full $842.50 via Debit Card scheduled for 12/08/2026.',
+    active
+  );
+  assert.equal(partialPif.matchedNoteId, 'note-pay-in-full');
+  assert.ok(partialPif.noteText.includes('PIF Processing Date: 12/08/2026'));
+  assert.ok(partialPif.noteText.includes('PIF Amount: $842.50'));
+  assert.ok(partialPif.noteText.includes('Payment Method: Debit Card'));
+  assert.ok(partialPif.noteText.includes('(Insert Date the PIF was Requested MM/DD/YY)'));
+  assert.ok(partialPif.noteText.includes('(Insert Amount of Fees Managed $XXX.XX)'));
+  assert.ok(partialPif.missingFields.includes('(Insert Date the PIF was Requested MM/DD/YY)'));
+  assert.ok(partialPif.missingFields.includes('(Y/N)'));
+  assert.ok(partialPif.missingFields.includes('(Insert Amount of Fees Managed $XXX.XX)'));
+});
