@@ -267,6 +267,68 @@ const SCENARIO_META = {
   'general-wrap': { label: 'General Chat Wrap-Up', noteTitle: 'CHAT WRAP-UP NOTE', chatScript: '', chatMode: '' },
 };
 
+export function formatReschedulePaymentNote({
+  originalDate = '',
+  newDate = '',
+  nextScheduledDate = '',
+  understood = 'Y',
+  managedFees = 'NA',
+  authEmailSent = 'Y',
+  disclosureRead = 'Y',
+} = {}) {
+  const orig = stripAiDashes(String(originalDate || '').trim()) || '[Original Date]';
+  const target = stripAiDashes(String(newDate || '').trim()) || '[New Date]';
+  const nextSched = stripAiDashes(String(nextScheduledDate || newDate || '').trim()) || '[New Date]';
+  const cleanFlag = (val, fallback) => {
+    const v = String(val || '').trim().toUpperCase();
+    if (v === 'Y' || v === 'YES') return 'Y';
+    if (v === 'N' || v === 'NO') return 'N';
+    return fallback;
+  };
+  const cleanFee = stripAiDashes(String(managedFees || '').trim()) || 'NA';
+  return [
+    'RESCHEDULE PAYMENT',
+    `Customer Requested to Reschedule Payment from: ${orig} to ${target}.`,
+    `Advised Customer Next Scheduled Payment is: ${nextSched}`,
+    `Customer Understood/Agreed: ${cleanFlag(understood, 'Y')}`,
+    `Managed Fee(s) (if applicable): ${cleanFee}`,
+    `PAYMENT AUTHORIZATION EMAIL SENT: ${cleanFlag(authEmailSent, 'Y')}`,
+    `RESCHEDULE PAYMENT DISCLOSURE READ: ${cleanFlag(disclosureRead, 'Y')}`,
+  ].join('\n');
+}
+
+function extractRescheduleDetails(raw, dates = []) {
+  const text = String(raw || '');
+  const pairMatch = text.match(/\bfrom\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\s+to\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\b/i);
+  const originalDate = pairMatch ? pairMatch[1] : (dates[0] || '');
+  const newDate = pairMatch ? pairMatch[2] : (dates[1] || dates[0] || '');
+  const nextSchedMatch = text.match(/next\s+scheduled\s+payment[^.\n]{0,40}?(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  const nextScheduledDate = nextSchedMatch ? nextSchedMatch[1] : newDate;
+
+  const hasExplicitAgree = /\b(?:i\s+understand\s+and\s+agree|understand\s+and\s+agree\s+to|yes\b[^.\n]{0,40}(?:understand|agree|reschedule|move|go\s+ahead)|do\s+you\s+understand\s+and\s+agree[\s\S]{0,120}\byes\b|customer\s+(?:understood|agreed))\b/i.test(text);
+  const hasExplicitDecline = /\b(?:do\s+not\s+agree|don'?t\s+agree|declin(?:e|ed)|no\s*,?\s*i\s+don'?t)\b/i.test(text);
+  const understood = hasExplicitAgree ? 'Y' : hasExplicitDecline ? 'N' : 'N';
+
+  let managedFees = 'NA';
+  if (!/no\s+managed\s+fee|managed\s+fee(?:\(s\))?\s*(?:is|:)?\s*(?:none|na|n\/a|\$0(?:\.00)?)/i.test(text)) {
+    const feeMatch = text.match(/managed\s+fee(?:\(s\))?[^.\n$]{0,30}(\$\d[\d,]*(?:\.\d{2})?)/i);
+    if (feeMatch) managedFees = feeMatch[1];
+  }
+
+  const authEmailSent = /\b(?:sent\s+(?:your\s+|the\s+)?(?:payment\s+)?authorization\s+email|payment\s+authorization\s+email\s+(?:has\s+been\s+)?sent|authorization\s+email\s+confirmation|email\s+confirmation\s+sent)\b/i.test(text) ? 'Y' : 'N';
+  const disclosureRead = /\b(?:reschedule\s+payment\s+disclosure|disclosure\s+read|you\s+agree\s+to\s+move\s+your\s+scheduled\s+payment)\b/i.test(text) ? 'Y' : 'N';
+
+  return {
+    originalDate,
+    newDate,
+    nextScheduledDate,
+    understood,
+    managedFees,
+    authEmailSent,
+    disclosureRead,
+  };
+}
+
 export function buildLocalTranscriptNoteDraft(transcript) {
   const raw = String(transcript || '');
   const lower = raw.toLowerCase();
@@ -286,8 +348,8 @@ export function buildLocalTranscriptNoteDraft(transcript) {
   else if (/reinstate|reinstatement|resume\s*ach/.test(lower)) scenario = 'ach-reinstatement';
   else if (/take\s*a\s*payment|make\s*a\s*payment|process\s*(?:a\s*)?payment|one[- ]time\s*payment/.test(lower)) scenario = 'take-payment';
 
-  const amounts = [...new Set((raw.match(/\$\d[\d,]*(?:\.\d{2})?/g) || []).slice(0, 4))];
-  const dates = [...new Set((raw.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || []).slice(0, 4))];
+  const amounts = [...new Set(raw.match(/\$\d[\d,]*(?:\.\d{2})?/g) || [])].slice(0, 4);
+  const dates = [...new Set(raw.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || [])].slice(0, 4);
   let paymentMethod = '';
   if (/debit\s*card/.test(lower)) paymentMethod = 'Debit Card';
   else if (/cashier'?s?\s*check/.test(lower)) paymentMethod = "Cashier's Check";
@@ -297,6 +359,30 @@ export function buildLocalTranscriptNoteDraft(transcript) {
   let decision = '';
   if (scenario === 'pif-quote') {
     decision = /declin|not\s*right\s*now|think\s*about|later|no\s*thank/.test(lower) ? 'Declined' : 'Accepted';
+  }
+
+  const meta = SCENARIO_META[scenario] || SCENARIO_META['general-wrap'];
+
+  if (scenario === 'reschedule-payment') {
+    const resched = extractRescheduleDetails(raw, dates);
+    const fields = {
+      amount: amounts[0] || '',
+      pendingAmount: '',
+      paymentDate: resched.originalDate,
+      nextDueDate: resched.newDate,
+      paymentMethod,
+      decision,
+      managedFees: resched.managedFees,
+    };
+    return {
+      scenario,
+      scenarioLabel: meta.label,
+      noteTitle: meta.noteTitle,
+      chatScript: meta.chatScript,
+      chatMode: meta.chatMode,
+      fields,
+      noteText: formatReschedulePaymentNote(resched),
+    };
   }
 
   const fields = {
@@ -309,7 +395,6 @@ export function buildLocalTranscriptNoteDraft(transcript) {
     managedFees: 'NA',
   };
 
-  const meta = SCENARIO_META[scenario] || SCENARIO_META['general-wrap'];
   const lines = [meta.noteTitle];
   if (fields.amount) lines.push(`Amount: ${fields.amount}`);
   if (fields.pendingAmount) lines.push(`Pending Payment Amount: ${fields.pendingAmount}`);
@@ -337,13 +422,14 @@ function buildTranscriptToNoteSystemPrompt() {
     AGENT_SHORTHAND_GLOSSARY,
     'Allowed scenario values: payoff-pif, pending-pif, pif-quote, skip-payment, reschedule-payment, take-payment, rescind-payment, ach-reinstatement, general-wrap.',
     'Return ONLY valid JSON matching this exact shape (no markdown fences, no extra text):',
-    '{"scenario":"payoff-pif","noteTitle":"PAY IN FULL","fields":{"amount":"$0.00 or empty","pendingAmount":"$0.00 or empty","paymentDate":"MM/DD/YY or empty","nextDueDate":"MM/DD/YY or empty","paymentMethod":"ACH | Debit Card | Cashier\'s Check | Money Order | empty","decision":"Accepted | Declined | empty","managedFees":"NA or $0.00"},"noteText":"Ready-to-paste multi-line EPIC note starting with noteTitle on line 1"}',
+    '{"scenario":"payoff-pif","noteTitle":"PAY IN FULL","fields":{"amount":"$0.00 or empty","pendingAmount":"$0.00 or empty","paymentDate":"MM/DD/YYYY or empty","nextDueDate":"MM/DD/YYYY or empty","paymentMethod":"ACH | Debit Card | Cashier\'s Check | Money Order | empty","decision":"Accepted | Declined | empty","managedFees":"NA or $0.00"},"noteText":"Ready-to-paste multi-line EPIC note starting with noteTitle on line 1"}',
     'Rules:',
     '1. Never include customer names, phone numbers, emails, SSNs, or account/card numbers. Refer to the customer as "the customer" and the agent as "I".',
     '2. Exclude identity verification steps and chat start date/time.',
     '3. Copy exact monetary amounts and payment/due dates visible in the transcript; leave unknown fields as empty string "" (never invent numbers or dates).',
-    '4. Use MM/DD/YY format for extracted payment dates when possible.',
+    '4. Preserve MM/DD/YYYY dates as shown in the transcript (or MM/DD/YY if the transcript uses 2-digit years).',
     '5. Plain text only in noteText, no markdown bullets, and NEVER use em dashes or en dashes.',
+    '6. When scenario is reschedule-payment, format noteText using THIS EXACT 7-line EPIC template (use MM/DD/YYYY dates as shown in the transcript, Y/N flags, and NA when no managed fee applies):\nRESCHEDULE PAYMENT\nCustomer Requested to Reschedule Payment from: MM/DD/YYYY to MM/DD/YYYY.\nAdvised Customer Next Scheduled Payment is: MM/DD/YYYY\nCustomer Understood/Agreed: Y\nManaged Fee(s) (if applicable): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y\nRESCHEDULE PAYMENT DISCLOSURE READ: Y',
   ].join('\n');
 }
 
@@ -1110,7 +1196,30 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             decision: stripAiDashes(String(pf.decision || localDraft.fields.decision || '').trim()),
             managedFees: stripAiDashes(String(pf.managedFees || localDraft.fields.managedFees || 'NA').trim()) || 'NA',
           };
-          const noteText = stripAiDashes(String(parsed.noteText || '').trim()) || localDraft.noteText;
+          let noteText = stripAiDashes(String(parsed.noteText || '').trim()) || localDraft.noteText;
+          if (scenario === 'reschedule-payment') {
+            const hasExactTemplate =
+              /^RESCHEDULE PAYMENT\b/i.test(noteText) &&
+              /Customer Requested to Reschedule Payment from:/i.test(noteText) &&
+              /Advised Customer Next Scheduled Payment is:/i.test(noteText) &&
+              /Customer Understood\/Agreed:/i.test(noteText) &&
+              /Managed Fee\(s\) \(if applicable\):/i.test(noteText) &&
+              /PAYMENT AUTHORIZATION EMAIL SENT:/i.test(noteText) &&
+              /RESCHEDULE PAYMENT DISCLOSURE READ:/i.test(noteText);
+            if (!hasExactTemplate) {
+              const resched = extractRescheduleDetails(
+                safeTranscript,
+                [...new Set(safeTranscript.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || [])].slice(0, 4)
+              );
+              noteText = formatReschedulePaymentNote({
+                ...resched,
+                originalDate: fields.paymentDate || resched.originalDate,
+                newDate: fields.nextDueDate || resched.newDate,
+                nextScheduledDate: resched.nextScheduledDate || fields.nextDueDate || resched.newDate,
+                managedFees: fields.managedFees || resched.managedFees,
+              });
+            }
+          }
           const noteTitle = stripAiDashes(String(parsed.noteTitle || meta.noteTitle).trim()) || meta.noteTitle;
           return sendJson(res, 200, {
             scenario,

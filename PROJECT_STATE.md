@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-07` on `main` (**244/244** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
+Last verified: `2026-12-07` on `main` (**246/246** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, and `test/auth-admin.test.cjs`).
 
 ---
 
@@ -10,6 +10,9 @@ Last verified: `2026-12-07` on `main` (**244/244** automated tests passing acros
 - **Git Snapshot (`2026-12-04`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:
+    - **Demo Chat & Reschedule Payment EPIC Template Upgrade (`2026-12-07`)**:
+      - **Dynamic Current-Month Demo Chat (`app.js`)**: Added `addUsBusinessDays()` and `buildDemoChatTranscript(baseToday = getUsBusinessToday())` (exported on `module.exports`) using the existing U.S. Federal Holidays & Business Day Engine to compute two upcoming holiday-safe `MM/DD/YYYY` business dates (staying in the current month whenever possible, e.g., `12/08/2026 -> 12/14/2026` on Dec 7, 2026) in a zero-PII Five9 Reschedule Payment roleplay (`DCL Chat Campaign`, `System Message`, `Sample Customer`, `Sample Agent`, `Chat terminated by the agent`), refreshed on every `#example` click.
+      - **Exact 7-Line `RESCHEDULE PAYMENT` EPIC Note Enforcement (`api/ai-assist.mjs`)**: Added `formatReschedulePaymentNote()` and `extractRescheduleDetails()`, updated `buildLocalTranscriptNoteDraft()` and `buildTranscriptToNoteSystemPrompt()`, and added structured normalization on `POST /api/ai-assist` (`action: 'transcript-to-note'`) so `reschedule-payment` transcripts always output the exact 7-line `RESCHEDULE PAYMENT` EPIC Note template (`Customer Requested to Reschedule Payment from: ...`, `Advised Customer Next Scheduled Payment is: ...`, `Customer Understood/Agreed`, `Managed Fee(s) (if applicable)`, `PAYMENT AUTHORIZATION EMAIL SENT`, `RESCHEDULE PAYMENT DISCLOSURE READ`).
     - **Public Freemium & Admin Analytics Batch 7D (`2026-12-07`)**:
       - **Single Sparkle Star on `#fmt-summary-btn` (`style.css`, `app.js`)**: Removed the redundant `#formatview .fmt-ai-btn::before` and `.is-loading::before` CSS stars so `#fmt-summary-btn` displays only its single crisp inline `<svg class="fmt-ai-sparkle">`, animated via `#formatview .fmt-ai-btn.is-loading .fmt-ai-sparkle` (respecting `prefers-reduced-motion`) while preserving the inline SVG icon during loading.
       - **3 Free Guest Tries on Five9 Formatter AI (`api/ai-assist.mjs`, `index.html`, `style.css`, `app.js`)**: Added `chat-summary` and `transcript-to-note` to `GUEST_TRIAL_CONFIG` under a shared `formatter` group (`limit: 3`, `windowSec: 86400`, `maxChars: 4000`, mandatory `redactSensitivePii()`, fail-closed dual-bucket `jpw_guest_id` + IP hash via `check_api_rate_limit`, zero new SQL migrations), included `formatter` in `GET /api/ai-assist?view=trial-status`, added CSP-safe `#fmt-public-trial-pill` inside `#fmt-public-banner`, and wired `#fmt-summary-btn` & `#fmt-draft-note-btn` to run while `remaining > 0` and decrement live before gating to Sign In at `0 / 3 left` or `401 GUEST_TRIAL_EXHAUSTED`.

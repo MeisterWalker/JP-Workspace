@@ -12133,3 +12133,54 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 3-
   assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 0 / 3 left');
   assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), true);
 });
+
+test('Demo Chat & Reschedule Payment Upgrade: buildDemoChatTranscript produces current-month business dates, zero PII, zero em dashes, and parses cleanly', () => {
+  const { context, api } = loadApp({});
+  assert.equal(typeof api.buildDemoChatTranscript, 'function');
+
+  // 1) Dec 7, 2026 (Mon) -> stays in Dec 2026 with two valid U.S. business days (12/08/2026 -> 12/14/2026)
+  const rawDemo = api.buildDemoChatTranscript(new Date(2026, 11, 7));
+  assert.ok(rawDemo.includes('DCL Chat Campaign8:16 am'));
+  assert.ok(rawDemo.includes('System Message8:16 am'));
+  assert.ok(rawDemo.includes('Sample Customer8:22 am'));
+  assert.ok(rawDemo.includes('Sample Agent8:23 am'));
+  assert.ok(rawDemo.includes('Chat terminated by the agent'));
+  assert.ok(!/[\u2014]|&mdash;/i.test(rawDemo), 'Demo transcript must contain zero em dashes');
+  assert.ok(!/\b\d{3}-\d{2}-\d{4}\b/.test(rawDemo), 'Demo transcript must not contain SSNs');
+  assert.ok(!/@[a-z0-9.-]+\.[a-z]{2,}/i.test(rawDemo), 'Demo transcript must not contain email addresses');
+  assert.ok(!/\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b/.test(rawDemo), 'Demo transcript must not contain phone numbers');
+
+  const demoDates = [...new Set(rawDemo.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || [])];
+  assert.equal(demoDates.length, 2, 'Demo transcript must contain exactly two distinct MM/DD/YYYY business dates');
+  assert.equal(demoDates[0], '12/08/2026');
+  assert.equal(demoDates[1], '12/14/2026');
+  for (const d of demoDates) {
+    assert.equal(api.getDateStatus(d).isBusinessDay, true, `${d} must be a valid U.S. business day`);
+  }
+
+  // Parses cleanly with auto speaker detection
+  const parsed = context.parseTranscript(rawDemo);
+  const roles = context.detectTranscriptRoles(parsed);
+  assert.equal(roles.customer, 'Sample Customer');
+  assert.equal(roles.agent, 'Sample Agent');
+  const formatted = context.formatTranscript(parsed, {
+    customer: roles.customer,
+    agent: roles.agent,
+    label: 'Advice',
+    system: true,
+    timestamps: false,
+  });
+  assert.ok(formatted.includes('Customer Concern: Reschedule payment'));
+  assert.ok(formatted.includes('from 12/08/2026 to 12/14/2026'));
+  assert.ok(formatted.includes('System: Chat terminated by the agent'));
+
+  // 2) Month-end / holiday stepping (Dec 28, 2026 -> skips New Year's Day & weekends)
+  const yearEndDemo = api.buildDemoChatTranscript(new Date(2026, 11, 28));
+  const yearEndDates = [...new Set(yearEndDemo.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || [])];
+  assert.equal(yearEndDates.length, 2);
+  assert.equal(yearEndDates[0], '12/28/2026');
+  assert.equal(yearEndDates[1], '01/05/2027');
+  for (const d of yearEndDates) {
+    assert.equal(api.getDateStatus(d).isBusinessDay, true, `${d} must skip weekends and federal holidays`);
+  }
+});

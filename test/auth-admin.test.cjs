@@ -7478,3 +7478,110 @@ test('Public Freemium & Analytics Batch 7D: POST /api/usage expanded tools + pag
   assert.equal(adminBody.allSiteUsage.totals.allPageViews, 120);
   assert.equal(adminBody.allSiteUsage.totals.guestPageViews, 67);
 });
+
+test('Demo Chat & Reschedule Payment Upgrade: buildLocalTranscriptNoteDraft and POST /api/ai-assist transcript-to-note output exact 7-line RESCHEDULE PAYMENT template', async () => {
+  const aiMod = await import('../api/ai-assist.mjs');
+  const { createAiAssistHandler, buildLocalTranscriptNoteDraft, formatReschedulePaymentNote } = aiMod;
+  assert.equal(typeof formatReschedulePaymentNote, 'function');
+
+  const demoTranscript = [
+    'Customer: Reschedule payment',
+    'Hi, can I reschedule my upcoming payment from 12/08/2026 to 12/14/2026? I get paid on 12/14/2026.',
+    'Advice: Hi, thank you for contacting us. I can help you reschedule your scheduled payment from 12/08/2026 to 12/14/2026. There is no managed fee (NA) for this change, and your next scheduled payment will be on 12/14/2026. Reschedule Payment Disclosure: You agree to move your scheduled payment from 12/08/2026 to 12/14/2026 using your bank account on file. Do you understand and agree to this rescheduled payment?',
+    'Customer: Yes, I understand and agree to move my payment to 12/14/2026. Thank you!',
+    'Advice: You are all set. Your payment has been rescheduled to 12/14/2026 and I have sent your payment authorization email confirmation. Is there anything else I can assist you with today?',
+    'Customer: No, that is all. Have a great day!',
+    'System: Chat terminated by the agent',
+  ].join('\n');
+
+  const expectedNote = [
+    'RESCHEDULE PAYMENT',
+    'Customer Requested to Reschedule Payment from: 12/08/2026 to 12/14/2026.',
+    'Advised Customer Next Scheduled Payment is: 12/14/2026',
+    'Customer Understood/Agreed: Y',
+    'Managed Fee(s) (if applicable): NA',
+    'PAYMENT AUTHORIZATION EMAIL SENT: Y',
+    'RESCHEDULE PAYMENT DISCLOSURE READ: Y',
+  ].join('\n');
+
+  // 1) Local draft produces exact 7-line RESCHEDULE PAYMENT EPIC Note
+  const localDraft = buildLocalTranscriptNoteDraft(demoTranscript);
+  assert.equal(localDraft.scenario, 'reschedule-payment');
+  assert.equal(localDraft.noteTitle, 'RESCHEDULE PAYMENT');
+  assert.equal(localDraft.fields.paymentDate, '12/08/2026');
+  assert.equal(localDraft.fields.nextDueDate, '12/14/2026');
+  assert.equal(localDraft.fields.managedFees, 'NA');
+  assert.equal(localDraft.noteText, expectedNote);
+
+  // 2) POST /api/ai-assist enforces exact 7-line template even when upstream returns freeform summary text
+  let capturedSystemPrompt = '';
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-key', SEVENAPI_BASE_URL: 'https://7api.st/v1' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '33333333-3333-4333-8333-333333333333', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.33333333-3333-4333-8333-333333333333')) {
+        return makeResponse(200, [{
+          id: '33333333-3333-4333-8333-333333333333',
+          email: 'agent@example.com',
+          display_name: 'Agent Demo',
+          role: 'user',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(200, { allowed: true, count: 1, remaining: 19, retryAfterSec: 0 });
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        const body = JSON.parse(init.body || '{}');
+        capturedSystemPrompt = body.messages?.[0]?.content || '';
+        return makeResponse(200, {
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                scenario: 'reschedule-payment',
+                noteTitle: 'RESCHEDULE PAYMENT',
+                fields: {
+                  amount: '',
+                  pendingAmount: '',
+                  paymentDate: '12/08/2026',
+                  nextDueDate: '12/14/2026',
+                  paymentMethod: 'ACH',
+                  decision: '',
+                  managedFees: 'NA',
+                },
+                noteText: 'RESCHEDULE PAYMENT\nCustomer moved payment from 12/08/2026 to 12/14/2026.',
+              }),
+            },
+          }],
+        });
+      }
+      return makeResponse(200, {});
+    },
+  });
+
+  const apiRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-tok',
+      'x-vercel-forwarded-for': '203.0.113.42',
+    },
+    body: {
+      action: 'transcript-to-note',
+      text: demoTranscript,
+    },
+  }), apiRes);
+
+  assert.equal(apiRes.statusCode, 200);
+  const apiData = apiRes.json();
+  assert.equal(apiData.scenario, 'reschedule-payment');
+  assert.equal(apiData.noteTitle, 'RESCHEDULE PAYMENT');
+  assert.equal(apiData.noteText, expectedNote);
+  assert.ok(capturedSystemPrompt.includes('Customer Requested to Reschedule Payment from: MM/DD/YYYY to MM/DD/YYYY.'));
+  assert.ok(capturedSystemPrompt.includes('RESCHEDULE PAYMENT DISCLOSURE READ: Y'));
+});

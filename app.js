@@ -1139,24 +1139,54 @@ for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originteres
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
-const demo = `DCL Chat Campaign8:16 am
-System Message8:16 am
-Your expected wait time to be serviced by an agent is 4 minutes
-Sample Customer8:22 am
-Billing question
-Sample Agent8:23 am
-Hi, thank you for contacting us. How may I help you today?
-Sample Customer8:25 am
-Can I change my payment date?
-I have a question about next week.
-Sample Agent8:25 am
-I can review the available options on your account.
-Sample Customer8:26 am
-Thank you.
-Sample AgentThe customer may have been disconnected so your messages will not be received by the customer.
-Bye
-Sample Agent8:28 am
-Chat terminated by the agent`;
+function addUsBusinessDays(isoDate, count = 1) {
+  let cursor = normalizeFlexibleDateToIso(isoDate) || getUsBusinessToday();
+  const steps = Math.max(0, Math.floor(Number(count) || 0));
+  for (let i = 0; i < steps; i++) {
+    cursor = getNextBusinessDay(cursor);
+  }
+  return cursor;
+}
+function buildDemoChatTranscript(baseToday = getUsBusinessToday()) {
+  let baseIso = '';
+  if (baseToday instanceof Date && !Number.isNaN(baseToday.getTime())) {
+    baseIso = formatDateStr(baseToday.getFullYear(), baseToday.getMonth() + 1, baseToday.getDate());
+  } else {
+    baseIso = normalizeFlexibleDateToIso(baseToday) || getUsBusinessToday();
+  }
+  const [by, bm, bd] = baseIso.split('-').map(Number);
+  const candidateOrig = addUsBusinessDays(baseIso, 1);
+  const candidateNew = addUsBusinessDays(baseIso, 5);
+  const [newY, newM] = candidateNew.split('-').map(Number);
+  const staysInMonth = newY === by && newM === bm;
+  const origIso = staysInMonth
+    ? candidateOrig
+    : (isBusinessDay(by, bm, bd) ? baseIso : getNextBusinessDay(baseIso));
+  const newIso = staysInMonth
+    ? candidateNew
+    : addUsBusinessDays(origIso, 5);
+  const origDate = formatDateMMDDYYYY(origIso);
+  const newDate = formatDateMMDDYYYY(newIso);
+  return [
+    'DCL Chat Campaign8:16 am',
+    'System Message8:16 am',
+    'Your expected wait time to be serviced by an agent is 4 minutes',
+    'Sample Customer8:22 am',
+    'Reschedule payment',
+    `Hi, can I reschedule my upcoming payment from ${origDate} to ${newDate}? I get paid on ${newDate}.`,
+    'Sample Agent8:23 am',
+    `Hi, thank you for contacting us. I can help you reschedule your scheduled payment from ${origDate} to ${newDate}. There is no managed fee (NA) for this change, and your next scheduled payment will be on ${newDate}. Reschedule Payment Disclosure: You agree to move your scheduled payment from ${origDate} to ${newDate} using your bank account on file. Do you understand and agree to this rescheduled payment?`,
+    'Sample Customer8:25 am',
+    `Yes, I understand and agree to move my payment to ${newDate}. Thank you!`,
+    'Sample Agent8:26 am',
+    `You are all set. Your payment has been rescheduled to ${newDate} and I have sent your payment authorization email confirmation. Is there anything else I can assist you with today?`,
+    'Sample Customer8:27 am',
+    'No, that is all. Have a great day!',
+    'Sample Agent8:28 am',
+    'Chat terminated by the agent',
+  ].join('\n');
+}
+const demo = buildDemoChatTranscript();
 
 function message(text) {
   const el = $('warning');
@@ -1250,7 +1280,7 @@ for (const key of ['customer', 'agent']) {
   });
 }
 if ($('opening-speaker')) $('opening-speaker').addEventListener('change', () => { manualOpening = true; update(); });
-if ($('example')) $('example').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = demo; update(true); };
+if ($('example')) $('example').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = buildDemoChatTranscript(); update(true); };
 if ($('clear')) $('clear').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = ''; update(true); if ($('raw')) $('raw').focus(); };
 if ($('paste')) $('paste').onclick = async () => {
   try {
@@ -18294,6 +18324,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getNextBusinessDay,
     getUsBusinessToday,
     getDateStatus,
+    buildDemoChatTranscript,
     proceedToPayInFull,
     US_TIME_ZONES,
     updateLiveClocks,
