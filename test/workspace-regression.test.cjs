@@ -12418,3 +12418,100 @@ test('3 Live-Dated Five9 Demo Roleplays: Reschedule Payment, Skip Payment, and P
   assert.ok(partialPif.missingFields.includes('(Y/N)'));
   assert.ok(partialPif.missingFields.includes('(Insert Amount of Fees Managed $XXX.XX)'));
 });
+
+test('Five9 Demo Roleplay Cycling & Dropdown Sync: #example cycles all 3 scenarios, clears stale summary, and direct #fmt-demo-scenario change enables #fmt-summary-btn', () => {
+  const makeNode = (id, initialVal = '') => {
+    const listeners = {};
+    const options = [];
+    return {
+      id,
+      value: initialVal,
+      hidden: false,
+      disabled: false,
+      checked: id === 'system',
+      textContent: '',
+      innerHTML: '',
+      style: {},
+      options,
+      add(opt) { options.push(opt); },
+      replaceChildren() { options.length = 0; },
+      focus() {},
+      classList: {
+        add() {},
+        remove() {},
+        toggle() {},
+        contains() { return false; },
+      },
+      setAttribute() {},
+      removeAttribute() {},
+      addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      dispatch(type) {
+        if (type === 'click' && typeof this.onclick === 'function') this.onclick({ target: this });
+        (listeners[type] || []).forEach(fn => fn({ target: this }));
+      },
+    };
+  };
+
+  const els = {};
+  for (const id of [
+    'raw', 'output', 'empty', 'customer', 'agent', 'opening-speaker', 'label',
+    'timestamps', 'system', 'example', 'clear', 'fmt-demo-scenario',
+    'fmt-summary-btn', 'fmt-summary-box', 'fmt-summary-output',
+    'fmt-draft-note-btn', 'fmt-draft-note-box', 'fmt-draft-scenario-badge',
+    'fmt-draft-note-title', 'fmt-draft-fields-row', 'fmt-draft-missing-row',
+    'fmt-draft-note-output', 'fmt-draft-open-script-btn', 'fmt-draft-close-btn',
+    'fmt-draft-copy-btn',
+  ]) {
+    els[id] = makeNode(id, id === 'fmt-demo-scenario' ? 'reschedule-payment' : id === 'label' ? 'Advice' : '');
+  }
+  els['fmt-summary-box'].hidden = true;
+  els['fmt-draft-note-box'].hidden = true;
+
+  loadApp(els);
+
+  // Click 1 -> loads currently selected scenario (reschedule-payment)
+  els['example'].dispatch('click');
+  assert.equal(els['fmt-demo-scenario'].value, 'reschedule-payment');
+  assert.ok(els['raw'].value.includes('Reschedule payment'));
+  assert.equal(els['fmt-summary-btn'].disabled, false);
+  assert.equal(els['fmt-draft-note-box'].hidden, false);
+  assert.ok(els['fmt-draft-note-output'].value.startsWith('RESCHEDULE PAYMENT'));
+
+  // Simulate stale summary before Click 2
+  els['fmt-summary-box'].hidden = false;
+  els['fmt-summary-output'].value = 'Old summary';
+
+  // Click 2 -> cycles to skip-payment and clears stale summary box
+  els['example'].dispatch('click');
+  assert.equal(els['fmt-demo-scenario'].value, 'skip-payment');
+  assert.ok(els['raw'].value.includes('Skip payment'));
+  assert.equal(els['fmt-summary-box'].hidden, true);
+  assert.equal(els['fmt-summary-output'].value, '');
+  assert.equal(els['fmt-summary-btn'].disabled, false);
+  assert.ok(els['fmt-draft-note-output'].value.startsWith('SKIP PAYMENT'));
+
+  // Click 3 -> cycles to pay-in-full
+  els['example'].dispatch('click');
+  assert.equal(els['fmt-demo-scenario'].value, 'pay-in-full');
+  assert.ok(els['raw'].value.includes('Pay in full'));
+  assert.equal(els['fmt-summary-btn'].disabled, false);
+  assert.ok(els['fmt-draft-note-output'].value.startsWith('PAY IN FULL'));
+
+  // Click 4 -> wraps back to reschedule-payment
+  els['example'].dispatch('click');
+  assert.equal(els['fmt-demo-scenario'].value, 'reschedule-payment');
+  assert.ok(els['raw'].value.includes('Reschedule payment'));
+
+  // Clear -> direct dropdown change from empty state loads exact chosen scenario and enables #fmt-summary-btn
+  els['clear'].dispatch('click');
+  assert.equal(els['raw'].value, '');
+  assert.equal(els['fmt-draft-note-box'].hidden, true);
+
+  els['fmt-demo-scenario'].value = 'skip-payment';
+  els['fmt-demo-scenario'].dispatch('change');
+  assert.equal(els['fmt-demo-scenario'].value, 'skip-payment');
+  assert.ok(els['raw'].value.includes('Skip payment'));
+  assert.equal(els['fmt-summary-btn'].disabled, false);
+  assert.equal(els['fmt-draft-note-box'].hidden, false);
+  assert.ok(els['fmt-draft-note-output'].value.startsWith('SKIP PAYMENT'));
+});

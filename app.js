@@ -1326,7 +1326,7 @@ function update(source = false) {
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 
-if ($('raw')) $('raw').addEventListener('input', () => update(true));
+if ($('raw')) $('raw').addEventListener('input', () => { lastLoadedDemoScenario = ''; lastLoadedDemoText = ''; update(true); });
 for (const key of ['label', 'timestamps', 'system']) {
   if ($(key)) $(key).addEventListener('change', () => update());
 }
@@ -1340,20 +1340,56 @@ for (const key of ['customer', 'agent']) {
   });
 }
 if ($('opening-speaker')) $('opening-speaker').addEventListener('change', () => { manualOpening = true; update(); });
-function loadSelectedDemoChat() {
+let lastLoadedDemoScenario = '';
+let lastLoadedDemoText = '';
+function clearFormatterSummaryBox() {
+  if ($('fmt-summary-box')) $('fmt-summary-box').hidden = true;
+  if ($('fmt-summary-output')) $('fmt-summary-output').value = '';
+  if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
+}
+function loadSelectedDemoChat({ cycleIfLoaded = false } = {}) {
   manualRoles = false;
   manualOpening = false;
-  const scenario = $('fmt-demo-scenario')?.value || 'reschedule-payment';
-  if ($('raw')) $('raw').value = buildDemoChatTranscript(getUsBusinessToday(), scenario);
+  const selectEl = $('fmt-demo-scenario');
+  const rawEl = $('raw');
+  const currentRaw = String(rawEl?.value || '').trim();
+  const selectVal = String(selectEl?.value || '').trim();
+  let scenario = DEMO_CHAT_SCENARIOS.includes(selectVal)
+    ? selectVal
+    : (DEMO_CHAT_SCENARIOS.includes(lastLoadedDemoScenario) ? lastLoadedDemoScenario : DEMO_CHAT_SCENARIOS[0]);
+  if (
+    cycleIfLoaded &&
+    currentRaw &&
+    (currentRaw === lastLoadedDemoText || (lastLoadedDemoScenario && lastLoadedDemoScenario === scenario))
+  ) {
+    const idx = DEMO_CHAT_SCENARIOS.indexOf(scenario);
+    scenario = DEMO_CHAT_SCENARIOS[(idx + 1) % DEMO_CHAT_SCENARIOS.length];
+    if (selectEl) selectEl.value = scenario;
+  }
+  const nextRaw = buildDemoChatTranscript(getUsBusinessToday(), scenario);
+  lastLoadedDemoScenario = scenario;
+  lastLoadedDemoText = nextRaw.trim();
+  if (rawEl) rawEl.value = nextRaw;
+  clearFormatterSummaryBox();
   update(true);
 }
-if ($('example')) $('example').onclick = loadSelectedDemoChat;
-if ($('fmt-demo-scenario')) $('fmt-demo-scenario').addEventListener('change', loadSelectedDemoChat);
-if ($('clear')) $('clear').onclick = () => { manualRoles = false; manualOpening = false; if ($('raw')) $('raw').value = ''; update(true); if ($('raw')) $('raw').focus(); };
+if ($('example')) $('example').onclick = () => loadSelectedDemoChat({ cycleIfLoaded: true });
+if ($('fmt-demo-scenario')) $('fmt-demo-scenario').addEventListener('change', () => loadSelectedDemoChat({ cycleIfLoaded: false }));
+if ($('clear')) $('clear').onclick = () => {
+  manualRoles = false;
+  manualOpening = false;
+  lastLoadedDemoScenario = '';
+  lastLoadedDemoText = '';
+  if ($('raw')) $('raw').value = '';
+  update(true);
+  if ($('raw')) $('raw').focus();
+};
 if ($('paste')) $('paste').onclick = async () => {
   try {
     manualRoles = false;
     manualOpening = false;
+    lastLoadedDemoScenario = '';
+    lastLoadedDemoText = '';
     $('raw').value = await navigator.clipboard.readText();
     update(true);
   } catch {
@@ -20193,8 +20229,15 @@ if (typeof module !== 'undefined' && module.exports) {
     setTimeout(syncFmtSummaryBtn, 0);
   });
   $('sample')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
-  // The demo button's real id is #example; keep AI Summary in sync after Load Demo Chat
-  $('example')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
+  // The demo button's real id is #example; keep AI Summary in sync after Load Demo Chat or scenario change
+  $('example')?.addEventListener('click', () => {
+    syncFmtSummaryBtn();
+    setTimeout(syncFmtSummaryBtn, 20);
+  });
+  $('fmt-demo-scenario')?.addEventListener('change', () => {
+    syncFmtSummaryBtn();
+    setTimeout(syncFmtSummaryBtn, 20);
+  });
   syncFmtSummaryBtn();
 
   // Grow the summary box to fit its text (CSS clamps it between 118px and 220px)
@@ -20448,12 +20491,16 @@ if (typeof module !== 'undefined' && module.exports) {
   $('example')?.addEventListener('click', () => {
     dismissedAutoDetectText = '';
     aiDraftedText = '';
+    syncFmtDraftBtn();
+    runInstantEpicNoteAutoDetect(true);
     setTimeout(syncFmtDraftBtn, 20);
     scheduleInstantEpicNoteAutoDetect(40);
   });
   $('fmt-demo-scenario')?.addEventListener('change', () => {
     dismissedAutoDetectText = '';
     aiDraftedText = '';
+    syncFmtDraftBtn();
+    runInstantEpicNoteAutoDetect(true);
     setTimeout(syncFmtDraftBtn, 20);
     scheduleInstantEpicNoteAutoDetect(40);
   });
