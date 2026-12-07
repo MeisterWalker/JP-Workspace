@@ -13,8 +13,22 @@ import {
   sendRateLimited,
 } from './_supabase.mjs';
 import { redactSensitivePii } from './_pii.mjs';
+import epicNotesDataMod from '../epic-notes-data.js';
+import epicAutoDetectMod from '../epic-auto-detect.js';
 
 export { GUEST_COOKIE_NAME, redactSensitivePii };
+
+const {
+  getActiveEpicTemplates,
+  detectBestEpicTemplate,
+  extractMissingPlaceholders,
+  buildAutoEpicNoteDraft,
+} = epicAutoDetectMod;
+
+export const ACTIVE_EPIC_TEMPLATES = Object.freeze(
+  getActiveEpicTemplates(epicNotesDataMod?.epicNotesData || [])
+);
+const ACTIVE_EPIC_BY_ID = new Map(ACTIVE_EPIC_TEMPLATES.map(t => [t.id, t]));
 
 export const GUEST_TRIAL_CONFIG = Object.freeze({
   grammar: Object.freeze({ group: 'grammar', limit: 10, windowSec: 86400, maxChars: 2500 }),
@@ -348,6 +362,25 @@ export function buildLocalTranscriptNoteDraft(transcript) {
   else if (/reinstate|reinstatement|resume\s*ach/.test(lower)) scenario = 'ach-reinstatement';
   else if (/take\s*a\s*payment|make\s*a\s*payment|process\s*(?:a\s*)?payment|one[- ]time\s*payment/.test(lower)) scenario = 'take-payment';
 
+  if (scenario !== 'pending-pif') {
+    const autoDraft = buildAutoEpicNoteDraft(raw, ACTIVE_EPIC_TEMPLATES);
+    if (autoDraft && autoDraft.matchedNoteId && autoDraft.noteText) {
+      const mappedMeta = SCENARIO_META[autoDraft.scenario] || null;
+      return {
+        matchedNoteId: autoDraft.matchedNoteId,
+        autoDetected: true,
+        missingFields: autoDraft.missingFields,
+        scenario: autoDraft.scenario,
+        scenarioLabel: mappedMeta ? mappedMeta.label : autoDraft.scenarioLabel,
+        noteTitle: autoDraft.noteTitle,
+        chatScript: mappedMeta ? mappedMeta.chatScript : autoDraft.chatScript,
+        chatMode: mappedMeta ? mappedMeta.chatMode : autoDraft.chatMode,
+        fields: autoDraft.fields,
+        noteText: autoDraft.noteText,
+      };
+    }
+  }
+
   const amounts = [...new Set(raw.match(/\$\d[\d,]*(?:\.\d{2})?/g) || [])].slice(0, 4);
   const dates = [...new Set(raw.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || [])].slice(0, 4);
   let paymentMethod = '';
@@ -374,14 +407,18 @@ export function buildLocalTranscriptNoteDraft(transcript) {
       decision,
       managedFees: resched.managedFees,
     };
+    const noteText = formatReschedulePaymentNote(resched);
     return {
+      matchedNoteId: 'note-reschedule-payment',
+      autoDetected: true,
+      missingFields: extractMissingPlaceholders(noteText),
       scenario,
       scenarioLabel: meta.label,
       noteTitle: meta.noteTitle,
       chatScript: meta.chatScript,
       chatMode: meta.chatMode,
       fields,
-      noteText: formatReschedulePaymentNote(resched),
+      noteText,
     };
   }
 
@@ -406,6 +443,9 @@ export function buildLocalTranscriptNoteDraft(transcript) {
   lines.push(`Summary: ${stripAiDashes(buildLocalFallbackSummary(raw).replace(/\n+/g, ' '))}`);
 
   return {
+    matchedNoteId: '',
+    autoDetected: false,
+    missingFields: [],
     scenario,
     scenarioLabel: meta.label,
     noteTitle: meta.noteTitle,
@@ -416,21 +456,43 @@ export function buildLocalTranscriptNoteDraft(transcript) {
   };
 }
 
-function buildTranscriptToNoteSystemPrompt() {
-  return [
+function buildTranscriptToNoteSystemPrompt(matchedTemplate = null, topCandidates = []) {
+  const lines = [
     'You analyze a customer-service Five9 chat transcript and produce a structured, ready-to-paste EPIC Note draft.',
     AGENT_SHORTHAND_GLOSSARY,
-    'Allowed scenario values: payoff-pif, pending-pif, pif-quote, skip-payment, reschedule-payment, take-payment, rescind-payment, ach-reinstatement, general-wrap.',
+    'Allowed scenario values: payoff-pif, pending-pif, pif-quote, skip-payment, reschedule-payment, take-payment, rescind-payment, ach-reinstatement, general-wrap (or the matched EPIC template id).',
     'Return ONLY valid JSON matching this exact shape (no markdown fences, no extra text):',
-    '{"scenario":"payoff-pif","noteTitle":"PAY IN FULL","fields":{"amount":"$0.00 or empty","pendingAmount":"$0.00 or empty","paymentDate":"MM/DD/YYYY or empty","nextDueDate":"MM/DD/YYYY or empty","paymentMethod":"ACH | Debit Card | Cashier\'s Check | Money Order | empty","decision":"Accepted | Declined | empty","managedFees":"NA or $0.00"},"noteText":"Ready-to-paste multi-line EPIC note starting with noteTitle on line 1"}',
+    '{"matchedNoteId":"note-id or empty","scenario":"payoff-pif","noteTitle":"PAY IN FULL","fields":{"amount":"$0.00 or empty","pendingAmount":"$0.00 or empty","paymentDate":"MM/DD/YYYY or empty","nextDueDate":"MM/DD/YYYY or empty","paymentMethod":"ACH | Debit Card | Cashier\'s Check | Money Order | empty","decision":"Accepted | Declined | empty","managedFees":"NA or $0.00"},"noteText":"Ready-to-paste multi-line EPIC note starting with noteTitle on line 1"}',
     'Rules:',
     '1. Never include customer names, phone numbers, emails, SSNs, or account/card numbers. Refer to the customer as "the customer" and the agent as "I".',
     '2. Exclude identity verification steps and chat start date/time.',
     '3. Copy exact monetary amounts and payment/due dates visible in the transcript; leave unknown fields as empty string "" (never invent numbers or dates).',
     '4. Preserve MM/DD/YYYY dates as shown in the transcript (or MM/DD/YY if the transcript uses 2-digit years).',
     '5. Plain text only in noteText, no markdown bullets, and NEVER use em dashes or en dashes.',
-    '6. When scenario is reschedule-payment, format noteText using THIS EXACT 7-line EPIC template (use MM/DD/YYYY dates as shown in the transcript, Y/N flags, and NA when no managed fee applies):\nRESCHEDULE PAYMENT\nCustomer Requested to Reschedule Payment from: MM/DD/YYYY to MM/DD/YYYY.\nAdvised Customer Next Scheduled Payment is: MM/DD/YYYY\nCustomer Understood/Agreed: Y\nManaged Fee(s) (if applicable): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y\nRESCHEDULE PAYMENT DISCLOSURE READ: Y',
-  ].join('\n');
+    '6. IRONCLAD ANTI-HALLUCINATION RULE: Follow the matched EPIC Required Note template line structure verbatim. Fill ONLY values explicitly present in the transcript. Whenever a required field is NOT explicitly stated in the transcript, LEAVE THE ORIGINAL PLACEHOLDER UNCHANGED VERBATIM (e.g., (Y/N), (Name of Supervisor), (Insert Date ...), (Insert New Payment Method ...), $XXX.XX) so the agent can fill it in manually. NEVER invent, guess, or assume missing values.',
+    '7. When scenario is reschedule-payment, format noteText using THIS EXACT 7-line EPIC template (use MM/DD/YYYY dates as shown in the transcript, Y/N flags when confirmed or (Y/N) when missing, and NA when no managed fee applies):\nRESCHEDULE PAYMENT\nCustomer Requested to Reschedule Payment from: MM/DD/YYYY to MM/DD/YYYY.\nAdvised Customer Next Scheduled Payment is: MM/DD/YYYY\nCustomer Understood/Agreed: Y\nManaged Fee(s) (if applicable): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y\nRESCHEDULE PAYMENT DISCLOSURE READ: Y',
+  ];
+
+  if (matchedTemplate && matchedTemplate.id && matchedTemplate.body) {
+    lines.push(
+      '',
+      `Detected Primary EPIC Required Note Template:`,
+      `matchedNoteId: ${matchedTemplate.id}`,
+      `title: ${matchedTemplate.title}`,
+      'Verbatim template body (preserve exact lines; leave missing placeholders untouched):',
+      `${matchedTemplate.title}\n${matchedTemplate.body}`
+    );
+  }
+  if (Array.isArray(topCandidates) && topCandidates.length > 1) {
+    const others = topCandidates
+      .filter(c => c && c.id && (!matchedTemplate || c.id !== matchedTemplate.id))
+      .slice(0, 4)
+      .map(c => `${c.id} (${c.title})`);
+    if (others.length) {
+      lines.push(`Other candidate templates (use only if clearly a better match): ${others.join('; ')}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 function parseJsonLoose(content) {
@@ -1141,6 +1203,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 400, { error: 'Transcript is too long (max 18,000 characters).' });
       }
       const safeTranscript = redactSensitivePii(rawText);
+      const detection = detectBestEpicTemplate(safeTranscript, ACTIVE_EPIC_TEMPLATES);
       const localDraft = buildLocalTranscriptNoteDraft(safeTranscript);
 
       if (!apiKey) {
@@ -1158,9 +1221,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         const p = {
           model: targetModel,
           temperature: 0.1,
-          max_tokens: 520,
+          max_tokens: 580,
           messages: [
-            { role: 'system', content: buildTranscriptToNoteSystemPrompt() },
+            { role: 'system', content: buildTranscriptToNoteSystemPrompt(detection.template, detection.candidates) },
             { role: 'user', content: safeTranscript },
           ],
         };
@@ -1192,9 +1255,18 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         const content = String(data?.choices?.[0]?.message?.content || '').trim();
         const parsed = parseJsonLoose(content);
         if (parsed && typeof parsed === 'object') {
+          const parsedMatchedId = String(parsed.matchedNoteId || '').trim();
+          const matchedNoteId = ACTIVE_EPIC_BY_ID.has(parsedMatchedId)
+            ? parsedMatchedId
+            : (localDraft.matchedNoteId || detection.template?.id || '');
+          const matchedTpl = matchedNoteId ? ACTIVE_EPIC_BY_ID.get(matchedNoteId) : null;
           const scenarioRaw = String(parsed.scenario || '').trim().toLowerCase();
-          const scenario = ALLOWED_DRAFT_SCENARIOS.has(scenarioRaw) ? scenarioRaw : localDraft.scenario;
-          const meta = SCENARIO_META[scenario] || SCENARIO_META['general-wrap'];
+          const scenario = (ALLOWED_DRAFT_SCENARIOS.has(scenarioRaw) || ACTIVE_EPIC_BY_ID.has(scenarioRaw))
+            ? scenarioRaw
+            : localDraft.scenario;
+          const meta = SCENARIO_META[scenario] || (matchedTpl
+            ? { label: matchedTpl.title, noteTitle: matchedTpl.title, chatScript: localDraft.chatScript || '', chatMode: localDraft.chatMode || '' }
+            : SCENARIO_META['general-wrap']);
           const pf = parsed.fields && typeof parsed.fields === 'object' ? parsed.fields : {};
           const fields = {
             amount: stripAiDashes(String(pf.amount || localDraft.fields.amount || '').trim()),
@@ -1216,21 +1288,29 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
               /PAYMENT AUTHORIZATION EMAIL SENT:/i.test(noteText) &&
               /RESCHEDULE PAYMENT DISCLOSURE READ:/i.test(noteText);
             if (!hasExactTemplate) {
-              const resched = extractRescheduleDetails(
-                safeTranscript,
-                [...new Set(safeTranscript.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || [])].slice(0, 4)
-              );
-              noteText = formatReschedulePaymentNote({
-                ...resched,
-                originalDate: fields.paymentDate || resched.originalDate,
-                newDate: fields.nextDueDate || resched.newDate,
-                nextScheduledDate: resched.nextScheduledDate || fields.nextDueDate || resched.newDate,
-                managedFees: fields.managedFees || resched.managedFees,
-              });
+              if (localDraft.matchedNoteId === 'note-reschedule-payment' && localDraft.noteText) {
+                noteText = localDraft.noteText;
+              } else {
+                const resched = extractRescheduleDetails(
+                  safeTranscript,
+                  [...new Set(safeTranscript.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g) || [])].slice(0, 4)
+                );
+                noteText = formatReschedulePaymentNote({
+                  ...resched,
+                  originalDate: fields.paymentDate || resched.originalDate,
+                  newDate: fields.nextDueDate || resched.newDate,
+                  nextScheduledDate: resched.nextScheduledDate || fields.nextDueDate || resched.newDate,
+                  managedFees: fields.managedFees || resched.managedFees,
+                });
+              }
             }
           }
           const noteTitle = stripAiDashes(String(parsed.noteTitle || meta.noteTitle).trim()) || meta.noteTitle;
+          const missingFields = extractMissingPlaceholders(noteText);
           return sendJson(res, 200, {
+            matchedNoteId,
+            autoDetected: Boolean(matchedNoteId),
+            missingFields,
             scenario,
             scenarioLabel: meta.label,
             noteTitle,

@@ -344,6 +344,7 @@ const ALL_SITE_TOOL_LABELS = Object.freeze({
   'chat-formatter': 'Five9 Chat Formatter',
   'chat-ai-summary': 'Five9 AI Summary',
   'chat-transcript-to-note': 'Auto-Draft EPIC Note',
+  'auto-epic-note-detect': 'Auto EPIC Note Detect',
   'pif-quote': 'PIF Quote Calculator',
   'pay-off': 'Pay Off Script & Notation',
   'pending-pif': 'Pending Payment + PIF',

@@ -18804,6 +18804,55 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   color: var(--text-secondary);
 }
 
+.fmt-draft-missing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fmt-draft-missing-row[hidden] {
+  display: none;
+}
+
+.fmt-draft-missing-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.fmt-draft-missing-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #78350f;
+}
+
+.fmt-draft-missing-pill.is-complete {
+  background: #d1fae5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+:root[data-theme="dark"] .fmt-draft-missing-label {
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .fmt-draft-missing-pill {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+:root[data-theme="dark"] .fmt-draft-missing-pill.is-complete {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+
 .fmt-draft-note-output {
   font-family: var(--font-mono);
   font-size: 12px;

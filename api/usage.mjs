@@ -16,7 +16,7 @@ function getBrowserFamily(ua){
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
 export const TRACKABLE_TOOLS=Object.freeze(new Set([
- 'chat-formatter','chat-ai-summary','chat-transcript-to-note','pif-quote','pay-off','pending-pif',
+ 'chat-formatter','chat-ai-summary','chat-transcript-to-note','auto-epic-note-detect','pif-quote','pay-off','pending-pif',
  'payroll-deposits','bank-lookup','bank-directory','brand-directory','grammar-checker',
  'reply-copilot','companion-note-sample','scratchpad-epic-note','military-phonetics',
  'address-guide','us-address-guide','state-lookup','agent-drill','phone-scripts','custom-notes',

@@ -8,6 +8,7 @@ const brandsConfigJs = fs.readFileSync(path.resolve(__dirname, '../brands.config
 const statesConfigJs = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
 const scriptsConfigJs = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const epicNotesDataJs = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
+const epicAutoDetectJs = fs.readFileSync(path.resolve(__dirname, '../epic-auto-detect.js'), 'utf8');
 const situationFinderJs = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsJs = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const payrollEngineJs = fs.readFileSync(path.resolve(__dirname, '../payroll-engine.js'), 'utf8');
@@ -19,6 +20,7 @@ function preloadSharedModules(ctx) {
   vm.runInContext(statesConfigJs, ctx);
   vm.runInContext(scriptsConfigJs, ctx);
   vm.runInContext(epicNotesDataJs, ctx);
+  vm.runInContext(epicAutoDetectJs, ctx);
   vm.runInContext(situationFinderJs, ctx);
   vm.runInContext(paymentUtilsJs, ctx);
   vm.runInContext(payrollEngineJs, ctx);
@@ -7590,4 +7592,185 @@ test('Demo Chat & Reschedule Payment Upgrade: buildLocalTranscriptNoteDraft and 
   assert.equal(apiData.noteText, expectedNote);
   assert.ok(capturedSystemPrompt.includes('Customer Requested to Reschedule Payment from: MM/DD/YYYY to MM/DD/YYYY.'));
   assert.ok(capturedSystemPrompt.includes('RESCHEDULE PAYMENT DISCLOSURE READ: Y'));
+});
+
+test('Auto EPIC Required Note Detection: /api/ai-assist 51-template prompt + missingFields, /api/usage auto-epic-note-detect guest attribution, and /api/admin label', async () => {
+  const aiMod = await import('../api/ai-assist.mjs');
+  const usageMod = await import('../api/usage.mjs');
+  const adminMod = await import('../api/admin.mjs');
+
+  assert.equal(aiMod.ACTIVE_EPIC_TEMPLATES.length, 51);
+  assert.ok(usageMod.TRACKABLE_TOOLS.has('auto-epic-note-detect'));
+
+  // 1) POST /api/ai-assist (local fallback without API key) preserves missing placeholders on partial ACH Revoke transcript
+  const noKeyHandler = aiMod.createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: '', RAUNAI_API_KEY: '' },
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '33333333-3333-4333-8333-333333333333', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.33333333-3333-4333-8333-333333333333')) {
+        return makeResponse(200, [{
+          id: '33333333-3333-4333-8333-333333333333',
+          email: 'agent@example.com',
+          display_name: 'Agent Auto',
+          role: 'user',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(200, { allowed: true, count: 1, remaining: 19, retryAfterSec: 0 });
+      }
+      return makeResponse(200, {});
+    },
+  });
+
+  const partialRes = makeMockRes();
+  await noKeyHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-tok',
+      'x-vercel-forwarded-for': '203.0.113.44',
+    },
+    body: {
+      action: 'transcript-to-note',
+      text: 'Customer wants to revoke ACH for all future payments today 12/07/2026',
+    },
+  }), partialRes);
+  assert.equal(partialRes.statusCode, 200);
+  const partialData = partialRes.json();
+  assert.equal(partialData.matchedNoteId, 'note-ach-revoke-all-payments');
+  assert.equal(partialData.autoDetected, true);
+  assert.ok(partialData.noteText.includes('ACH REVOKE - ALL FUTURE PAYMENTS'));
+  assert.ok(partialData.noteText.includes('on 12/07/2026'));
+  assert.ok(partialData.noteText.includes('New Payment Method: (Insert New Payment Method Debit, CC, or Money Order)'));
+  assert.ok(partialData.missingFields.includes('(Y/N)'));
+  assert.ok(partialData.missingFields.includes('(Insert New Payment Method Debit, CC, or Money Order)'));
+
+  // 2) Upstream LLM prompt receives verbatim matched template + anti-hallucination rule
+  let capturedPrompt = '';
+  const llmHandler = aiMod.createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-key', SEVENAPI_BASE_URL: 'https://7api.st/v1' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '33333333-3333-4333-8333-333333333333', email: 'agent@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.33333333-3333-4333-8333-333333333333')) {
+        return makeResponse(200, [{
+          id: '33333333-3333-4333-8333-333333333333',
+          email: 'agent@example.com',
+          display_name: 'Agent Auto',
+          role: 'user',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(200, { allowed: true, count: 1, remaining: 19, retryAfterSec: 0 });
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        const body = JSON.parse(init.body || '{}');
+        capturedPrompt = body.messages?.[0]?.content || '';
+        return makeResponse(200, {
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                matchedNoteId: 'note-ach-reinstatement',
+                scenario: 'ach-reinstatement',
+                noteTitle: 'ACH REINSTATEMENT',
+                fields: { paymentDate: '12/07/2026', managedFees: 'NA' },
+                noteText: 'ACH REINSTATEMENT\nCustomer requested to reinstate ACH Authorization on 12/07/2026.\nSupervisor completed the reinstatement: (Name of Supervisor)\nACH REINSTATMENT DISCLOSURE READ: (Y/N)',
+              }),
+            },
+          }],
+        });
+      }
+      return makeResponse(200, {});
+    },
+  });
+
+  const llmRes = makeMockRes();
+  await llmHandler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      cookie: 'jpw_at=valid-tok',
+      'x-vercel-forwarded-for': '203.0.113.44',
+    },
+    body: {
+      action: 'transcript-to-note',
+      text: 'Customer requested to reinstate ACH authorization on 12/07/2026.',
+    },
+  }), llmRes);
+  assert.equal(llmRes.statusCode, 200);
+  const llmData = llmRes.json();
+  assert.equal(llmData.matchedNoteId, 'note-ach-reinstatement');
+  assert.deepEqual(llmData.missingFields, ['(Name of Supervisor)', '(Y/N)']);
+  assert.ok(capturedPrompt.includes('matchedNoteId: note-ach-reinstatement'));
+  assert.ok(capturedPrompt.includes('LEAVE THE ORIGINAL PLACEHOLDER UNCHANGED VERBATIM'));
+
+  // 3) POST /api/usage tracks auto-epic-note-detect (guest + signed-in) and GET /api/admin labels it 'Auto EPIC Note Detect'
+  const rpcCalls = [];
+  const origEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+  };
+  const origFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = BASE_ENV.SUPABASE_URL;
+  process.env.SUPABASE_PUBLISHABLE_KEY = BASE_ENV.SUPABASE_PUBLISHABLE_KEY;
+  process.env.SUPABASE_SECRET_KEY = BASE_ENV.SUPABASE_SECRET_KEY;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.endsWith('/rest/v1/rpc/workspace_usage_sync')) {
+      rpcCalls.push(JSON.parse(init.body || '{}'));
+      return makeResponse(200, { configured: true, visits: 1, toolUses: 1, onlineNow: 1, onlineAgents: [], tools: {} });
+    }
+    if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+      return makeResponse(200, { allowed: true, count: 1, remaining: 59, retryAfterSec: 0 });
+    }
+    return makeResponse(200, {});
+  };
+  try {
+    const guestDetectRes = makeMockRes();
+    await usageMod.default(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '203.0.113.90' },
+      body: {
+        action: 'use',
+        tool: 'auto-epic-note-detect',
+        eventId: 'evt-auto-detect-0001',
+        clientId: 'client-guest-00009',
+        tabId: 'tab-guest-0000009',
+      },
+    }), guestDetectRes);
+    assert.equal(guestDetectRes.statusCode, 200);
+    assert.deepEqual(
+      rpcCalls.map(c => ({ tool: c.p_tool, eventId: c.p_event_id })),
+      [
+        { tool: 'auto-epic-note-detect', eventId: 'evt-auto-detect-0001' },
+        { tool: 'guest:auto-epic-note-detect', eventId: 'evt-auto-detect-0001:g' },
+      ]
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const [k, v] of Object.entries(origEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+
+  const agg = adminMod.buildAllSiteUsageStats([
+    { kind: 'tool', key: 'auto-epic-note-detect', count: 19 },
+    { kind: 'tool', key: 'guest:auto-epic-note-detect', count: 7 },
+  ]);
+  assert.equal(agg.tools[0].key, 'auto-epic-note-detect');
+  assert.equal(agg.tools[0].label, 'Auto EPIC Note Detect');
+  assert.equal(agg.tools[0].total, 19);
+  assert.equal(agg.tools[0].guest, 7);
+  assert.equal(agg.tools[0].signedIn, 12);
 });

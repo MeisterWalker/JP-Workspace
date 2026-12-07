@@ -7,6 +7,7 @@ const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.co
 const statesConfigSource = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
 const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const epicNotesDataSource = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
+const epicAutoDetectSource = fs.readFileSync(path.resolve(__dirname, '../epic-auto-detect.js'), 'utf8');
 const situationFinderSource = fs.readFileSync(path.resolve(__dirname, '../situation-finder.js'), 'utf8');
 const paymentUtilsSource = fs.readFileSync(path.resolve(__dirname, '../paymentUtils.js'), 'utf8');
 const payrollEngineSource = fs.readFileSync(path.resolve(__dirname, '../payroll-engine.js'), 'utf8');
@@ -21,6 +22,7 @@ function runAppBundle(ctx, { includeAgentDrill = true } = {}) {
   vm.runInContext(statesConfigSource, ctx);
   vm.runInContext(scriptsConfigSource, ctx);
   vm.runInContext(epicNotesDataSource, ctx);
+  vm.runInContext(epicAutoDetectSource, ctx);
   vm.runInContext(situationFinderSource, ctx);
   vm.runInContext(paymentUtilsSource, ctx);
   vm.runInContext(payrollEngineSource, ctx);
@@ -2385,6 +2387,7 @@ test('Website source files contain zero em-dash characters', () => {
     'states.config.js',
     'scripts.config.js',
     'epic-notes-data.js',
+    'epic-auto-detect.js',
     'situation-finder.js',
     'home-showcase.js',
     'paymentUtils.js',
@@ -10378,7 +10381,7 @@ test('Full index.html DOM boot loads all frontend scripts without TDZ or runtime
 
   const scripts = [
     'prepaint.js', 'brands.config.js', 'states.config.js', 'scripts.config.js',
-    'epic-notes-data.js', 'situation-finder.js',
+    'epic-notes-data.js', 'epic-auto-detect.js', 'situation-finder.js',
     'home-showcase.js', 'paymentUtils.js', 'payroll-engine.js', 'api-client.js', 'bank-lookup-service.js',
     'auth-admin.js', 'lazy-loader.js', 'app.js', 'bank-lookup-ui.js'
   ];
@@ -12184,4 +12187,108 @@ test('Demo Chat & Reschedule Payment Upgrade: buildDemoChatTranscript produces c
   for (const d of yearEndDates) {
     assert.equal(api.getDateStatus(d).isBusinessDay, true, `${d} must skip weekends and federal holidays`);
   }
+});
+
+test('Auto EPIC Required Note Detection: 51 active templates, missing-placeholder preservation, instant Formatter UI, and live edit clearing', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const catalog = require('../epic-notes-data.js');
+  const detector = require('../epic-auto-detect.js');
+
+  // 1) index.html script load order & CSP-safe #fmt-draft-missing-row
+  const dataIdx = html.indexOf('<script src="epic-notes-data.js"></script>');
+  const autoIdx = html.indexOf('<script src="epic-auto-detect.js"></script>');
+  const appIdx = html.indexOf('<script src="app.js"></script>');
+  assert.ok(dataIdx !== -1 && autoIdx !== -1 && appIdx !== -1 && dataIdx < autoIdx && autoIdx < appIdx, 'epic-auto-detect.js must load after epic-notes-data.js and before app.js');
+  const draftBoxStart = html.indexOf('id="fmt-draft-note-box"');
+  const draftBoxSlice = html.slice(draftBoxStart, html.indexOf('<div class="pane-editor">', draftBoxStart));
+  assert.ok(draftBoxSlice.includes('id="fmt-draft-missing-row"'), 'Missing #fmt-draft-missing-row in #fmt-draft-note-box');
+  assert.equal((draftBoxSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#fmt-draft-note-box must contain zero inline styles');
+  assert.ok(/\.fmt-draft-missing-pill\b/.test(css), 'style.css must define .fmt-draft-missing-pill');
+
+  // 2) Exact 51 active templates & multi-template detection
+  const active = detector.getActiveEpicTemplates(catalog.epicNotesData);
+  assert.equal(active.length, 51);
+
+  const achRevoke = detector.buildAutoEpicNoteDraft(
+    'Customer wants to revoke ACH for all future payments today 12/07/2026',
+    active
+  );
+  assert.equal(achRevoke.matchedNoteId, 'note-ach-revoke-all-payments');
+  assert.equal(achRevoke.autoDetected, true);
+  assert.ok(achRevoke.noteText.startsWith('ACH REVOKE - ALL FUTURE PAYMENTS\n'));
+  assert.ok(achRevoke.noteText.includes('on 12/07/2026'), 'Explicit date must be auto-filled');
+  assert.ok(achRevoke.noteText.includes('ACH Authorization has been Revoked: (Y/N)'), 'Missing Y/N must stay untouched');
+  assert.ok(achRevoke.noteText.includes('New Payment Method: (Insert New Payment Method Debit, CC, or Money Order)'), 'Missing payment method placeholder must stay untouched');
+  assert.ok(achRevoke.noteText.includes('SUPERVISOR EMAILED: (Y/N)'), 'Missing supervisor emailed Y/N must stay untouched');
+  assert.ok(achRevoke.missingFields.includes('(Y/N)'));
+  assert.ok(achRevoke.missingFields.includes('(Insert New Payment Method Debit, CC, or Money Order)'));
+
+  const achReinstate = detector.buildAutoEpicNoteDraft(
+    'Customer called to reinstate ACH authorization on 12/07/2026',
+    active
+  );
+  assert.equal(achReinstate.matchedNoteId, 'note-ach-reinstatement');
+  assert.ok(achReinstate.noteText.includes('on 12/07/2026.'));
+  assert.ok(achReinstate.noteText.includes('(Name of Supervisor)'), 'Missing supervisor name must stay untouched');
+  assert.ok(achReinstate.missingFields.includes('(Name of Supervisor)'));
+  assert.ok(achReinstate.missingFields.includes('(Y/N)'));
+
+  const skipDraft = detector.buildAutoEpicNoteDraft(
+    'Customer wants to skip a payment on 12/15/2026 for $180.00 via ACH.',
+    active
+  );
+  assert.equal(skipDraft.matchedNoteId, 'note-skip-payment');
+  assert.ok(skipDraft.noteText.startsWith('SKIP PAYMENT\n'));
+  assert.ok(skipDraft.noteText.includes('12/15/2026'));
+
+  // 3) Formatter UI instant auto-detect & live placeholder clearing on edit
+  const makeNode = id => {
+    const listeners = {};
+    return {
+      id,
+      value: '',
+      hidden: true,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      dispatch(type) { (listeners[type] || []).forEach(fn => fn({ target: this })); },
+      setAttribute() {},
+      removeAttribute() {},
+    };
+  };
+  const els = {};
+  for (const id of [
+    'raw', 'output', 'customer', 'fmt-draft-note-btn', 'fmt-draft-note-box',
+    'fmt-draft-scenario-badge', 'fmt-draft-note-title', 'fmt-draft-fields-row',
+    'fmt-draft-missing-row', 'fmt-draft-note-output', 'fmt-draft-open-script-btn',
+    'fmt-draft-close-btn', 'fmt-draft-copy-btn', 'clear', 'example',
+  ]) {
+    els[id] = makeNode(id);
+  }
+  const trackedTools = [];
+  const { context } = loadApp(els);
+  context.JPUsage = {
+    trackCopy: (tool, text) => trackedTools.push({ tool, text }),
+  };
+
+  els['output'].value = 'Customer: I want to reinstate my ACH authorization on 12/07/2026.';
+  const instantResult = context.JPAutoEpicDetectUi.runNow();
+  assert.equal(instantResult.matchedNoteId, 'note-ach-reinstatement');
+  assert.equal(els['fmt-draft-note-box'].hidden, false);
+  assert.equal(els['fmt-draft-scenario-badge'].textContent, 'Auto-Detected EPIC Note');
+  assert.equal(els['fmt-draft-note-title'].textContent, 'ACH REINSTATEMENT');
+  assert.ok(els['fmt-draft-note-output'].value.includes('(Name of Supervisor)'));
+  assert.equal(els['fmt-draft-missing-row'].hidden, false);
+  assert.ok(els['fmt-draft-missing-row'].innerHTML.includes('Needs agent input:'));
+  assert.ok(els['fmt-draft-missing-row'].innerHTML.includes('(Name of Supervisor)'));
+  assert.ok(trackedTools.some(t => t.tool === 'auto-epic-note-detect' && t.text.includes('note-ach-reinstatement')));
+
+  // Editing #fmt-draft-note-output to fill all placeholders clears missing pills live
+  els['fmt-draft-note-output'].value = els['fmt-draft-note-output'].value
+    .replace('(Name of Supervisor)', 'Alex Manager')
+    .replace('(Y/N)', 'Y');
+  els['fmt-draft-note-output'].dispatch('input');
+  assert.ok(els['fmt-draft-missing-row'].innerHTML.includes('All required fields detected'));
 });

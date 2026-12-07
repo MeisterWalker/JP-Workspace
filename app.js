@@ -11673,7 +11673,7 @@ updatePayroll(true);
     'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'ach-reinstatement', 'top-up', 'follow-up', 'skip-payment', 'take-payment', 'reschedule-payment',
   ]);
   const TRACKABLE_TOOLS = new Set([
-    'chat-formatter', 'chat-ai-summary', 'chat-transcript-to-note', 'pif-quote', 'pay-off', 'pending-pif',
+    'chat-formatter', 'chat-ai-summary', 'chat-transcript-to-note', 'auto-epic-note-detect', 'pif-quote', 'pay-off', 'pending-pif',
     'payroll-deposits', 'bank-lookup', 'bank-directory', 'brand-directory', 'grammar-checker',
     'reply-copilot', 'companion-note-sample', 'scratchpad-epic-note', 'military-phonetics',
     'address-guide', 'us-address-guide', 'state-lookup', 'agent-drill', 'phone-scripts', 'custom-notes',
@@ -20262,11 +20262,37 @@ if (typeof module !== 'undefined' && module.exports) {
   const fmtDraftBadge = $('fmt-draft-scenario-badge');
   const fmtDraftTitle = $('fmt-draft-note-title');
   const fmtDraftFieldsRow = $('fmt-draft-fields-row');
+  const fmtDraftMissingRow = $('fmt-draft-missing-row');
   const fmtDraftOutput = $('fmt-draft-note-output');
   const fmtDraftCopyBtn = $('fmt-draft-copy-btn');
   const fmtDraftOpenScriptBtn = $('fmt-draft-open-script-btn');
   const fmtDraftCloseBtn = $('fmt-draft-close-btn');
   let activeTranscriptDraft = null;
+  let autoDetectDebounceTimer = null;
+  let dismissedAutoDetectText = '';
+  let aiDraftedText = '';
+  let lastAutoDetectTrackedKey = '';
+
+  function renderDraftMissingFields(noteText, explicitMissing = null) {
+    if (!fmtDraftMissingRow) return;
+    const cleanText = String(noteText || '').trim();
+    if (!cleanText) {
+      fmtDraftMissingRow.innerHTML = '';
+      fmtDraftMissingRow.hidden = true;
+      return;
+    }
+    const missing = Array.isArray(explicitMissing)
+      ? explicitMissing
+      : (globalThis.JPEpicAutoDetect?.extractMissingPlaceholders?.(cleanText) || []);
+    if (missing.length > 0) {
+      fmtDraftMissingRow.innerHTML =
+        '<span class="fmt-draft-missing-label">Needs agent input:</span>' +
+        missing.map(ph => `<span class="fmt-draft-missing-pill">${escapeHtml(ph)}</span>`).join('');
+    } else {
+      fmtDraftMissingRow.innerHTML = '<span class="fmt-draft-missing-pill is-complete">All required fields detected</span>';
+    }
+    fmtDraftMissingRow.hidden = false;
+  }
 
   function syncFmtDraftBtn() {
     if (!fmtDraftBtn) return;
@@ -20274,24 +20300,107 @@ if (typeof module !== 'undefined' && module.exports) {
     fmtDraftBtn.disabled = !hasTranscript;
   }
 
-  $('raw')?.addEventListener('input', () => setTimeout(syncFmtDraftBtn, 0));
+  function runInstantEpicNoteAutoDetect(force = false) {
+    const rawTranscript = String($('output')?.value || $('raw')?.value || '').trim();
+    if (!rawTranscript) {
+      activeTranscriptDraft = null;
+      dismissedAutoDetectText = '';
+      aiDraftedText = '';
+      if (fmtDraftBox) fmtDraftBox.hidden = true;
+      if (fmtDraftOutput) fmtDraftOutput.value = '';
+      if (fmtDraftFieldsRow) {
+        fmtDraftFieldsRow.innerHTML = '';
+        fmtDraftFieldsRow.hidden = true;
+      }
+      if (fmtDraftMissingRow) {
+        fmtDraftMissingRow.innerHTML = '';
+        fmtDraftMissingRow.hidden = true;
+      }
+      return null;
+    }
+    if (!force && (rawTranscript === dismissedAutoDetectText || rawTranscript === aiDraftedText)) {
+      return activeTranscriptDraft;
+    }
+    const detector = globalThis.JPEpicAutoDetect;
+    if (!detector || typeof detector.buildAutoEpicNoteDraft !== 'function') return null;
+    const customerName = String($('customer')?.value || '').trim();
+    const { clean: safeTranscript } = redactPiiClientSide(rawTranscript, customerName);
+    const activeTemplates = Array.isArray(availableEpicNotes) && availableEpicNotes.length
+      ? availableEpicNotes
+      : detector.getActiveEpicTemplates(globalThis.JPEpicNotesData?.epicNotesData || []);
+    const draft = detector.buildAutoEpicNoteDraft(safeTranscript, activeTemplates);
+    if (!draft || !draft.matchedNoteId || !draft.noteText) {
+      return null;
+    }
+    const enriched = { ...draft, source: 'instant' };
+    renderTranscriptDraftResult(enriched);
+    const trackKey = `${draft.matchedNoteId}:${rawTranscript.slice(0, 80)}:${rawTranscript.length}`;
+    if (trackKey !== lastAutoDetectTrackedKey) {
+      lastAutoDetectTrackedKey = trackKey;
+      globalThis.JPUsage?.trackCopy('auto-epic-note-detect', `${draft.matchedNoteId}:${draft.scenario}`);
+    }
+    return enriched;
+  }
+
+  function scheduleInstantEpicNoteAutoDetect(delayMs = 250) {
+    clearTimeout(autoDetectDebounceTimer);
+    autoDetectDebounceTimer = setTimeout(() => {
+      runInstantEpicNoteAutoDetect(false);
+    }, delayMs);
+  }
+
+  $('raw')?.addEventListener('input', () => {
+    setTimeout(syncFmtDraftBtn, 0);
+    scheduleInstantEpicNoteAutoDetect(250);
+  });
   $('clear')?.addEventListener('click', () => {
+    clearTimeout(autoDetectDebounceTimer);
     activeTranscriptDraft = null;
+    dismissedAutoDetectText = '';
+    aiDraftedText = '';
     if (fmtDraftBox) fmtDraftBox.hidden = true;
     if (fmtDraftOutput) fmtDraftOutput.value = '';
     if (fmtDraftFieldsRow) {
       fmtDraftFieldsRow.innerHTML = '';
       fmtDraftFieldsRow.hidden = true;
     }
+    if (fmtDraftMissingRow) {
+      fmtDraftMissingRow.innerHTML = '';
+      fmtDraftMissingRow.hidden = true;
+    }
     setTimeout(syncFmtDraftBtn, 0);
   });
-  $('sample')?.addEventListener('click', () => setTimeout(syncFmtDraftBtn, 20));
-  $('example')?.addEventListener('click', () => setTimeout(syncFmtDraftBtn, 20));
+  $('sample')?.addEventListener('click', () => {
+    dismissedAutoDetectText = '';
+    aiDraftedText = '';
+    setTimeout(syncFmtDraftBtn, 20);
+    scheduleInstantEpicNoteAutoDetect(40);
+  });
+  $('example')?.addEventListener('click', () => {
+    dismissedAutoDetectText = '';
+    aiDraftedText = '';
+    setTimeout(syncFmtDraftBtn, 20);
+    scheduleInstantEpicNoteAutoDetect(40);
+  });
+  $('paste')?.addEventListener('click', () => {
+    dismissedAutoDetectText = '';
+    aiDraftedText = '';
+    scheduleInstantEpicNoteAutoDetect(120);
+  });
+  fmtDraftOutput?.addEventListener('input', () => {
+    renderDraftMissingFields(fmtDraftOutput.value);
+  });
   syncFmtDraftBtn();
 
   fmtDraftCloseBtn?.addEventListener('click', () => {
+    dismissedAutoDetectText = String($('output')?.value || $('raw')?.value || '').trim();
     if (fmtDraftBox) fmtDraftBox.hidden = true;
   });
+
+  globalThis.JPAutoEpicDetectUi = {
+    runNow: () => runInstantEpicNoteAutoDetect(true),
+    refreshMissing: () => renderDraftMissingFields(fmtDraftOutput?.value || ''),
+  };
 
   fmtDraftCopyBtn?.addEventListener('click', async () => {
     const val = String(fmtDraftOutput?.value || '').trim();
@@ -20360,7 +20469,11 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function renderTranscriptDraftResult(draft) {
     activeTranscriptDraft = draft;
-    if (fmtDraftBadge) fmtDraftBadge.textContent = `Detected: ${draft.scenarioLabel || 'Wrap-Up'}`;
+    if (fmtDraftBadge) {
+      fmtDraftBadge.textContent = draft.source === 'instant'
+        ? 'Auto-Detected EPIC Note'
+        : `Detected: ${draft.scenarioLabel || 'Wrap-Up'}`;
+    }
     if (fmtDraftTitle) fmtDraftTitle.textContent = draft.noteTitle || 'EPIC Note Draft';
     if (fmtDraftOutput) fmtDraftOutput.value = draft.noteText || '';
     if (fmtDraftOpenScriptBtn) fmtDraftOpenScriptBtn.hidden = !draft.chatScript;
@@ -20377,6 +20490,7 @@ if (typeof module !== 'undefined' && module.exports) {
       fmtDraftFieldsRow.innerHTML = pills.map(p => `<span class="fmt-draft-field-pill">${escapeHtml(p)}</span>`).join('');
       fmtDraftFieldsRow.hidden = pills.length === 0;
     }
+    renderDraftMissingFields(draft.noteText || '', Array.isArray(draft.missingFields) ? draft.missingFields : null);
     if (fmtDraftBox) fmtDraftBox.hidden = false;
   }
 
@@ -20420,8 +20534,11 @@ if (typeof module !== 'undefined' && module.exports) {
         return;
       }
       if (res.ok && res.data && res.data.noteText) {
-        renderTranscriptDraftResult(res.data);
+        aiDraftedText = transcript;
+        dismissedAutoDetectText = '';
+        renderTranscriptDraftResult({ ...res.data, source: 'ai' });
         globalThis.JPUsage?.trackCopy('chat-transcript-to-note', res.data.scenario || 'draft');
+        globalThis.JPUsage?.trackCopy('auto-epic-note-detect', `${res.data.matchedNoteId || res.data.scenario || 'draft'}:ai`);
       } else if (typeof showEpicLoanToast === 'function') {
         showEpicLoanToast(res.error || 'Could not draft EPIC Note right now.');
       }
