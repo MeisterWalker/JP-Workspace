@@ -64,6 +64,10 @@
               <strong>Grammar &amp; AI Studio</strong>
               <span>Writing polish &amp; AI Reply Co-Pilot</span>
             </a>
+            <a href="#payroll-deposits" class="pub-dropdown-item" data-pub-route="payroll" data-pub-desk="phone" role="menuitem">
+              <strong>Payroll Deposit Finder</strong>
+              <span>Exact 4-paycheck DecisionLogic average &amp; bonus filter</span>
+            </a>
             <a href="#bank-directory" class="pub-dropdown-item" data-pub-route="bank-directory" role="menuitem">
               <strong>Bank CS Directory</strong>
               <span>183 U.S. banks &amp; credit union hotlines</span>
@@ -96,6 +100,7 @@
       <a href="#bank-lookup" data-pub-route="bank">Bank Routing #</a>
       <a href="#chat-formatter" data-pub-route="formatter" data-pub-desk="chat">Five9 Chat Formatter</a>
       <a href="#grammar-checker" data-pub-route="grammar">Grammar &amp; AI Studio</a>
+      <a href="#payroll-deposits" data-pub-route="payroll" data-pub-desk="phone">Payroll Deposit Finder</a>
       <a href="#bank-directory" data-pub-route="bank-directory">Bank CS Directory</a>
       <a href="#us-addresses" data-pub-route="address-guide">US Address Guide</a>
       <a href="#military-phonetics" data-pub-route="phonetics">Military Phonetics</a>
@@ -970,8 +975,8 @@
                 <p>Paste a tough customer message and draft 3 calm, ready-to-send replies (Warm, Policy-Clear, Short &amp; Direct), plus 7 humanizer and grammar modes.</p>
               </div>
               <div class="sc-bento-visual">
-                <span class="sc-mini-badge is-hot">3 Calm Replies</span>
-                <span class="sc-mini-badge">Zero Em Dashes</span>
+                <button type="button" class="sc-mini-badge is-hot" id="home-open-copilot">Try Reply Co-Pilot</button>
+                <button type="button" class="sc-mini-badge" id="home-open-grammar">Writing Studio</button>
               </div>
             </article>
 
@@ -6225,6 +6230,14 @@
          VIEW 4: DecisionLogic Payroll Deposit Finder (Phone Desk)
          ==================================================================== -->
     <section id="payrollview" class="workspace-panel" hidden aria-label="Payroll Deposit Finder">
+      <div id="payroll-public-banner" class="fmt-public-banner payroll-public-banner" role="region" aria-label="Public Smart Payroll Deposit Finder notice" hidden>
+        <div class="fmt-public-banner-copy">
+          <span class="fmt-public-pill">Free Public Tool</span>
+          <span class="fmt-public-trial-pill">Zero-PII Local Math</span>
+          <p>Public Smart Payroll Deposit Finder - 100% client-side BigInt math, zero PII stored. Click Load Sample Statement to test different underwriting scenarios.</p>
+        </div>
+        <button id="payroll-public-signin-btn" class="btn btn-sm btn-primary fmt-public-signin-btn" type="button">Sign In for Full Phone Desk</button>
+      </div>
       <div class="workbench-card">
         <!-- Settings Header -->
         <header class="workbench-header">
@@ -6240,6 +6253,7 @@
             <span class="payroll-header-hint">Matches partial description &bull; Positive deposits only</span>
           </div>
           <div class="pane-actions">
+            <span id="payroll-sample-tag" class="payroll-sample-tag" hidden></span>
             <button id="payroll-example" class="btn btn-sm btn-ghost" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
               <span>Load Sample Statement</span>

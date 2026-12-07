@@ -23,7 +23,7 @@
   // --------------------------------------------------------------------------
   const PUBLIC_SHOWCASE_SECTIONS = new Set([
     'home', 'bank', 'bank-directory', 'phonetics', 'address-guide',
-    'drill', 'grammar', 'formatter', 'about', 'testimonials', 'login'
+    'drill', 'grammar', 'formatter', 'payroll', 'about', 'testimonials', 'login'
   ]);
 
   function hasValidRootAuthHint() {
@@ -186,7 +186,7 @@
           home: '#home', bank: '#bank-lookup', 'bank-directory': '#bank-directory',
           phonetics: '#military-phonetics', 'address-guide': '#us-addresses',
           'state-lookup': '#state-lookup', drill: '#agent-drill', grammar: '#grammar-checker',
-          formatter: '#chat-formatter',
+          formatter: '#chat-formatter', payroll: '#payroll-deposits',
           about: '#about-jp', testimonials: '#testimonials', login: '#login',
           notes: '#notes', payoff: '#pay-off',
         };

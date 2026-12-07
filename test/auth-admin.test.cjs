@@ -1978,9 +1978,10 @@ test('FedACH importer parses fixed-width lines and /api/routing-lookup queries S
   assert.equal(secondHitRes.json().cached, true);
   assert.equal(ninjaCalls, 1);
 
-  // Verify Brand Directory and Payroll Deposit Finder are gated to PRIVATE_SECTIONS
+  // Verify Brand Directory stays gated to PRIVATE_SECTIONS while Payroll Deposit Finder is unlocked in PUBLIC_SECTIONS
   const authSrc = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
-  assert.match(authSrc, /PRIVATE_SECTIONS\s*=\s*new Set\([\s\S]*?'brands'[\s\S]*?'payroll'/);
+  assert.match(authSrc, /PRIVATE_SECTIONS\s*=\s*new Set\(\[[^\]]*'brands'[^\]]*\]\)/);
+  assert.match(authSrc, /PUBLIC_SECTIONS\s*=\s*new Set\(\[[^\]]*'payroll'[^\]]*\]\)/);
 });
 
 test('Unread update popup opens on login even over Desk Chooser, locks skip for 5 seconds, blocks early close, and marks updates seen per user', async () => {

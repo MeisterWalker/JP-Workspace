@@ -5,10 +5,10 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'formatter', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'formatter', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'payoff', 'quote',
-    'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
+    'brands', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';

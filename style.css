@@ -19272,3 +19272,26 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   background: rgba(239, 68, 68, 0.22);
   color: #fca5a5;
 }
+
+.payroll-sample-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(224, 72, 40, 0.3);
+  background: rgba(224, 72, 40, 0.08);
+  color: #9a3412;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.payroll-sample-tag[hidden] {
+  display: none;
+}
+
+:root[data-theme="dark"] .payroll-sample-tag {
+  border-color: rgba(255, 102, 71, 0.38);
+  background: rgba(234, 88, 12, 0.18);
+  color: #fdba74;
+}

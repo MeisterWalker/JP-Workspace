@@ -10512,9 +10512,9 @@ test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes 
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `#${id} must exist once`);
   }
 
-  // Public header exposes core public routes (including Free Tools dropdown with Formatter & Grammar) and keeps Warmup Drill and State Lookup out
+  // Public header exposes core public routes (including Free Tools dropdown with Formatter, Grammar & Payroll) and keeps Warmup Drill and State Lookup out
   const headerSlice = html.slice(html.indexOf('id="public-showcase-header"'), html.indexOf('</header>', html.indexOf('id="public-showcase-header"')));
-  for (const route of ['bank', 'formatter', 'grammar', 'bank-directory', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
+  for (const route of ['bank', 'formatter', 'grammar', 'payroll', 'bank-directory', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
     assert.ok(headerSlice.includes(`data-pub-route="${route}"`), `Public header must include route "${route}"`);
   }
   assert.ok(headerSlice.includes('>Bank Routing #<'), 'Public header should label the routing tool Bank Routing #');
@@ -12553,4 +12553,187 @@ test('Interactive Randomized Load Demo Chat & Independent Formatter Button Pools
   els['fmt-summary-btn'].dispatch('click');
   assert.equal(pendingCalls.length, 1);
   assert.match(pendingCalls[0].notice, /AI Summary tries/i);
+});
+
+test('Public Smart Payroll Deposit Finder, 4 Unique Live-Dated Demo Scenarios & Band 03 Reply Co-Pilot Launch Buttons', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const authJs = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const showcaseJs = fs.readFileSync(path.resolve(__dirname, '../home-showcase.js'), 'utf8');
+  const showcaseCss = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const prepaintJs = fs.readFileSync(path.resolve(__dirname, '../prepaint.js'), 'utf8');
+  const payrollEngine = require('../payroll-engine.js');
+
+  // 1) Public routing allowlists & header Free Tools links
+  assert.match(authJs, /PUBLIC_SECTIONS\s*=\s*new Set\(\[[^\]]*'payroll'[^\]]*\]\)/);
+  assert.doesNotMatch(authJs, /PRIVATE_SECTIONS\s*=\s*new Set\(\[[^\]]*'payroll'[^\]]*\]\)/);
+  assert.match(showcaseJs, /PUBLIC_SHOWCASE_SECTIONS\s*=\s*new Set\(\[[^\]]*'payroll'[^\]]*\]\)/);
+  assert.match(showcaseJs, /payroll:\s*'#payroll-deposits'/);
+  assert.match(prepaintJs, /'#payroll-deposits'/);
+
+  const headerSlice = html.slice(html.indexOf('id="public-showcase-header"'), html.indexOf('</header>', html.indexOf('id="public-showcase-header"')));
+  assert.match(headerSlice, /href="#payroll-deposits"[^>]*data-pub-route="payroll"/);
+  assert.equal(headerSlice.includes('data-pub-route="state-lookup"'), false);
+  assert.equal(headerSlice.includes('data-pub-route="drill"'), false);
+
+  // Zero inline style attributes on new public banner, sample tag, and Band 03 buttons; home-showcase.css !important stays 24
+  for (const id of ['payroll-public-banner', 'payroll-public-signin-btn', 'payroll-sample-tag', 'home-open-copilot', 'home-open-grammar']) {
+    const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
+    assert.ok(tagMatch, `#${id} must exist in index.html`);
+    assert.equal(/\bstyle\s*=/.test(tagMatch[0]), false, `#${id} must not have an inline style attribute`);
+  }
+  assert.equal((showcaseCss.match(/!important/g) || []).length, 24, 'home-showcase.css !important count must stay at 24');
+
+  // 2) Load app & verify all 4 live-dated Payroll scenarios produce distinct outputs
+  const makeNode = (tag = 'div', id = '') => {
+    const listeners = {};
+    return {
+      id,
+      tagName: String(tag).toUpperCase(),
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      className: '',
+      checked: true,
+      disabled: false,
+      hidden: false,
+      children: [],
+      dataset: {},
+      style: {},
+      classList: {
+        _s: new Set(),
+        add(...t) { t.forEach(x => this._s.add(x)); },
+        remove(...t) { t.forEach(x => this._s.delete(x)); },
+        toggle(x, f) { const on = f === undefined ? !this._s.has(x) : Boolean(f); if (on) this._s.add(x); else this._s.delete(x); return on; },
+        contains(x) { return this._s.has(x); },
+      },
+      setAttribute(k, v) { this[k] = v; },
+      getAttribute(k) { return this[k] ?? null; },
+      appendChild(child) { this.children.push(child); return child; },
+      replaceChildren(...nodes) { this.children = [...nodes]; },
+      focus() {},
+      addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+      dispatch(ev, payload = {}) {
+        (listeners[ev] || []).forEach(fn => fn(payload));
+        if (ev === 'click' && typeof this.onclick === 'function') this.onclick(payload);
+      },
+    };
+  };
+
+  const els = {};
+  for (const id of [
+    'homeview', 'payrollview', 'payroll-public-banner', 'payroll-public-signin-btn', 'payroll-sample-tag',
+    'payroll-raw', 'payroll-keyword', 'payroll-output', 'payroll-copy', 'payroll-clear', 'payroll-example',
+    'payroll-source-count', 'payroll-match-count', 'payroll-status', 'payroll-blocker-banner',
+    'payroll-one-per-date', 'payroll-exclude-bonuses', 'payroll-insights', 'payroll-freq-pill',
+    'payroll-avg-pill', 'payroll-monthly-pill', 'payroll-filtered-pill', 'payroll-outlier-banner',
+    'payroll-reset-overrides', 'payroll-warning', 'payroll-skipped', 'payroll-skipped-body',
+    'payroll-review', 'payroll-review-body',
+    'grammarview', 'grammar-modes-bar', 'grammar-mode-copilot-btn', 'grammar-check-btn', 'grammar-input',
+    'home-open-copilot', 'home-open-grammar', 'authview',
+  ]) {
+    els[id] = makeNode('div', id);
+  }
+  els['payroll-public-banner'].hidden = true;
+  els['payroll-sample-tag'].hidden = true;
+
+  let signedIn = false;
+  const pendingRoutes = [];
+  const { context, api } = loadApp(els, {}, { createElement: tag => makeNode(tag) });
+  context.history = { pushState() {}, replaceState() {} };
+  context.JPAuth = {
+    isAuthEnforced: () => true,
+    isAuthenticated: () => signedIn,
+    isSessionPending: () => false,
+    getState: () => ({ authenticated: signedIn, sessionResolved: true, sessionHint: false }),
+    canAccessSection: sec => signedIn || ['home', 'bank', 'bank-directory', 'formatter', 'grammar', 'payroll', 'login'].includes(sec),
+    setPendingRoute: (desk, section, notice) => pendingRoutes.push({ desk, section, notice }),
+  };
+
+  assert.deepEqual(Array.from(api.PAYROLL_SAMPLE_SCENARIOS), [
+    'biweekly-bonus',
+    'weekly-unlabeled-spike',
+    'semimonthly-outlier',
+    'monthly-comm-reimb',
+  ]);
+
+  // Verify non-repeating picker
+  let prevKey = '';
+  for (let i = 0; i < 40; i++) {
+    const next = api.pickNextPayrollSampleScenario(prevKey, () => (i * 0.29) % 1);
+    assert.ok(api.PAYROLL_SAMPLE_SCENARIOS.includes(next));
+    if (prevKey) assert.notEqual(next, prevKey, 'pickNextPayrollSampleScenario must never repeat back-to-back');
+    prevKey = next;
+  }
+
+  // Verify all 4 scenarios across Dec 7, 2026 AND March 16, 2025 (post-28-day Feb edge case)
+  for (const probeDate of [new Date(2026, 11, 7), new Date(2025, 2, 16)]) {
+    const sBiweekly = api.buildPayrollSampleStatement(probeDate, 'biweekly-bonus');
+    const fBiweekly = payrollEngine.findPayrollDeposits(payrollEngine.parsePayrollStatement(sBiweekly.statement), sBiweekly.keyword);
+    assert.equal(fBiweekly.frequency.label, 'Bi-Weekly');
+    assert.equal(fBiweekly.excludedBonusCount, 1);
+    assert.equal(fBiweekly.reviewRows.length, 6);
+
+    const sWeekly = api.buildPayrollSampleStatement(probeDate, 'weekly-unlabeled-spike');
+    const fWeekly = payrollEngine.findPayrollDeposits(payrollEngine.parsePayrollStatement(sWeekly.statement), sWeekly.keyword);
+    assert.equal(fWeekly.frequency.label, 'Weekly');
+    assert.equal(fWeekly.excludedSameDateCount, 1);
+    assert.equal(fWeekly.rows.some(r => r.cents === 63500), true, 'Median baseline must keep $635.00 regular paycheck');
+    assert.equal(fWeekly.rows.some(r => r.cents === 185000), false, 'Unlabeled $1,850.00 same-date spike must be excluded');
+
+    const sSemi = api.buildPayrollSampleStatement(probeDate, 'semimonthly-outlier');
+    const fSemi = payrollEngine.findPayrollDeposits(payrollEngine.parsePayrollStatement(sSemi.statement), sSemi.keyword);
+    assert.equal(fSemi.frequency.label, 'Semi-Monthly');
+    assert.equal(fSemi.excludedBonusCount, 0, 'COMMUNITY HEALTH must not false-positive on bonus/comm regex');
+    assert.ok(fSemi.outliers.length >= 1, 'Holiday/OT $2,180.00 spike must trigger outlier alert');
+
+    const sMonthly = api.buildPayrollSampleStatement(probeDate, 'monthly-comm-reimb');
+    const fMonthly = payrollEngine.findPayrollDeposits(payrollEngine.parsePayrollStatement(sMonthly.statement), sMonthly.keyword);
+    assert.equal(fMonthly.frequency.label, 'Monthly');
+    assert.equal(fMonthly.excludedBonusCount, 2, 'COMMISSION and MILEAGE REIMB must both be excluded');
+    assert.equal(fMonthly.rows.length, 4);
+  }
+
+  // 3) Public banner visibility & sequential Load Sample Statement clicks
+  context.JPWorkspaceRouter.routeTo('phone', 'payroll');
+  assert.equal(els['payrollview'].hidden, false);
+  assert.equal(els['payroll-public-banner'].hidden, false, 'Guests must see #payroll-public-banner');
+
+  // 1st click from empty state deterministically loads biweekly-bonus
+  els['payroll-example'].dispatch('click');
+  assert.equal(els['payroll-keyword'].value, 'logistics');
+  assert.equal(els['payroll-sample-tag'].hidden, false);
+  assert.match(els['payroll-sample-tag'].textContent, /Bi-Weekly/);
+
+  // Subsequent clicks never repeat back-to-back
+  let lastKw = els['payroll-keyword'].value;
+  for (let i = 0; i < 6; i++) {
+    els['payroll-example'].dispatch('click');
+    assert.notEqual(els['payroll-keyword'].value, lastKw, 'Subsequent sample clicks must pick a different scenario');
+    assert.equal(els['payroll-sample-tag'].hidden, false);
+    lastKw = els['payroll-keyword'].value;
+  }
+
+  // Manual edit hides sample tag
+  els['payroll-raw'].dispatch('input');
+  assert.equal(els['payroll-sample-tag'].hidden, true);
+
+  // Signed-in hides #payroll-public-banner
+  signedIn = true;
+  context.JPWorkspaceRouter.routeTo('phone', 'payroll');
+  assert.equal(els['payroll-public-banner'].hidden, true);
+
+  // 4) Band 03 #home-open-copilot and #home-open-grammar buttons route to #grammarview and activate the target mode
+  const activatedModes = [];
+  const origActivate = context.JPActivateGrammarMode;
+  context.JPActivateGrammarMode = mode => {
+    activatedModes.push(mode);
+    if (typeof origActivate === 'function') origActivate(mode);
+  };
+  els['home-open-copilot'].dispatch('click');
+  assert.equal(els['grammarview'].hidden, false);
+  assert.equal(activatedModes[activatedModes.length - 1], 'reply-copilot');
+
+  els['home-open-grammar'].dispatch('click');
+  assert.equal(els['grammarview'].hidden, false);
+  assert.equal(activatedModes[activatedModes.length - 1], 'grammar');
 });

@@ -11048,15 +11048,177 @@ renderBankCsDirectory();
 // --- 8. PAYROLL DEPOSIT FINDER VIEW CONTROLLER ---
 let payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
 let payrollOverrides = {};
-const payrollExample = `Date\tType Code\tDescription\tAmount\tRunning Total
-10/11/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,140.25\t$1,500.00
-11/08/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,250.50\t$1,600.00
-11/08/26\tpy,dp\tSAMPLE LOGISTICS - BONUS\t$300.00\t$1,900.00
-11/09/26\tka,ld\tSAMPLE LOGISTICS - REPAYMENT\t($100.00)\t$1,800.00
-09/13/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,100.00\t$1,400.00
-10/25/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,180.75\t$1,540.00
-09/27/26\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,120.00\t$1,460.00
-11/09/26\tlc,dp\tUNRELATED TRANSFER\t$200.00\t$2,000.00`;
+let lastPayrollSampleKey = '';
+
+const PAYROLL_SAMPLE_SCENARIOS = Object.freeze([
+  'biweekly-bonus',
+  'weekly-unlabeled-spike',
+  'semimonthly-outlier',
+  'monthly-comm-reimb',
+]);
+
+function pickNextPayrollSampleScenario(lastKey = '', rng = Math.random) {
+  const prev = String(lastKey || '').trim().toLowerCase();
+  const pool = PAYROLL_SAMPLE_SCENARIOS.filter(s => s !== prev);
+  const candidates = pool.length ? pool : PAYROLL_SAMPLE_SCENARIOS;
+  const raw = typeof rng === 'function' ? Number(rng()) : Math.random();
+  const clamped = Number.isFinite(raw) ? Math.min(0.999999, Math.max(0, raw)) : 0;
+  return candidates[Math.floor(clamped * candidates.length)];
+}
+
+function normalizePayrollSampleDate(baseToday) {
+  if (baseToday instanceof Date && !Number.isNaN(baseToday.getTime())) {
+    return new Date(baseToday.getFullYear(), baseToday.getMonth(), baseToday.getDate());
+  }
+  const str = String(baseToday || '').trim();
+  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  }
+  const slash = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slash) {
+    return new Date(Number(slash[3]), Number(slash[1]) - 1, Number(slash[2]));
+  }
+  const todayIso = typeof getUsBusinessToday === 'function' ? String(getUsBusinessToday()) : '';
+  const m = todayIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function buildPayrollSampleStatement(baseToday = getUsBusinessToday(), scenarioKey = 'biweekly-bonus') {
+  const base = normalizePayrollSampleDate(baseToday);
+  const shiftDays = (d, delta) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+  const fmtDlDate = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
+  const key = PAYROLL_SAMPLE_SCENARIOS.includes(String(scenarioKey || '').trim().toLowerCase())
+    ? String(scenarioKey).trim().toLowerCase()
+    : 'biweekly-bonus';
+  const header = 'Date\tType Code\tDescription\tAmount\tRunning Total';
+  const daysBackToFri = (base.getDay() + 2) % 7 || 7;
+
+  if (key === 'weekly-unlabeled-spike') {
+    const w0 = shiftDays(base, -daysBackToFri);
+    const w1 = shiftDays(w0, -7);
+    const w2 = shiftDays(w0, -14);
+    const w3 = shiftDays(w0, -21);
+    const w4 = shiftDays(w0, -28);
+    return {
+      key,
+      label: 'Weekly + Unlabeled Same-Date Spike',
+      keyword: 'metro transit',
+      statement: [
+        header,
+        `${fmtDlDate(w0)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$635.00\t$1,420.00`,
+        `${fmtDlDate(w0)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$1,850.00\t$3,270.00`,
+        `${fmtDlDate(w1)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$622.40\t$1,185.00`,
+        `${fmtDlDate(w2)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$640.10\t$1,110.00`,
+        `${fmtDlDate(w3)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$615.80\t$980.00`,
+        `${fmtDlDate(w4)}\tpy,dp\tMETRO TRANSIT PAYROLL\t$628.00\t$940.00`,
+        `${fmtDlDate(w1)}\tlc,dp\tZELLE TRANSFER IN\t$150.00\t$1,335.00`,
+      ].join('\n'),
+    };
+  }
+
+  if (key === 'semimonthly-outlier') {
+    const semiDates = [];
+    const y = base.getFullYear();
+    const m = base.getMonth();
+    for (let offset = 0; offset <= 4 && semiDates.length < 5; offset++) {
+      for (const dom of [15, 1]) {
+        const cand = new Date(y, m - offset, dom);
+        if (cand.getTime() <= base.getTime()) {
+          semiDates.push(cand);
+          if (semiDates.length >= 5) break;
+        }
+      }
+    }
+    const [s0, s1, s2, s3, s4] = semiDates;
+    return {
+      key,
+      label: 'Semi-Monthly + Outlier Alert',
+      keyword: 'community health',
+      statement: [
+        header,
+        `${fmtDlDate(s0)}\tpy,dp\tCOMMUNITY HEALTH PAYROLL\t$2,180.00\t$3,410.00`,
+        `${fmtDlDate(s1)}\tpy,dp\tCOMMUNITY HEALTH PAYROLL\t$1,455.00\t$2,190.00`,
+        `${fmtDlDate(s2)}\tpy,dp\tCOMMUNITY HEALTH PAYROLL\t$1,430.00\t$1,980.00`,
+        `${fmtDlDate(s3)}\tpy,dp\tCOMMUNITY HEALTH PAYROLL\t$1,445.00\t$1,875.00`,
+        `${fmtDlDate(s4)}\tpy,dp\tCOMMUNITY HEALTH PAYROLL\t$1,420.00\t$1,810.00`,
+        `${fmtDlDate(s1)}\tka,ld\tUTILITY AUTOPAY\t($142.30)\t$2,047.70`,
+      ].join('\n'),
+    };
+  }
+
+  if (key === 'monthly-comm-reimb') {
+    const y = base.getFullYear();
+    const m = base.getMonth();
+    const m0 = new Date(y, m, 1);
+    const m1 = new Date(y, m - 1, 1);
+    const m2 = new Date(y, m - 2, 1);
+    const m3 = new Date(y, m - 3, 1);
+    const commDate = shiftDays(m1, 10);
+    const reimbDate = shiftDays(m2, 12);
+    return {
+      key,
+      label: 'Monthly + Commission & Reimb Filter',
+      keyword: 'apex medical',
+      statement: [
+        header,
+        `${fmtDlDate(m0)}\tpy,dp\tAPEX MEDICAL PAYROLL\t$3,240.00\t$4,510.00`,
+        `${fmtDlDate(commDate)}\tpy,dp\tAPEX MEDICAL - COMMISSION\t$420.00\t$4,120.00`,
+        `${fmtDlDate(m1)}\tpy,dp\tAPEX MEDICAL PAYROLL\t$3,180.00\t$3,700.00`,
+        `${fmtDlDate(reimbDate)}\tpy,dp\tAPEX MEDICAL - MILEAGE REIMB\t$95.00\t$3,845.00`,
+        `${fmtDlDate(m2)}\tpy,dp\tAPEX MEDICAL PAYROLL\t$3,150.00\t$3,750.00`,
+        `${fmtDlDate(m3)}\tpy,dp\tAPEX MEDICAL PAYROLL\t$3,110.00\t$3,610.00`,
+      ].join('\n'),
+    };
+  }
+
+  // Default: 'biweekly-bonus'
+  let d0 = shiftDays(base, -daysBackToFri);
+  const probeDoms = [0, -14, -28, -42].map(off => shiftDays(d0, off).getDate());
+  const looksFirstFifteenth = probeDoms.every(d => d <= 2 || (d >= 14 && d <= 16));
+  const looksFifteenthEnd = probeDoms.every(d => (d >= 14 && d <= 16) || d >= 28);
+  if (looksFirstFifteenth || looksFifteenthEnd) {
+    d0 = shiftDays(d0, -7);
+  }
+  const d1 = shiftDays(d0, -14);
+  const d2 = shiftDays(d0, -28);
+  const d3 = shiftDays(d0, -42);
+  const d4 = shiftDays(d0, -56);
+  const dNext = shiftDays(d0, 1);
+  return {
+    key: 'biweekly-bonus',
+    label: 'Bi-Weekly + Same-Date Bonus',
+    keyword: 'logistics',
+    statement: [
+      header,
+      `${fmtDlDate(d2)}\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,140.25\t$1,500.00`,
+      `${fmtDlDate(d0)}\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,250.50\t$1,600.00`,
+      `${fmtDlDate(d0)}\tpy,dp\tSAMPLE LOGISTICS - BONUS\t$300.00\t$1,900.00`,
+      `${fmtDlDate(dNext)}\tka,ld\tSAMPLE LOGISTICS - REPAYMENT\t($100.00)\t$1,800.00`,
+      `${fmtDlDate(d4)}\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,100.00\t$1,400.00`,
+      `${fmtDlDate(d1)}\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,180.75\t$1,540.00`,
+      `${fmtDlDate(d3)}\tpy,dp\tSAMPLE LOGISTICS - PAYROLL\t$1,120.00\t$1,460.00`,
+      `${fmtDlDate(dNext)}\tlc,dp\tUNRELATED TRANSFER\t$200.00\t$2,000.00`,
+    ].join('\n'),
+  };
+}
+
+function syncPayrollSampleTag(label = '') {
+  const tag = $('payroll-sample-tag');
+  if (!tag) return;
+  const clean = String(label || '').trim();
+  if (clean) {
+    tag.textContent = `Sample: ${clean}`;
+    tag.hidden = false;
+  } else {
+    tag.textContent = '';
+    tag.hidden = true;
+  }
+}
 
 function formatPayrollUsd(cents) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
@@ -11282,7 +11444,11 @@ function updatePayroll(reparse = false) {
   }
 }
 
-if ($('payroll-raw')) $('payroll-raw').addEventListener('input', () => updatePayroll(true));
+if ($('payroll-raw')) $('payroll-raw').addEventListener('input', () => {
+  lastPayrollSampleKey = '';
+  syncPayrollSampleTag('');
+  updatePayroll(true);
+});
 if ($('payroll-keyword')) $('payroll-keyword').addEventListener('input', () => updatePayroll(false));
 if ($('payroll-one-per-date')) $('payroll-one-per-date').addEventListener('change', () => updatePayroll(false));
 if ($('payroll-exclude-bonuses')) $('payroll-exclude-bonuses').addEventListener('change', () => updatePayroll(false));
@@ -11292,25 +11458,46 @@ if ($('payroll-reset-overrides')) $('payroll-reset-overrides').onclick = () => {
 };
 if ($('payroll-clear')) $('payroll-clear').onclick = () => {
   payrollOverrides = {};
+  lastPayrollSampleKey = '';
+  syncPayrollSampleTag('');
   if ($('payroll-raw')) $('payroll-raw').value = '';
   if ($('payroll-keyword')) $('payroll-keyword').value = '';
   updatePayroll(true);
   $('payroll-raw')?.focus();
 };
 if ($('payroll-example')) $('payroll-example').onclick = () => {
-  if ($('payroll-raw')) $('payroll-raw').value = payrollExample;
-  if ($('payroll-keyword')) $('payroll-keyword').value = 'logistics';
+  const rawEmpty = !String($('payroll-raw')?.value || '').trim();
+  const nextKey = (!lastPayrollSampleKey && rawEmpty)
+    ? 'biweekly-bonus'
+    : pickNextPayrollSampleScenario(lastPayrollSampleKey);
+  const sample = buildPayrollSampleStatement(getUsBusinessToday(), nextKey);
+  lastPayrollSampleKey = sample.key;
+  if ($('payroll-raw')) $('payroll-raw').value = sample.statement;
+  if ($('payroll-keyword')) $('payroll-keyword').value = sample.keyword;
+  syncPayrollSampleTag(sample.label);
   updatePayroll(true);
 };
 if ($('payroll-paste')) $('payroll-paste').onclick = async () => {
   try {
     $('payroll-raw').value = await navigator.clipboard.readText();
+    lastPayrollSampleKey = '';
+    syncPayrollSampleTag('');
     updatePayroll(true);
   } catch {
     alert('Click statement box and paste with Ctrl+V.');
     $('payroll-raw')?.focus();
   }
 };
+if ($('payroll-public-signin-btn')) {
+  $('payroll-public-signin-btn').onclick = () => {
+    globalThis.JPAuth?.setPendingRoute?.(
+      'phone',
+      'payroll',
+      'Sign in to unlock 51 EPIC Notes, 18 Call Scripts, Five9 Worksheet, and full Phone Desk.'
+    );
+    routeTo('phone', 'login');
+  };
+}
 if ($('payroll-copy')) $('payroll-copy').onclick = async () => {
   const value = $('payroll-output')?.value;
   if ($('payroll-copy').disabled || !value) return;
@@ -12631,6 +12818,7 @@ function showSection(section) {
     if (isBrands && typeof renderBrandCards === 'function') renderBrandCards();
   }
   if ($('payrollview')) $('payrollview').hidden = !isPayroll;
+  if ($('payroll-public-banner')) $('payroll-public-banner').hidden = !(isPayroll && !isSignedIn);
   if ($('phoneticsview')) $('phoneticsview').hidden = !isPhonetics;
   if ($('addressguideview')) $('addressguideview').hidden = !isAddressGuide;
   if ($('statelookupview')) $('statelookupview').hidden = !isStateLookup;
@@ -13361,6 +13549,18 @@ if ($('home-open-chat')) $('home-open-chat').onclick = () => routeTo('chat', 'pa
 if ($('home-open-chat-formatter')) $('home-open-chat-formatter').onclick = () => routeTo('chat', 'formatter');
 if ($('home-open-bank')) $('home-open-bank').onclick = () => routeTo(currentDesk, 'bank');
 if ($('home-open-bank-dir')) $('home-open-bank-dir').onclick = () => routeTo(currentDesk, 'bank-directory');
+if ($('home-open-copilot')) {
+  $('home-open-copilot').onclick = () => {
+    routeTo(currentDesk, 'grammar');
+    globalThis.JPActivateGrammarMode?.('reply-copilot');
+  };
+}
+if ($('home-open-grammar')) {
+  $('home-open-grammar').onclick = () => {
+    routeTo(currentDesk, 'grammar');
+    globalThis.JPActivateGrammarMode?.('grammar');
+  };
+}
 if ($('home-about-link')) {
   $('home-about-link').onclick = e => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -16051,6 +16251,8 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
     // 4) Wipe Payroll Finder, Grammar Studio, Bank Lookup recent lookups, and Shift Scratchpad
     try {
       payrollOverrides = {};
+      lastPayrollSampleKey = '';
+      syncPayrollSampleTag('');
       payrollParsed = { records: [], unreadable: [], withdrawals: 0, totalRows: 0 };
       for (const id of ['payroll-raw', 'payroll-keyword', 'payroll-output']) {
         if ($(id)) $(id).value = '';
@@ -18426,6 +18628,9 @@ if (typeof module !== 'undefined' && module.exports) {
     DEMO_CHAT_SCENARIOS,
     pickRandomDemoScenario,
     buildDemoChatTranscript,
+    PAYROLL_SAMPLE_SCENARIOS,
+    pickNextPayrollSampleScenario,
+    buildPayrollSampleStatement,
     proceedToPayInFull,
     US_TIME_ZONES,
     updateLiveClocks,
