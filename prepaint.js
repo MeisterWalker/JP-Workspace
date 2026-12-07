@@ -67,7 +67,7 @@
       '', '#home', '#overview', '#workspace-destinations',
       '#bank-lookup', '#bank-directory', '#military-phonetics',
       '#us-addresses', '#state-lookup', '#area-codes', '#states', '#agent-drill',
-      '#grammar-checker', '#about-jp', '#testimonials', '#login'
+      '#grammar-checker', '#chat-formatter', '#about-jp', '#testimonials', '#login'
     ];
     var isPublicHash = isHomeHash || publicHashes.indexOf(rawHash) !== -1;
     if (hasAuthHint && (isHomeHash || !isPublicHash)) {

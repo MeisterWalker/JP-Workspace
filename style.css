@@ -19041,3 +19041,69 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   font-weight: 600;
   color: var(--text-primary);
 }
+
+/* ==========================================================================
+   Public Five9 Chat Formatter Banner (Batch 7A)
+   ========================================================================== */
+
+.fmt-public-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(224, 72, 40, 0.28);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.fmt-public-banner[hidden] {
+  display: none;
+}
+
+.fmt-public-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.fmt-public-banner-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.fmt-public-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.fmt-public-signin-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .fmt-public-banner {
+  border-color: rgba(255, 102, 71, 0.36);
+  background: rgba(18, 22, 31, 0.92);
+}
+
+:root[data-theme="dark"] .fmt-public-pill {
+  background: rgba(234, 88, 12, 0.24);
+  color: #fdba74;
+}

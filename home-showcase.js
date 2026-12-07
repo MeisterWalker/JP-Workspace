@@ -23,7 +23,7 @@
   // --------------------------------------------------------------------------
   const PUBLIC_SHOWCASE_SECTIONS = new Set([
     'home', 'bank', 'bank-directory', 'phonetics', 'address-guide',
-    'drill', 'grammar', 'about', 'testimonials', 'login'
+    'drill', 'grammar', 'formatter', 'about', 'testimonials', 'login'
   ]);
 
   function hasValidRootAuthHint() {
@@ -129,7 +129,7 @@
     if (pubHeader && typeof pubHeader.querySelectorAll === 'function') {
       pubHeader.querySelectorAll('[data-pub-route]').forEach(link => {
         const target = link.dataset?.pubRoute || '';
-        const active = target === activeSection || (target === 'bank' && activeSection === 'bank-directory');
+        const active = target === activeSection;
         link.classList?.toggle?.('is-active', active);
         if (active) link.setAttribute?.('aria-current', 'page');
         else link.removeAttribute?.('aria-current');
@@ -186,6 +186,7 @@
           home: '#home', bank: '#bank-lookup', 'bank-directory': '#bank-directory',
           phonetics: '#military-phonetics', 'address-guide': '#us-addresses',
           'state-lookup': '#state-lookup', drill: '#agent-drill', grammar: '#grammar-checker',
+          formatter: '#chat-formatter',
           about: '#about-jp', testimonials: '#testimonials', login: '#login',
           notes: '#notes', payoff: '#pay-off',
         };

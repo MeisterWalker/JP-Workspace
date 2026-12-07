@@ -42,10 +42,14 @@ html.jp-prepaint-public-showcase #workspace-sidebar,
 html.jp-prepaint-public-showcase #sidebar-backdrop,
 html.jp-prepaint-public-showcase .topbar,
 html.jp-prepaint-public-showcase .subnav,
+html.jp-prepaint-public-showcase #banks-tabs-bar,
+html.jp-prepaint-public-showcase #chat-session-bar,
 body.jp-public-showcase-mode #workspace-sidebar,
 body.jp-public-showcase-mode #sidebar-backdrop,
 body.jp-public-showcase-mode .topbar,
-body.jp-public-showcase-mode .subnav {
+body.jp-public-showcase-mode .subnav,
+body.jp-public-showcase-mode #banks-tabs-bar,
+body.jp-public-showcase-mode #chat-session-bar {
   display: none !important;
 }
 

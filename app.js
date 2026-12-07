@@ -12428,6 +12428,11 @@ function showSection(section) {
   // Toggle Section Views
   const hasStoredAuthHint = hasValidStoredAuthHint();
   const authApi = globalThis.JPAuth;
+  const isSignedIn = Boolean(
+    authApi?.isAuthenticated?.() ||
+    (authApi?.isSessionPending?.() && (authApi?.getState?.()?.sessionHint || hasStoredAuthHint)) ||
+    (!authApi && hasStoredAuthHint)
+  );
   const suppressHomeForAuth = isHome && (
     Boolean(authApi?.isSessionPending?.() && (authApi?.getState?.()?.sessionHint || hasStoredAuthHint)) ||
     (!authApi && hasStoredAuthHint)
@@ -12457,6 +12462,7 @@ function showSection(section) {
   if ($('scriptsview')) $('scriptsview').hidden = !isScripts;
   if ($('customnotesview')) $('customnotesview').hidden = !isCustomNotes;
   if ($('formatview')) $('formatview').hidden = !isFormatter;
+  if ($('fmt-public-banner')) $('fmt-public-banner').hidden = !(isFormatter && !isSignedIn);
   if ($('payoffview')) $('payoffview').hidden = !isPayoff;
   if ($('brandsview')) {
     $('brandsview').hidden = !isBrands;
@@ -12479,7 +12485,7 @@ function showSection(section) {
   } else {
     if ($('subnav-phone')) $('subnav-phone').hidden = currentDesk !== 'phone';
     if ($('subnav-chat')) $('subnav-chat').hidden = currentDesk !== 'chat';
-    if ($('chat-session-bar')) $('chat-session-bar').hidden = currentDesk !== 'chat';
+    if ($('chat-session-bar')) $('chat-session-bar').hidden = currentDesk !== 'chat' || (isFormatter && !isSignedIn);
   }
 
   if (section === 'quote') {
@@ -19732,7 +19738,26 @@ if (typeof module !== 'undefined' && module.exports) {
     globalThis.JPUsage?.trackCopy('chat-ai-summary', clean);
   }
 
+  const fmtPublicSigninBtn = $('fmt-public-signin-btn');
+  fmtPublicSigninBtn?.addEventListener('click', () => {
+    globalThis.JPAuth?.setPendingRoute?.(
+      'chat',
+      'formatter',
+      'Sign in to unlock 4-slot Chat Desk, AI Summary, and Auto-Draft EPIC Notes.'
+    );
+    routeTo('chat', 'login');
+  });
+
   fmtSummaryBtn?.addEventListener('click', async () => {
+    if (globalThis.JPAuth?.isAuthEnforced?.() && !globalThis.JPAuth?.isAuthenticated?.()) {
+      globalThis.JPAuth?.setPendingRoute?.(
+        'chat',
+        'formatter',
+        'Sign in to generate AI Wrap-Up Summaries for Five9 transcripts.'
+      );
+      routeTo('chat', 'login');
+      return;
+    }
     const transcript = String($('output')?.value || $('raw')?.value || '').trim();
     if (!transcript) return;
     const customerName = String($('customer')?.value || '').trim();
@@ -19910,6 +19935,15 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   fmtDraftBtn?.addEventListener('click', async () => {
+    if (globalThis.JPAuth?.isAuthEnforced?.() && !globalThis.JPAuth?.isAuthenticated?.()) {
+      globalThis.JPAuth?.setPendingRoute?.(
+        'chat',
+        'formatter',
+        'Sign in to auto-draft structured EPIC Notes from Five9 transcripts.'
+      );
+      routeTo('chat', 'login');
+      return;
+    }
     const transcript = String($('output')?.value || $('raw')?.value || '').trim();
     if (!transcript) return;
     const customerName = String($('customer')?.value || '').trim();

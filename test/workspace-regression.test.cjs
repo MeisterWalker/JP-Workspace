@@ -10498,16 +10498,16 @@ test('Full-bleed Cinema Showcase homepage hides sidebar on public mode, exposes 
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `#${id} must exist once`);
   }
 
-  // Public header exposes core public routes and keeps Warmup Drill, Writing Studio, and State Lookup out of public topbar
+  // Public header exposes core public routes (including Free Tools dropdown with Formatter & Grammar) and keeps Warmup Drill and State Lookup out
   const headerSlice = html.slice(html.indexOf('id="public-showcase-header"'), html.indexOf('</header>', html.indexOf('id="public-showcase-header"')));
-  for (const route of ['bank', 'bank-directory', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
+  for (const route of ['bank', 'formatter', 'grammar', 'bank-directory', 'address-guide', 'phonetics', 'about', 'testimonials', 'login']) {
     assert.ok(headerSlice.includes(`data-pub-route="${route}"`), `Public header must include route "${route}"`);
   }
-  assert.ok(headerSlice.includes('>Bank Lookup<'), 'Public header should label the routing tool Bank Lookup');
+  assert.ok(headerSlice.includes('>Bank Routing #<'), 'Public header should label the routing tool Bank Routing #');
+  assert.ok(headerSlice.includes('>Free Tools<'), 'Public header dropdown should be labeled Free Tools');
   assert.ok(headerSlice.includes('pub-nav-about-glow'), 'About JP in homepage header must keep the luminous glowing pill effect');
   assert.equal(headerSlice.includes('data-pub-route="state-lookup"'), false, 'State Lookup must be removed from public header');
   assert.equal(headerSlice.includes('data-pub-route="drill"'), false, 'Warmup Drill must be removed from public header');
-  assert.equal(headerSlice.includes('data-pub-route="grammar"'), false, 'Writing Studio must be removed from public header');
   const homeSliceCheck = html.slice(html.indexOf('<section id="homeview"'), html.indexOf('<section id="aboutview"'));
   assert.equal(homeSliceCheck.includes('Restricted - Do Not Lend'), false, 'Public homepage must not disclose company Do Not Lend states');
   assert.match(html, /Every tool built into JP Workspace/);
@@ -11795,4 +11795,124 @@ test('Overview UI/UX Batch UI-3: Equal-edge 1180px workbench, collapsible quick-
   assert.match(homeSlice, /href="#about-jp"\s+id="footer-nav-about">About JP<\/a>/);
   assert.match(homeSlice, /href="#why-built"\s+id="home-about-link">Why JP Built This<\/a>/);
   assert.ok((css.match(/!important/g) || []).length < 40, 'home-showcase.css must keep < 40 !important declarations');
+});
+
+test('Public Freemium Batch 7A: Separate Public Bank Routing # vs Directory, Public Five9 Chat Formatter, Free Tools dropdown, and signed-in parity', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const homeCss = fs.readFileSync(path.resolve(__dirname, '../home-showcase.css'), 'utf8');
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const showcaseSrc = fs.readFileSync(path.resolve(__dirname, '../home-showcase.js'), 'utf8');
+  const prepaintSrc = fs.readFileSync(path.resolve(__dirname, '../prepaint.js'), 'utf8');
+
+  // 1) formatter / #chat-formatter included across PUBLIC_SECTIONS, PUBLIC_SHOWCASE_SECTIONS, and prepaint publicHashes
+  assert.match(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'formatter'/);
+  assert.doesNotMatch(authAdminSrc, /PRIVATE_SECTIONS\s*=\s*new Set\([^)]*'formatter'/);
+  assert.match(showcaseSrc, /PUBLIC_SHOWCASE_SECTIONS\s*=\s*new Set\([^)]*'formatter'/);
+  assert.match(prepaintSrc, /publicHashes\s*=\s*\[[\s\S]*?'#chat-formatter'/);
+
+  // 2) Public showcase CSS hides #banks-tabs-bar and #chat-session-bar without adding !important bloat
+  assert.match(homeCss, /html\.jp-prepaint-public-showcase\s+#banks-tabs-bar/);
+  assert.match(homeCss, /body\.jp-public-showcase-mode\s+#banks-tabs-bar/);
+  assert.match(homeCss, /html\.jp-prepaint-public-showcase\s+#chat-session-bar/);
+  assert.match(homeCss, /body\.jp-public-showcase-mode\s+#chat-session-bar/);
+  assert.ok((homeCss.match(/!important/g) || []).length < 40, 'home-showcase.css must stay strictly < 40 !important declarations');
+
+  // 3) Zero inline style="" attributes in #public-showcase-header and #fmt-public-banner
+  const headerStart = html.indexOf('id="public-showcase-header"');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  const bannerStart = html.indexOf('id="fmt-public-banner"');
+  assert.ok(bannerStart !== -1, '#fmt-public-banner must exist in index.html');
+  const bannerSlice = html.slice(bannerStart, html.indexOf('<div class="workbench-card">', bannerStart));
+  assert.equal((headerSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#public-showcase-header must contain zero inline styles');
+  assert.equal((bannerSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#fmt-public-banner must contain zero inline styles');
+
+  // 4) Runtime: signed-out #formatview shows #fmt-public-banner, hides #chat-session-bar, formats client-side, and gates AI buttons
+  const makeNode = id => {
+    const classes = new Set();
+    const listeners = {};
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: false,
+      disabled: false,
+      checked: id === 'system',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      removeAttribute(k) { delete attrs[k]; },
+      addEventListener(ev, fn) { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+      dispatch(ev) { (listeners[ev] || []).forEach(fn => fn({ target: this, preventDefault() {} })); },
+      focus() {},
+      select() {},
+    };
+  };
+
+  const els = {};
+  for (const id of [
+    'formatview', 'fmt-public-banner', 'fmt-public-signin-btn', 'chat-session-bar',
+    'subnav-phone', 'subnav-chat', 'authview', 'raw', 'output', 'empty', 'customer', 'agent',
+    'label', 'timestamps', 'system', 'fmt-summary-btn', 'fmt-draft-note-btn',
+  ]) {
+    els[id] = makeNode(id);
+  }
+  const pendingCalls = [];
+  let authed = false;
+  const { context, api } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
+  context.JPAuth = {
+    isAuthEnforced: () => true,
+    isAuthenticated: () => authed,
+    isSessionPending: () => false,
+    getState: () => ({ authenticated: authed, sessionHint: authed }),
+    canAccessSection: sec => authed || ['home', 'bank', 'bank-directory', 'formatter', 'grammar', 'login'].includes(sec),
+    setPendingRoute: (desk, section, notice) => pendingCalls.push({ desk, section, notice }),
+  };
+
+  // Signed-out on #chat-formatter
+  api.routeTo('chat', 'formatter', false);
+  assert.equal(els['formatview'].hidden, false);
+  assert.equal(els['fmt-public-banner'].hidden, false, 'Public banner must show when signed out on #chat-formatter');
+  assert.equal(els['chat-session-bar'].hidden, true, 'Private 4-slot Chat Desk bar must stay hidden when signed out');
+
+  // Client-side transcript formatting works 100% offline/signed-out
+  const sampleRaw = 'Sample Agent8:23 am\nHello\nSample Customer8:24 am\nThank you.\nSample Agent8:25 am\nChat terminated by the agent';
+  const formatted = context.formatTranscript(context.parseTranscript(sampleRaw), {
+    agent: 'Sample Agent', customer: 'Sample Customer', label: 'Advice', system: true, timestamps: false,
+  });
+  assert.equal(formatted, 'Advice: Hello\nCustomer: Thank you.\nSystem: Chat terminated by the agent');
+
+  // Clicking AI Summary, Draft EPIC Note, or Sign In CTA while signed out redirects to login with pending route
+  els['output'].value = formatted;
+  els['fmt-summary-btn'].dispatch('click');
+  assert.equal(pendingCalls.length, 1);
+  assert.equal(pendingCalls[0].section, 'formatter');
+  assert.equal(els['authview'].hidden, false);
+
+  api.routeTo('chat', 'formatter', false);
+  els['fmt-draft-note-btn'].dispatch('click');
+  assert.equal(pendingCalls.length, 2);
+  assert.equal(pendingCalls[1].section, 'formatter');
+  assert.equal(els['authview'].hidden, false);
+
+  api.routeTo('chat', 'formatter', false);
+  els['fmt-public-signin-btn'].dispatch('click');
+  assert.equal(pendingCalls.length, 3);
+  assert.equal(pendingCalls[2].section, 'formatter');
+
+  // Signed-in on #chat-formatter: hides public banner and restores 4-slot Chat Desk bar
+  authed = true;
+  api.routeTo('chat', 'formatter', false);
+  assert.equal(els['formatview'].hidden, false);
+  assert.equal(els['fmt-public-banner'].hidden, true, 'Public banner must hide once signed in');
+  assert.equal(els['chat-session-bar'].hidden, false, 'Signed-in agents must keep 4-slot Chat Desk bar on formatter');
 });

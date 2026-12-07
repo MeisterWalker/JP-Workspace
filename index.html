@@ -49,13 +49,21 @@
       </a>
 
       <nav class="pub-nav-links" aria-label="Public free tools">
-        <a href="#bank-lookup" class="pub-nav-link" data-pub-route="bank">Bank Lookup</a>
+        <a href="#bank-lookup" class="pub-nav-link" data-pub-route="bank">Bank Routing #</a>
         <div class="pub-nav-dropdown">
           <button id="pub-nav-ref-btn" class="pub-nav-dropdown-btn" type="button" aria-expanded="false" aria-controls="pub-nav-ref-menu">
-            <span>Reference</span>
+            <span>Free Tools</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div id="pub-nav-ref-menu" class="pub-nav-dropdown-menu" role="menu" hidden>
+            <a href="#chat-formatter" class="pub-dropdown-item" data-pub-route="formatter" data-pub-desk="chat" role="menuitem">
+              <strong>Five9 Chat Formatter</strong>
+              <span>Clean raw Five9 chat logs in one click</span>
+            </a>
+            <a href="#grammar-checker" class="pub-dropdown-item" data-pub-route="grammar" role="menuitem">
+              <strong>Grammar &amp; AI Studio</strong>
+              <span>Writing polish &amp; AI Reply Co-Pilot</span>
+            </a>
             <a href="#bank-directory" class="pub-dropdown-item" data-pub-route="bank-directory" role="menuitem">
               <strong>Bank CS Directory</strong>
               <span>183 U.S. banks &amp; credit union hotlines</span>
@@ -85,7 +93,9 @@
 
     <nav id="pub-nav-mobile-drawer" class="pub-mobile-drawer" aria-label="Mobile public navigation" hidden>
       <a href="#home" data-pub-route="home">Home Showcase</a>
-      <a href="#bank-lookup" data-pub-route="bank">Bank Lookup (Routing #)</a>
+      <a href="#bank-lookup" data-pub-route="bank">Bank Routing #</a>
+      <a href="#chat-formatter" data-pub-route="formatter" data-pub-desk="chat">Five9 Chat Formatter</a>
+      <a href="#grammar-checker" data-pub-route="grammar">Grammar &amp; AI Studio</a>
       <a href="#bank-directory" data-pub-route="bank-directory">Bank CS Directory</a>
       <a href="#us-addresses" data-pub-route="address-guide">US Address Guide</a>
       <a href="#military-phonetics" data-pub-route="phonetics">Military Phonetics</a>
@@ -1844,6 +1854,13 @@
          VIEW 1: Five9 Chat Formatter (Chat Desk Primary)
          ==================================================================== -->
     <section id="formatview" class="workspace-panel" aria-label="Five9 Chat Formatter">
+      <div id="fmt-public-banner" class="fmt-public-banner" role="region" aria-label="Public Five9 Chat Formatter notice" hidden>
+        <div class="fmt-public-banner-copy">
+          <span class="fmt-public-pill">Free Public Tool</span>
+          <p>Public Five9 Chat Formatter - 100% client-side, zero PII stored. Sign in to unlock 4-slot Chat Desk, AI Summary, and Auto-Draft EPIC Notes.</p>
+        </div>
+        <button id="fmt-public-signin-btn" class="btn btn-sm btn-primary fmt-public-signin-btn" type="button">Sign In for Full Chat Desk</button>
+      </div>
       <div class="workbench-card">
         <!-- Configuration Header Strip -->
         <header class="workbench-header" role="group" aria-label="Transcript Settings">

@@ -5,9 +5,9 @@
 (() => {
   'use strict';
 
-  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'login']);
+  const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'formatter', 'login']);
   const PRIVATE_SECTIONS = new Set([
-    'notes', 'faqs', 'scripts', 'custom-notes', 'formatter', 'payoff', 'quote',
+    'notes', 'faqs', 'scripts', 'custom-notes', 'payoff', 'quote',
     'brands', 'payroll', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
@@ -676,7 +676,7 @@
   }
 
   function setPendingRoute(desk, section, noticeText = '') {
-    if (!section || PUBLIC_SECTIONS.has(section)) return;
+    if (!section || section === 'login' || (PUBLIC_SECTIONS.has(section) && !noticeText)) return;
     const route = { desk: desk || 'chat', section };
     state.pendingRoute = route;
     writeSessionValue(PENDING_ROUTE_STORAGE_KEY, JSON.stringify(route));
