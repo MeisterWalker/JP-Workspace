@@ -3326,9 +3326,62 @@
     renderNoteBars(data.analytics?.topNotes || []);
     renderDailyTrendAndDesks(data.analytics || {}, data.redisTotals);
     renderRecentFeed(data.analytics?.recentEvents || []);
+    renderAllSiteUsage(data.allSiteUsage || null);
     renderInvitesTable();
     renderUsersTable();
     renderAdminUpdatesList();
+  }
+
+  function renderAllSiteUsage(allSite) {
+    const kpisEl = el('admin-all-site-kpis');
+    const toolsBody = el('admin-all-tools-body');
+    const pagesBody = el('admin-all-pages-body');
+    if (!kpisEl && !toolsBody && !pagesBody) return;
+
+    const totals = allSite?.totals || {};
+    const toolsList = Array.isArray(allSite?.tools) ? allSite.tools : [];
+    const pagesList = Array.isArray(allSite?.pages) ? allSite.pages : [];
+
+    if (kpisEl) {
+      kpisEl.innerHTML = [
+        `<span class="admin-all-site-kpi-pill">All Tool Uses: <strong>${Number(totals.allToolUses || 0).toLocaleString()}</strong></span>`,
+        `<span class="admin-all-site-kpi-pill">Signed-In Tool Uses: <strong>${Number(totals.signedInToolUses || 0).toLocaleString()}</strong></span>`,
+        `<span class="admin-all-site-kpi-pill">Public / Guest Tool Uses: <strong>${Number(totals.guestToolUses || 0).toLocaleString()}</strong></span>`,
+        `<span class="admin-all-site-kpi-pill">All Page Views: <strong>${Number(totals.allPageViews || 0).toLocaleString()}</strong></span>`,
+        `<span class="admin-all-site-kpi-pill">Signed-In Views: <strong>${Number(totals.signedInPageViews || 0).toLocaleString()}</strong></span>`,
+        `<span class="admin-all-site-kpi-pill">Public / Guest Views: <strong>${Number(totals.guestPageViews || 0).toLocaleString()}</strong></span>`,
+      ].join('');
+    }
+
+    if (toolsBody) {
+      if (!toolsList.length) {
+        toolsBody.innerHTML = '<tr><td colspan="4" class="admin-muted-label">No all-time tool counters recorded yet.</td></tr>';
+      } else {
+        toolsBody.innerHTML = toolsList.map(item => `
+          <tr>
+            <td>${escapeHtml(item.label || item.key)}</td>
+            <td class="is-num"><strong>${Number(item.total || 0).toLocaleString()}</strong></td>
+            <td class="is-num">${Number(item.signedIn || 0).toLocaleString()}</td>
+            <td class="is-num">${Number(item.guest || 0).toLocaleString()}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    if (pagesBody) {
+      if (!pagesList.length) {
+        pagesBody.innerHTML = '<tr><td colspan="4" class="admin-muted-label">No page view counters recorded yet.</td></tr>';
+      } else {
+        pagesBody.innerHTML = pagesList.map(item => `
+          <tr>
+            <td>${escapeHtml(item.label || item.section)}</td>
+            <td class="is-num"><strong>${Number(item.total || 0).toLocaleString()}</strong></td>
+            <td class="is-num">${Number(item.signedIn || 0).toLocaleString()}</td>
+            <td class="is-num">${Number(item.guest || 0).toLocaleString()}</td>
+          </tr>
+        `).join('');
+      }
+    }
   }
 
   function buildInviteShareUrl(code) {

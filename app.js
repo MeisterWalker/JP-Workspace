@@ -11642,6 +11642,22 @@ updatePayroll(true);
   const CHAT_PAYOFF_PRESENCE_TOOLS = new Set([
     'pay-off', 'pending-pif', 'loan-transfer', 'loan-origination', 'rescind', 'ach-reinstatement', 'top-up', 'follow-up', 'skip-payment', 'take-payment', 'reschedule-payment',
   ]);
+  const TRACKABLE_TOOLS = new Set([
+    'chat-formatter', 'chat-ai-summary', 'chat-transcript-to-note', 'pif-quote', 'pay-off', 'pending-pif',
+    'payroll-deposits', 'bank-lookup', 'bank-directory', 'brand-directory', 'grammar-checker',
+    'reply-copilot', 'companion-note-sample', 'scratchpad-epic-note', 'military-phonetics',
+    'address-guide', 'us-address-guide', 'state-lookup', 'agent-drill', 'phone-scripts', 'custom-notes',
+    'five9-worksheet', 'epic-notes', 'skip-payment', 'take-payment', 'reschedule-payment',
+    'ach-reinstatement', 'rescind', 'rescind-payment', 'loan-transfer', 'loan-transfers',
+    'loan-origination', 'loan-originations', 'top-up', 'follow-up', 'companion-script',
+    'custom-scripts-drawer',
+  ]);
+  const TRACKABLE_SECTIONS = new Set([
+    'home', 'about', 'bank', 'bank-directory', 'formatter', 'grammar', 'phonetics', 'address-guide',
+    'state-lookup', 'drill', 'testimonials', 'notes', 'faqs', 'scripts', 'custom-notes', 'payoff',
+    'quote', 'brands', 'payroll', 'worksheet', 'updates', 'profile', 'admin',
+  ]);
+  const viewedSectionsThisTab = new Set();
 
   globalThis.JPUsage = {
     setTool(tool) {
@@ -11675,12 +11691,29 @@ updatePayroll(true);
         },
       }).catch(() => { });
     },
+    trackPageView(section) {
+      const cleanSec = String(section || '').trim().toLowerCase();
+      if (!TRACKABLE_SECTIONS.has(cleanSec) || viewedSectionsThisTab.has(cleanSec)) return;
+      viewedSectionsThisTab.add(cleanSec);
+      if (!available) return;
+      const event = {
+        action: 'page-view',
+        section: cleanSec,
+        clientId: getPresenceClientId(),
+        tabId,
+        eventId: uuid(),
+      };
+      queue.push(event);
+      if (queue.length > 20) queue.shift();
+      tick();
+    },
     async trackCopy(tool, text) {
-      forwardAuthUsageEvent('tool_use', tool, text || '');
+      const dedupeText = String(text || tool || '').trim();
+      forwardAuthUsageEvent('tool_use', tool, dedupeText);
       globalThis.JPShiftScratchpad?.recordToolAction?.(tool);
-      if (!available || !tools.includes(tool) || !text) return;
+      if (!available || !TRACKABLE_TOOLS.has(tool) || !dedupeText) return;
       let signature;
-      try { signature = await fingerprint(text); } catch { return; }
+      try { signature = await fingerprint(dedupeText); } catch { return; }
       const key = tool + ':' + signature, now = Date.now();
       if (seen.has(key) && now - seen.get(key) < 300000) return;
       seen.set(key, now);
@@ -12508,6 +12541,13 @@ function showSection(section) {
   if (isGrammar) {
     globalThis.JPGrammarStudio?.syncAuthLock?.();
   }
+  if (isFormatter) {
+    globalThis.JPGrammarStudio?.syncFormatterTrial?.();
+  }
+  if (isBank) {
+    globalThis.JPBankLookupSession?.syncGuestTrialBar?.();
+  }
+  globalThis.JPUsage?.trackPageView?.(section);
   const tabMap = {
     'tab-phone-notes': currentDesk === 'phone' && isNotes,
     'tab-phone-faqs': currentDesk === 'phone' && isFaqs,
@@ -18614,6 +18654,90 @@ if (typeof module !== 'undefined' && module.exports) {
     setTimeout(() => { if ($('bank-copy-cs-btn')) $('bank-copy-cs-btn').textContent = 'Copy CS #'; }, 1400);
   });
 
+  let bankGuestTrial = { loaded: false, limit: 10, remaining: 10 };
+  let bankTrialFetchInFlight = false;
+
+  function isBankAuthSignedIn() {
+    const auth = globalThis.JPAuth;
+    if (!auth) return true;
+    const enforced = typeof auth.isAuthEnforced === 'function' ? auth.isAuthEnforced() : true;
+    if (!enforced) return true;
+    if (auth.isAuthenticated?.()) return true;
+    const st = auth.getState?.();
+    if (st && !st.sessionResolved && st.sessionHint) return true;
+    return false;
+  }
+
+  function renderBankGuestTrialBar() {
+    const bar = $('bank-guest-trial-bar');
+    const pill = $('bank-guest-trial-pill');
+    const signedIn = isBankAuthSignedIn();
+    if (bar) bar.hidden = signedIn;
+    if (signedIn || !pill) return;
+    const rem = Math.max(0, Number(bankGuestTrial.remaining ?? 10));
+    const lim = Math.max(1, Number(bankGuestTrial.limit ?? 10));
+    pill.textContent = `Free Lookups: ${rem} / ${lim} left`;
+    pill.classList?.toggle?.('is-exhausted', rem === 0);
+    pill.classList?.toggle?.('is-low', rem > 0 && rem <= 2);
+  }
+
+  function applyBankTrialFromResponse(trialObj, responseHeaders) {
+    if (isBankAuthSignedIn()) return;
+    let remaining = null;
+    let limit = 10;
+    if (trialObj && typeof trialObj === 'object' && trialObj.remaining !== undefined && trialObj.remaining !== null) {
+      remaining = Math.max(0, Number(trialObj.remaining));
+      if (Number(trialObj.limit) > 0) limit = Number(trialObj.limit);
+    } else if (responseHeaders && typeof responseHeaders.get === 'function') {
+      const rawRem = responseHeaders.get('x-jp-trial-remaining');
+      const rawLim = Number(responseHeaders.get('x-jp-trial-limit') || 10);
+      if (rawRem !== null && rawRem !== '') {
+        remaining = Math.max(0, Number(rawRem));
+        if (rawLim > 0) limit = rawLim;
+      }
+    }
+    if (remaining !== null && Number.isFinite(remaining)) {
+      bankGuestTrial = { loaded: true, limit, remaining };
+      renderBankGuestTrialBar();
+    }
+  }
+
+  async function fetchBankGuestTrialStatusIfNeeded() {
+    if (isBankAuthSignedIn() || bankGuestTrial.loaded || bankTrialFetchInFlight) return;
+    if (typeof JPApiClient?.apiRequest !== 'function' || typeof globalThis.fetch !== 'function') return;
+    bankTrialFetchInFlight = true;
+    try {
+      const res = await JPApiClient.apiRequest('/api/routing-lookup?view=trial-status', { method: 'GET' });
+      if (res.ok && res.data && res.data.authenticated === false && res.data.trial) {
+        bankGuestTrial = {
+          loaded: true,
+          limit: Number(res.data.trial.limit || 10),
+          remaining: Math.max(0, Number(res.data.trial.remaining ?? 10)),
+        };
+        renderBankGuestTrialBar();
+      }
+    } catch {
+      // Display counter is advisory; server GET enforces fail-closed limits
+    } finally {
+      bankTrialFetchInFlight = false;
+    }
+  }
+
+  function syncBankGuestTrialBar() {
+    renderBankGuestTrialBar();
+    if (!isBankAuthSignedIn() && !$('bankview')?.hidden) {
+      fetchBankGuestTrialStatusIfNeeded();
+    }
+  }
+
+  const triggerBankSignIn = () => {
+    globalThis.JPAuth?.setPendingRoute?.('phone', 'bank', 'Sign in to unlock unlimited FedACH Bank Routing lookups.');
+    routeTo(currentDesk, 'login');
+  };
+  $('bank-guest-signin-btn')?.addEventListener('click', triggerBankSignIn);
+  $('bank-result-signin-btn')?.addEventListener('click', triggerBankSignIn);
+  renderBankGuestTrialBar();
+
   form.addEventListener('submit', async event => {
     if (scenario.value !== 'fedach') {
       if ($('bank-result-logo')) $('bank-result-logo').hidden = true;
@@ -18628,18 +18752,9 @@ if (typeof module !== 'undefined' && module.exports) {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (resultEl) resultEl.hidden = true;
+    if ($('bank-result-signin-cta')) $('bank-result-signin-cta').hidden = true;
     if (errorEl) errorEl.textContent = '';
     input.removeAttribute('aria-invalid');
-
-    const auth = globalThis.JPAuth;
-    const authEnforced = Boolean(auth && typeof auth.isAuthEnforced === 'function' && auth.isAuthEnforced());
-    if (authEnforced && !auth.isAuthenticated?.()) {
-      const msg = 'Please sign in with a registered account to look up the routing directory.';
-      if (errorEl) errorEl.textContent = msg;
-      if ($('bank-state-title')) $('bank-state-title').textContent = 'Sign In Required';
-      if (status) status.textContent = msg;
-      return;
-    }
 
     const validation = globalThis.JPBankLookup?.validateRoutingNumber?.(input.value);
     if (!validation || !validation.valid) {
@@ -18660,7 +18775,9 @@ if (typeof module !== 'undefined' && module.exports) {
     if (status) status.textContent = 'Looking up routing number...';
 
     try {
-      const { ok, data } = await JPApiClient.apiRequest(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
+      const res = await JPApiClient.apiRequest(`/api/routing-lookup?routing=${encodeURIComponent(validation.routingNumber)}`);
+      const { ok, status: httpStatus, data, response } = res;
+      applyBankTrialFromResponse(data?.trial, response?.headers);
       if (ok && data.found && data.bank) {
         const b = data.bank;
         const bankName = b.name || 'Unknown Bank';
@@ -18689,9 +18806,18 @@ if (typeof module !== 'undefined' && module.exports) {
         if (resultEl) resultEl.hidden = false;
         pushRecentLookup(b.routingNumber || validation.routingNumber, bankName);
         globalThis.JPUsage?.trackCopy('bank-lookup', `lookup:${b.routingNumber || validation.routingNumber}:${bankName}`);
+      } else if (httpStatus === 401) {
+        if (data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+          bankGuestTrial = { loaded: true, limit: 10, remaining: 0 };
+          renderBankGuestTrialBar();
+        }
+        const msg = data?.error || 'Please sign in with a registered account to look up the routing directory.';
+        if ($('bank-state-title')) $('bank-state-title').textContent = data?.code === 'GUEST_TRIAL_EXHAUSTED' ? 'Free Lookups Limit Reached' : 'Sign In Required';
+        if (status) status.textContent = msg;
+        if ($('bank-result-signin-cta')) $('bank-result-signin-cta').hidden = false;
       } else {
-        if ($('bank-state-title')) $('bank-state-title').textContent = res.status === 404 ? 'No Matching Bank Found' : 'Lookup Unavailable';
-        if (status) status.textContent = data.error || 'Routing number not found in directory.';
+        if ($('bank-state-title')) $('bank-state-title').textContent = httpStatus === 404 ? 'No Matching Bank Found' : 'Lookup Unavailable';
+        if (status) status.textContent = data?.error || 'Routing number not found in directory.';
       }
     } catch {
       if ($('bank-state-title')) $('bank-state-title').textContent = 'Lookup Unavailable';
@@ -18705,10 +18831,12 @@ if (typeof module !== 'undefined' && module.exports) {
   }, true);
 
   globalThis.JPBankLookupSession = {
+    syncGuestTrialBar: syncBankGuestTrialBar,
     clear() {
       recentLookups.length = 0;
       if (input) input.value = '';
       if (resultEl) resultEl.hidden = true;
+      if ($('bank-result-signin-cta')) $('bank-result-signin-cta').hidden = true;
       updateLiveAbaPill();
       renderRecentBankChips();
     },
@@ -19007,6 +19135,7 @@ if (typeof module !== 'undefined' && module.exports) {
     loaded: false,
     grammar: { limit: 5, remaining: 5 },
     companion: { limit: 3, remaining: 3 },
+    formatter: { limit: 3, remaining: 3 },
   };
   let guestTrialFetchInFlight = false;
 
@@ -19046,6 +19175,17 @@ if (typeof module !== 'undefined' && module.exports) {
     };
     applyPill(gTrialGrammarPill, 'Free Grammar Checks', guestTrialState.grammar);
     applyPill(gTrialCompanionPill, 'AI Companion Sample', guestTrialState.companion);
+    renderFormatterTrialPill();
+  }
+
+  function renderFormatterTrialPill() {
+    const pill = $('fmt-public-trial-pill');
+    if (!pill) return;
+    const rem = Math.max(0, Number(guestTrialState.formatter?.remaining ?? 3));
+    const lim = Math.max(1, Number(guestTrialState.formatter?.limit ?? 3));
+    pill.textContent = `Free AI Tries: ${rem} / ${lim} left`;
+    pill.classList?.toggle?.('is-exhausted', rem === 0);
+    pill.classList?.toggle?.('is-low', rem === 1);
   }
 
   function applyServerTrialUpdate(trialObj, responseHeaders) {
@@ -19070,13 +19210,14 @@ if (typeof module !== 'undefined' && module.exports) {
         remaining = Math.max(0, Number(hRemRaw));
       }
     }
-    if ((group === 'grammar' || group === 'companion') && remaining !== null && Number.isFinite(remaining)) {
+    if ((group === 'grammar' || group === 'companion' || group === 'formatter') && remaining !== null && Number.isFinite(remaining)) {
       guestTrialState[group] = {
         limit: limit > 0 ? limit : (group === 'grammar' ? 5 : 3),
         remaining,
       };
       guestTrialState.loaded = true;
       syncGrammarAuthLock();
+      renderFormatterTrialPill();
     }
   }
 
@@ -19089,10 +19230,13 @@ if (typeof module !== 'undefined' && module.exports) {
       if (res.ok && res.data && res.data.authenticated === false && res.data.trials) {
         const g = res.data.trials.grammar;
         const c = res.data.trials.companion;
+        const f = res.data.trials.formatter;
         if (g) guestTrialState.grammar = { limit: Number(g.limit || 5), remaining: Math.max(0, Number(g.remaining ?? 5)) };
         if (c) guestTrialState.companion = { limit: Number(c.limit || 3), remaining: Math.max(0, Number(c.remaining ?? 3)) };
+        if (f) guestTrialState.formatter = { limit: Number(f.limit || 3), remaining: Math.max(0, Number(f.remaining ?? 3)) };
         guestTrialState.loaded = true;
         syncGrammarAuthLock();
+        renderFormatterTrialPill();
       }
     } catch {
       // Display status is advisory; server POST enforces fail-closed limits
@@ -19161,16 +19305,25 @@ if (typeof module !== 'undefined' && module.exports) {
 
   globalThis.JPGrammarStudio = {
     syncAuthLock: syncGrammarAuthLock,
+    syncFormatterTrial() {
+      renderFormatterTrialPill();
+      if (!isGrammarAuthSignedIn() && !$('formatview')?.hidden) {
+        fetchGuestTrialStatusIfNeeded();
+      }
+    },
     getGuestTrialState: () => ({
       loaded: guestTrialState.loaded,
       grammar: { ...guestTrialState.grammar },
       companion: { ...guestTrialState.companion },
+      formatter: { ...guestTrialState.formatter },
     }),
     setGuestTrialStateForTests(next = {}) {
       if (next.grammar) guestTrialState.grammar = { ...guestTrialState.grammar, ...next.grammar };
       if (next.companion) guestTrialState.companion = { ...guestTrialState.companion, ...next.companion };
+      if (next.formatter) guestTrialState.formatter = { ...guestTrialState.formatter, ...next.formatter };
       if (typeof next.loaded === 'boolean') guestTrialState.loaded = next.loaded;
       syncGrammarAuthLock();
+      renderFormatterTrialPill();
     },
     clear() {
       if (gInput) gInput.value = '';
@@ -19988,11 +20141,12 @@ if (typeof module !== 'undefined' && module.exports) {
   });
 
   fmtSummaryBtn?.addEventListener('click', async () => {
-    if (globalThis.JPAuth?.isAuthEnforced?.() && !globalThis.JPAuth?.isAuthenticated?.()) {
+    const isGuest = !isGrammarAuthSignedIn();
+    if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        'Sign in to generate AI Wrap-Up Summaries for Five9 transcripts.'
+        'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.'
       );
       routeTo('chat', 'login');
       return;
@@ -20003,7 +20157,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const { clean: safeTranscript } = redactPiiClientSide(transcript, customerName);
     const startSlotIdx = typeof activeChatSlotIndex === 'number' ? activeChatSlotIndex : -1;
     fmtSummaryBtn.disabled = true;
-    fmtSummaryBtn.textContent = 'Summarizing...';
+    fmtSummaryBtn.innerHTML = '<svg class="fmt-ai-sparkle" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4z"/><path d="M12.6 10.4l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg><span>Summarizing...</span>';
     fmtSummaryBtn.classList?.add?.('is-loading');
     fmtSummaryBtn.setAttribute?.('aria-busy', 'true');
     try {
@@ -20023,6 +20177,21 @@ if (typeof module !== 'undefined' && module.exports) {
           }
         },
       });
+
+      applyServerTrialUpdate(result.data?.trial, result.response?.headers);
+      if (result.status === 401 && isGuest) {
+        if (result.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+          guestTrialState.formatter = { limit: 3, remaining: 0 };
+          renderFormatterTrialPill();
+        }
+        globalThis.JPAuth?.setPendingRoute?.(
+          'chat',
+          'formatter',
+          result.error || 'Sign in to unlock unlimited Five9 Formatter AI summaries.'
+        );
+        routeTo('chat', 'login');
+        return;
+      }
 
       if (result.streamed) {
         if (result.text.trim()) {
@@ -20174,11 +20343,12 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   fmtDraftBtn?.addEventListener('click', async () => {
-    if (globalThis.JPAuth?.isAuthEnforced?.() && !globalThis.JPAuth?.isAuthenticated?.()) {
+    const isGuest = !isGrammarAuthSignedIn();
+    if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        'Sign in to auto-draft structured EPIC Notes from Five9 transcripts.'
+        'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.'
       );
       routeTo('chat', 'login');
       return;
@@ -20195,6 +20365,20 @@ if (typeof module !== 'undefined' && module.exports) {
         method: 'POST',
         body: { action: 'transcript-to-note', text: safeTranscript },
       });
+      applyServerTrialUpdate(res.data?.trial, res.response?.headers);
+      if (res.status === 401 && isGuest) {
+        if (res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+          guestTrialState.formatter = { limit: 3, remaining: 0 };
+          renderFormatterTrialPill();
+        }
+        globalThis.JPAuth?.setPendingRoute?.(
+          'chat',
+          'formatter',
+          res.error || 'Sign in to unlock unlimited Auto-Draft EPIC Notes.'
+        );
+        routeTo('chat', 'login');
+        return;
+      }
       if (res.ok && res.data && res.data.noteText) {
         renderTranscriptDraftResult(res.data);
         globalThis.JPUsage?.trackCopy('chat-transcript-to-note', res.data.scenario || 'draft');

@@ -1853,11 +1853,12 @@
     <!-- ====================================================================
          VIEW 1: Five9 Chat Formatter (Chat Desk Primary)
          ==================================================================== -->
-    <section id="formatview" class="workspace-panel" aria-label="Five9 Chat Formatter">
+    <section id="formatview" class="workspace-panel" hidden aria-label="Five9 Chat Formatter">
       <div id="fmt-public-banner" class="fmt-public-banner" role="region" aria-label="Public Five9 Chat Formatter notice" hidden>
         <div class="fmt-public-banner-copy">
           <span class="fmt-public-pill">Free Public Tool</span>
-          <p>Public Five9 Chat Formatter - 100% client-side, zero PII stored. Sign in to unlock 4-slot Chat Desk, AI Summary, and Auto-Draft EPIC Notes.</p>
+          <span id="fmt-public-trial-pill" class="fmt-public-trial-pill">Free AI Tries: 3 / 3 left</span>
+          <p>Public Five9 Chat Formatter - Unlimited client-side formatting + 3 free AI Summary / Draft EPIC Note tries.</p>
         </div>
         <button id="fmt-public-signin-btn" class="btn btn-sm btn-primary fmt-public-signin-btn" type="button">Sign In for Full Chat Desk</button>
       </div>
@@ -6808,6 +6809,10 @@
         </div>
         <span class="bank-mock-badge">LIVE DIRECTORY</span>
       </header>
+      <div id="bank-guest-trial-bar" class="bank-guest-trial-bar" role="region" aria-label="Free guest routing lookups remaining" hidden>
+        <span id="bank-guest-trial-pill" class="bank-guest-trial-pill">Free Lookups: 10 / 10 left</span>
+        <button id="bank-guest-signin-btn" class="btn btn-sm btn-ghost" type="button">Sign In for Unlimited</button>
+      </div>
       <span class="sr-only">OFFICIAL FEDACH DIRECTORY</span>
       <div class="bank-grid">
         <form id="bank-lookup-form" class="bank-card bank-search-card" aria-labelledby="bank-search-title" novalidate>
@@ -6842,6 +6847,9 @@
         <section class="bank-card bank-result-card" aria-labelledby="bank-state-title">
           <h2 id="bank-state-title">Ready to search</h2>
           <p id="bank-status" class="bank-status" role="status" aria-live="polite" aria-atomic="true">Enter a 9-digit ABA routing number or pick a quick bank on the left.</p>
+          <div id="bank-result-signin-cta" class="bank-guest-signin-cta" hidden>
+            <button id="bank-result-signin-btn" class="btn btn-sm btn-primary" type="button">Sign In for Unlimited Lookups</button>
+          </div>
           <article id="bank-result" class="bank-result" aria-label="Bank lookup result" hidden>
             <div class="bank-result-head">
               <span id="bank-result-logo" class="bank-result-logo" aria-hidden="true" hidden></span>
@@ -7438,6 +7446,50 @@
             <div id="admin-recent-events" class="admin-feed-list"></div>
           </article>
         </div>
+
+        <article id="admin-all-site-usage-card" class="admin-card admin-section-gap">
+          <div class="admin-card-head">
+            <div>
+              <h2>All Pages &amp; Public/Guest Tool Statistics (All-Time)</h2>
+              <span class="admin-card-sub">Combined signed-in team and non-logged-in visitor counters across every page and tool</span>
+            </div>
+          </div>
+          <div id="admin-all-site-kpis" class="admin-all-site-kpis"></div>
+          <div class="admin-all-site-grid">
+            <div class="admin-all-site-col">
+              <h3>All Tools (Signed-In vs. Guests)</h3>
+              <div class="admin-compact-table-wrap">
+                <table class="admin-compact-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tool</th>
+                      <th scope="col" class="is-num">Total</th>
+                      <th scope="col" class="is-num">Signed-In</th>
+                      <th scope="col" class="is-num">Guests</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-all-tools-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="admin-all-site-col">
+              <h3>All Pages &amp; Public Views</h3>
+              <div class="admin-compact-table-wrap">
+                <table class="admin-compact-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Page</th>
+                      <th scope="col" class="is-num">Views</th>
+                      <th scope="col" class="is-num">Signed-In</th>
+                      <th scope="col" class="is-num">Guests</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-all-pages-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </article>
       </div>
 
       <!-- Admin Tab 1B: Supervisor Live Floor & Announcement Banner -->

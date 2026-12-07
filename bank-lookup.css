@@ -40,6 +40,62 @@
 .bank-result dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 #bank-result-routingNumber { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .bank-lookup .bank-footnote { margin: 20px 0 0; font-size: 12px; }
+.bank-guest-trial-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+.bank-guest-trial-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.bank-guest-trial-pill.is-low {
+  border-color: #d97706;
+  background: #fef3c7;
+  color: #92400e;
+}
+.bank-guest-trial-pill.is-exhausted {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #991b1b;
+}
+:root[data-theme="dark"] .bank-guest-trial-bar {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(18, 22, 31, 0.85);
+}
+:root[data-theme="dark"] .bank-guest-trial-pill {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+}
+:root[data-theme="dark"] .bank-guest-trial-pill.is-low {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+:root[data-theme="dark"] .bank-guest-trial-pill.is-exhausted {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+.bank-guest-signin-cta {
+  margin-top: 14px;
+}
 @media (max-width: 760px) {
   .bank-grid { grid-template-columns: minmax(0, 1fr); }
   .bank-card { padding: 20px; }

@@ -1,11 +1,25 @@
 import {
+  GUEST_COOKIE_NAME,
+  consumeGuestTrial,
   enforceRateLimit,
+  ensureGuestCookie,
+  extractClientNetworkInfo,
   getSessionContext,
   getSupabaseConfig,
+  readGuestTrialBuckets,
+  readValidGuestCookie,
   sendJson,
   sendRateLimited,
   supabaseRequest,
 } from './_supabase.mjs';
+
+export { GUEST_COOKIE_NAME };
+
+export const GUEST_ROUTING_TRIAL = Object.freeze({
+  group: 'routing',
+  limit: 10,
+  windowSec: 86400,
+});
 
 export function isValidAbaChecksum(routing) {
   const str = String(routing || '');
@@ -88,13 +102,37 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
     } catch {
       return sendJson(res, 503, { error: 'Authentication service is temporarily unavailable.' });
     }
-    if (!session.authenticated || !session.user) {
-      return sendJson(res, 401, { error: 'Please sign in with a registered account to look up the routing directory.' });
-    }
 
+    const isAuthenticated = Boolean(session.authenticated && session.user);
     const reqUrl = new URL(req.url || '/api/routing-lookup', 'https://localhost');
+    const reqView = String(reqUrl.searchParams.get('view') || '').trim();
     const routing = String(reqUrl.searchParams.get('routing') || '').trim();
     const query = String(reqUrl.searchParams.get('q') || '').trim();
+
+    if (reqView === 'trial-status') {
+      if (isAuthenticated) {
+        return sendJson(res, 200, { authenticated: true });
+      }
+      const guestId = readValidGuestCookie(req);
+      const net = extractClientNetworkInfo(req, env);
+      const buckets = await readGuestTrialBuckets(
+        config,
+        { [GUEST_ROUTING_TRIAL.group]: GUEST_ROUTING_TRIAL.limit },
+        { guestId, ipHash: net.ipHash },
+        fetchImpl
+      );
+      const bucket = buckets[GUEST_ROUTING_TRIAL.group] || { limit: GUEST_ROUTING_TRIAL.limit, used: 0, remaining: GUEST_ROUTING_TRIAL.limit };
+      return sendJson(res, 200, {
+        authenticated: false,
+        trial: { group: GUEST_ROUTING_TRIAL.group, limit: bucket.limit, used: bucket.used, remaining: bucket.remaining },
+      });
+    }
+
+    if (!isAuthenticated && !routing) {
+      return sendJson(res, 401, {
+        error: 'Please sign in with a registered account to search the routing directory by name.',
+      });
+    }
 
     if (routing) {
       if (!/^[0-9]{9}$/.test(routing)) {
@@ -102,6 +140,39 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
       }
       if (!isValidAbaChecksum(routing)) {
         return sendJson(res, 400, { error: 'Invalid ABA routing number checksum.' });
+      }
+
+      let guestTrialMeta = {};
+      if (!isAuthenticated) {
+        const guestId = ensureGuestCookie(req, res, env);
+        const net = extractClientNetworkInfo(req, env);
+        const trial = await consumeGuestTrial(
+          config,
+          {
+            group: GUEST_ROUTING_TRIAL.group,
+            limit: GUEST_ROUTING_TRIAL.limit,
+            windowSec: GUEST_ROUTING_TRIAL.windowSec,
+            guestId,
+            ipHash: net.ipHash,
+          },
+          fetchImpl
+        );
+        if (!trial.ok) {
+          return sendJson(res, 401, { error: 'Please sign in with a registered account to look up the routing directory.' });
+        }
+        res.setHeader('X-JP-Trial-Group', trial.group);
+        res.setHeader('X-JP-Trial-Limit', String(trial.limit));
+        res.setHeader('X-JP-Trial-Remaining', String(trial.remaining));
+        if (!trial.allowed) {
+          return sendJson(res, 401, {
+            error: 'You have used all 10 free Bank Routing lookups. Sign in for unlimited FedACH directory access.',
+            code: 'GUEST_TRIAL_EXHAUSTED',
+            trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: 0 },
+          });
+        }
+        guestTrialMeta = {
+          trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: trial.remaining },
+        };
       }
 
       try {
@@ -116,10 +187,10 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
         }
         const row = Array.isArray(dbRes.data) ? dbRes.data[0] : null;
         if (row) {
-          return sendJson(res, 200, { found: true, cached: true, bank: mapFedAchRow(row) });
+          return sendJson(res, 200, { found: true, cached: true, bank: mapFedAchRow(row), ...guestTrialMeta });
         }
 
-        const ninjaKey = String(env.API_NINJAS_KEY || '').trim();
+        const ninjaKey = isAuthenticated ? String(env.API_NINJAS_KEY || '').trim() : '';
         if (ninjaKey) {
           const extLimit = await enforceRateLimit(
             config,
@@ -151,10 +222,21 @@ export function createRoutingLookupHandler({ env = process.env, fetchImpl = glob
           }
         }
 
-        return sendJson(res, 404, { found: false, routingNumber: routing, error: 'Routing number not found in FedACH directory.' });
+        return sendJson(res, 404, {
+          found: false,
+          routingNumber: routing,
+          error: 'Routing number not found in FedACH directory.',
+          ...guestTrialMeta,
+        });
       } catch {
         return sendJson(res, 503, { error: 'Could not query FedACH directory.' });
       }
+    }
+
+    if (!isAuthenticated) {
+      return sendJson(res, 401, {
+        error: 'Please sign in with a registered account to search the routing directory by name.',
+      });
     }
 
     if (query.length >= 2) {

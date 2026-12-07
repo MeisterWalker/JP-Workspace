@@ -6,6 +6,8 @@ export { detectSharedNotePii };
 export const ACCESS_COOKIE = 'jpw_at';
 export const REFRESH_COOKIE = 'jpw_rt';
 export const SESSION_ID_COOKIE = 'jpw_sid';
+export const GUEST_COOKIE_NAME = 'jpw_guest_id';
+const GUEST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const ALLOWED_AVATAR_KEYS = new Set([
   'fox',
   'cat',
@@ -159,6 +161,138 @@ export function sendRateLimited(res, retryAfterSec = 60, message = 'Too many req
   const safeRetry = Math.max(1, Math.ceil(Number(retryAfterSec) || 60));
   res.setHeader('Retry-After', String(safeRetry));
   return sendJson(res, 429, { error: message, retryAfterSec: safeRetry });
+}
+
+export function readValidGuestCookie(req) {
+  const cookies = parseCookies(req);
+  const raw = String(cookies[GUEST_COOKIE_NAME] || '').trim();
+  return GUEST_UUID_RE.test(raw) ? raw : '';
+}
+
+export function ensureGuestCookie(req, res, env = process.env) {
+  const existing = readValidGuestCookie(req);
+  if (existing) return existing;
+  const guestId = randomUUID();
+  const secureAttr = isHttpsRequest(req, env) ? '; Secure' : '';
+  appendSetCookies(res, [
+    `${GUEST_COOKIE_NAME}=${encodeURIComponent(guestId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureAttr}`,
+  ]);
+  return guestId;
+}
+
+export async function consumeGuestTrial(
+  config,
+  { group, limit, windowSec = 86400, guestId, ipHash } = {},
+  fetchImpl = globalThis.fetch
+) {
+  if (!config?.configured || !guestId || !group) {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const safeLimit = Math.max(1, Math.min(1000, Math.floor(Number(limit) || 1)));
+  const safeWindow = Math.max(1, Math.min(86400, Math.floor(Number(windowSec) || 86400)));
+  const checkBucket = async bucketKey => {
+    try {
+      const res = await supabaseRequest(
+        config,
+        '/rest/v1/rpc/check_api_rate_limit',
+        {
+          method: 'POST',
+          keyType: 'secret',
+          body: {
+            p_bucket_key: bucketKey,
+            p_window_sec: safeWindow,
+            p_max_requests: safeLimit,
+          },
+        },
+        fetchImpl
+      );
+      if (!res.ok || !res.data || typeof res.data.allowed !== 'boolean') {
+        return { ok: false };
+      }
+      return { ok: true, data: res.data };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  const cidRes = await checkBucket(`guest:${group}:cid:${guestId}`);
+  if (!cidRes.ok) return { ok: false, reason: 'unavailable' };
+
+  let ipRes = null;
+  if (ipHash) {
+    ipRes = await checkBucket(`guest:${group}:ip:${ipHash}`);
+    if (!ipRes.ok) return { ok: false, reason: 'unavailable' };
+  }
+
+  const cidCount = Math.max(0, Number(cidRes.data.count || 0));
+  const ipCount = ipRes ? Math.max(0, Number(ipRes.data.count || 0)) : 0;
+  const cidRemaining = Math.max(0, Number(cidRes.data.remaining ?? Math.max(0, safeLimit - cidCount)));
+  const ipRemaining = ipRes ? Math.max(0, Number(ipRes.data.remaining ?? Math.max(0, safeLimit - ipCount))) : safeLimit;
+  const allowed = Boolean(cidRes.data.allowed && (!ipRes || ipRes.data.allowed));
+  const used = Math.max(cidCount, ipCount);
+  const remaining = allowed ? Math.min(cidRemaining, ipRemaining) : 0;
+  const retryAfterSec = allowed
+    ? 0
+    : Math.max(1, Number(cidRes.data.retryAfterSec || 0), Number(ipRes?.data?.retryAfterSec || 0), safeWindow);
+
+  return { ok: true, allowed, group, limit: safeLimit, used, remaining, retryAfterSec };
+}
+
+export async function readGuestTrialBuckets(
+  config,
+  groupsConfig = {},
+  { guestId = '', ipHash = '' } = {},
+  fetchImpl = globalThis.fetch
+) {
+  const groups = Object.entries(groupsConfig);
+  const defaults = {};
+  for (const [group, limit] of groups) {
+    const safeLimit = Math.max(1, Math.floor(Number(limit) || 1));
+    defaults[group] = { limit: safeLimit, used: 0, remaining: safeLimit };
+  }
+  const keys = [];
+  for (const [group] of groups) {
+    if (guestId) keys.push(`guest:${group}:cid:${guestId}`);
+    if (ipHash) keys.push(`guest:${group}:ip:${ipHash}`);
+  }
+  if (!config?.configured || !keys.length) return defaults;
+
+  try {
+    const inExpr = `(${keys.map(k => `"${k.replace(/"/g, '')}"`).join(',')})`;
+    const res = await supabaseRequest(
+      config,
+      `/rest/v1/api_rate_limits?select=bucket_key,request_count,expires_at&bucket_key=in.${encodeURIComponent(inExpr)}`,
+      { method: 'GET', keyType: 'secret' },
+      fetchImpl
+    );
+    if (!res.ok || !Array.isArray(res.data)) return defaults;
+
+    const nowMs = Date.now();
+    const usedByGroup = {};
+    for (const [group] of groups) usedByGroup[group] = 0;
+
+    for (const row of res.data) {
+      const expMs = new Date(row?.expires_at || 0).getTime();
+      if (!Number.isFinite(expMs) || expMs <= nowMs) continue;
+      const key = String(row?.bucket_key || '');
+      const count = Math.max(0, Number(row?.request_count || 0));
+      for (const [group] of groups) {
+        if (key.startsWith(`guest:${group}:`)) {
+          usedByGroup[group] = Math.max(usedByGroup[group], count);
+        }
+      }
+    }
+
+    const result = {};
+    for (const [group, limit] of groups) {
+      const safeLimit = Math.max(1, Math.floor(Number(limit) || 1));
+      const used = usedByGroup[group] || 0;
+      result[group] = { limit: safeLimit, used, remaining: Math.max(0, safeLimit - used) };
+    }
+    return result;
+  } catch {
+    return defaults;
+  }
 }
 
 export async function readJsonBody(req, maxBytes = 8192) {

@@ -11891,23 +11891,28 @@ test('Public Freemium Batch 7A: Separate Public Bank Routing # vs Directory, Pub
   });
   assert.equal(formatted, 'Advice: Hello\nCustomer: Thank you.\nSystem: Chat terminated by the agent');
 
-  // Clicking AI Summary, Draft EPIC Note, or Sign In CTA while signed out redirects to login with pending route
+  // Clicking Sign In CTA while signed out redirects to login immediately; AI Summary / Draft EPIC Note redirect when guest trials are exhausted
   els['output'].value = formatted;
-  els['fmt-summary-btn'].dispatch('click');
+  els['fmt-public-signin-btn'].dispatch('click');
   assert.equal(pendingCalls.length, 1);
   assert.equal(pendingCalls[0].section, 'formatter');
   assert.equal(els['authview'].hidden, false);
 
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    formatter: { limit: 3, remaining: 0 },
+  });
   api.routeTo('chat', 'formatter', false);
-  els['fmt-draft-note-btn'].dispatch('click');
+  els['fmt-summary-btn'].dispatch('click');
   assert.equal(pendingCalls.length, 2);
   assert.equal(pendingCalls[1].section, 'formatter');
   assert.equal(els['authview'].hidden, false);
 
   api.routeTo('chat', 'formatter', false);
-  els['fmt-public-signin-btn'].dispatch('click');
+  els['fmt-draft-note-btn'].dispatch('click');
   assert.equal(pendingCalls.length, 3);
   assert.equal(pendingCalls[2].section, 'formatter');
+  assert.equal(els['authview'].hidden, false);
 
   // Signed-in on #chat-formatter: hides public banner and restores 4-slot Chat Desk bar
   authed = true;
@@ -12034,4 +12039,97 @@ test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note P
   assert.equal(els['grammar-guest-lock'].hidden, true);
   assert.equal(els['grammar-input'].disabled, false);
   assert.equal(els['grammar-autocheck-toggle'].hidden, false);
+});
+
+test('Public Freemium Batch 7C: #formatview has hidden attribute (all 23 non-home panels hidden) and #bankview exposes CSP-safe guest routing trial bar', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+
+  // 1) Verify #formatview has hidden and ALL non-home workspace-panel sections have hidden
+  assert.match(html, /<section id="formatview" class="workspace-panel" hidden\b/);
+  const panelTags = [...html.matchAll(/<section\s+id="([^"]+)"\s+class="workspace-panel[^"]*"[^>]*>/g)];
+  assert.equal(panelTags.length, 24, 'Expected 24 workspace-panel sections in index.html');
+  const nonHomeMissingHidden = panelTags
+    .filter(([, id]) => id !== 'homeview')
+    .filter(([tag]) => !/\bhidden\b/.test(tag))
+    .map(([, id]) => id);
+  assert.deepEqual(nonHomeMissingHidden, [], 'Every non-home workspace-panel section must have the hidden attribute to prevent pre-paint flash');
+
+  // 2) #bankview exposes CSP-safe guest trial bar and sign-in CTA with zero inline styles
+  const bankSlice = html.slice(html.indexOf('<section id="bankview"'), html.indexOf('<section id="view-bank-directory"'));
+  for (const id of ['bank-guest-trial-bar', 'bank-guest-trial-pill', 'bank-guest-signin-btn', 'bank-result-signin-cta', 'bank-result-signin-btn']) {
+    assert.ok(bankSlice.includes(`id="${id}"`), `Missing #${id} in #bankview`);
+  }
+  const barSlice = bankSlice.slice(bankSlice.indexOf('id="bank-guest-trial-bar"'), bankSlice.indexOf('<div class="bank-grid">'));
+  assert.equal((barSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#bank-guest-trial-bar must contain zero inline styles');
+});
+
+test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 3-try guest pill, and Admin all-site statistics table', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+  // 1) Redundant #formatview .fmt-ai-btn::before star removed; single inline SVG animated via .fmt-ai-sparkle
+  assert.ok(!/#formatview\s+\.fmt-ai-btn::before\b/.test(css), 'Redundant #formatview .fmt-ai-btn::before star must be removed');
+  assert.ok(!/#formatview\s+\.fmt-ai-btn\.is-loading::before\b/.test(css), 'Redundant .fmt-ai-btn.is-loading::before rule must be removed');
+  assert.ok(/#formatview\s+\.fmt-ai-btn\.is-loading\s+\.fmt-ai-sparkle\b/.test(css), 'Loading animation must target .fmt-ai-sparkle directly');
+  assert.ok(/\.fmt-public-trial-pill\b/.test(css), 'style.css must define .fmt-public-trial-pill');
+
+  const fmtSlice = html.slice(html.indexOf('<section id="formatview"'), html.indexOf('<section id="payoffview"'));
+  assert.ok(fmtSlice.includes('id="fmt-public-trial-pill"'), 'Missing #fmt-public-trial-pill in #fmt-public-banner');
+  const summaryBtnSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-summary-btn"'), fmtSlice.indexOf('</button>', fmtSlice.indexOf('id="fmt-summary-btn"')));
+  assert.equal((summaryBtnSlice.match(/<svg\b/g) || []).length, 1, '#fmt-summary-btn must contain exactly 1 inline SVG sparkle icon');
+  const fmtBannerSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-public-banner"'), fmtSlice.indexOf('</div>', fmtSlice.indexOf('id="fmt-public-signin-btn"')));
+  assert.equal((fmtBannerSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#fmt-public-banner must contain zero inline styles');
+
+  // 2) Admin all-site statistics card exists in #adminview with zero inline styles
+  const adminSlice = html.slice(html.indexOf('<section id="adminview"'), html.indexOf('</section>', html.indexOf('<section id="adminview"')));
+  for (const id of ['admin-all-site-usage-card', 'admin-all-site-kpis', 'admin-all-tools-body', 'admin-all-pages-body']) {
+    assert.ok(adminSlice.includes(`id="${id}"`), `Missing #${id} in #adminview`);
+  }
+  const allSiteCardSlice = adminSlice.slice(adminSlice.indexOf('id="admin-all-site-usage-card"'), adminSlice.indexOf('</article>', adminSlice.indexOf('id="admin-all-site-usage-card"')));
+  assert.equal((allSiteCardSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#admin-all-site-usage-card must contain zero inline styles');
+
+  // 3) Runtime: #fmt-public-trial-pill updates live with guestTrialState.formatter
+  const makeNode = id => {
+    const classes = new Set();
+    return {
+      id,
+      hidden: false,
+      textContent: '',
+      classList: {
+        add: (...c) => c.forEach(x => classes.add(x)),
+        remove: (...c) => c.forEach(x => classes.delete(x)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !classes.has(c) : !!force;
+          if (on) classes.add(c); else classes.delete(c);
+          return on;
+        },
+        contains: c => classes.has(c),
+      },
+      addEventListener() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    };
+  };
+  const els = {
+    'fmt-public-trial-pill': makeNode('fmt-public-trial-pill'),
+  };
+  const { context } = loadApp(els);
+  context.JPAuth = {
+    isAuthEnforced: () => true,
+    isAuthenticated: () => false,
+    isSessionPending: () => false,
+  };
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    formatter: { limit: 3, remaining: 2 },
+  });
+  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 2 / 3 left');
+  assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), false);
+
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    formatter: { limit: 3, remaining: 0 },
+  });
+  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 0 / 3 left');
+  assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), true);
 });

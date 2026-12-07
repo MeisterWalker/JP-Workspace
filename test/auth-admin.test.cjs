@@ -6955,19 +6955,68 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (5 grammar + 3 c
   assert.equal(statusRes.json().authenticated, false);
   assert.equal(statusRes.json().trials.grammar.remaining, 0);
   assert.equal(statusRes.json().trials.companion.remaining, 0);
+  assert.equal(statusRes.json().trials.formatter.remaining, 3);
 
-  // 4) Auth-locked actions (chat-summary & transcript-to-note) stay 401 immediately for guests
-  for (const lockedAction of ['chat-summary', 'transcript-to-note']) {
-    const lockedRes = makeMockRes();
+  // 4) Batch 7D: Formatter AI actions (chat-summary + transcript-to-note) share a 3-try guest pool with PII masking
+  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].group, 'formatter');
+  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].limit, 3);
+  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].group, 'formatter');
+  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].limit, 3);
+
+  const fmtSequence = [
+    { action: 'chat-summary', text: 'Customer: My SSN is 123-45-6789 and I need a payoff quote.\nAdvice: Sure, let me help.' },
+    { action: 'transcript-to-note', text: 'Customer: Call me at 555-234-5678 about ACH.\nAdvice: Reviewed ACH details.' },
+    { action: 'chat-summary', text: 'Customer: Thanks for confirming my payment date.\nAdvice: Happy to help!' },
+  ];
+  for (let i = 0; i < fmtSequence.length; i++) {
+    const fRes = makeMockRes();
     await handler(makeReq({
       method: 'POST',
-      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.12' },
-      body: { action: lockedAction, text: 'Customer: hello\nAgent: hi' },
-    }), lockedRes);
-    assert.equal(lockedRes.statusCode, 401, `${lockedAction} must stay strictly auth-locked for guests`);
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.88',
+        cookie: guestCookiePair,
+      },
+      body: fmtSequence[i],
+    }), fRes);
+    assert.equal(fRes.statusCode, 200, `Formatter try #${i + 1} (${fmtSequence[i].action}) must succeed`);
+    assert.equal(fRes.getHeader('x-jp-trial-group'), 'formatter');
+    assert.equal(fRes.getHeader('x-jp-trial-remaining'), String(2 - i));
+    assert.equal(fRes.json().trial.group, 'formatter');
+    assert.equal(fRes.json().trial.remaining, 2 - i);
+    if (i === 0) {
+      assert.ok(!lastUpstreamPrompt.includes('123-45-6789'), 'Guest chat-summary MUST redact SSN before upstream');
+    }
+    if (i === 1) {
+      assert.ok(!lastUpstreamPrompt.includes('555-234-5678'), 'Guest transcript-to-note MUST redact phone before upstream');
+    }
   }
 
-  // 5) Strict guest char caps (> 2500 grammar, > 1500 companion) return 400
+  // Formatter try #4 returns 401 GUEST_TRIAL_EXHAUSTED with zero additional upstream call
+  const f4Res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+    body: { action: 'chat-summary', text: 'Customer: hello\nAdvice: hi' },
+  }), f4Res);
+  assert.equal(f4Res.statusCode, 401);
+  assert.equal(f4Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.equal(upstreamCalls, 11);
+
+  // Unknown actions still stay strictly auth-locked (401) immediately for guests
+  const unknownGuestRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.12' },
+    body: { action: 'unknown-action', text: 'test' },
+  }), unknownGuestRes);
+  assert.equal(unknownGuestRes.statusCode, 401);
+
+  // 5) Strict guest char caps (> 2500 grammar, > 1500 companion, > 4000 formatter) return 400
   const longGramRes = makeMockRes();
   await handler(makeReq({
     method: 'POST',
@@ -6983,6 +7032,14 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (5 grammar + 3 c
     body: { action: 'reply-copilot', text: 'b'.repeat(1501) },
   }), longCompRes);
   assert.equal(longCompRes.statusCode, 400);
+
+  const longFmtRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.15' },
+    body: { action: 'chat-summary', text: 'c'.repeat(4001) },
+  }), longFmtRes);
+  assert.equal(longFmtRes.statusCode, 400);
 
   // 6) FAIL CLOSED: If check_api_rate_limit returns 500 or 404, guest MUST get 401 and 0 upstream calls
   for (const failStatus of [500, 404]) {
@@ -7009,4 +7066,415 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (5 grammar + 3 c
     assert.equal(fcRes.statusCode, 401, `Guest trial must fail closed with 401 when RPC returns ${failStatus}`);
     assert.equal(failUpstreamCalled, false, 'Fail-closed guest check must NEVER hit upstream AI');
   }
+});
+
+test('Public Freemium Batch 7C: Fail-closed 10 free guest Bank Routing lookups, checksum-before-credit, no external API Ninjas, and auth-locked ?q= search', async () => {
+  const { createRoutingLookupHandler, GUEST_ROUTING_TRIAL } = await import('../api/routing-lookup.mjs');
+  assert.equal(GUEST_ROUTING_TRIAL.group, 'routing');
+  assert.equal(GUEST_ROUTING_TRIAL.limit, 10);
+
+  const buckets = new Map();
+  let rpcCalls = 0;
+  let ninjaCalls = 0;
+  let fedachCalls = 0;
+  const bofaRow = {
+    routing_number: '121000358',
+    office_code: 'O',
+    servicing_frb: '121000374',
+    record_type: '1',
+    new_routing_number: '000000000',
+    customer_name: 'BANK OF AMERICA, N.A.',
+    address: '8001 VILLA PARK DR',
+    city: 'HENRICO',
+    state_code: 'VA',
+    zip_code: '23228',
+    phone: '(800) 432-1000',
+  };
+
+  const handler = createRoutingLookupHandler({
+    env: { ...BASE_ENV, API_NINJAS_KEY: 'secret-ninja-key' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        rpcCalls++;
+        const { p_bucket_key, p_max_requests, p_window_sec } = JSON.parse(init.body || '{}');
+        const nextCount = (buckets.get(p_bucket_key) || 0) + 1;
+        buckets.set(p_bucket_key, nextCount);
+        const allowed = nextCount <= p_max_requests;
+        return makeResponse(200, {
+          allowed,
+          count: nextCount,
+          remaining: Math.max(0, p_max_requests - nextCount),
+          retryAfterSec: allowed ? 0 : p_window_sec,
+        });
+      }
+      if (target.includes('/rest/v1/api_rate_limits?')) {
+        const futureIso = new Date(Date.now() + 3600000).toISOString();
+        const rows = [];
+        for (const [k, count] of buckets.entries()) {
+          if (target.includes(encodeURIComponent(k)) || decodeURIComponent(target).includes(k)) {
+            rows.push({ bucket_key: k, request_count: count, expires_at: futureIso });
+          }
+        }
+        return makeResponse(200, rows);
+      }
+      if (target.includes('/rest/v1/fedach_banks?routing_number=eq.121000358')) {
+        fedachCalls++;
+        return makeResponse(200, [bofaRow]);
+      }
+      if (target.includes('/rest/v1/fedach_banks?routing_number=eq.021000021')) {
+        fedachCalls++;
+        return makeResponse(200, []);
+      }
+      if (target.startsWith('https://api.api-ninjas.com/')) {
+        ninjaCalls++;
+        return makeResponse(200, [{ bank_name: 'SHOULD NOT BE CALLED' }]);
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Invalid ABA checksum returns 400 WITHOUT consuming a trial credit
+  const badRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?routing=121000359',
+    headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+  }), badRes);
+  assert.equal(badRes.statusCode, 400);
+  assert.equal(rpcCalls, 0, 'Invalid checksum must NOT call check_api_rate_limit or burn a free lookup');
+
+  // 2) Unauthenticated ?q= bank name search returns 401
+  const qRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?q=Bank',
+    headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+  }), qRes);
+  assert.equal(qRes.statusCode, 401);
+
+  // 3) Guest lookups 1..9 hit cached FedACH (200), lookup #10 misses FedACH (404) WITHOUT calling API Ninjas
+  let guestCookiePair = '';
+  for (let i = 1; i <= 10; i++) {
+    const rn = i === 10 ? '021000021' : '121000358';
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: 'GET',
+      url: `/api/routing-lookup?routing=${rn}`,
+      headers: {
+        'x-vercel-forwarded-for': '203.0.113.55',
+        ...(guestCookiePair ? { cookie: guestCookiePair } : {}),
+      },
+    }), res);
+    assert.equal(res.statusCode, i === 10 ? 404 : 200, `Guest routing lookup #${i} status mismatch`);
+    assert.equal(res.getHeader('x-jp-trial-group'), 'routing');
+    assert.equal(res.getHeader('x-jp-trial-limit'), '10');
+    assert.equal(res.getHeader('x-jp-trial-remaining'), String(10 - i));
+    assert.equal(res.json().trial.remaining, 10 - i);
+    if (i === 1) {
+      assert.equal(res.json().bank.name, 'BANK OF AMERICA, N.A.');
+      const setCookies = res.getHeader('set-cookie');
+      assert.ok(Array.isArray(setCookies) && setCookies.some(c => c.startsWith('jpw_guest_id=') && c.includes('HttpOnly')));
+      guestCookiePair = setCookies.find(c => c.startsWith('jpw_guest_id=')).split(';')[0];
+    }
+  }
+  assert.equal(ninjaCalls, 0, 'Guest routing lookup must NEVER call external API Ninjas');
+  assert.equal(fedachCalls, 10);
+
+  // 4) Lookup #11 returns 401 GUEST_TRIAL_EXHAUSTED without querying fedach_banks
+  const r11 = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?routing=121000358',
+    headers: {
+      'x-vercel-forwarded-for': '203.0.113.55',
+      cookie: guestCookiePair,
+    },
+  }), r11);
+  assert.equal(r11.statusCode, 401);
+  assert.equal(r11.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.equal(r11.json().trial.remaining, 0);
+  assert.equal(fedachCalls, 10);
+
+  // 5) Read-only GET ?view=trial-status returns remaining: 0 without incrementing
+  const stRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?view=trial-status',
+    headers: {
+      'x-vercel-forwarded-for': '203.0.113.55',
+      cookie: guestCookiePair,
+    },
+  }), stRes);
+  assert.equal(stRes.statusCode, 200);
+  assert.equal(stRes.json().authenticated, false);
+  assert.equal(stRes.json().trial.remaining, 0);
+
+  // 6) FAIL CLOSED: If check_api_rate_limit returns 500, guest gets 401 and fedach_banks is NOT queried
+  let failFedachCalled = false;
+  const failClosedHandler = createRoutingLookupHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        return makeResponse(500, { message: 'db error' });
+      }
+      if (target.includes('/rest/v1/fedach_banks')) {
+        failFedachCalled = true;
+      }
+      return makeResponse(200, []);
+    },
+  });
+  const fcRes = makeMockRes();
+  await failClosedHandler(makeReq({
+    method: 'GET',
+    url: '/api/routing-lookup?routing=121000358',
+    headers: { 'x-vercel-forwarded-for': '198.51.100.77' },
+  }), fcRes);
+  assert.equal(fcRes.statusCode, 401);
+  assert.equal(failFedachCalled, false, 'Fail-closed guest check must NOT query fedach_banks');
+});
+
+test('Public Freemium & Analytics Batch 7D: POST /api/usage expanded tools + page-view guest attribution and GET /api/admin allSiteUsage aggregation', async () => {
+  const usageMod = await import('../api/usage.mjs');
+  const usageHandler = usageMod.default;
+  const { TRACKABLE_TOOLS, TRACKABLE_SECTIONS } = usageMod;
+  const { createAdminHandler, buildAllSiteUsageStats } = await import('../api/admin.mjs');
+
+  assert.ok(TRACKABLE_TOOLS.has('bank-lookup'));
+  assert.ok(TRACKABLE_TOOLS.has('grammar-checker'));
+  assert.ok(TRACKABLE_TOOLS.has('chat-ai-summary'));
+  assert.ok(TRACKABLE_SECTIONS.has('formatter'));
+  assert.ok(TRACKABLE_SECTIONS.has('bank'));
+
+  // 1) POST /api/usage records primary + server-attributed guest:<tool> / guest-view:<section> when unauthenticated,
+  //    and ONLY primary when authenticated, while strictly rejecting unknown tools/sections with 400.
+  const recordedRpcCalls = [];
+  const origEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
+    KV_REST_API_URL: process.env.KV_REST_API_URL,
+    KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+  };
+  const origFetch = globalThis.fetch;
+
+  process.env.SUPABASE_URL = BASE_ENV.SUPABASE_URL;
+  process.env.SUPABASE_PUBLISHABLE_KEY = BASE_ENV.SUPABASE_PUBLISHABLE_KEY;
+  process.env.SUPABASE_SECRET_KEY = BASE_ENV.SUPABASE_SECRET_KEY;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  delete process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_TOKEN;
+
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) {
+      const auth = init.headers?.Authorization || init.headers?.authorization || '';
+      if (auth === 'Bearer signed-in-tok') {
+        return makeResponse(200, { id: '22222222-2222-4222-8222-222222222222', email: 'agent@example.com' });
+      }
+      return makeResponse(401, { msg: 'invalid' });
+    }
+    if (target.includes('/rest/v1/profiles?id=eq.22222222-2222-4222-8222-222222222222')) {
+      return makeResponse(200, [{
+        id: '22222222-2222-4222-8222-222222222222',
+        email: 'agent@example.com',
+        display_name: 'Agent One',
+        role: 'user',
+        status: 'active',
+        workspace_prefs: {},
+      }]);
+    }
+    if (target.endsWith('/rest/v1/rpc/workspace_usage_sync')) {
+      const body = JSON.parse(init.body || '{}');
+      recordedRpcCalls.push(body);
+      return makeResponse(200, {
+        configured: true,
+        visits: 10,
+        toolUses: 5,
+        onlineNow: 1,
+        onlineAgents: [],
+        tools: { 'bank-lookup': 1 },
+      });
+    }
+    if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+      return makeResponse(200, { allowed: true, count: 1, remaining: 59, retryAfterSec: 0 });
+    }
+    return makeResponse(200, {});
+  };
+
+  try {
+    // Guest tool use -> records BOTH bank-lookup and guest:bank-lookup
+    const guestUseRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '203.0.113.10' },
+      body: {
+        action: 'use',
+        tool: 'bank-lookup',
+        eventId: 'evt-guest-bank-0001',
+        clientId: 'client-guest-00001',
+        tabId: 'tab-guest-0000001',
+      },
+    }), guestUseRes);
+    assert.equal(guestUseRes.statusCode, 200);
+    assert.deepEqual(
+      recordedRpcCalls.map(c => ({ tool: c.p_tool, eventId: c.p_event_id })),
+      [
+        { tool: 'bank-lookup', eventId: 'evt-guest-bank-0001' },
+        { tool: 'guest:bank-lookup', eventId: 'evt-guest-bank-0001:g' },
+      ]
+    );
+
+    // Guest page-view -> records BOTH view:formatter and guest-view:formatter
+    recordedRpcCalls.length = 0;
+    const guestViewRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '203.0.113.10' },
+      body: {
+        action: 'page-view',
+        section: 'formatter',
+        eventId: 'evt-guest-view-0001',
+        clientId: 'client-guest-00001',
+        tabId: 'tab-guest-0000001',
+      },
+    }), guestViewRes);
+    assert.equal(guestViewRes.statusCode, 200);
+    assert.deepEqual(
+      recordedRpcCalls.map(c => ({ tool: c.p_tool, eventId: c.p_event_id })),
+      [
+        { tool: 'view:formatter', eventId: 'evt-guest-view-0001' },
+        { tool: 'guest-view:formatter', eventId: 'evt-guest-view-0001:g' },
+      ]
+    );
+
+    // Signed-in tool use -> records ONLY primary counter (NEVER guest:*)
+    recordedRpcCalls.length = 0;
+    const authedUseRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        cookie: 'jpw_at=signed-in-tok',
+        'x-vercel-forwarded-for': '203.0.113.11',
+      },
+      body: {
+        action: 'use',
+        tool: 'grammar-checker',
+        eventId: 'evt-auth-gram-0001',
+        clientId: 'client-auth-000001',
+        tabId: 'tab-auth-00000001',
+      },
+    }), authedUseRes);
+    assert.equal(authedUseRes.statusCode, 200);
+    assert.deepEqual(
+      recordedRpcCalls.map(c => ({ tool: c.p_tool, eventId: c.p_event_id })),
+      [{ tool: 'grammar-checker', eventId: 'evt-auth-gram-0001' }]
+    );
+
+    // Rejects spoofed client field (guest: true), unknown tool, and unknown page-view section with 400
+    const spoofGuestRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app' },
+      body: {
+        action: 'use',
+        tool: 'grammar-checker',
+        guest: true,
+        eventId: 'evt-spoof-00000001',
+        clientId: 'client-bad-0000001',
+        tabId: 'tab-bad-000000001',
+      },
+    }), spoofGuestRes);
+    assert.equal(spoofGuestRes.statusCode, 400);
+    const badToolRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app' },
+      body: { action: 'use', tool: 'malicious-key', clientId: 'client-bad-0000001', tabId: 'tab-bad-000000001', eventId: 'evt-bad-tool-00001' },
+    }), badToolRes);
+    assert.equal(badToolRes.statusCode, 400);
+
+    const badSecRes = makeMockRes();
+    await usageHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app' },
+      body: { action: 'page-view', section: '../secret', clientId: 'client-bad-0000001', tabId: 'tab-bad-000000001', eventId: 'evt-bad-view-00001' },
+    }), badSecRes);
+    assert.equal(badSecRes.statusCode, 400);
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const [k, v] of Object.entries(origEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+
+  // 2) Unit check + GET /api/admin integration for allSiteUsage
+  const sampleCounters = [
+    { kind: 'tool', key: 'bank-lookup', count: 45 },
+    { kind: 'tool', key: 'guest:bank-lookup', count: 30 },
+    { kind: 'tool', key: 'chat-formatter', count: 25 },
+    { kind: 'tool', key: 'guest:chat-formatter', count: 10 },
+    { kind: 'tool', key: 'view:bank', count: 80 },
+    { kind: 'tool', key: 'guest-view:bank', count: 55 },
+    { kind: 'tool', key: 'view:formatter', count: 40 },
+    { kind: 'tool', key: 'guest-view:formatter', count: 12 },
+    { kind: 'meta', key: 'visits', count: 999 },
+  ];
+  const agg = buildAllSiteUsageStats(sampleCounters);
+  assert.equal(agg.totals.allToolUses, 70);
+  assert.equal(agg.totals.guestToolUses, 40);
+  assert.equal(agg.totals.signedInToolUses, 30);
+  assert.equal(agg.totals.allPageViews, 120);
+  assert.equal(agg.totals.guestPageViews, 67);
+  assert.equal(agg.totals.signedInPageViews, 53);
+  assert.equal(agg.tools[0].key, 'bank-lookup');
+  assert.equal(agg.tools[0].signedIn, 15);
+  assert.equal(agg.pages[0].section, 'bank');
+  assert.equal(agg.pages[0].signedIn, 25);
+
+  const adminHandler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.endsWith('/auth/v1/user')) {
+        return makeResponse(200, { id: '11111111-1111-4111-8111-111111111111', email: 'admin@example.com' });
+      }
+      if (target.includes('/rest/v1/profiles?id=eq.11111111-1111-4111-8111-111111111111')) {
+        return makeResponse(200, [{
+          id: '11111111-1111-4111-8111-111111111111',
+          email: 'admin@example.com',
+          display_name: 'Admin',
+          role: 'admin',
+          status: 'active',
+          workspace_prefs: {},
+        }]);
+      }
+      if (target.includes('/rest/v1/profiles?select=')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/invite_codes?')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/tool_usage_events?')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/site_updates?')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/workspace_unique_visitors?')) return makeResponse(200, []);
+      if (target.includes('/rest/v1/workspace_usage_counters?')) return makeResponse(200, sampleCounters);
+      return makeResponse(200, []);
+    },
+  });
+
+  const adminRes = makeMockRes();
+  await adminHandler(makeReq({
+    method: 'GET',
+    url: '/api/admin',
+    headers: { cookie: 'jpw_at=admin-tok' },
+  }), adminRes);
+  assert.equal(adminRes.statusCode, 200);
+  const adminBody = adminRes.json();
+  assert.equal(adminBody.allSiteUsage.totals.allToolUses, 70);
+  assert.equal(adminBody.allSiteUsage.totals.guestToolUses, 40);
+  assert.equal(adminBody.allSiteUsage.totals.allPageViews, 120);
+  assert.equal(adminBody.allSiteUsage.totals.guestPageViews, 67);
 });

@@ -14997,7 +14997,7 @@ html[data-theme="light"] .phone-script-cue {
   transform: scale(0.98);
 }
 
-/* AI Summary: tinted secondary pill with a CSS sparkle (survives textContent swaps) */
+/* AI Summary: tinted secondary pill using inline SVG sparkle (.fmt-ai-sparkle) */
 #formatview .fmt-ai-btn {
   gap: 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
@@ -15006,16 +15006,6 @@ html[data-theme="light"] .phone-script-cue {
   color: var(--fmt-accent-ink);
   font-weight: 650;
   transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--fmt-ease), opacity 160ms ease;
-}
-
-#formatview .fmt-ai-btn::before {
-  content: "";
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-  background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l1.6 4.2L14 7l-4.4 1.6L8 13 6.4 8.6 2 7l4.4-1.8z'/%3E%3Cpath d='M13 10.5l.7 1.6 1.6.7-1.6.7L13 15l-.7-1.5-1.6-.7 1.6-.7z'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l1.6 4.2L14 7l-4.4 1.6L8 13 6.4 8.6 2 7l4.4-1.8z'/%3E%3Cpath d='M13 10.5l.7 1.6 1.6.7-1.6.7L13 15l-.7-1.5-1.6-.7 1.6-.7z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 #formatview .fmt-ai-btn:hover:not(:disabled) {
@@ -15037,7 +15027,7 @@ html[data-theme="light"] .phone-script-cue {
   cursor: progress;
 }
 
-#formatview .fmt-ai-btn.is-loading::before {
+#formatview .fmt-ai-btn.is-loading .fmt-ai-sparkle {
   animation: fmt-sparkle 1s ease-in-out infinite;
 }
 
@@ -15473,7 +15463,7 @@ html[data-theme="light"] .phone-script-cue {
 @media (prefers-reduced-motion: reduce) {
   #formatview .speaker-checks,
   #formatview .fmt-summary-box,
-  #formatview .fmt-ai-btn.is-loading::before {
+  #formatview .fmt-ai-btn.is-loading .fmt-ai-sparkle {
     animation: none !important;
   }
 
@@ -19182,4 +19172,47 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
 :root[data-theme="dark"] .fmt-public-pill {
   background: rgba(234, 88, 12, 0.24);
   color: #fdba74;
+}
+
+.fmt-public-trial-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-line);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fmt-public-trial-pill.is-low {
+  border-color: #d97706;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.fmt-public-trial-pill.is-exhausted {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+:root[data-theme="dark"] .fmt-public-trial-pill {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+}
+
+:root[data-theme="dark"] .fmt-public-trial-pill.is-low {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .fmt-public-trial-pill.is-exhausted {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
 }

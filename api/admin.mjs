@@ -340,6 +340,154 @@ export function buildAdminDashboardPayload({
   };
 }
 
+const ALL_SITE_TOOL_LABELS = Object.freeze({
+  'chat-formatter': 'Five9 Chat Formatter',
+  'chat-ai-summary': 'Five9 AI Summary',
+  'chat-transcript-to-note': 'Auto-Draft EPIC Note',
+  'pif-quote': 'PIF Quote Calculator',
+  'pay-off': 'Pay Off Script & Notation',
+  'pending-pif': 'Pending Payment + PIF',
+  'payroll-deposits': 'Payroll Deposit Finder',
+  'bank-lookup': 'Bank Routing # Lookup',
+  'bank-directory': 'Bank CS Directory',
+  'brand-directory': 'Brand Directory',
+  'grammar-checker': 'Grammar & AI Studio',
+  'reply-copilot': 'Reply Co-Pilot',
+  'companion-note-sample': 'AI Note Polish',
+  'scratchpad-epic-note': 'Scratchpad EPIC Note',
+  'military-phonetics': 'Military Phonetics',
+  'address-guide': 'US Address Guide',
+  'us-address-guide': 'US Address Guide',
+  'state-lookup': 'State & Area Code Lookup',
+  'agent-drill': 'Agent Warmup Drill',
+  'phone-scripts': 'Phone Desk Scripts',
+  'custom-notes': 'Custom Scripts & Notes',
+  'five9-worksheet': 'Five9 Worksheet',
+  'epic-notes': 'EPIC Note Templates',
+  'skip-payment': 'Skip Payment',
+  'take-payment': 'Take a Payment',
+  'reschedule-payment': 'Reschedule Payment',
+  'ach-reinstatement': 'ACH Reinstatement',
+  rescind: 'Rescind Script',
+  'rescind-payment': 'Rescind Payment',
+  'loan-transfer': 'Loan Transfer Script',
+  'loan-transfers': 'Loan Transfer Script',
+  'loan-origination': 'Loan Origination',
+  'loan-originations': 'Loan Origination',
+  'top-up': 'Top Up Script',
+  'follow-up': 'Follow Up Script',
+  'companion-script': 'Call Companion Script',
+  'custom-scripts-drawer': 'Companion Custom Scripts',
+});
+
+const ALL_SITE_PAGE_LABELS = Object.freeze({
+  home: 'Overview Showcase',
+  about: 'About JP',
+  bank: 'Bank Routing #',
+  'bank-directory': 'Bank CS Directory',
+  formatter: 'Five9 Chat Formatter',
+  grammar: 'Grammar & AI Studio',
+  phonetics: 'Military Phonetics',
+  'address-guide': 'US Address Guide',
+  'state-lookup': 'State & Local Time Lookup',
+  drill: 'Agent Warmup Drill',
+  testimonials: 'Team Testimonials',
+  notes: 'Phone Desk EPIC Notes',
+  faqs: 'Customer FAQs',
+  scripts: 'Phone Desk Scripts',
+  'custom-notes': 'Custom Scripts & Notes',
+  payoff: 'Chat Desk Scripts',
+  quote: 'PIF Quote Calculator',
+  brands: 'Brand Directory',
+  payroll: 'Payroll Deposit Finder',
+  worksheet: 'Five9 Worksheet',
+  updates: 'Workspace Updates',
+  profile: 'My Profile',
+  admin: 'Admin Control Center',
+});
+
+function formatCounterFallbackLabel(rawKey) {
+  return String(rawKey || '')
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ') || 'Unknown';
+}
+
+export function buildAllSiteUsageStats(counterRows = []) {
+  const toolTotals = new Map();
+  const toolGuests = new Map();
+  const pageTotals = new Map();
+  const pageGuests = new Map();
+
+  for (const row of Array.isArray(counterRows) ? counterRows : []) {
+    if (!row || row.kind !== 'tool') continue;
+    const key = String(row.key || '').trim();
+    const count = Math.max(0, Math.floor(Number(row.count) || 0));
+    if (!key || count <= 0) continue;
+
+    if (key.startsWith('guest-view:')) {
+      const sec = key.slice('guest-view:'.length);
+      if (sec) pageGuests.set(sec, (pageGuests.get(sec) || 0) + count);
+    } else if (key.startsWith('view:')) {
+      const sec = key.slice('view:'.length);
+      if (sec) pageTotals.set(sec, (pageTotals.get(sec) || 0) + count);
+    } else if (key.startsWith('guest:')) {
+      const toolKey = key.slice('guest:'.length);
+      if (toolKey) toolGuests.set(toolKey, (toolGuests.get(toolKey) || 0) + count);
+    } else {
+      toolTotals.set(key, (toolTotals.get(key) || 0) + count);
+    }
+  }
+
+  const allToolKeys = new Set([...toolTotals.keys(), ...toolGuests.keys()]);
+  const tools = Array.from(allToolKeys)
+    .map(key => {
+      const rawTotal = toolTotals.get(key) || 0;
+      const rawGuest = toolGuests.get(key) || 0;
+      const total = Math.max(rawTotal, rawGuest);
+      const guest = Math.min(total, rawGuest);
+      const signedIn = Math.max(0, total - guest);
+      return {
+        key,
+        label: ALL_SITE_TOOL_LABELS[key] || formatCounterFallbackLabel(key),
+        total,
+        guest,
+        signedIn,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+
+  const allPageKeys = new Set([...pageTotals.keys(), ...pageGuests.keys()]);
+  const pages = Array.from(allPageKeys)
+    .map(section => {
+      const rawTotal = pageTotals.get(section) || 0;
+      const rawGuest = pageGuests.get(section) || 0;
+      const total = Math.max(rawTotal, rawGuest);
+      const guest = Math.min(total, rawGuest);
+      const signedIn = Math.max(0, total - guest);
+      return {
+        section,
+        label: ALL_SITE_PAGE_LABELS[section] || formatCounterFallbackLabel(section),
+        total,
+        guest,
+        signedIn,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+
+  const totals = {
+    allToolUses: tools.reduce((sum, item) => sum + item.total, 0),
+    guestToolUses: tools.reduce((sum, item) => sum + item.guest, 0),
+    signedInToolUses: tools.reduce((sum, item) => sum + item.signedIn, 0),
+    allPageViews: pages.reduce((sum, item) => sum + item.total, 0),
+    guestPageViews: pages.reduce((sum, item) => sum + item.guest, 0),
+    signedInPageViews: pages.reduce((sum, item) => sum + item.signedIn, 0),
+  };
+
+  return { tools, pages, totals };
+}
+
 export function createAdminHandler({
   env = process.env,
   fetchImpl = globalThis.fetch,
@@ -426,7 +574,7 @@ export function createAdminHandler({
 
         const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
 
-        const [profilesRes, invitesRes, eventsRes, updatesRes, visitorsRes, redisTotals] = await Promise.all([
+        const [profilesRes, invitesRes, eventsRes, updatesRes, visitorsRes, countersRes, redisTotals] = await Promise.all([
           supabaseRequest(
             config,
             '/rest/v1/profiles?select=id,email,display_name,role,status,avatar_key,workspace_prefs,invite_code_id,last_sign_in_at,created_at&order=created_at.desc&limit=500',
@@ -454,6 +602,12 @@ export function createAdminHandler({
           supabaseRequest(
             config,
             '/rest/v1/workspace_unique_visitors?select=visitor_hash,first_seen_at,last_seen_at,last_visit_date,visit_days,last_location,is_registered&order=last_seen_at.desc&limit=5000',
+            { method: 'GET', keyType: 'secret' },
+            fetchImpl
+          ).catch(() => ({ ok: false, data: [] })),
+          supabaseRequest(
+            config,
+            '/rest/v1/workspace_usage_counters?select=kind,key,count,updated_at&limit=500',
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ).catch(() => ({ ok: false, data: [] })),
@@ -498,6 +652,9 @@ export function createAdminHandler({
           redisTotals,
         });
         payload.visitorStats = visitorStats;
+        payload.allSiteUsage = buildAllSiteUsageStats(
+          countersRes?.ok && Array.isArray(countersRes.data) ? countersRes.data : []
+        );
 
         return sendJson(res, 200, payload);
       }

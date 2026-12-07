@@ -1,26 +1,27 @@
-import { randomUUID } from 'node:crypto';
 import {
+  GUEST_COOKIE_NAME,
   checkSameOrigin,
+  consumeGuestTrial,
   enforceRateLimit,
+  ensureGuestCookie,
   extractClientNetworkInfo,
   getSessionContext,
-  isHttpsRequest,
-  parseCookies,
+  readGuestTrialBuckets,
   readJsonBody,
+  readValidGuestCookie,
   sendJson,
   sendRateLimited,
-  supabaseRequest,
 } from './_supabase.mjs';
 import { redactSensitivePii } from './_pii.mjs';
 
-export { redactSensitivePii };
+export { GUEST_COOKIE_NAME, redactSensitivePii };
 
-export const GUEST_COOKIE_NAME = 'jpw_guest_id';
-const GUEST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const GUEST_TRIAL_CONFIG = Object.freeze({
   grammar: Object.freeze({ group: 'grammar', limit: 5, windowSec: 86400, maxChars: 2500 }),
   'reply-copilot': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
   'scratchpad-note': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
+  'chat-summary': Object.freeze({ group: 'formatter', limit: 3, windowSec: 86400, maxChars: 4000 }),
+  'transcript-to-note': Object.freeze({ group: 'formatter', limit: 3, windowSec: 86400, maxChars: 4000 }),
 });
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
@@ -530,137 +531,8 @@ async function callUpstreamWithFallback(fetchImpl, {
   };
 }
 
-function appendSetCookieHeader(res, cookieStr) {
-  const existing = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
-  const list = [];
-  if (Array.isArray(existing)) list.push(...existing);
-  else if (typeof existing === 'string' && existing) list.push(existing);
-  list.push(cookieStr);
-  res.setHeader('Set-Cookie', list);
-}
-
-function readValidGuestCookie(req) {
-  const cookies = parseCookies(req);
-  const raw = String(cookies[GUEST_COOKIE_NAME] || '').trim();
-  return GUEST_UUID_RE.test(raw) ? raw : '';
-}
-
-function ensureGuestCookie(req, res, env = process.env) {
-  const existing = readValidGuestCookie(req);
-  if (existing) return existing;
-  const guestId = randomUUID();
-  const secureAttr = isHttpsRequest(req, env) ? '; Secure' : '';
-  appendSetCookieHeader(
-    res,
-    `${GUEST_COOKIE_NAME}=${encodeURIComponent(guestId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureAttr}`
-  );
-  return guestId;
-}
-
-async function consumeGuestTrial(config, { group, limit, windowSec, guestId, ipHash }, fetchImpl = globalThis.fetch) {
-  if (!config?.configured || !guestId || !group) {
-    return { ok: false, reason: 'unavailable' };
-  }
-  const checkBucket = async bucketKey => {
-    try {
-      const res = await supabaseRequest(
-        config,
-        '/rest/v1/rpc/check_api_rate_limit',
-        {
-          method: 'POST',
-          keyType: 'secret',
-          body: {
-            p_bucket_key: bucketKey,
-            p_window_sec: windowSec,
-            p_max_requests: limit,
-          },
-        },
-        fetchImpl
-      );
-      if (!res.ok || !res.data || typeof res.data.allowed !== 'boolean') {
-        return { ok: false };
-      }
-      return { ok: true, data: res.data };
-    } catch {
-      return { ok: false };
-    }
-  };
-
-  const cidRes = await checkBucket(`guest:${group}:cid:${guestId}`);
-  if (!cidRes.ok) return { ok: false, reason: 'unavailable' };
-
-  let ipRes = null;
-  if (ipHash) {
-    ipRes = await checkBucket(`guest:${group}:ip:${ipHash}`);
-    if (!ipRes.ok) return { ok: false, reason: 'unavailable' };
-  }
-
-  const cidCount = Math.max(0, Number(cidRes.data.count || 0));
-  const ipCount = ipRes ? Math.max(0, Number(ipRes.data.count || 0)) : 0;
-  const cidRemaining = Math.max(0, Number(cidRes.data.remaining ?? Math.max(0, limit - cidCount)));
-  const ipRemaining = ipRes ? Math.max(0, Number(ipRes.data.remaining ?? Math.max(0, limit - ipCount))) : limit;
-  const allowed = Boolean(cidRes.data.allowed && (!ipRes || ipRes.data.allowed));
-  const used = Math.max(cidCount, ipCount);
-  const remaining = allowed ? Math.min(cidRemaining, ipRemaining) : 0;
-  const retryAfterSec = allowed
-    ? 0
-    : Math.max(1, Number(cidRes.data.retryAfterSec || 0), Number(ipRes?.data?.retryAfterSec || 0), windowSec);
-
-  return { ok: true, allowed, group, limit, used, remaining, retryAfterSec };
-}
-
 async function readGuestTrialStatus(config, { guestId, ipHash }, fetchImpl = globalThis.fetch) {
-  const defaults = {
-    grammar: { limit: 5, used: 0, remaining: 5 },
-    companion: { limit: 3, used: 0, remaining: 3 },
-  };
-  const keys = [];
-  if (guestId) {
-    keys.push(`guest:grammar:cid:${guestId}`, `guest:companion:cid:${guestId}`);
-  }
-  if (ipHash) {
-    keys.push(`guest:grammar:ip:${ipHash}`, `guest:companion:ip:${ipHash}`);
-  }
-  if (!config?.configured || !keys.length) return defaults;
-
-  try {
-    const inExpr = `(${keys.map(k => `"${k.replace(/"/g, '')}"`).join(',')})`;
-    const res = await supabaseRequest(
-      config,
-      `/rest/v1/api_rate_limits?select=bucket_key,request_count,expires_at&bucket_key=in.${encodeURIComponent(inExpr)}`,
-      { method: 'GET', keyType: 'secret' },
-      fetchImpl
-    );
-    if (!res.ok || !Array.isArray(res.data)) return defaults;
-
-    const nowMs = Date.now();
-    const usedByGroup = { grammar: 0, companion: 0 };
-    for (const row of res.data) {
-      const expMs = new Date(row?.expires_at || 0).getTime();
-      if (!Number.isFinite(expMs) || expMs <= nowMs) continue;
-      const key = String(row?.bucket_key || '');
-      const count = Math.max(0, Number(row?.request_count || 0));
-      if (key.startsWith('guest:grammar:')) {
-        usedByGroup.grammar = Math.max(usedByGroup.grammar, count);
-      } else if (key.startsWith('guest:companion:')) {
-        usedByGroup.companion = Math.max(usedByGroup.companion, count);
-      }
-    }
-    return {
-      grammar: {
-        limit: 5,
-        used: usedByGroup.grammar,
-        remaining: Math.max(0, 5 - usedByGroup.grammar),
-      },
-      companion: {
-        limit: 3,
-        used: usedByGroup.companion,
-        remaining: Math.max(0, 3 - usedByGroup.companion),
-      },
-    };
-  } catch {
-    return defaults;
-  }
+  return readGuestTrialBuckets(config, { grammar: 5, companion: 3, formatter: 3 }, { guestId, ipHash }, fetchImpl);
 }
 
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -795,7 +667,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
         return sendJson(res, 401, {
           error: trial.group === 'grammar'
             ? 'You have used all 5 free Grammar checks. Sign in to unlock unlimited AI writing tools.'
-            : 'You have used all 3 free AI Companion sample tries. Sign in to unlock unlimited access.',
+            : trial.group === 'formatter'
+              ? 'You have used all 3 free Five9 Formatter AI tries. Sign in to unlock unlimited AI summaries and EPIC note drafting.'
+              : 'You have used all 3 free AI Companion sample tries. Sign in to unlock unlimited access.',
           code: 'GUEST_TRIAL_EXHAUSTED',
           trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: 0 },
         });
@@ -925,6 +799,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           summary: buildLocalFallbackSummary(safeTranscript),
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
 
@@ -963,6 +838,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             summary: buildLocalFallbackSummary(safeTranscript),
             model: 'local-fallback',
             fallback: true,
+            ...trialMeta,
           });
         }
 
@@ -981,12 +857,14 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           summary: summary || buildLocalFallbackSummary(safeTranscript),
           model: summary ? activeSummaryModel : 'local-fallback',
           fallback: !summary,
+          ...trialMeta,
         });
       } catch {
         return sendJson(res, 200, {
           summary: buildLocalFallbackSummary(safeTranscript),
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
     }
@@ -1175,6 +1053,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           ...localDraft,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
 
@@ -1210,6 +1089,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             ...localDraft,
             model: 'local-fallback',
             fallback: true,
+            ...trialMeta,
           });
         }
 
@@ -1242,6 +1122,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             noteText,
             model: activeDraftModel,
             fallback: false,
+            ...trialMeta,
           });
         }
 
@@ -1249,12 +1130,14 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           ...localDraft,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       } catch {
         return sendJson(res, 200, {
           ...localDraft,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
     }

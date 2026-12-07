@@ -15,6 +15,21 @@ function getBrowserFamily(ua){
 
 const TOOLS=['chat-formatter','pif-quote','pay-off','payroll-deposits'];
 const HEARTBEAT_TOOLS=[...TOOLS,'workspace'];
+export const TRACKABLE_TOOLS=Object.freeze(new Set([
+ 'chat-formatter','chat-ai-summary','chat-transcript-to-note','pif-quote','pay-off','pending-pif',
+ 'payroll-deposits','bank-lookup','bank-directory','brand-directory','grammar-checker',
+ 'reply-copilot','companion-note-sample','scratchpad-epic-note','military-phonetics',
+ 'address-guide','us-address-guide','state-lookup','agent-drill','phone-scripts','custom-notes',
+ 'five9-worksheet','epic-notes','skip-payment','take-payment','reschedule-payment',
+ 'ach-reinstatement','rescind','rescind-payment','loan-transfer','loan-transfers',
+ 'loan-origination','loan-originations','top-up','follow-up','companion-script',
+ 'custom-scripts-drawer',
+]));
+export const TRACKABLE_SECTIONS=Object.freeze(new Set([
+ 'home','about','bank','bank-directory','formatter','grammar','phonetics','address-guide',
+ 'state-lookup','drill','testimonials','notes','faqs','scripts','custom-notes','payoff',
+ 'quote','brands','payroll','worksheet','updates','profile','admin',
+]));
 const ID=/^[a-zA-Z0-9_-]{16,80}$/;
 const NOTE_ID=/^note-[a-z0-9-]{2,64}$/;
 const SHORT_KEY=/^[a-z0-9_-]{2,32}$/;
@@ -184,10 +199,16 @@ async function bodyOf(req){
     return send(res,200,{ok:true,counted:false});
    }
   }
-  if(!['heartbeat','leave','use','note-use'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
+  if(!['heartbeat','leave','use','note-use','page-view'].includes(action)||typeof clientId!=='string'||typeof tabId!=='string'||!ID.test(clientId)||!ID.test(tabId))return send(res,400,{error:'Invalid request'});
   if(action==='note-use'){
    if(typeof noteId!=='string'||!NOTE_ID.test(noteId)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Invalid note event'});
    tool='';
+  }else if(action==='page-view'){
+   const cleanView=typeof section==='string'?section.trim().toLowerCase():'';
+   if(!TRACKABLE_SECTIONS.has(cleanView)||typeof eventId!=='string'||!ID.test(eventId))return send(res,400,{error:'Unknown page section'});
+   cleanSection=cleanView;
+   tool=`view:${cleanView}`;
+   noteId='';
   }else if(action==='heartbeat'){
    if(!tool)tool='workspace';
    if(!HEARTBEAT_TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
@@ -202,7 +223,7 @@ async function bodyOf(req){
     userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});
    }
   }else{
-   if(action!=='leave'&&!TOOLS.includes(tool))return send(res,400,{error:'Unknown tool'});
+   if(action!=='leave'&&!TRACKABLE_TOOLS.has(tool))return send(res,400,{error:'Unknown tool'});
    if(action==='use'&&(typeof eventId!=='string'||!ID.test(eventId)))return send(res,400,{error:'Invalid event'});
    if(action==='leave')tool='';
    noteId='';
@@ -258,11 +279,12 @@ async function bodyOf(req){
    }
   }
   try{
+   const rpcAction=action==='page-view'?'use':action;
    const sbRes=await supabaseRequest(sbConfig,'/rest/v1/rpc/workspace_usage_sync',{
     method:'POST',
     keyType:'secret',
     body:{
-     p_action:action,
+     p_action:rpcAction,
      p_client_id:clientId,
      p_tab_id:tabId,
      p_tool:tool,
@@ -274,6 +296,25 @@ async function bodyOf(req){
      p_section:cleanSection,
     },
    });
+   if(!authUser&&(action==='use'||action==='page-view')&&eventId&&eventId!=='none'&&tool){
+    const guestTool=action==='page-view'?`guest-view:${cleanSection}`:`guest:${tool}`;
+    await supabaseRequest(sbConfig,'/rest/v1/rpc/workspace_usage_sync',{
+     method:'POST',
+     keyType:'secret',
+     body:{
+      p_action:'use',
+      p_client_id:clientId,
+      p_tab_id:tabId,
+      p_tool:guestTool,
+      p_note_id:'',
+      p_event_id:`${eventId}:g`,
+      p_user_name:'',
+      p_user_role:'guest',
+      p_avatar_key:'',
+      p_section:'',
+     },
+    }).catch(()=>null);
+   }
    if(sbRes.ok&&sbRes.data&&typeof sbRes.data==='object'&&sbRes.data.configured){
     return send(res,200,normalizeUsageStats(sbRes.data,deployVersion,{includeOnlineUsers}));
    }
