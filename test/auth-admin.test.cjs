@@ -6795,12 +6795,19 @@ test('Security Batch 6D: Supabase rate limiting (H1), HSTS header, redacted chat
   assert.equal(nonUuidRes.statusCode, 400);
 });
 
-test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10 companion + 10 formatter), fail-closed RPC check, char caps, and GET trial-status', async () => {
+test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (5 independent 10/24h per-button pools), fail-closed RPC check, char caps, and GET trial-status', async () => {
   const { createAiAssistHandler, GUEST_COOKIE_NAME, GUEST_TRIAL_CONFIG } = await import('../api/ai-assist.mjs');
   assert.equal(GUEST_COOKIE_NAME, 'jpw_guest_id');
+  assert.equal(GUEST_TRIAL_CONFIG.grammar.group, 'grammar');
   assert.equal(GUEST_TRIAL_CONFIG.grammar.limit, 10);
+  assert.equal(GUEST_TRIAL_CONFIG['reply-copilot'].group, 'copilot');
   assert.equal(GUEST_TRIAL_CONFIG['reply-copilot'].limit, 10);
+  assert.equal(GUEST_TRIAL_CONFIG['scratchpad-note'].group, 'companion-note');
   assert.equal(GUEST_TRIAL_CONFIG['scratchpad-note'].limit, 10);
+  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].group, 'fmt-summary');
+  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].limit, 10);
+  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].group, 'fmt-draft');
+  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].limit, 10);
 
   const buckets = new Map();
   let upstreamCalls = 0;
@@ -6908,11 +6915,8 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
   assert.equal(g11Res.json().trial.remaining, 0);
   assert.equal(upstreamCalls, 10, 'Exhausted guest must not invoke upstream 7api.st');
 
-  // 2) Guest Companion tries (reply-copilot + scratchpad-note) share the 10-try pool
+  // 2) Reply Co-Pilot has its OWN independent 10-try pool ('copilot') even after Grammar is exhausted
   for (let idx = 1; idx <= 10; idx++) {
-    const body = idx % 2 === 1
-      ? { action: 'reply-copilot', intent: 'deescalate', text: `Why was I charged twice? try ${idx}` }
-      : { action: 'scratchpad-note', text: `cx called rqst pif ach tomorrow try ${idx}` };
     const cRes = makeMockRes();
     await handler(makeReq({
       method: 'POST',
@@ -6921,17 +6925,47 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
         'x-vercel-forwarded-for': '203.0.113.88',
         cookie: guestCookiePair,
       },
-      body,
+      body: { action: 'reply-copilot', intent: 'deescalate', text: `Why was I charged twice? try ${idx}` },
     }), cRes);
-    assert.equal(cRes.statusCode, 200, `Companion try #${idx} must succeed`);
-    assert.equal(cRes.getHeader('x-jp-trial-group'), 'companion');
+    assert.equal(cRes.statusCode, 200, `Reply Co-Pilot try #${idx} must succeed`);
+    assert.equal(cRes.getHeader('x-jp-trial-group'), 'copilot');
     assert.equal(cRes.getHeader('x-jp-trial-limit'), '10');
     assert.equal(cRes.getHeader('x-jp-trial-remaining'), String(10 - idx));
     assert.equal(cRes.json().trial.remaining, 10 - idx);
   }
+  const copilot11Res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+    body: { action: 'reply-copilot', intent: 'general', text: '11th copilot try' },
+  }), copilot11Res);
+  assert.equal(copilot11Res.statusCode, 401);
+  assert.equal(copilot11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.match(copilot11Res.json().error, /all 10 free Reply Co-Pilot tries/i);
+  assert.equal(upstreamCalls, 20);
 
-  // Companion try #11 returns 401 GUEST_TRIAL_EXHAUSTED
-  const c11Res = makeMockRes();
+  // 2b) AI Note Polish ('scratchpad-note' -> 'companion-note') STILL has all 10 tries independently!
+  for (let idx = 1; idx <= 10; idx++) {
+    const nRes = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.88',
+        cookie: guestCookiePair,
+      },
+      body: { action: 'scratchpad-note', text: `cx called rqst pif ach tomorrow try ${idx}` },
+    }), nRes);
+    assert.equal(nRes.statusCode, 200, `AI Note Polish try #${idx} must succeed independently`);
+    assert.equal(nRes.getHeader('x-jp-trial-group'), 'companion-note');
+    assert.equal(nRes.getHeader('x-jp-trial-limit'), '10');
+    assert.equal(nRes.getHeader('x-jp-trial-remaining'), String(10 - idx));
+  }
+  const note11Res = makeMockRes();
   await handler(makeReq({
     method: 'POST',
     headers: {
@@ -6940,13 +6974,13 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
       cookie: guestCookiePair,
     },
     body: { action: 'scratchpad-note', text: 'another note attempt' },
-  }), c11Res);
-  assert.equal(c11Res.statusCode, 401);
-  assert.equal(c11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
-  assert.match(c11Res.json().error, /all 10 free AI Companion sample tries/i);
-  assert.equal(upstreamCalls, 20);
+  }), note11Res);
+  assert.equal(note11Res.statusCode, 401);
+  assert.equal(note11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.match(note11Res.json().error, /all 10 free AI Note Polish tries/i);
+  assert.equal(upstreamCalls, 30);
 
-  // 3) GET /api/ai-assist?view=trial-status returns read-only counts without incrementing
+  // 3) GET /api/ai-assist?view=trial-status returns read-only counts for all 5 independent buckets
   const statusRes = makeMockRes();
   await handler(makeReq({
     method: 'GET',
@@ -6957,25 +6991,19 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
     },
   }), statusRes);
   assert.equal(statusRes.statusCode, 200);
+  const stTrials = statusRes.json().trials;
   assert.equal(statusRes.json().authenticated, false);
-  assert.equal(statusRes.json().trials.grammar.limit, 10);
-  assert.equal(statusRes.json().trials.grammar.remaining, 0);
-  assert.equal(statusRes.json().trials.companion.limit, 10);
-  assert.equal(statusRes.json().trials.companion.remaining, 0);
-  assert.equal(statusRes.json().trials.formatter.limit, 10);
-  assert.equal(statusRes.json().trials.formatter.remaining, 10);
+  assert.equal(stTrials.grammar.remaining, 0);
+  assert.equal(stTrials.copilot.remaining, 0);
+  assert.equal(stTrials['companion-note'].remaining, 0);
+  assert.equal(stTrials['fmt-summary'].limit, 10);
+  assert.equal(stTrials['fmt-summary'].remaining, 10);
+  assert.equal(stTrials['fmt-draft'].limit, 10);
+  assert.equal(stTrials['fmt-draft'].remaining, 10);
 
-  // 4) Batch 7D: Formatter AI actions (chat-summary + transcript-to-note) share a 10-try guest pool with PII masking
-  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].group, 'formatter');
-  assert.equal(GUEST_TRIAL_CONFIG['chat-summary'].limit, 10);
-  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].group, 'formatter');
-  assert.equal(GUEST_TRIAL_CONFIG['transcript-to-note'].limit, 10);
-
+  // 4) AI Summary ('chat-summary' -> 'fmt-summary') and Draft EPIC Note ('transcript-to-note' -> 'fmt-draft') each get 10 independent tries
   for (let i = 0; i < 10; i++) {
-    const body = i % 2 === 0
-      ? { action: 'chat-summary', text: `Customer: My SSN is 123-45-6789 and I need a payoff quote (${i + 1}).\nAdvice: Sure, let me help.` }
-      : { action: 'transcript-to-note', text: `Customer: Call me at 555-234-5678 about ACH (${i + 1}).\nAdvice: Reviewed ACH details.` };
-    const fRes = makeMockRes();
+    const sRes = makeMockRes();
     await handler(makeReq({
       method: 'POST',
       headers: {
@@ -6983,24 +7011,16 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
         'x-vercel-forwarded-for': '203.0.113.88',
         cookie: guestCookiePair,
       },
-      body,
-    }), fRes);
-    assert.equal(fRes.statusCode, 200, `Formatter try #${i + 1} (${body.action}) must succeed`);
-    assert.equal(fRes.getHeader('x-jp-trial-group'), 'formatter');
-    assert.equal(fRes.getHeader('x-jp-trial-limit'), '10');
-    assert.equal(fRes.getHeader('x-jp-trial-remaining'), String(9 - i));
-    assert.equal(fRes.json().trial.group, 'formatter');
-    assert.equal(fRes.json().trial.remaining, 9 - i);
+      body: { action: 'chat-summary', text: `Customer: My SSN is 123-45-6789 and I need a payoff quote (${i + 1}).\nAdvice: Sure, let me help.` },
+    }), sRes);
+    assert.equal(sRes.statusCode, 200, `AI Summary try #${i + 1} must succeed`);
+    assert.equal(sRes.getHeader('x-jp-trial-group'), 'fmt-summary');
+    assert.equal(sRes.getHeader('x-jp-trial-remaining'), String(9 - i));
     if (i === 0) {
       assert.ok(!lastUpstreamPrompt.includes('123-45-6789'), 'Guest chat-summary MUST redact SSN before upstream');
     }
-    if (i === 1) {
-      assert.ok(!lastUpstreamPrompt.includes('555-234-5678'), 'Guest transcript-to-note MUST redact phone before upstream');
-    }
   }
-
-  // Formatter try #11 returns 401 GUEST_TRIAL_EXHAUSTED with zero additional upstream call
-  const f11Res = makeMockRes();
+  const sum11Res = makeMockRes();
   await handler(makeReq({
     method: 'POST',
     headers: {
@@ -7009,11 +7029,45 @@ test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (10 grammar + 10
       cookie: guestCookiePair,
     },
     body: { action: 'chat-summary', text: 'Customer: hello\nAdvice: hi' },
-  }), f11Res);
-  assert.equal(f11Res.statusCode, 401);
-  assert.equal(f11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
-  assert.match(f11Res.json().error, /all 10 free Five9 Formatter AI tries/i);
-  assert.equal(upstreamCalls, 30);
+  }), sum11Res);
+  assert.equal(sum11Res.statusCode, 401);
+  assert.equal(sum11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.match(sum11Res.json().error, /all 10 free AI Summary tries/i);
+  assert.equal(upstreamCalls, 40);
+
+  // Draft EPIC Note STILL has all 10 tries after AI Summary is exhausted!
+  for (let i = 0; i < 10; i++) {
+    const dRes = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.88',
+        cookie: guestCookiePair,
+      },
+      body: { action: 'transcript-to-note', text: `Customer: Call me at 555-234-5678 about ACH (${i + 1}).\nAdvice: Reviewed ACH details.` },
+    }), dRes);
+    assert.equal(dRes.statusCode, 200, `Draft EPIC Note try #${i + 1} must succeed independently`);
+    assert.equal(dRes.getHeader('x-jp-trial-group'), 'fmt-draft');
+    assert.equal(dRes.getHeader('x-jp-trial-remaining'), String(9 - i));
+    if (i === 0) {
+      assert.ok(!lastUpstreamPrompt.includes('555-234-5678'), 'Guest transcript-to-note MUST redact phone before upstream');
+    }
+  }
+  const draft11Res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+    body: { action: 'transcript-to-note', text: 'Customer: hello\nAdvice: hi' },
+  }), draft11Res);
+  assert.equal(draft11Res.statusCode, 401);
+  assert.equal(draft11Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.match(draft11Res.json().error, /all 10 free Draft EPIC Note tries/i);
+  assert.equal(upstreamCalls, 50);
 
   // Unknown actions still stay strictly auth-locked (401) immediately for guests
   const unknownGuestRes = makeMockRes();

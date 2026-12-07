@@ -14872,24 +14872,6 @@ html[data-theme="light"] .phone-script-cue {
   flex-wrap: wrap;
 }
 
-#formatview .fmt-demo-select {
-  height: 32px;
-  padding: 0 28px 0 10px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-primary);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-}
-
-#formatview .fmt-demo-select:focus,
-#formatview .fmt-demo-select:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
-}
-
 #formatview .workbench-header > .pane-actions .btn {
   height: 32px;
   padding: 0 12px;

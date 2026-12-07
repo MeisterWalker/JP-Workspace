@@ -1145,6 +1145,16 @@ const DEMO_CHAT_SCENARIOS = Object.freeze([
   'pay-in-full',
 ]);
 
+function pickRandomDemoScenario(excludeScenario = '', rng = Math.random) {
+  const exclude = String(excludeScenario || '').trim().toLowerCase();
+  const pool = DEMO_CHAT_SCENARIOS.includes(exclude)
+    ? DEMO_CHAT_SCENARIOS.filter(s => s !== exclude)
+    : DEMO_CHAT_SCENARIOS;
+  const rolled = Number(typeof rng === 'function' ? rng() : Math.random());
+  const safe = Number.isFinite(rolled) ? Math.min(Math.max(rolled, 0), 0.999999999) : 0;
+  return pool[Math.floor(safe * pool.length)];
+}
+
 function addUsBusinessDays(isoDate, count = 1) {
   let cursor = normalizeFlexibleDateToIso(isoDate) || getUsBusinessToday();
   const steps = Math.max(0, Math.floor(Number(count) || 0));
@@ -1347,34 +1357,18 @@ function clearFormatterSummaryBox() {
   if ($('fmt-summary-output')) $('fmt-summary-output').value = '';
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
-function loadSelectedDemoChat({ cycleIfLoaded = false } = {}) {
+function loadRandomDemoChat() {
   manualRoles = false;
   manualOpening = false;
-  const selectEl = $('fmt-demo-scenario');
-  const rawEl = $('raw');
-  const currentRaw = String(rawEl?.value || '').trim();
-  const selectVal = String(selectEl?.value || '').trim();
-  let scenario = DEMO_CHAT_SCENARIOS.includes(selectVal)
-    ? selectVal
-    : (DEMO_CHAT_SCENARIOS.includes(lastLoadedDemoScenario) ? lastLoadedDemoScenario : DEMO_CHAT_SCENARIOS[0]);
-  if (
-    cycleIfLoaded &&
-    currentRaw &&
-    (currentRaw === lastLoadedDemoText || (lastLoadedDemoScenario && lastLoadedDemoScenario === scenario))
-  ) {
-    const idx = DEMO_CHAT_SCENARIOS.indexOf(scenario);
-    scenario = DEMO_CHAT_SCENARIOS[(idx + 1) % DEMO_CHAT_SCENARIOS.length];
-    if (selectEl) selectEl.value = scenario;
-  }
+  const scenario = pickRandomDemoScenario(lastLoadedDemoScenario);
   const nextRaw = buildDemoChatTranscript(getUsBusinessToday(), scenario);
   lastLoadedDemoScenario = scenario;
   lastLoadedDemoText = nextRaw.trim();
-  if (rawEl) rawEl.value = nextRaw;
+  if ($('raw')) $('raw').value = nextRaw;
   clearFormatterSummaryBox();
   update(true);
 }
-if ($('example')) $('example').onclick = () => loadSelectedDemoChat({ cycleIfLoaded: true });
-if ($('fmt-demo-scenario')) $('fmt-demo-scenario').addEventListener('change', () => loadSelectedDemoChat({ cycleIfLoaded: false }));
+if ($('example')) $('example').onclick = loadRandomDemoChat;
 if ($('clear')) $('clear').onclick = () => {
   manualRoles = false;
   manualOpening = false;
@@ -8175,6 +8169,7 @@ function parseTemplatePlaceholders(body) {
 // Direct 1-click pairing between Phone Desk EPIC Notes and Verbatim Call Scripts
 const EPIC_NOTE_TO_SCRIPT_MAP = {
   'note-loan-origination': { scriptKey: 'terms-conditions', label: 'Terms & Conditions' },
+  'note-loan-transfer': { scriptKey: 'loan-transfer', label: 'Loan Transfer' },
   'note-top-up-agent-portal': { scriptKey: 'top-up', label: 'Top Up Script' },
   'note-top-up-manual': { scriptKey: 'top-up', label: 'Top Up Script' },
   'note-banking-verification-manual-3way': { scriptKey: 'three-way-bank-call', label: '3 Way Bank Call' },
@@ -18429,6 +18424,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getUsBusinessToday,
     getDateStatus,
     DEMO_CHAT_SCENARIOS,
+    pickRandomDemoScenario,
     buildDemoChatTranscript,
     proceedToPayInFull,
     US_TIME_ZONES,
@@ -19262,22 +19258,42 @@ if (typeof module !== 'undefined' && module.exports) {
 
   const gTrialStrip = $('grammar-trial-strip');
   const gTrialGrammarPill = $('grammar-trial-grammar-pill');
-  const gTrialCompanionPill = $('grammar-trial-companion-pill');
+  const gTrialCopilotPill = $('grammar-trial-copilot-pill');
+  const gTrialNotePill = $('grammar-trial-note-pill');
   const gTrialSigninBtn = $('grammar-trial-signin-btn');
   const gGuestLockTitle = $('grammar-guest-lock-title');
   const gGuestLockDesc = $('grammar-guest-lock-desc');
 
   const DEFAULT_GUEST_TRIAL_LIMIT = 10;
+  const GUEST_TRIAL_GROUPS = Object.freeze(['grammar', 'copilot', 'companion-note', 'fmt-summary', 'fmt-draft']);
+  const GUEST_TRIAL_LABELS = Object.freeze({
+    grammar: 'Grammar',
+    copilot: 'Reply Co-Pilot',
+    'companion-note': 'AI Note Polish',
+    'fmt-summary': 'AI Summary',
+    'fmt-draft': 'Draft EPIC Note',
+  });
+  const makeFreshGuestBucket = () => ({ limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT });
   let guestTrialState = {
     loaded: false,
-    grammar: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
-    companion: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
-    formatter: { limit: DEFAULT_GUEST_TRIAL_LIMIT, remaining: DEFAULT_GUEST_TRIAL_LIMIT },
+    grammar: makeFreshGuestBucket(),
+    copilot: makeFreshGuestBucket(),
+    'companion-note': makeFreshGuestBucket(),
+    'fmt-summary': makeFreshGuestBucket(),
+    'fmt-draft': makeFreshGuestBucket(),
   };
   let guestTrialFetchInFlight = false;
 
   function getGrammarTrialGroup(mode) {
-    return (mode === 'reply-copilot' || mode === 'companion-note') ? 'companion' : 'grammar';
+    if (mode === 'reply-copilot') return 'copilot';
+    if (mode === 'companion-note') return 'companion-note';
+    return 'grammar';
+  }
+
+  function guestTrialExhaustedCopy(group, limit) {
+    const lim = Math.max(1, Number(limit || guestTrialState[group]?.limit || DEFAULT_GUEST_TRIAL_LIMIT));
+    if (group === 'grammar') return `You have used all ${lim} free Grammar checks.`;
+    return `You have used all ${lim} free ${GUEST_TRIAL_LABELS[group] || 'AI'} tries.`;
   }
 
   function isGrammarAuthSignedIn() {
@@ -19297,32 +19313,29 @@ if (typeof module !== 'undefined' && module.exports) {
     return Number(guestTrialState[group]?.remaining ?? 0) > 0;
   }
 
+  function applyTrialPillEl(el, label, bucket) {
+    if (!el || !bucket) return;
+    const rem = Math.max(0, Number(bucket.remaining ?? 0));
+    const lim = Math.max(1, Number(bucket.limit ?? DEFAULT_GUEST_TRIAL_LIMIT));
+    el.textContent = `${label}: ${rem} / ${lim} left`;
+    el.classList?.toggle?.('is-exhausted', rem === 0);
+    el.classList?.toggle?.('is-low', rem === 1);
+  }
+
   function renderGuestTrialPills() {
     const signedIn = isGrammarAuthSignedIn();
     if (gTrialStrip) gTrialStrip.hidden = signedIn;
     if (signedIn) return;
 
-    const applyPill = (el, label, bucket) => {
-      if (!el || !bucket) return;
-      const rem = Math.max(0, Number(bucket.remaining ?? 0));
-      const lim = Math.max(1, Number(bucket.limit ?? 1));
-      el.textContent = `${label}: ${rem} / ${lim} left`;
-      el.classList?.toggle?.('is-exhausted', rem === 0);
-      el.classList?.toggle?.('is-low', rem === 1);
-    };
-    applyPill(gTrialGrammarPill, 'Free Grammar Checks', guestTrialState.grammar);
-    applyPill(gTrialCompanionPill, 'AI Companion Sample', guestTrialState.companion);
+    applyTrialPillEl(gTrialGrammarPill, GUEST_TRIAL_LABELS.grammar, guestTrialState.grammar);
+    applyTrialPillEl(gTrialCopilotPill, GUEST_TRIAL_LABELS.copilot, guestTrialState.copilot);
+    applyTrialPillEl(gTrialNotePill, GUEST_TRIAL_LABELS['companion-note'], guestTrialState['companion-note']);
     renderFormatterTrialPill();
   }
 
   function renderFormatterTrialPill() {
-    const pill = $('fmt-public-trial-pill');
-    if (!pill) return;
-    const rem = Math.max(0, Number(guestTrialState.formatter?.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT));
-    const lim = Math.max(1, Number(guestTrialState.formatter?.limit ?? DEFAULT_GUEST_TRIAL_LIMIT));
-    pill.textContent = `Free AI Tries: ${rem} / ${lim} left`;
-    pill.classList?.toggle?.('is-exhausted', rem === 0);
-    pill.classList?.toggle?.('is-low', rem === 1);
+    applyTrialPillEl($('fmt-public-summary-pill'), GUEST_TRIAL_LABELS['fmt-summary'], guestTrialState['fmt-summary']);
+    applyTrialPillEl($('fmt-public-draft-pill'), GUEST_TRIAL_LABELS['fmt-draft'], guestTrialState['fmt-draft']);
   }
 
   function applyServerTrialUpdate(trialObj, responseHeaders) {
@@ -19347,7 +19360,7 @@ if (typeof module !== 'undefined' && module.exports) {
         remaining = Math.max(0, Number(hRemRaw));
       }
     }
-    if ((group === 'grammar' || group === 'companion' || group === 'formatter') && remaining !== null && Number.isFinite(remaining)) {
+    if (GUEST_TRIAL_GROUPS.includes(group) && remaining !== null && Number.isFinite(remaining)) {
       guestTrialState[group] = {
         limit: limit > 0 ? limit : DEFAULT_GUEST_TRIAL_LIMIT,
         remaining,
@@ -19365,12 +19378,15 @@ if (typeof module !== 'undefined' && module.exports) {
     try {
       const res = await JPApiClient.apiRequest('/api/ai-assist?view=trial-status', { method: 'GET' });
       if (res.ok && res.data && res.data.authenticated === false && res.data.trials) {
-        const g = res.data.trials.grammar;
-        const c = res.data.trials.companion;
-        const f = res.data.trials.formatter;
-        if (g) guestTrialState.grammar = { limit: Number(g.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(g.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
-        if (c) guestTrialState.companion = { limit: Number(c.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(c.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
-        if (f) guestTrialState.formatter = { limit: Number(f.limit || DEFAULT_GUEST_TRIAL_LIMIT), remaining: Math.max(0, Number(f.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)) };
+        for (const grp of GUEST_TRIAL_GROUPS) {
+          const item = res.data.trials[grp];
+          if (item) {
+            guestTrialState[grp] = {
+              limit: Number(item.limit || DEFAULT_GUEST_TRIAL_LIMIT),
+              remaining: Math.max(0, Number(item.remaining ?? DEFAULT_GUEST_TRIAL_LIMIT)),
+            };
+          }
+        }
         guestTrialState.loaded = true;
         syncGrammarAuthLock();
         renderFormatterTrialPill();
@@ -19392,24 +19408,21 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     if (gGuestLock) gGuestLock.hidden = unlocked;
     if (!unlocked) {
-      const otherGroup = activeGroup === 'grammar' ? 'companion' : 'grammar';
-      const otherRem = Number(guestTrialState[otherGroup]?.remaining ?? 0);
       const activeLimit = Math.max(1, Number(guestTrialState[activeGroup]?.limit || DEFAULT_GUEST_TRIAL_LIMIT));
       if (gGuestLockTitle) {
-        gGuestLockTitle.textContent = activeGroup === 'grammar'
-          ? `You have used all ${activeLimit} free Grammar checks.`
-          : `You have used all ${activeLimit} free AI Companion sample tries.`;
+        gGuestLockTitle.textContent = guestTrialExhaustedCopy(activeGroup, activeLimit);
       }
       if (gGuestLockDesc) {
-        gGuestLockDesc.textContent = otherRem > 0
-          ? (activeGroup === 'grammar'
-            ? `Switch to Reply Co-Pilot or AI Note Polish to use your ${otherRem} remaining AI Companion sample(s), or sign in for unlimited access.`
-            : `Switch to a Grammar mode to use your ${otherRem} remaining free Grammar check(s), or sign in for unlimited access.`)
+        const availableOthers = ['grammar', 'copilot', 'companion-note']
+          .filter(grp => grp !== activeGroup && Number(guestTrialState[grp]?.remaining ?? 0) > 0)
+          .map(grp => `${GUEST_TRIAL_LABELS[grp]} (${guestTrialState[grp].remaining} left)`);
+        gGuestLockDesc.textContent = availableOthers.length > 0
+          ? `Switch to ${availableOthers.join(' or ')} to use your remaining free tries, or sign in for unlimited access.`
           : 'Sign in with your registered account to unlock unlimited Grammar Studio and AI Companion access.';
       }
     }
     if (gInput) {
-      const maxChars = signedIn ? 3000 : (activeGroup === 'companion' ? 1500 : 2500);
+      const maxChars = signedIn ? 3000 : ((activeGroup === 'copilot' || activeGroup === 'companion-note') ? 1500 : 2500);
       gInput.maxLength = maxChars;
       gInput.disabled = !unlocked;
       gInput.readOnly = !unlocked;
@@ -19452,13 +19465,23 @@ if (typeof module !== 'undefined' && module.exports) {
     getGuestTrialState: () => ({
       loaded: guestTrialState.loaded,
       grammar: { ...guestTrialState.grammar },
-      companion: { ...guestTrialState.companion },
-      formatter: { ...guestTrialState.formatter },
+      copilot: { ...guestTrialState.copilot },
+      'companion-note': { ...guestTrialState['companion-note'] },
+      'fmt-summary': { ...guestTrialState['fmt-summary'] },
+      'fmt-draft': { ...guestTrialState['fmt-draft'] },
     }),
     setGuestTrialStateForTests(next = {}) {
-      if (next.grammar) guestTrialState.grammar = { ...guestTrialState.grammar, ...next.grammar };
-      if (next.companion) guestTrialState.companion = { ...guestTrialState.companion, ...next.companion };
-      if (next.formatter) guestTrialState.formatter = { ...guestTrialState.formatter, ...next.formatter };
+      if (next.companion) {
+        guestTrialState.copilot = { ...guestTrialState.copilot, ...next.companion };
+        guestTrialState['companion-note'] = { ...guestTrialState['companion-note'], ...next.companion };
+      }
+      if (next.formatter) {
+        guestTrialState['fmt-summary'] = { ...guestTrialState['fmt-summary'], ...next.formatter };
+        guestTrialState['fmt-draft'] = { ...guestTrialState['fmt-draft'], ...next.formatter };
+      }
+      for (const grp of GUEST_TRIAL_GROUPS) {
+        if (next[grp]) guestTrialState[grp] = { ...guestTrialState[grp], ...next[grp] };
+      }
       if (typeof next.loaded === 'boolean') guestTrialState.loaded = next.loaded;
       syncGrammarAuthLock();
       renderFormatterTrialPill();
@@ -19539,7 +19562,8 @@ if (typeof module !== 'undefined' && module.exports) {
     const unlocked = isGrammarUnlocked();
     const rawIn = String(gInput?.value || '');
     const rawOut = String(gOutput?.value || '');
-    const maxChars = signedIn ? 3000 : (getGrammarTrialGroup(activeGrammarMode) === 'companion' ? 1500 : 2500);
+    const activeGroup = getGrammarTrialGroup(activeGrammarMode);
+    const maxChars = signedIn ? 3000 : ((activeGroup === 'copilot' || activeGroup === 'companion-note') ? 1500 : 2500);
     const hasInput = unlocked && Boolean(rawIn.trim());
     const hasOutput = unlocked && Boolean(rawOut.trim());
     if (gCheckBtn) gCheckBtn.disabled = !hasInput;
@@ -20011,10 +20035,10 @@ if (typeof module !== 'undefined' && module.exports) {
         });
         applyServerTrialUpdate(res.data?.trial, res.response?.headers);
         if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          const lim = Number(res.data?.trial?.limit || guestTrialState.companion?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
-          guestTrialState.companion = { limit: lim, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState.copilot?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState.copilot = { limit: lim, remaining: 0 };
           syncGrammarAuthLock();
-          setGrammarAlert(res.error || `You have used all ${lim} free AI Companion sample tries. Sign in for unlimited access.`, 'error');
+          setGrammarAlert(res.error || `You have used all ${lim} free Reply Co-Pilot tries. Sign in for unlimited access.`, 'error');
           return;
         }
         if (!res.ok || !Array.isArray(res.data?.replies) || !res.data.replies.length) {
@@ -20077,10 +20101,10 @@ if (typeof module !== 'undefined' && module.exports) {
         });
         applyServerTrialUpdate(res.data?.trial, res.response?.headers);
         if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          const lim = Number(res.data?.trial?.limit || guestTrialState.companion?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
-          guestTrialState.companion = { limit: lim, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState['companion-note']?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState['companion-note'] = { limit: lim, remaining: 0 };
           syncGrammarAuthLock();
-          setGrammarAlert(res.error || `You have used all ${lim} free AI Companion sample tries. Sign in for unlimited access.`, 'error');
+          setGrammarAlert(res.error || `You have used all ${lim} free AI Note Polish tries. Sign in for unlimited access.`, 'error');
           return;
         }
         const polishedNote = String(res.data?.note || '').trim();
@@ -20229,12 +20253,8 @@ if (typeof module !== 'undefined' && module.exports) {
     setTimeout(syncFmtSummaryBtn, 0);
   });
   $('sample')?.addEventListener('click', () => setTimeout(syncFmtSummaryBtn, 20));
-  // The demo button's real id is #example; keep AI Summary in sync after Load Demo Chat or scenario change
+  // The demo button's real id is #example; keep AI Summary enabled right after Load Demo Chat
   $('example')?.addEventListener('click', () => {
-    syncFmtSummaryBtn();
-    setTimeout(syncFmtSummaryBtn, 20);
-  });
-  $('fmt-demo-scenario')?.addEventListener('change', () => {
     syncFmtSummaryBtn();
     setTimeout(syncFmtSummaryBtn, 20);
   });
@@ -20290,12 +20310,12 @@ if (typeof module !== 'undefined' && module.exports) {
 
   fmtSummaryBtn?.addEventListener('click', async () => {
     const isGuest = !isGrammarAuthSignedIn();
-    if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
-      const lim = Number(guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+    if (isGuest && Number(guestTrialState['fmt-summary']?.remaining ?? 0) <= 0) {
+      const lim = Number(guestTrialState['fmt-summary']?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        `You have used all ${lim} free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.`
+        `You have used all ${lim} free AI Summary tries. Sign in to unlock unlimited AI Summaries.`
       );
       routeTo('chat', 'login');
       return;
@@ -20330,8 +20350,8 @@ if (typeof module !== 'undefined' && module.exports) {
       applyServerTrialUpdate(result.data?.trial, result.response?.headers);
       if (result.status === 401 && isGuest) {
         if (result.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          const lim = Number(result.data?.trial?.limit || guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
-          guestTrialState.formatter = { limit: lim, remaining: 0 };
+          const lim = Number(result.data?.trial?.limit || guestTrialState['fmt-summary']?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState['fmt-summary'] = { limit: lim, remaining: 0 };
           renderFormatterTrialPill();
         }
         globalThis.JPAuth?.setPendingRoute?.(
@@ -20489,20 +20509,23 @@ if (typeof module !== 'undefined' && module.exports) {
     scheduleInstantEpicNoteAutoDetect(40);
   });
   $('example')?.addEventListener('click', () => {
-    dismissedAutoDetectText = '';
+    // Demo chats never auto-open the EPIC draft: visitors click AI Summary / Draft EPIC Note themselves
+    clearTimeout(autoDetectDebounceTimer);
+    activeTranscriptDraft = null;
     aiDraftedText = '';
+    dismissedAutoDetectText = String($('output')?.value || $('raw')?.value || '').trim();
+    if (fmtDraftBox) fmtDraftBox.hidden = true;
+    if (fmtDraftOutput) fmtDraftOutput.value = '';
+    if (fmtDraftFieldsRow) {
+      fmtDraftFieldsRow.innerHTML = '';
+      fmtDraftFieldsRow.hidden = true;
+    }
+    if (fmtDraftMissingRow) {
+      fmtDraftMissingRow.innerHTML = '';
+      fmtDraftMissingRow.hidden = true;
+    }
     syncFmtDraftBtn();
-    runInstantEpicNoteAutoDetect(true);
     setTimeout(syncFmtDraftBtn, 20);
-    scheduleInstantEpicNoteAutoDetect(40);
-  });
-  $('fmt-demo-scenario')?.addEventListener('change', () => {
-    dismissedAutoDetectText = '';
-    aiDraftedText = '';
-    syncFmtDraftBtn();
-    runInstantEpicNoteAutoDetect(true);
-    setTimeout(syncFmtDraftBtn, 20);
-    scheduleInstantEpicNoteAutoDetect(40);
   });
   $('paste')?.addEventListener('click', () => {
     dismissedAutoDetectText = '';
@@ -20618,12 +20641,12 @@ if (typeof module !== 'undefined' && module.exports) {
 
   fmtDraftBtn?.addEventListener('click', async () => {
     const isGuest = !isGrammarAuthSignedIn();
-    if (isGuest && Number(guestTrialState.formatter?.remaining ?? 0) <= 0) {
-      const lim = Number(guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+    if (isGuest && Number(guestTrialState['fmt-draft']?.remaining ?? 0) <= 0) {
+      const lim = Number(guestTrialState['fmt-draft']?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
       globalThis.JPAuth?.setPendingRoute?.(
         'chat',
         'formatter',
-        `You have used all ${lim} free Five9 Formatter AI tries. Sign in to unlock unlimited AI Summaries and EPIC Note drafts.`
+        `You have used all ${lim} free Draft EPIC Note tries. Sign in to unlock unlimited EPIC Note drafts.`
       );
       routeTo('chat', 'login');
       return;
@@ -20643,8 +20666,8 @@ if (typeof module !== 'undefined' && module.exports) {
       applyServerTrialUpdate(res.data?.trial, res.response?.headers);
       if (res.status === 401 && isGuest) {
         if (res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
-          const lim = Number(res.data?.trial?.limit || guestTrialState.formatter?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
-          guestTrialState.formatter = { limit: lim, remaining: 0 };
+          const lim = Number(res.data?.trial?.limit || guestTrialState['fmt-draft']?.limit || DEFAULT_GUEST_TRIAL_LIMIT);
+          guestTrialState['fmt-draft'] = { limit: lim, remaining: 0 };
           renderFormatterTrialPill();
         }
         globalThis.JPAuth?.setPendingRoute?.(
@@ -20767,6 +20790,7 @@ if (typeof module !== 'undefined' && module.exports) {
   const FALLBACK_COMPANION_SCRIPTS = [
     { key: 'terms-conditions', title: 'Terms & Conditions', badge: 'Loan Terms' },
     { key: 'top-up', title: 'Top Up Script', badge: 'Terms & Conditions' },
+    { key: 'loan-transfer', title: 'Loan Transfer', badge: 'Loan Terms' },
     { key: 'decision-logic', title: 'Decision Logic', badge: 'Bank Verification' },
     { key: 'three-way-bank-call', title: '3 Way Bank Call', badge: 'Bank Verification' },
     { key: 'pay-in-full-disclosure', title: 'ACH/Debit Pay in Full Payment Disclosure', badge: 'Pay in Full' },

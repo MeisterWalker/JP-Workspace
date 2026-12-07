@@ -32,10 +32,18 @@ const ACTIVE_EPIC_BY_ID = new Map(ACTIVE_EPIC_TEMPLATES.map(t => [t.id, t]));
 
 export const GUEST_TRIAL_CONFIG = Object.freeze({
   grammar: Object.freeze({ group: 'grammar', limit: 10, windowSec: 86400, maxChars: 2500 }),
-  'reply-copilot': Object.freeze({ group: 'companion', limit: 10, windowSec: 86400, maxChars: 1500 }),
-  'scratchpad-note': Object.freeze({ group: 'companion', limit: 10, windowSec: 86400, maxChars: 1500 }),
-  'chat-summary': Object.freeze({ group: 'formatter', limit: 10, windowSec: 86400, maxChars: 4000 }),
-  'transcript-to-note': Object.freeze({ group: 'formatter', limit: 10, windowSec: 86400, maxChars: 4000 }),
+  'reply-copilot': Object.freeze({ group: 'copilot', limit: 10, windowSec: 86400, maxChars: 1500 }),
+  'scratchpad-note': Object.freeze({ group: 'companion-note', limit: 10, windowSec: 86400, maxChars: 1500 }),
+  'chat-summary': Object.freeze({ group: 'fmt-summary', limit: 10, windowSec: 86400, maxChars: 4000 }),
+  'transcript-to-note': Object.freeze({ group: 'fmt-draft', limit: 10, windowSec: 86400, maxChars: 4000 }),
+});
+
+export const GUEST_TRIAL_EXHAUSTED_COPY = Object.freeze({
+  grammar: label => `You have used all ${label} free Grammar checks. Sign in to unlock unlimited AI writing tools.`,
+  copilot: label => `You have used all ${label} free Reply Co-Pilot tries. Sign in to unlock unlimited access.`,
+  'companion-note': label => `You have used all ${label} free AI Note Polish tries. Sign in to unlock unlimited access.`,
+  'fmt-summary': label => `You have used all ${label} free AI Summary tries. Sign in to unlock unlimited AI summaries.`,
+  'fmt-draft': label => `You have used all ${label} free Draft EPIC Note tries. Sign in to unlock unlimited EPIC note drafting.`,
 });
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
@@ -680,16 +688,11 @@ async function callUpstreamWithFallback(fetchImpl, {
 }
 
 async function readGuestTrialStatus(config, { guestId, ipHash }, fetchImpl = globalThis.fetch) {
-  return readGuestTrialBuckets(
-    config,
-    {
-      grammar: GUEST_TRIAL_CONFIG.grammar.limit,
-      companion: GUEST_TRIAL_CONFIG['reply-copilot'].limit,
-      formatter: GUEST_TRIAL_CONFIG['chat-summary'].limit,
-    },
-    { guestId, ipHash },
-    fetchImpl
-  );
+  const groupLimits = {};
+  for (const policy of Object.values(GUEST_TRIAL_CONFIG)) {
+    groupLimits[policy.group] = policy.limit;
+  }
+  return readGuestTrialBuckets(config, groupLimits, { guestId, ipHash }, fetchImpl);
 }
 
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -821,12 +824,9 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
       res.setHeader('X-JP-Trial-Limit', String(trial.limit));
       res.setHeader('X-JP-Trial-Remaining', String(trial.remaining));
       if (!trial.allowed) {
+        const copyFn = GUEST_TRIAL_EXHAUSTED_COPY[trial.group] || GUEST_TRIAL_EXHAUSTED_COPY.grammar;
         return sendJson(res, 401, {
-          error: trial.group === 'grammar'
-            ? `You have used all ${trial.limit} free Grammar checks. Sign in to unlock unlimited AI writing tools.`
-            : trial.group === 'formatter'
-              ? `You have used all ${trial.limit} free Five9 Formatter AI tries. Sign in to unlock unlimited AI summaries and EPIC note drafting.`
-              : `You have used all ${trial.limit} free AI Companion sample tries. Sign in to unlock unlimited access.`,
+          error: copyFn(trial.limit),
           code: 'GUEST_TRIAL_EXHAUSTED',
           trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: 0 },
         });

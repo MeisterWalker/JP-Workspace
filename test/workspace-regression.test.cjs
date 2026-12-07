@@ -6247,7 +6247,7 @@ test('Phone Desk Scripts tab exposes plain read-only Latency, Customer Complaint
   assert.match(renderedStage, /\(Insert Rescheduled Payment Date MM\/DD\/YY\)/);
   assert.match(renderedStage, /\(Insert Next Scheduled Due Date MM\/DD\/YY\)/);
   assert.match(renderedStage, /\(Insert Next Scheduled Payment Amount \$XXX\.XX\)/);
-  assert.match(scriptsSection, /Show All \(17\)/);
+  assert.match(scriptsSection, /Show All \(18\)/);
   assert.match(scriptsSection, /class="phone-scripts-workspace"/, 'Phone Desk Scripts must use the Split Script Reader layout');
   assert.match(scriptsSection, /id="phone-scripts-size-group"/, 'Reading size controls (A-/A/A+) must exist');
   assert.match(scriptsSection, /class="phone-script-cue"/, 'Silent agent stage cues must be visually distinguished from spoken fill-ins');
@@ -9201,10 +9201,11 @@ test('Phone Desk Call Scripts include ACH/Debit Pay in Full Payment Disclosures 
   assert.match(renderedCards, /7-10 business days for your payment to reach the payment mailbox/);
   assert.match(renderedCards, /data-jump-script="pay-in-full-pending-disclosure"/);
   assert.match(renderedCards, /data-jump-script="pay-in-full-disclosure"/);
-  assert.match(html, /id="phone-scripts-count-badge"[^>]*>17 scripts</);
+  assert.match(html, /id="phone-scripts-count-badge"[^>]*>18 scripts</);
 
   const { api } = loadApp({});
   assert.equal(api.getPairedScriptForNote('note-pay-in-full')?.scriptKey, 'pay-in-full-disclosure');
+  assert.equal(api.getPairedScriptForNote('note-loan-transfer')?.scriptKey, 'loan-transfer');
 });
 
 test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dynamically in script reader and Copy Script output', () => {
@@ -10081,12 +10082,22 @@ test('Phase 1.1 & 1.2 & 1.3: single #pp-method + legacy migration, unified Activ
 });
 
 
-test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 17 verbatim scripts, Quote+Pending hands off to Pending+PIF, and JPLendingStates unifies all 14 restricted states', () => {
+test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 18 verbatim scripts, Quote+Pending hands off to Pending+PIF, and JPLendingStates unifies all 14 restricted states', () => {
   const statesMod = require('../states.config.js');
   const scriptsMod = require('../scripts.config.js');
 
-  // 2.1 All 17 scripts exist in JPPhoneScriptsData with non-empty verbatim plain text
-  assert.equal(scriptsMod.getAllScripts().length, 17);
+  // 2.1 All 18 scripts exist in JPPhoneScriptsData with non-empty verbatim plain text
+  assert.equal(scriptsMod.getAllScripts().length, 18);
+  const loanTransferScript = scriptsMod.getScript('loan-transfer');
+  assert.ok(loanTransferScript, 'Loan Transfer script must be registered in scripts.config.js');
+  assert.equal(loanTransferScript.title, 'Loan Transfer');
+  assert.equal(loanTransferScript.category, 'loans');
+  assert.deepEqual(loanTransferScript.pairedNoteIds, ['note-loan-transfer']);
+  const loanTransferPlain = scriptsMod.extractScriptPlainText('loan-transfer');
+  assert.ok(loanTransferPlain.includes('(Mr/Mrs Customers Last Name) I am required to verbally review the terms of your loan and it is important that I have your full attention.'));
+  assert.ok(loanTransferPlain.includes('Today we updated your (Loan Terms, Pay dates, or Banking Information) per your request. We are now issuing you a new loan for the current outstanding principal and the remaining number of payments of (X) installments.'));
+  assert.ok(loanTransferPlain.includes('It is very important that you sign your new Loan Agreement today by 7pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement.'));
+  assert.ok(loanTransferPlain.includes('Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.'));
   for (const s of scriptsMod.getAllScripts()) {
     const plain = scriptsMod.extractScriptPlainText(s.id);
     assert.ok(plain.length > 40, `Script ${s.id} must produce non-empty plain text`);
@@ -11934,7 +11945,8 @@ test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note P
     'grammar-mode-companion-btn',
     'grammar-trial-strip',
     'grammar-trial-grammar-pill',
-    'grammar-trial-companion-pill',
+    'grammar-trial-copilot-pill',
+    'grammar-trial-note-pill',
     'grammar-trial-signin-btn',
     'grammar-guest-lock',
     'grammar-guest-lock-title',
@@ -11980,7 +11992,7 @@ test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note P
   const els = {};
   for (const id of [
     'grammarview', 'grammar-modes-bar', 'grammar-mode-companion-btn', 'grammar-trial-strip',
-    'grammar-trial-grammar-pill', 'grammar-trial-companion-pill', 'grammar-trial-signin-btn',
+    'grammar-trial-grammar-pill', 'grammar-trial-copilot-pill', 'grammar-trial-note-pill', 'grammar-trial-signin-btn',
     'grammar-guest-lock', 'grammar-guest-lock-title', 'grammar-guest-lock-desc', 'grammar-guest-signin-btn',
     'grammar-input', 'grammar-output', 'grammar-paste-btn', 'grammar-clear-btn', 'grammar-check-btn',
     'grammar-copy-btn', 'grammar-use-draft-btn', 'grammar-char-count', 'grammar-out-count',
@@ -11999,38 +12011,45 @@ test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note P
     setPendingRoute() {},
   };
 
-  // Signed-out with 10/10 grammar & 10/10 companion -> unlocked, trial strip visible, lock hidden, auto-check hidden
+  // Signed-out with 10/10 across all 3 independent Grammar Studio pools -> unlocked, trial strip visible
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
     grammar: { limit: 10, remaining: 10 },
-    companion: { limit: 10, remaining: 10 },
+    copilot: { limit: 10, remaining: 10 },
+    'companion-note': { limit: 10, remaining: 10 },
   });
   assert.equal(els['grammar-trial-strip'].hidden, false);
   assert.equal(els['grammar-guest-lock'].hidden, true);
   assert.equal(els['grammar-input'].disabled, false);
   assert.equal(els['grammar-autocheck-toggle'].hidden, true);
-  assert.match(els['grammar-trial-grammar-pill'].textContent, /10 \/ 10 left/);
-  assert.match(els['grammar-trial-companion-pill'].textContent, /10 \/ 10 left/);
+  assert.equal(els['grammar-trial-grammar-pill'].textContent, 'Grammar: 10 / 10 left');
+  assert.equal(els['grammar-trial-copilot-pill'].textContent, 'Reply Co-Pilot: 10 / 10 left');
+  assert.equal(els['grammar-trial-note-pill'].textContent, 'AI Note Polish: 10 / 10 left');
 
-  // Grammar exhausted (0/10), Companion still has 10/10 -> Grammar mode locks, switching to companion-note unlocks
+  // Grammar AND Reply Co-Pilot exhausted (0/10), AI Note Polish still has 10/10 -> Grammar & Co-Pilot lock, AI Note Polish unlocks!
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
     grammar: { limit: 10, remaining: 0 },
-    companion: { limit: 10, remaining: 10 },
+    copilot: { limit: 10, remaining: 0 },
+    'companion-note': { limit: 10, remaining: 10 },
   });
   assert.equal(els['grammar-guest-lock'].hidden, false);
   assert.equal(els['grammar-input'].disabled, true);
   assert.equal(els['grammar-trial-grammar-pill'].classList.contains('is-exhausted'), true);
+  assert.equal(els['grammar-trial-copilot-pill'].classList.contains('is-exhausted'), true);
+
+  context.JPActivateGrammarMode('reply-copilot');
+  assert.equal(els['grammar-guest-lock'].hidden, false, 'Exhausted Reply Co-Pilot must stay locked');
 
   context.JPActivateGrammarMode('companion-note');
-  assert.equal(els['grammar-guest-lock'].hidden, true, 'Switching to AI Note Polish with 10 tries left must unlock editor');
+  assert.equal(els['grammar-guest-lock'].hidden, true, 'Switching to AI Note Polish with 10 independent tries left must unlock editor');
   assert.equal(els['grammar-input'].disabled, false);
   assert.equal(els['grammar-check-btn'].textContent, 'Polish into EPIC Note');
 
-  // Companion exhausted too -> locks again
+  // AI Note Polish exhausted too -> locks again
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    companion: { limit: 10, remaining: 0 },
+    'companion-note': { limit: 10, remaining: 0 },
   });
   assert.equal(els['grammar-guest-lock'].hidden, false);
   assert.equal(els['grammar-input'].disabled, true);
@@ -12077,8 +12096,10 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 10
   assert.ok(/\.fmt-public-trial-pill\b/.test(css), 'style.css must define .fmt-public-trial-pill');
 
   const fmtSlice = html.slice(html.indexOf('<section id="formatview"'), html.indexOf('<section id="payoffview"'));
-  assert.ok(fmtSlice.includes('id="fmt-public-trial-pill"'), 'Missing #fmt-public-trial-pill in #fmt-public-banner');
-  assert.ok(fmtSlice.includes('Free AI Tries: 10 / 10 left'), '#fmt-public-trial-pill must default to 10 / 10 left');
+  assert.ok(fmtSlice.includes('id="fmt-public-summary-pill"'), 'Missing #fmt-public-summary-pill in #fmt-public-banner');
+  assert.ok(fmtSlice.includes('id="fmt-public-draft-pill"'), 'Missing #fmt-public-draft-pill in #fmt-public-banner');
+  assert.ok(fmtSlice.includes('AI Summary: 10 / 10 left'), '#fmt-public-summary-pill must default to 10 / 10 left');
+  assert.ok(fmtSlice.includes('Draft EPIC Note: 10 / 10 left'), '#fmt-public-draft-pill must default to 10 / 10 left');
   const summaryBtnSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-summary-btn"'), fmtSlice.indexOf('</button>', fmtSlice.indexOf('id="fmt-summary-btn"')));
   assert.equal((summaryBtnSlice.match(/<svg\b/g) || []).length, 1, '#fmt-summary-btn must contain exactly 1 inline SVG sparkle icon');
   const fmtBannerSlice = fmtSlice.slice(fmtSlice.indexOf('id="fmt-public-banner"'), fmtSlice.indexOf('</div>', fmtSlice.indexOf('id="fmt-public-signin-btn"')));
@@ -12092,7 +12113,7 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 10
   const allSiteCardSlice = adminSlice.slice(adminSlice.indexOf('id="admin-all-site-usage-card"'), adminSlice.indexOf('</article>', adminSlice.indexOf('id="admin-all-site-usage-card"')));
   assert.equal((allSiteCardSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#admin-all-site-usage-card must contain zero inline styles');
 
-  // 3) Runtime: #fmt-public-trial-pill updates live with guestTrialState.formatter
+  // 3) Runtime: #fmt-public-summary-pill and #fmt-public-draft-pill update independently
   const makeNode = id => {
     const classes = new Set();
     return {
@@ -12115,7 +12136,8 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 10
     };
   };
   const els = {
-    'fmt-public-trial-pill': makeNode('fmt-public-trial-pill'),
+    'fmt-public-summary-pill': makeNode('fmt-public-summary-pill'),
+    'fmt-public-draft-pill': makeNode('fmt-public-draft-pill'),
   };
   const { context } = loadApp(els);
   context.JPAuth = {
@@ -12125,17 +12147,13 @@ test('Public Freemium & Analytics Batch 7D: Single AI Summary star, Formatter 10
   };
   context.JPGrammarStudio.setGuestTrialStateForTests({
     loaded: true,
-    formatter: { limit: 10, remaining: 7 },
+    'fmt-summary': { limit: 10, remaining: 0 },
+    'fmt-draft': { limit: 10, remaining: 8 },
   });
-  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 7 / 10 left');
-  assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), false);
-
-  context.JPGrammarStudio.setGuestTrialStateForTests({
-    loaded: true,
-    formatter: { limit: 10, remaining: 0 },
-  });
-  assert.equal(els['fmt-public-trial-pill'].textContent, 'Free AI Tries: 0 / 10 left');
-  assert.equal(els['fmt-public-trial-pill'].classList.contains('is-exhausted'), true);
+  assert.equal(els['fmt-public-summary-pill'].textContent, 'AI Summary: 0 / 10 left');
+  assert.equal(els['fmt-public-summary-pill'].classList.contains('is-exhausted'), true);
+  assert.equal(els['fmt-public-draft-pill'].textContent, 'Draft EPIC Note: 8 / 10 left');
+  assert.equal(els['fmt-public-draft-pill'].classList.contains('is-exhausted'), false);
 });
 
 test('Demo Chat & Reschedule Payment Upgrade: buildDemoChatTranscript produces current-month business dates, zero PII, zero em dashes, and parses cleanly', () => {
@@ -12299,14 +12317,10 @@ test('3 Live-Dated Five9 Demo Roleplays: Reschedule Payment, Skip Payment, and P
   const detector = require('../epic-auto-detect.js');
   const active = detector.getActiveEpicTemplates(catalog.epicNotesData);
 
-  // 1) #fmt-demo-scenario exists beside #example with all 3 options and zero inline styles
-  const fmtHeadStart = html.indexOf('id="fmt-demo-scenario"');
-  assert.ok(fmtHeadStart !== -1, 'Missing #fmt-demo-scenario select in #formatview');
-  const fmtHeadSlice = html.slice(fmtHeadStart, html.indexOf('</header>', fmtHeadStart));
-  for (const val of ['reschedule-payment', 'skip-payment', 'pay-in-full']) {
-    assert.ok(fmtHeadSlice.includes(`value="${val}"`), `Missing demo scenario option ${val}`);
-  }
-  assert.equal((fmtHeadSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#fmt-demo-scenario block must contain zero inline styles');
+  // 1) #fmt-demo-scenario dropdown & .fmt-demo-select CSS are removed cleanly
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  assert.equal(html.includes('id="fmt-demo-scenario"'), false, '#fmt-demo-scenario dropdown must be removed');
+  assert.equal(/\.fmt-demo-select\b/.test(css), false, 'Unused .fmt-demo-select CSS must be removed');
 
   // 2) Verify all 3 generated roleplays for Dec 7, 2026 (Mon)
   const { context, api } = loadApp({});
@@ -12419,7 +12433,7 @@ test('3 Live-Dated Five9 Demo Roleplays: Reschedule Payment, Skip Payment, and P
   assert.ok(partialPif.missingFields.includes('(Insert Amount of Fees Managed $XXX.XX)'));
 });
 
-test('Five9 Demo Roleplay Cycling & Dropdown Sync: #example cycles all 3 scenarios, clears stale summary, and direct #fmt-demo-scenario change enables #fmt-summary-btn', () => {
+test('Interactive Randomized Load Demo Chat & Independent Formatter Button Pools: non-repeating random demo keeps AI boxes hidden while real paste still auto-detects', () => {
   const makeNode = (id, initialVal = '') => {
     const listeners = {};
     const options = [];
@@ -12455,63 +12469,88 @@ test('Five9 Demo Roleplay Cycling & Dropdown Sync: #example cycles all 3 scenari
   const els = {};
   for (const id of [
     'raw', 'output', 'empty', 'customer', 'agent', 'opening-speaker', 'label',
-    'timestamps', 'system', 'example', 'clear', 'fmt-demo-scenario',
+    'timestamps', 'system', 'example', 'clear',
     'fmt-summary-btn', 'fmt-summary-box', 'fmt-summary-output',
     'fmt-draft-note-btn', 'fmt-draft-note-box', 'fmt-draft-scenario-badge',
     'fmt-draft-note-title', 'fmt-draft-fields-row', 'fmt-draft-missing-row',
     'fmt-draft-note-output', 'fmt-draft-open-script-btn', 'fmt-draft-close-btn',
-    'fmt-draft-copy-btn',
+    'fmt-draft-copy-btn', 'authview',
   ]) {
-    els[id] = makeNode(id, id === 'fmt-demo-scenario' ? 'reschedule-payment' : id === 'label' ? 'Advice' : '');
+    els[id] = makeNode(id, id === 'label' ? 'Advice' : '');
   }
   els['fmt-summary-box'].hidden = true;
   els['fmt-draft-note-box'].hidden = true;
 
-  loadApp(els);
+  const pendingCalls = [];
+  const { context, api } = loadApp(els);
+  context.history = { pushState() {}, replaceState() {} };
+  context.JPAuth = {
+    isAuthEnforced: () => true,
+    isAuthenticated: () => false,
+    isSessionPending: () => false,
+    getState: () => ({ authenticated: false, sessionResolved: true, sessionHint: false }),
+    canAccessSection: sec => ['home', 'bank', 'bank-directory', 'formatter', 'grammar', 'login'].includes(sec),
+    setPendingRoute: (desk, section, notice) => pendingCalls.push({ desk, section, notice }),
+  };
 
-  // Click 1 -> loads currently selected scenario (reschedule-payment)
-  els['example'].dispatch('click');
-  assert.equal(els['fmt-demo-scenario'].value, 'reschedule-payment');
-  assert.ok(els['raw'].value.includes('Reschedule payment'));
-  assert.equal(els['fmt-summary-btn'].disabled, false);
+  // 1) pickRandomDemoScenario never repeats the previous scenario back-to-back
+  assert.equal(typeof api.pickRandomDemoScenario, 'function');
+  let prev = '';
+  for (let i = 0; i < 60; i++) {
+    const next = api.pickRandomDemoScenario(prev, () => (i * 0.37) % 1);
+    assert.ok(Array.from(api.DEMO_CHAT_SCENARIOS).includes(next));
+    if (prev) {
+      assert.notEqual(next, prev, 'pickRandomDemoScenario must never repeat the previous scenario');
+    }
+    prev = next;
+  }
+
+  // 2) Clicking #example loads non-repeating random roleplays, enables both AI buttons, and keeps BOTH AI boxes hidden!
+  const detectLoadedTopic = raw => {
+    if (raw.includes('Reschedule payment')) return 'reschedule-payment';
+    if (raw.includes('Skip payment')) return 'skip-payment';
+    if (raw.includes('Pay in full')) return 'pay-in-full';
+    return '';
+  };
+
+  let lastTopic = '';
+  for (let clickIdx = 1; clickIdx <= 6; clickIdx++) {
+    // Inject stale summary & draft boxes before clicking Load Demo Chat to prove both reset cleanly
+    els['fmt-summary-box'].hidden = false;
+    els['fmt-summary-output'].value = 'Stale summary';
+    els['fmt-draft-note-box'].hidden = false;
+    els['fmt-draft-note-output'].value = 'Stale draft';
+
+    els['example'].dispatch('click');
+    const topic = detectLoadedTopic(els['raw'].value);
+    assert.ok(topic, `Click #${clickIdx} must load a valid demo roleplay`);
+    if (lastTopic) {
+      assert.notEqual(topic, lastTopic, `Click #${clickIdx} must not repeat ${lastTopic}`);
+    }
+    lastTopic = topic;
+
+    assert.equal(els['fmt-summary-box'].hidden, true, 'Load Demo Chat must hide stale #fmt-summary-box');
+    assert.equal(els['fmt-summary-output'].value, '');
+    assert.equal(els['fmt-draft-note-box'].hidden, true, 'Load Demo Chat must NOT auto-open #fmt-draft-note-box');
+    assert.equal(els['fmt-draft-note-output'].value, '');
+    assert.equal(els['fmt-summary-btn'].disabled, false, 'AI Summary button must be enabled immediately');
+    assert.equal(els['fmt-draft-note-btn'].disabled, false, 'Draft EPIC Note button must be enabled immediately');
+  }
+
+  // 3) Real agent paste/edit STILL triggers instant Auto EPIC Note Detection
+  els['raw'].value = 'Sample Customer8:22 am\nReinstate ACH\nI want to reinstate my ACH authorization on 12/07/2026.\nSample Agent8:23 am\nThank you for contacting us, let me check.';
+  els['raw'].dispatch('input');
+  const instantDraft = context.JPAutoEpicDetectUi.runNow();
+  assert.equal(instantDraft.matchedNoteId, 'note-ach-reinstatement');
   assert.equal(els['fmt-draft-note-box'].hidden, false);
-  assert.ok(els['fmt-draft-note-output'].value.startsWith('RESCHEDULE PAYMENT'));
 
-  // Simulate stale summary before Click 2
-  els['fmt-summary-box'].hidden = false;
-  els['fmt-summary-output'].value = 'Old summary';
-
-  // Click 2 -> cycles to skip-payment and clears stale summary box
-  els['example'].dispatch('click');
-  assert.equal(els['fmt-demo-scenario'].value, 'skip-payment');
-  assert.ok(els['raw'].value.includes('Skip payment'));
-  assert.equal(els['fmt-summary-box'].hidden, true);
-  assert.equal(els['fmt-summary-output'].value, '');
-  assert.equal(els['fmt-summary-btn'].disabled, false);
-  assert.ok(els['fmt-draft-note-output'].value.startsWith('SKIP PAYMENT'));
-
-  // Click 3 -> cycles to pay-in-full
-  els['example'].dispatch('click');
-  assert.equal(els['fmt-demo-scenario'].value, 'pay-in-full');
-  assert.ok(els['raw'].value.includes('Pay in full'));
-  assert.equal(els['fmt-summary-btn'].disabled, false);
-  assert.ok(els['fmt-draft-note-output'].value.startsWith('PAY IN FULL'));
-
-  // Click 4 -> wraps back to reschedule-payment
-  els['example'].dispatch('click');
-  assert.equal(els['fmt-demo-scenario'].value, 'reschedule-payment');
-  assert.ok(els['raw'].value.includes('Reschedule payment'));
-
-  // Clear -> direct dropdown change from empty state loads exact chosen scenario and enables #fmt-summary-btn
-  els['clear'].dispatch('click');
-  assert.equal(els['raw'].value, '');
-  assert.equal(els['fmt-draft-note-box'].hidden, true);
-
-  els['fmt-demo-scenario'].value = 'skip-payment';
-  els['fmt-demo-scenario'].dispatch('change');
-  assert.equal(els['fmt-demo-scenario'].value, 'skip-payment');
-  assert.ok(els['raw'].value.includes('Skip payment'));
-  assert.equal(els['fmt-summary-btn'].disabled, false);
-  assert.equal(els['fmt-draft-note-box'].hidden, false);
-  assert.ok(els['fmt-draft-note-output'].value.startsWith('SKIP PAYMENT'));
+  // 4) Exhausting AI Summary ('fmt-summary': 0/10) gates #fmt-summary-btn while keeping #fmt-draft-note-btn ('fmt-draft': 10/10) unlocked
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    'fmt-summary': { limit: 10, remaining: 0 },
+    'fmt-draft': { limit: 10, remaining: 10 },
+  });
+  els['fmt-summary-btn'].dispatch('click');
+  assert.equal(pendingCalls.length, 1);
+  assert.match(pendingCalls[0].notice, /AI Summary tries/i);
 });

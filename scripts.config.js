@@ -55,6 +55,28 @@
     "showRestrictedStates": false
   },
   {
+    "id": "loan-transfer",
+    "category": "loans",
+    "ariaLabel": "Loan Transfer",
+    "badge": "Loan Terms",
+    "title": "Loan Transfer",
+    "pairedNoteIds": [
+      "note-loan-transfer"
+    ],
+    "noteLinks": [
+      {
+        "noteId": "note-loan-transfer",
+        "title": "Open LOAN TRANSFER EPIC Note",
+        "label": "Open Note"
+      }
+    ],
+    "jumpLinks": [],
+    "helpLinks": [],
+    "bodyHtml": "<p><strong class=\"phone-script-var\">(Mr/Mrs Customers Last Name)</strong> I am required to verbally review the terms of your loan and it is important that I have your full attention.</p>\r\n                  <p>Today we updated your <strong class=\"phone-script-var\">(Loan Terms, Pay dates, or Banking Information)</strong> per your request. We are now issuing you a new loan for the current outstanding principal and the remaining number of payments of <strong class=\"phone-script-var\">(X)</strong> installments.</p>\r\n                  <p>The amount financed is <strong class=\"phone-script-var\">($XXX)</strong>. Your regular payment is ONLY <strong class=\"phone-script-var\">($XXX)</strong>, and you will make your payments on your pay dates. The total payment if you were to pay this loan in full by your first payment date of <strong class=\"phone-script-var\">(XX/XX)</strong> is <strong class=\"phone-script-var\">($XXX)</strong>.</p>\r\n                  <p><span class=\"phone-script-cue\">(Read the individual numbers of the APR)</span> Your APR is <strong class=\"phone-script-var\">(XXX.XXX%)</strong>, and the term of the loan is <strong class=\"phone-script-var\">(XX)</strong> months. Because this is an expensive form of credit, we encourage our customers to make additional payments towards the principle and/or pay off the loan as soon as possible to save money.</p>\r\n                  <p>To make additional payments or pay your loan in full, you must give 3 business days advance notice, or your regular payment will be drafted as scheduled.</p>\r\n                  <p>It is very important that you sign your new Loan Agreement today by 7pm CST or the Loan Agreement will be null and void, and you will be responsible for the terms and conditions on the original Loan Agreement.</p>\r\n                  <p>Do you agree to these terms, and promise to make all of your payments on time? <span class=\"phone-script-cue\">(Wait for response)</span></p>\r\n                  <p>Once this loan is paid in full, you may qualify for higher loan amounts and reduced rates as a Returning Customer.</p>",
+    "checklist": null,
+    "showRestrictedStates": false
+  },
+  {
     "id": "decision-logic",
     "category": "loans",
     "ariaLabel": "Decision Logic",
