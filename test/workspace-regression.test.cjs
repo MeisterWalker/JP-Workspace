@@ -11916,3 +11916,122 @@ test('Public Freemium Batch 7A: Separate Public Bank Routing # vs Directory, Pub
   assert.equal(els['fmt-public-banner'].hidden, true, 'Public banner must hide once signed in');
   assert.equal(els['chat-session-bar'].hidden, false, 'Signed-in agents must keep 4-slot Chat Desk bar on formatter');
 });
+
+test('Public Freemium Batch 7B: Grammar & AI Studio guest trial strip, AI Note Polish mode, and lock transitions', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+
+  // 1) Required Batch 7B DOM hooks exist in #grammarview with zero inline styles
+  const grammarSlice = html.slice(html.indexOf('<section id="grammarview"'), html.indexOf('<section id="payrollview"'));
+  for (const id of [
+    'grammar-mode-companion-btn',
+    'grammar-trial-strip',
+    'grammar-trial-grammar-pill',
+    'grammar-trial-companion-pill',
+    'grammar-trial-signin-btn',
+    'grammar-guest-lock',
+    'grammar-guest-lock-title',
+    'grammar-guest-lock-desc',
+  ]) {
+    assert.ok(grammarSlice.includes(`id="${id}"`), `Missing #${id} in #grammarview`);
+  }
+  const stripSlice = grammarSlice.slice(grammarSlice.indexOf('id="grammar-trial-strip"'), grammarSlice.indexOf('id="grammar-guest-lock"'));
+  assert.equal((stripSlice.match(/\bstyle\s*=/gi) || []).length, 0, '#grammar-trial-strip must contain zero inline styles');
+
+  // 2) Runtime: signed-out guest is unlocked while remaining > 0, locks when remaining === 0 per group, and signed-in hides trial strip
+  const makeNode = id => {
+    const classes = new Set();
+    const listeners = {};
+    const attrs = {};
+    return {
+      id,
+      value: '',
+      hidden: false,
+      disabled: false,
+      readOnly: false,
+      maxLength: 3000,
+      placeholder: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: id === 'grammar-mode-companion-btn' ? { grammarMode: 'companion-note' } : {},
+      style: { setProperty() {} },
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      addEventListener(ev, fn) { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      focus() {},
+    };
+  };
+
+  const els = {};
+  for (const id of [
+    'grammarview', 'grammar-modes-bar', 'grammar-mode-companion-btn', 'grammar-trial-strip',
+    'grammar-trial-grammar-pill', 'grammar-trial-companion-pill', 'grammar-trial-signin-btn',
+    'grammar-guest-lock', 'grammar-guest-lock-title', 'grammar-guest-lock-desc', 'grammar-guest-signin-btn',
+    'grammar-input', 'grammar-output', 'grammar-paste-btn', 'grammar-clear-btn', 'grammar-check-btn',
+    'grammar-copy-btn', 'grammar-use-draft-btn', 'grammar-char-count', 'grammar-out-count',
+    'grammar-autocheck-toggle', 'grammar-diff-toggle', 'grammar-input-title-text', 'grammar-output-title-text',
+  ]) {
+    els[id] = makeNode(id);
+  }
+  els['grammarview'].hidden = false;
+
+  let authed = false;
+  const { context } = loadApp(els);
+  context.JPAuth = {
+    isAuthEnforced: () => true,
+    isAuthenticated: () => authed,
+    getState: () => ({ authenticated: authed, sessionResolved: true, sessionHint: authed }),
+    setPendingRoute() {},
+  };
+
+  // Signed-out with 5/5 grammar & 3/3 companion -> unlocked, trial strip visible, lock hidden, auto-check hidden
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    grammar: { limit: 5, remaining: 5 },
+    companion: { limit: 3, remaining: 3 },
+  });
+  assert.equal(els['grammar-trial-strip'].hidden, false);
+  assert.equal(els['grammar-guest-lock'].hidden, true);
+  assert.equal(els['grammar-input'].disabled, false);
+  assert.equal(els['grammar-autocheck-toggle'].hidden, true);
+  assert.match(els['grammar-trial-grammar-pill'].textContent, /5 \/ 5 left/);
+  assert.match(els['grammar-trial-companion-pill'].textContent, /3 \/ 3 left/);
+
+  // Grammar exhausted (0/5), Companion still has 3/3 -> Grammar mode locks, switching to companion-note unlocks
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    grammar: { limit: 5, remaining: 0 },
+    companion: { limit: 3, remaining: 3 },
+  });
+  assert.equal(els['grammar-guest-lock'].hidden, false);
+  assert.equal(els['grammar-input'].disabled, true);
+  assert.equal(els['grammar-trial-grammar-pill'].classList.contains('is-exhausted'), true);
+
+  context.JPActivateGrammarMode('companion-note');
+  assert.equal(els['grammar-guest-lock'].hidden, true, 'Switching to AI Note Polish with 3 tries left must unlock editor');
+  assert.equal(els['grammar-input'].disabled, false);
+  assert.equal(els['grammar-check-btn'].textContent, 'Polish into EPIC Note');
+
+  // Companion exhausted too -> locks again
+  context.JPGrammarStudio.setGuestTrialStateForTests({
+    loaded: true,
+    companion: { limit: 3, remaining: 0 },
+  });
+  assert.equal(els['grammar-guest-lock'].hidden, false);
+  assert.equal(els['grammar-input'].disabled, true);
+
+  // Signed-in user -> always unlocked, trial strip hidden, guest lock hidden, auto-check restored
+  authed = true;
+  context.JPGrammarStudio.syncAuthLock();
+  assert.equal(els['grammar-trial-strip'].hidden, true);
+  assert.equal(els['grammar-guest-lock'].hidden, true);
+  assert.equal(els['grammar-input'].disabled, false);
+  assert.equal(els['grammar-autocheck-toggle'].hidden, false);
+});

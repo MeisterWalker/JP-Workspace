@@ -1,14 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import {
   checkSameOrigin,
   enforceRateLimit,
+  extractClientNetworkInfo,
   getSessionContext,
+  isHttpsRequest,
+  parseCookies,
   readJsonBody,
   sendJson,
   sendRateLimited,
+  supabaseRequest,
 } from './_supabase.mjs';
 import { redactSensitivePii } from './_pii.mjs';
 
 export { redactSensitivePii };
+
+export const GUEST_COOKIE_NAME = 'jpw_guest_id';
+const GUEST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const GUEST_TRIAL_CONFIG = Object.freeze({
+  grammar: Object.freeze({ group: 'grammar', limit: 5, windowSec: 86400, maxChars: 2500 }),
+  'reply-copilot': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
+  'scratchpad-note': Object.freeze({ group: 'companion', limit: 3, windowSec: 86400, maxChars: 1500 }),
+});
 
 const DEFAULT_BASE_URL = 'https://7api.st/v1';
 const DEFAULT_MODEL = 'gpt-6-luna';
@@ -517,10 +530,172 @@ async function callUpstreamWithFallback(fetchImpl, {
   };
 }
 
+function appendSetCookieHeader(res, cookieStr) {
+  const existing = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+  const list = [];
+  if (Array.isArray(existing)) list.push(...existing);
+  else if (typeof existing === 'string' && existing) list.push(existing);
+  list.push(cookieStr);
+  res.setHeader('Set-Cookie', list);
+}
+
+function readValidGuestCookie(req) {
+  const cookies = parseCookies(req);
+  const raw = String(cookies[GUEST_COOKIE_NAME] || '').trim();
+  return GUEST_UUID_RE.test(raw) ? raw : '';
+}
+
+function ensureGuestCookie(req, res, env = process.env) {
+  const existing = readValidGuestCookie(req);
+  if (existing) return existing;
+  const guestId = randomUUID();
+  const secureAttr = isHttpsRequest(req, env) ? '; Secure' : '';
+  appendSetCookieHeader(
+    res,
+    `${GUEST_COOKIE_NAME}=${encodeURIComponent(guestId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureAttr}`
+  );
+  return guestId;
+}
+
+async function consumeGuestTrial(config, { group, limit, windowSec, guestId, ipHash }, fetchImpl = globalThis.fetch) {
+  if (!config?.configured || !guestId || !group) {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const checkBucket = async bucketKey => {
+    try {
+      const res = await supabaseRequest(
+        config,
+        '/rest/v1/rpc/check_api_rate_limit',
+        {
+          method: 'POST',
+          keyType: 'secret',
+          body: {
+            p_bucket_key: bucketKey,
+            p_window_sec: windowSec,
+            p_max_requests: limit,
+          },
+        },
+        fetchImpl
+      );
+      if (!res.ok || !res.data || typeof res.data.allowed !== 'boolean') {
+        return { ok: false };
+      }
+      return { ok: true, data: res.data };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  const cidRes = await checkBucket(`guest:${group}:cid:${guestId}`);
+  if (!cidRes.ok) return { ok: false, reason: 'unavailable' };
+
+  let ipRes = null;
+  if (ipHash) {
+    ipRes = await checkBucket(`guest:${group}:ip:${ipHash}`);
+    if (!ipRes.ok) return { ok: false, reason: 'unavailable' };
+  }
+
+  const cidCount = Math.max(0, Number(cidRes.data.count || 0));
+  const ipCount = ipRes ? Math.max(0, Number(ipRes.data.count || 0)) : 0;
+  const cidRemaining = Math.max(0, Number(cidRes.data.remaining ?? Math.max(0, limit - cidCount)));
+  const ipRemaining = ipRes ? Math.max(0, Number(ipRes.data.remaining ?? Math.max(0, limit - ipCount))) : limit;
+  const allowed = Boolean(cidRes.data.allowed && (!ipRes || ipRes.data.allowed));
+  const used = Math.max(cidCount, ipCount);
+  const remaining = allowed ? Math.min(cidRemaining, ipRemaining) : 0;
+  const retryAfterSec = allowed
+    ? 0
+    : Math.max(1, Number(cidRes.data.retryAfterSec || 0), Number(ipRes?.data?.retryAfterSec || 0), windowSec);
+
+  return { ok: true, allowed, group, limit, used, remaining, retryAfterSec };
+}
+
+async function readGuestTrialStatus(config, { guestId, ipHash }, fetchImpl = globalThis.fetch) {
+  const defaults = {
+    grammar: { limit: 5, used: 0, remaining: 5 },
+    companion: { limit: 3, used: 0, remaining: 3 },
+  };
+  const keys = [];
+  if (guestId) {
+    keys.push(`guest:grammar:cid:${guestId}`, `guest:companion:cid:${guestId}`);
+  }
+  if (ipHash) {
+    keys.push(`guest:grammar:ip:${ipHash}`, `guest:companion:ip:${ipHash}`);
+  }
+  if (!config?.configured || !keys.length) return defaults;
+
+  try {
+    const inExpr = `(${keys.map(k => `"${k.replace(/"/g, '')}"`).join(',')})`;
+    const res = await supabaseRequest(
+      config,
+      `/rest/v1/api_rate_limits?select=bucket_key,request_count,expires_at&bucket_key=in.${encodeURIComponent(inExpr)}`,
+      { method: 'GET', keyType: 'secret' },
+      fetchImpl
+    );
+    if (!res.ok || !Array.isArray(res.data)) return defaults;
+
+    const nowMs = Date.now();
+    const usedByGroup = { grammar: 0, companion: 0 };
+    for (const row of res.data) {
+      const expMs = new Date(row?.expires_at || 0).getTime();
+      if (!Number.isFinite(expMs) || expMs <= nowMs) continue;
+      const key = String(row?.bucket_key || '');
+      const count = Math.max(0, Number(row?.request_count || 0));
+      if (key.startsWith('guest:grammar:')) {
+        usedByGroup.grammar = Math.max(usedByGroup.grammar, count);
+      } else if (key.startsWith('guest:companion:')) {
+        usedByGroup.companion = Math.max(usedByGroup.companion, count);
+      }
+    }
+    return {
+      grammar: {
+        limit: 5,
+        used: usedByGroup.grammar,
+        remaining: Math.max(0, 5 - usedByGroup.grammar),
+      },
+      companion: {
+        limit: 3,
+        used: usedByGroup.companion,
+        remaining: Math.max(0, 3 - usedByGroup.companion),
+      },
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export function createAiAssistHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   return async function handler(req, res) {
+    if (req.method === 'GET') {
+      let reqView = typeof req.query?.view === 'string' ? req.query.view : '';
+      if (!reqView) {
+        try {
+          const parsedUrl = new URL(req.url || '/api/ai-assist', 'http://localhost');
+          reqView = parsedUrl.searchParams.get('view') || '';
+        } catch {
+          reqView = '';
+        }
+      }
+      if (reqView !== 'trial-status') {
+        res.setHeader('Allow', 'GET, POST');
+        return sendJson(res, 405, { error: 'Method not allowed.' });
+      }
+      let session;
+      try {
+        session = await getSessionContext(req, res, { env, fetchImpl });
+      } catch {
+        return sendJson(res, 503, { error: 'Authentication service is temporarily unavailable.' });
+      }
+      if (session.authenticated && session.user) {
+        return sendJson(res, 200, { authenticated: true });
+      }
+      const guestId = readValidGuestCookie(req);
+      const net = extractClientNetworkInfo(req, env);
+      const trials = await readGuestTrialStatus(session.config, { guestId, ipHash: net.ipHash }, fetchImpl);
+      return sendJson(res, 200, { authenticated: false, trials });
+    }
+
     if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
+      res.setHeader('Allow', 'GET, POST');
       return sendJson(res, 405, { error: 'Method not allowed.' });
     }
     if (!checkSameOrigin(req)) {
@@ -533,46 +708,101 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
     } catch {
       return sendJson(res, 503, { error: 'Authentication service is temporarily unavailable.' });
     }
-    if (!session.authenticated || !session.user) {
-      return sendJson(res, 401, { error: 'Please sign in to use AI tools.' });
-    }
-    const activeTimeout = session.user.timeout || null;
-    if (session.user.role !== 'admin' && activeTimeout?.scope === 'both') {
-      return sendJson(res, 403, {
-        error: 'Your workspace access is currently paused by an administrator.',
-        adminTimeout: activeTimeout,
-      });
-    }
 
-    const minLimit = await enforceRateLimit(
-      session.config,
-      { bucketKey: `ai:min:${session.user.id}`, windowSec: 60, maxRequests: 20 },
-      fetchImpl
-    );
-    if (!minLimit.allowed) {
-      return sendRateLimited(res, minLimit.retryAfterSec, 'AI rate limit reached. Please wait a moment and try again.');
-    }
-    const dayLimit = await enforceRateLimit(
-      session.config,
-      { bucketKey: `ai:day:${session.user.id}`, windowSec: 86400, maxRequests: 250 },
-      fetchImpl
-    );
-    if (!dayLimit.allowed) {
-      return sendRateLimited(res, dayLimit.retryAfterSec, 'Daily AI usage limit reached. Please try again later.');
-    }
-
+    const isAuthenticated = Boolean(session.authenticated && session.user);
     let body;
-    try {
-      body = await readJsonBody(req, 32768);
-    } catch {
-      return sendJson(res, 400, { error: 'Invalid request payload.' });
-    }
+    let action = '';
+    let rawText = '';
+    let guestTrial = null;
 
-    const action = String(body?.action || '').trim().toLowerCase();
-    const rawText = String(body?.text || '').trim();
-    if (!rawText) {
-      return sendJson(res, 400, { error: 'Please enter text first.' });
+    if (isAuthenticated) {
+      const activeTimeout = session.user.timeout || null;
+      if (session.user.role !== 'admin' && activeTimeout?.scope === 'both') {
+        return sendJson(res, 403, {
+          error: 'Your workspace access is currently paused by an administrator.',
+          adminTimeout: activeTimeout,
+        });
+      }
+
+      const minLimit = await enforceRateLimit(
+        session.config,
+        { bucketKey: `ai:min:${session.user.id}`, windowSec: 60, maxRequests: 20 },
+        fetchImpl
+      );
+      if (!minLimit.allowed) {
+        return sendRateLimited(res, minLimit.retryAfterSec, 'AI rate limit reached. Please wait a moment and try again.');
+      }
+      const dayLimit = await enforceRateLimit(
+        session.config,
+        { bucketKey: `ai:day:${session.user.id}`, windowSec: 86400, maxRequests: 250 },
+        fetchImpl
+      );
+      if (!dayLimit.allowed) {
+        return sendRateLimited(res, dayLimit.retryAfterSec, 'Daily AI usage limit reached. Please try again later.');
+      }
+
+      try {
+        body = await readJsonBody(req, 32768);
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid request payload.' });
+      }
+      action = String(body?.action || '').trim().toLowerCase();
+      rawText = String(body?.text || '').trim();
+      if (!rawText) {
+        return sendJson(res, 400, { error: 'Please enter text first.' });
+      }
+    } else {
+      try {
+        body = await readJsonBody(req, 32768);
+      } catch {
+        return sendJson(res, 401, { error: 'Please sign in to use AI tools.' });
+      }
+      action = String(body?.action || '').trim().toLowerCase();
+      const guestPolicy = GUEST_TRIAL_CONFIG[action];
+      if (!guestPolicy) {
+        return sendJson(res, 401, { error: 'Please sign in to use AI tools.' });
+      }
+      rawText = String(body?.text || '').trim();
+      if (!rawText) {
+        return sendJson(res, 400, { error: 'Please enter text first.' });
+      }
+      if (rawText.length > guestPolicy.maxChars) {
+        return sendJson(res, 400, {
+          error: `Free trial input is limited to ${guestPolicy.maxChars.toLocaleString('en-US')} characters. Sign in for longer messages.`,
+        });
+      }
+
+      const guestId = ensureGuestCookie(req, res, env);
+      const net = extractClientNetworkInfo(req, env);
+      const trial = await consumeGuestTrial(
+        session.config,
+        {
+          group: guestPolicy.group,
+          limit: guestPolicy.limit,
+          windowSec: guestPolicy.windowSec,
+          guestId,
+          ipHash: net.ipHash,
+        },
+        fetchImpl
+      );
+      if (!trial.ok) {
+        return sendJson(res, 401, { error: 'Please sign in to use AI tools.' });
+      }
+      res.setHeader('X-JP-Trial-Group', trial.group);
+      res.setHeader('X-JP-Trial-Limit', String(trial.limit));
+      res.setHeader('X-JP-Trial-Remaining', String(trial.remaining));
+      if (!trial.allowed) {
+        return sendJson(res, 401, {
+          error: trial.group === 'grammar'
+            ? 'You have used all 5 free Grammar checks. Sign in to unlock unlimited AI writing tools.'
+            : 'You have used all 3 free AI Companion sample tries. Sign in to unlock unlimited access.',
+          code: 'GUEST_TRIAL_EXHAUSTED',
+          trial: { group: trial.group, limit: trial.limit, used: trial.used, remaining: 0 },
+        });
+      }
+      guestTrial = { group: trial.group, limit: trial.limit, used: trial.used, remaining: trial.remaining };
     }
+    const trialMeta = guestTrial ? { trial: guestTrial } : {};
 
     const apiKey = String(env.SEVENAPI_API_KEY || env.RAUNAI_API_KEY || '').trim();
     const baseUrl = String(env.SEVENAPI_BASE_URL || env.RAUNAI_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
@@ -649,6 +879,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             changes,
             model: activeModel,
             fallback,
+            ...trialMeta,
           });
         } catch {
           return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
@@ -676,6 +907,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           changes,
           model: activeModel,
           fallback,
+          ...trialMeta,
         });
       } catch {
         return sendJson(res, 503, { error: 'Could not reach the AI grammar service right now.' });
@@ -770,6 +1002,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           note: buildLocalFallbackSummary(safeNotes),
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
 
@@ -805,6 +1038,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             note: buildLocalFallbackSummary(safeNotes),
             model: 'local-fallback',
             fallback: true,
+            ...trialMeta,
           });
         }
 
@@ -813,12 +1047,14 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           note: note || buildLocalFallbackSummary(safeNotes),
           model: note ? activeNoteModel : 'local-fallback',
           fallback: !note,
+          ...trialMeta,
         });
       } catch {
         return sendJson(res, 200, {
           note: buildLocalFallbackSummary(safeNotes),
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
     }
@@ -837,6 +1073,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           intent,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
 
@@ -872,6 +1109,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             intent,
             model: 'local-fallback',
             fallback: true,
+            ...trialMeta,
           });
         }
         const data = await aiRes.json().catch(() => ({}));
@@ -903,6 +1141,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
             intent,
             model: activeCopilotModel,
             fallback: false,
+            ...trialMeta,
           });
         }
 
@@ -911,6 +1150,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           intent,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       } catch {
         return sendJson(res, 200, {
@@ -918,6 +1158,7 @@ export function createAiAssistHandler({ env = process.env, fetchImpl = globalThi
           intent,
           model: 'local-fallback',
           fallback: true,
+          ...trialMeta,
         });
       }
     }

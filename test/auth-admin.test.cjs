@@ -6792,3 +6792,221 @@ test('Security Batch 6D: Supabase rate limiting (H1), HSTS header, redacted chat
   }), nonUuidRes);
   assert.equal(nonUuidRes.statusCode, 400);
 });
+
+test('Public Freemium Batch 7B: Server-enforced Guest AI Trials (5 grammar + 3 companion), fail-closed RPC check, char caps, auth-locked summary/draft, and GET trial-status', async () => {
+  const { createAiAssistHandler, GUEST_COOKIE_NAME, GUEST_TRIAL_CONFIG } = await import('../api/ai-assist.mjs');
+  assert.equal(GUEST_COOKIE_NAME, 'jpw_guest_id');
+  assert.equal(GUEST_TRIAL_CONFIG.grammar.limit, 5);
+  assert.equal(GUEST_TRIAL_CONFIG['reply-copilot'].limit, 3);
+  assert.equal(GUEST_TRIAL_CONFIG['scratchpad-note'].limit, 3);
+
+  const buckets = new Map();
+  let upstreamCalls = 0;
+  let lastUpstreamPrompt = '';
+
+  const handler = createAiAssistHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-guest-ai-key', SEVENAPI_BASE_URL: 'https://7api.st/v1' },
+    fetchImpl: async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+        const { p_bucket_key, p_max_requests, p_window_sec } = JSON.parse(init.body || '{}');
+        const nextCount = (buckets.get(p_bucket_key) || 0) + 1;
+        buckets.set(p_bucket_key, nextCount);
+        const allowed = nextCount <= p_max_requests;
+        return makeResponse(200, {
+          allowed,
+          count: nextCount,
+          remaining: Math.max(0, p_max_requests - nextCount),
+          retryAfterSec: allowed ? 0 : p_window_sec,
+        });
+      }
+      if (target.includes('/rest/v1/api_rate_limits?')) {
+        const futureIso = new Date(Date.now() + 3600000).toISOString();
+        const rows = [];
+        for (const [k, count] of buckets.entries()) {
+          if (target.includes(encodeURIComponent(k)) || decodeURIComponent(target).includes(k)) {
+            rows.push({ bucket_key: k, request_count: count, expires_at: futureIso });
+          }
+        }
+        return makeResponse(200, rows);
+      }
+      if (target === 'https://7api.st/v1/chat/completions') {
+        upstreamCalls++;
+        const payload = JSON.parse(init.body || '{}');
+        lastUpstreamPrompt = payload.messages?.[1]?.content || '';
+        const sys = payload.messages?.[0]?.content || '';
+        if (sys.includes('replies')) {
+          return makeResponse(200, {
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  replies: [
+                    { style: 'empathetic', label: 'Warm & Empathetic', text: 'I understand how frustrating that feels. Let me check this right away.' },
+                  ],
+                }),
+              },
+            }],
+          });
+        }
+        if (sys.includes('EPIC') || sys.includes('account notes')) {
+          return makeResponse(200, {
+            choices: [{ message: { content: 'Customer requested a payoff quote via ACH.' } }],
+          });
+        }
+        return makeResponse(200, {
+          choices: [{ message: { content: JSON.stringify({ corrected: 'Your payment is confirmed.', changes: ['Fixed grammar.'] }) } }],
+        });
+      }
+      return makeResponse(404, {});
+    },
+  });
+
+  // 1) Guest Grammar checks 1..5 succeed, issue HttpOnly jpw_guest_id cookie, mask PII, and decrement X-JP-Trial-Remaining
+  let guestCookiePair = '';
+  for (let i = 1; i <= 5; i++) {
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.88',
+        ...(guestCookiePair ? { cookie: guestCookiePair } : {}),
+      },
+      body: { action: 'grammar', mode: 'grammar', text: `ur payment is confirm call 555-234-5678 try ${i}` },
+    }), res);
+    assert.equal(res.statusCode, 200, `Grammar guest try #${i} must succeed`);
+    assert.equal(res.getHeader('x-jp-trial-group'), 'grammar');
+    assert.equal(res.getHeader('x-jp-trial-limit'), '5');
+    assert.equal(res.getHeader('x-jp-trial-remaining'), String(5 - i));
+    assert.equal(res.json().trial.remaining, 5 - i);
+    assert.doesNotMatch(lastUpstreamPrompt, /555-234-5678/, 'Guest grammar prompt must redact PII');
+    if (i === 1) {
+      const setCookies = res.getHeader('set-cookie');
+      assert.ok(Array.isArray(setCookies) && setCookies.some(c => c.startsWith('jpw_guest_id=') && c.includes('HttpOnly')));
+      guestCookiePair = setCookies.find(c => c.startsWith('jpw_guest_id=')).split(';')[0];
+    }
+  }
+  assert.equal(upstreamCalls, 5);
+
+  // Check #6 returns 401 GUEST_TRIAL_EXHAUSTED with zero upstream AI call
+  const g6Res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+    body: { action: 'grammar', mode: 'grammar', text: 'one more check please' },
+  }), g6Res);
+  assert.equal(g6Res.statusCode, 401);
+  assert.equal(g6Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.equal(g6Res.json().trial.remaining, 0);
+  assert.equal(upstreamCalls, 5, 'Exhausted guest must not invoke upstream 7api.st');
+
+  // 2) Guest Companion tries (reply-copilot + scratchpad-note) share the 3-try pool
+  for (const [idx, body] of [
+    [1, { action: 'reply-copilot', intent: 'deescalate', text: 'Why was I charged twice?' }],
+    [2, { action: 'scratchpad-note', text: 'cx called rqst pif ach tomorrow' }],
+    [3, { action: 'reply-copilot', intent: 'general', text: 'Can I move my payment?' }],
+  ]) {
+    const cRes = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: {
+        origin: 'https://jp-workspace.vercel.app',
+        'x-vercel-forwarded-for': '203.0.113.88',
+        cookie: guestCookiePair,
+      },
+      body,
+    }), cRes);
+    assert.equal(cRes.statusCode, 200, `Companion try #${idx} must succeed`);
+    assert.equal(cRes.getHeader('x-jp-trial-group'), 'companion');
+    assert.equal(cRes.getHeader('x-jp-trial-remaining'), String(3 - idx));
+    assert.equal(cRes.json().trial.remaining, 3 - idx);
+  }
+
+  // Companion try #4 returns 401 GUEST_TRIAL_EXHAUSTED
+  const c4Res = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: {
+      origin: 'https://jp-workspace.vercel.app',
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+    body: { action: 'scratchpad-note', text: 'another note attempt' },
+  }), c4Res);
+  assert.equal(c4Res.statusCode, 401);
+  assert.equal(c4Res.json().code, 'GUEST_TRIAL_EXHAUSTED');
+  assert.equal(upstreamCalls, 8);
+
+  // 3) GET /api/ai-assist?view=trial-status returns read-only counts without incrementing
+  const statusRes = makeMockRes();
+  await handler(makeReq({
+    method: 'GET',
+    url: '/api/ai-assist?view=trial-status',
+    headers: {
+      'x-vercel-forwarded-for': '203.0.113.88',
+      cookie: guestCookiePair,
+    },
+  }), statusRes);
+  assert.equal(statusRes.statusCode, 200);
+  assert.equal(statusRes.json().authenticated, false);
+  assert.equal(statusRes.json().trials.grammar.remaining, 0);
+  assert.equal(statusRes.json().trials.companion.remaining, 0);
+
+  // 4) Auth-locked actions (chat-summary & transcript-to-note) stay 401 immediately for guests
+  for (const lockedAction of ['chat-summary', 'transcript-to-note']) {
+    const lockedRes = makeMockRes();
+    await handler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.12' },
+      body: { action: lockedAction, text: 'Customer: hello\nAgent: hi' },
+    }), lockedRes);
+    assert.equal(lockedRes.statusCode, 401, `${lockedAction} must stay strictly auth-locked for guests`);
+  }
+
+  // 5) Strict guest char caps (> 2500 grammar, > 1500 companion) return 400
+  const longGramRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.15' },
+    body: { action: 'grammar', text: 'a'.repeat(2501) },
+  }), longGramRes);
+  assert.equal(longGramRes.statusCode, 400);
+
+  const longCompRes = makeMockRes();
+  await handler(makeReq({
+    method: 'POST',
+    headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.15' },
+    body: { action: 'reply-copilot', text: 'b'.repeat(1501) },
+  }), longCompRes);
+  assert.equal(longCompRes.statusCode, 400);
+
+  // 6) FAIL CLOSED: If check_api_rate_limit returns 500 or 404, guest MUST get 401 and 0 upstream calls
+  for (const failStatus of [500, 404]) {
+    let failUpstreamCalled = false;
+    const failClosedHandler = createAiAssistHandler({
+      env: { ...BASE_ENV, SEVENAPI_API_KEY: 'test-key' },
+      fetchImpl: async url => {
+        const target = String(url);
+        if (target.endsWith('/rest/v1/rpc/check_api_rate_limit')) {
+          return makeResponse(failStatus, { message: 'unavailable' });
+        }
+        if (target.includes('chat/completions')) {
+          failUpstreamCalled = true;
+        }
+        return makeResponse(200, {});
+      },
+    });
+    const fcRes = makeMockRes();
+    await failClosedHandler(makeReq({
+      method: 'POST',
+      headers: { origin: 'https://jp-workspace.vercel.app', 'x-vercel-forwarded-for': '198.51.100.99' },
+      body: { action: 'grammar', text: 'test fail closed' },
+    }), fcRes);
+    assert.equal(fcRes.statusCode, 401, `Guest trial must fail closed with 401 when RPC returns ${failStatus}`);
+    assert.equal(failUpstreamCalled, false, 'Fail-closed guest check must NEVER hit upstream AI');
+  }
+});

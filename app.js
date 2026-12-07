@@ -18996,7 +18996,25 @@ if (typeof module !== 'undefined' && module.exports) {
     if (typeof showcaseTimer?.unref === 'function') showcaseTimer.unref();
   }
 
-  function isGrammarUnlocked() {
+  const gTrialStrip = $('grammar-trial-strip');
+  const gTrialGrammarPill = $('grammar-trial-grammar-pill');
+  const gTrialCompanionPill = $('grammar-trial-companion-pill');
+  const gTrialSigninBtn = $('grammar-trial-signin-btn');
+  const gGuestLockTitle = $('grammar-guest-lock-title');
+  const gGuestLockDesc = $('grammar-guest-lock-desc');
+
+  let guestTrialState = {
+    loaded: false,
+    grammar: { limit: 5, remaining: 5 },
+    companion: { limit: 3, remaining: 3 },
+  };
+  let guestTrialFetchInFlight = false;
+
+  function getGrammarTrialGroup(mode) {
+    return (mode === 'reply-copilot' || mode === 'companion-note') ? 'companion' : 'grammar';
+  }
+
+  function isGrammarAuthSignedIn() {
     const auth = globalThis.JPAuth;
     if (!auth) return true;
     const enforced = typeof auth.isAuthEnforced === 'function' ? auth.isAuthEnforced() : true;
@@ -19007,17 +19025,120 @@ if (typeof module !== 'undefined' && module.exports) {
     return false;
   }
 
+  function isGrammarUnlocked() {
+    if (isGrammarAuthSignedIn()) return true;
+    const group = getGrammarTrialGroup(activeGrammarMode);
+    return Number(guestTrialState[group]?.remaining ?? 0) > 0;
+  }
+
+  function renderGuestTrialPills() {
+    const signedIn = isGrammarAuthSignedIn();
+    if (gTrialStrip) gTrialStrip.hidden = signedIn;
+    if (signedIn) return;
+
+    const applyPill = (el, label, bucket) => {
+      if (!el || !bucket) return;
+      const rem = Math.max(0, Number(bucket.remaining ?? 0));
+      const lim = Math.max(1, Number(bucket.limit ?? 1));
+      el.textContent = `${label}: ${rem} / ${lim} left`;
+      el.classList?.toggle?.('is-exhausted', rem === 0);
+      el.classList?.toggle?.('is-low', rem === 1);
+    };
+    applyPill(gTrialGrammarPill, 'Free Grammar Checks', guestTrialState.grammar);
+    applyPill(gTrialCompanionPill, 'AI Companion Sample', guestTrialState.companion);
+  }
+
+  function applyServerTrialUpdate(trialObj, responseHeaders) {
+    if (isGrammarAuthSignedIn()) return;
+    let group = '';
+    let limit = 0;
+    let remaining = null;
+    if (trialObj && typeof trialObj === 'object') {
+      group = String(trialObj.group || '');
+      limit = Number(trialObj.limit || 0);
+      if (trialObj.remaining !== undefined && trialObj.remaining !== null) {
+        remaining = Math.max(0, Number(trialObj.remaining));
+      }
+    }
+    if ((!group || remaining === null) && responseHeaders && typeof responseHeaders.get === 'function') {
+      const hGroup = String(responseHeaders.get('x-jp-trial-group') || '').trim();
+      const hLimit = Number(responseHeaders.get('x-jp-trial-limit') || 0);
+      const hRemRaw = responseHeaders.get('x-jp-trial-remaining');
+      if (hGroup && hRemRaw !== null && hRemRaw !== '') {
+        group = hGroup;
+        if (hLimit > 0) limit = hLimit;
+        remaining = Math.max(0, Number(hRemRaw));
+      }
+    }
+    if ((group === 'grammar' || group === 'companion') && remaining !== null && Number.isFinite(remaining)) {
+      guestTrialState[group] = {
+        limit: limit > 0 ? limit : (group === 'grammar' ? 5 : 3),
+        remaining,
+      };
+      guestTrialState.loaded = true;
+      syncGrammarAuthLock();
+    }
+  }
+
+  async function fetchGuestTrialStatusIfNeeded() {
+    if (isGrammarAuthSignedIn() || guestTrialState.loaded || guestTrialFetchInFlight) return;
+    if (typeof JPApiClient?.apiRequest !== 'function' || typeof globalThis.fetch !== 'function') return;
+    guestTrialFetchInFlight = true;
+    try {
+      const res = await JPApiClient.apiRequest('/api/ai-assist?view=trial-status', { method: 'GET' });
+      if (res.ok && res.data && res.data.authenticated === false && res.data.trials) {
+        const g = res.data.trials.grammar;
+        const c = res.data.trials.companion;
+        if (g) guestTrialState.grammar = { limit: Number(g.limit || 5), remaining: Math.max(0, Number(g.remaining ?? 5)) };
+        if (c) guestTrialState.companion = { limit: Number(c.limit || 3), remaining: Math.max(0, Number(c.remaining ?? 3)) };
+        guestTrialState.loaded = true;
+        syncGrammarAuthLock();
+      }
+    } catch {
+      // Display status is advisory; server POST enforces fail-closed limits
+    } finally {
+      guestTrialFetchInFlight = false;
+    }
+  }
+
   function syncGrammarAuthLock() {
+    const signedIn = isGrammarAuthSignedIn();
     const unlocked = isGrammarUnlocked();
+    const activeGroup = getGrammarTrialGroup(activeGrammarMode);
+    renderGuestTrialPills();
+    if (!signedIn && !$('grammarview')?.hidden) {
+      fetchGuestTrialStatusIfNeeded();
+    }
     if (gGuestLock) gGuestLock.hidden = unlocked;
+    if (!unlocked) {
+      const otherGroup = activeGroup === 'grammar' ? 'companion' : 'grammar';
+      const otherRem = Number(guestTrialState[otherGroup]?.remaining ?? 0);
+      if (gGuestLockTitle) {
+        gGuestLockTitle.textContent = activeGroup === 'grammar'
+          ? 'You have used all 5 free Grammar checks.'
+          : 'You have used all 3 free AI Companion sample tries.';
+      }
+      if (gGuestLockDesc) {
+        gGuestLockDesc.textContent = otherRem > 0
+          ? (activeGroup === 'grammar'
+            ? `Switch to Reply Co-Pilot or AI Note Polish to use your ${otherRem} remaining AI Companion sample(s), or sign in for unlimited access.`
+            : `Switch to a Grammar mode to use your ${otherRem} remaining free Grammar check(s), or sign in for unlimited access.`)
+          : 'Sign in with your registered account to unlock unlimited Grammar Studio and AI Companion access.';
+      }
+    }
     if (gInput) {
+      const maxChars = signedIn ? 3000 : (activeGroup === 'companion' ? 1500 : 2500);
+      gInput.maxLength = maxChars;
       gInput.disabled = !unlocked;
       gInput.readOnly = !unlocked;
       if (!unlocked) {
-        gInput.value = '';
-        gInput.placeholder = 'Sign in with your registered account to type, paste, and polish messages...';
+        gInput.placeholder = 'Free trial limit reached for this mode. Sign in for unlimited AI access...';
       } else {
-        gInput.placeholder = 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
+        gInput.placeholder = activeGrammarMode === 'reply-copilot'
+          ? 'Paste the customer message here (sensitive PII is masked automatically), pick a goal above, then press Draft 3 Replies...'
+          : activeGrammarMode === 'companion-note'
+            ? 'Type rough call notes or shorthands (e.g. cx called rqst pif $850 ach 12/15), then press Polish into EPIC Note...'
+            : 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
       }
     }
     if (gOutput) {
@@ -19025,16 +19146,32 @@ if (typeof module !== 'undefined' && module.exports) {
       gOutput.readOnly = !unlocked;
     }
     if (gPasteBtn) gPasteBtn.disabled = !unlocked;
+    if ($('grammar-autocheck-toggle')) {
+      $('grammar-autocheck-toggle').hidden = !signedIn;
+    }
     syncGrammarButtons();
   }
 
-  gGuestSigninBtn?.addEventListener('click', () => {
-    globalThis.JPAuth?.setPendingRoute?.('chat', 'grammar', 'Sign in to unlock the Grammar & Writing Studio.');
+  const triggerGrammarSignIn = () => {
+    globalThis.JPAuth?.setPendingRoute?.('chat', 'grammar', 'Sign in to unlock unlimited Grammar & AI Studio access.');
     routeTo(currentDesk, 'login');
-  });
+  };
+  gGuestSigninBtn?.addEventListener('click', triggerGrammarSignIn);
+  gTrialSigninBtn?.addEventListener('click', triggerGrammarSignIn);
 
   globalThis.JPGrammarStudio = {
     syncAuthLock: syncGrammarAuthLock,
+    getGuestTrialState: () => ({
+      loaded: guestTrialState.loaded,
+      grammar: { ...guestTrialState.grammar },
+      companion: { ...guestTrialState.companion },
+    }),
+    setGuestTrialStateForTests(next = {}) {
+      if (next.grammar) guestTrialState.grammar = { ...guestTrialState.grammar, ...next.grammar };
+      if (next.companion) guestTrialState.companion = { ...guestTrialState.companion, ...next.companion };
+      if (typeof next.loaded === 'boolean') guestTrialState.loaded = next.loaded;
+      syncGrammarAuthLock();
+    },
     clear() {
       if (gInput) gInput.value = '';
       if (gOutput) gOutput.value = '';
@@ -19059,10 +19196,11 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function syncDiffDisplay() {
     const isCopilotMode = activeGrammarMode === 'reply-copilot';
+    const isCompanionNoteMode = activeGrammarMode === 'companion-note';
     const outVal = String(gOutput?.value || '').trim();
     const isToneMode = activeGrammarMode === 'tone';
     const hasCopilotCards = isCopilotMode && lastCopilotReplies.length > 0;
-    const canDiff = Boolean(!isCopilotMode && showGrammarDiff && !isToneMode && outVal && lastCheckedSource);
+    const canDiff = Boolean(!isCopilotMode && !isCompanionNoteMode && showGrammarDiff && !isToneMode && outVal && lastCheckedSource);
     if (gCopilotResults) gCopilotResults.hidden = !hasCopilotCards;
     if (gDiffView) {
       gDiffView.hidden = !canDiff;
@@ -19070,29 +19208,47 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     if (gOutput) gOutput.hidden = canDiff || hasCopilotCards;
     if (gDiffToggle) {
-      gDiffToggle.hidden = isCopilotMode;
+      gDiffToggle.hidden = isCopilotMode || isCompanionNoteMode;
       gDiffToggle.classList?.toggle?.('active', showGrammarDiff);
       gDiffToggle.setAttribute?.('aria-pressed', showGrammarDiff ? 'true' : 'false');
     }
     if (gCopilotIntentsBar) gCopilotIntentsBar.hidden = !isCopilotMode;
-    if (gInputTitleText) gInputTitleText.textContent = isCopilotMode ? 'Customer message' : 'Your draft';
-    if (gOutputTitleText) gOutputTitleText.textContent = isCopilotMode ? '3 ready-to-send replies' : 'Polished version';
+    if (gInputTitleText) {
+      gInputTitleText.textContent = isCopilotMode
+        ? 'Customer message'
+        : isCompanionNoteMode
+          ? 'Rough call notes'
+          : 'Your draft';
+    }
+    if (gOutputTitleText) {
+      gOutputTitleText.textContent = isCopilotMode
+        ? '3 ready-to-send replies'
+        : isCompanionNoteMode
+          ? 'Polished EPIC note'
+          : 'Polished version';
+    }
     if (gInput && isGrammarUnlocked()) {
       gInput.placeholder = isCopilotMode
         ? 'Paste the customer message here (sensitive PII is masked automatically), pick a goal above, then press Draft 3 Replies...'
-        : 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
+        : isCompanionNoteMode
+          ? 'Type rough call notes or shorthands (e.g. cx called rqst pif $850 ach 12/15), then press Polish into EPIC Note...'
+          : 'Type or paste your customer reply here, then press Check & Polish (or Ctrl+Enter)...';
     }
     if (gOutput) {
       gOutput.placeholder = isCopilotMode
         ? 'Your 3 calm, ready-to-send reply options (Warm & Empathetic, Policy-Clear, Short & Direct) will appear here...'
-        : 'Your polished message and highlighted fixes will appear here...';
+        : isCompanionNoteMode
+          ? 'Your clean, copy-ready EPIC account note will appear here...'
+          : 'Your polished message and highlighted fixes will appear here...';
     }
   }
 
   function syncGrammarButtons() {
+    const signedIn = isGrammarAuthSignedIn();
     const unlocked = isGrammarUnlocked();
     const rawIn = String(gInput?.value || '');
     const rawOut = String(gOutput?.value || '');
+    const maxChars = signedIn ? 3000 : (getGrammarTrialGroup(activeGrammarMode) === 'companion' ? 1500 : 2500);
     const hasInput = unlocked && Boolean(rawIn.trim());
     const hasOutput = unlocked && Boolean(rawOut.trim());
     if (gCheckBtn) gCheckBtn.disabled = !hasInput;
@@ -19100,7 +19256,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (gPasteBtn) gPasteBtn.disabled = !unlocked;
     if (gCopyBtn) gCopyBtn.disabled = !hasOutput;
     if (gReplaceBtn) gReplaceBtn.disabled = !hasOutput;
-    if (gCharCount) gCharCount.textContent = `${countWords(rawIn)} words \u00b7 ${rawIn.length} / 3000 chars`;
+    if (gCharCount) gCharCount.textContent = `${countWords(rawIn)} words \u00b7 ${rawIn.length} / ${maxChars} chars`;
     if (gOutCount) gOutCount.textContent = `${countWords(rawOut)} words`;
     if (gPiiPill) {
       const check = redactPiiClientSide(rawIn);
@@ -19133,6 +19289,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (mode === 'humanize') return 'Humanize';
     if (mode === 'tone') return 'Analyze Tone';
     if (mode === 'reply-copilot') return 'Draft 3 Replies';
+    if (mode === 'companion-note') return 'Polish into EPIC Note';
     return 'Check & Polish';
   }
 
@@ -19178,6 +19335,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     positionModeIndicator();
     syncDiffDisplay();
+    syncGrammarAuthLock();
   }
   globalThis.JPActivateGrammarMode = activateGrammarMode;
 
@@ -19246,7 +19404,7 @@ if (typeof module !== 'undefined' && module.exports) {
       clearTimeout(grammarAutoCheckTimer);
       grammarAutoCheckTimer = null;
     }
-    if (!autoCheckEnabled || !isGrammarUnlocked() || activeGrammarMode === 'reply-copilot') return;
+    if (!isGrammarAuthSignedIn() || !autoCheckEnabled || !isGrammarUnlocked() || activeGrammarMode === 'reply-copilot' || activeGrammarMode === 'companion-note') return;
     const val = String(gInput?.value || '').trim();
     if (val.length < 20 || countWords(val) < 4) return;
     const endedSentence = /[.!?]$/.test(val);
@@ -19560,6 +19718,13 @@ if (typeof module !== 'undefined' && module.exports) {
             text: safeText,
           },
         });
+        applyServerTrialUpdate(res.data?.trial, res.response?.headers);
+        if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+          guestTrialState.companion = { limit: 3, remaining: 0 };
+          syncGrammarAuthLock();
+          setGrammarAlert(res.error || 'You have used all 3 free AI Companion sample tries. Sign in for unlimited access.', 'error');
+          return;
+        }
         if (!res.ok || !Array.isArray(res.data?.replies) || !res.data.replies.length) {
           setGrammarAlert(res.error || 'Could not draft replies right now.', 'error');
           return;
@@ -19576,6 +19741,73 @@ if (typeof module !== 'undefined' && module.exports) {
       } catch (err) {
         if (err?.name !== 'AbortError') {
           setGrammarAlert('Network error while drafting replies.', 'error');
+        }
+      } finally {
+        if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
+        stopGrammarTimer({ hide: !succeeded });
+        gOutputStage?.classList?.remove?.('is-checking');
+        gCheckBtn.textContent = getGrammarActionLabel(activeGrammarMode);
+        syncGrammarButtons();
+      }
+      return;
+    }
+
+    if (activeGrammarMode === 'companion-note') {
+      const cacheKey = `companion-note::${safeText}`;
+      setGrammarAlert(maskedCount > 0 ? `${maskedCount} sensitive item(s) masked in your browser before polishing.` : '');
+      if (grammarResultCache.has(cacheKey)) {
+        const cachedNote = grammarResultCache.get(cacheKey).note;
+        if (gOutput) gOutput.value = cachedNote;
+        if (gChangesBox) gChangesBox.hidden = true;
+        syncDiffDisplay();
+        stopGrammarTimer({ label: 'Cached \u00b7 0.0s' });
+        syncGrammarButtons();
+        return;
+      }
+      if (grammarAbortCtrl) {
+        try { grammarAbortCtrl.abort(); } catch { }
+      }
+      grammarAbortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const myCtrl = grammarAbortCtrl;
+      gCheckBtn.disabled = true;
+      gCheckBtn.textContent = 'Polishing Note...';
+      gOutputStage?.classList?.add?.('is-checking');
+      startGrammarTimer();
+      let succeeded = false;
+      try {
+        const res = await JPApiClient.apiRequest('/api/ai-assist', {
+          method: 'POST',
+          signal: myCtrl?.signal,
+          body: {
+            action: 'scratchpad-note',
+            text: safeText,
+          },
+        });
+        applyServerTrialUpdate(res.data?.trial, res.response?.headers);
+        if (res.status === 401 && res.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+          guestTrialState.companion = { limit: 3, remaining: 0 };
+          syncGrammarAuthLock();
+          setGrammarAlert(res.error || 'You have used all 3 free AI Companion sample tries. Sign in for unlimited access.', 'error');
+          return;
+        }
+        const polishedNote = String(res.data?.note || '').trim();
+        if (!res.ok || !polishedNote) {
+          setGrammarAlert(res.error || 'Could not polish note right now.', 'error');
+          return;
+        }
+        if (grammarResultCache.size >= 40) {
+          const oldestKey = grammarResultCache.keys().next().value;
+          if (oldestKey !== undefined) grammarResultCache.delete(oldestKey);
+        }
+        grammarResultCache.set(cacheKey, { note: polishedNote });
+        if (gOutput) gOutput.value = polishedNote;
+        if (gChangesBox) gChangesBox.hidden = true;
+        syncDiffDisplay();
+        globalThis.JPUsage?.trackCopy('companion-note-sample', polishedNote);
+        succeeded = true;
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setGrammarAlert('Network error while polishing note.', 'error');
         }
       } finally {
         if (grammarAbortCtrl === myCtrl) grammarAbortCtrl = null;
@@ -19633,6 +19865,13 @@ if (typeof module !== 'undefined' && module.exports) {
         },
       });
 
+      applyServerTrialUpdate(result.data?.trial, result.response?.headers);
+      if (result.status === 401 && result.data?.code === 'GUEST_TRIAL_EXHAUSTED') {
+        guestTrialState.grammar = { limit: 5, remaining: 0 };
+        syncGrammarAuthLock();
+        setGrammarAlert(result.error || 'You have used all 5 free Grammar checks. Sign in for unlimited access.', 'error');
+        return;
+      }
       if (!result.ok) {
         setGrammarAlert(result.error || 'Could not check grammar right now.', 'error');
         return;
