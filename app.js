@@ -23503,16 +23503,347 @@ if (typeof module !== 'undefined' && module.exports) {
     return null;
   }
 
+  const STATE_REGION_MAP = {
+    CT: 'Northeast', ME: 'Northeast', MA: 'Northeast', NH: 'Northeast', RI: 'Northeast', VT: 'Northeast',
+    NJ: 'Northeast', NY: 'Northeast', PA: 'Northeast',
+    IL: 'Midwest', IN: 'Midwest', MI: 'Midwest', OH: 'Midwest', WI: 'Midwest',
+    IA: 'Midwest', KS: 'Midwest', MN: 'Midwest', MO: 'Midwest', NE: 'Midwest', ND: 'Midwest', SD: 'Midwest',
+    DE: 'South', FL: 'South', GA: 'South', MD: 'South', NC: 'South', SC: 'South', VA: 'South', DC: 'South', WV: 'South',
+    AL: 'South', KY: 'South', MS: 'South', TN: 'South', AR: 'South', LA: 'South', OK: 'South', TX: 'South',
+    AZ: 'West', CO: 'West', ID: 'West', MT: 'West', NV: 'West', NM: 'West', UT: 'West', WY: 'West',
+    AK: 'West', CA: 'West', HI: 'West', OR: 'West', WA: 'West',
+  };
+
+  const OVERVIEW_ZONES = [
+    { label: 'Eastern (ET)', tz: 'America/New_York' },
+    { label: 'Central (CT)', tz: 'America/Chicago' },
+    { label: 'Mountain (MT)', tz: 'America/Denver' },
+    { label: 'Pacific (PT)', tz: 'America/Los_Angeles' },
+  ];
+
+  const bodyEl = $('state-lookup-body');
   const inputEl = $('state-lookup-input');
   const clearBtn = $('state-lookup-clear-btn');
   const resultEl = $('state-lookup-result');
   const tabsEl = $('state-lookup-tabs');
   const countEl = $('state-lookup-count');
   const gridEl = $('state-lookup-grid');
+  const mapWorkspaceEl = $('state-lookup-map-workspace');
+  const mapStageEl = $('state-lookup-map-stage');
+  const mapSvgEl = $('state-lookup-us-svg');
+  const inspectorEl = $('state-lookup-inspector');
+  const viewMapBtn = $('state-lookup-view-map');
+  const viewGridBtn = $('state-lookup-view-grid');
+  const studyBtn = $('state-lookup-study-btn');
 
   let activeCat = 'all';
   let query = '';
   let selectedStateCode = '';
+  let hoveredStateCode = '';
+  let matchedAreaCode = '';
+  let viewMode = 'map';
+  let studyMode = false;
+
+  function openRestrictedStatesScript() {
+    routeTo('phone', 'scripts');
+    if (globalThis.JPPhoneScripts) {
+      globalThis.JPPhoneScripts.setCategory?.('all');
+      globalThis.JPPhoneScripts.setSearch?.('');
+      globalThis.JPPhoneScripts.selectScript?.('states');
+    }
+  }
+
+  function getFilteredStates() {
+    const q = String(query || '').trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const areaPrefix = digits.length >= 3 ? digits.slice(0, 3) : digits;
+
+    return US_STATES_DATA.filter(st => {
+      if (activeCat === 'restricted' && !st.restricted) return false;
+      if (activeCat === 'eligible' && st.restricted) return false;
+      if (['eastern', 'central', 'mountain', 'pacific'].includes(activeCat) && st.tzGroup !== activeCat) return false;
+      if (!q) return true;
+      if (st.code.toLowerCase().includes(q) || st.name.toLowerCase().includes(q)) return true;
+      if (areaPrefix && st.areaCodes.some(ac => ac.startsWith(areaPrefix))) return true;
+      return false;
+    });
+  }
+
+  function setActiveCategory(cat) {
+    activeCat = cat || 'all';
+    tabsEl?.querySelectorAll?.('[data-state-cat]')?.forEach(t => {
+      const on = (t.dataset?.stateCat || t.getAttribute?.('data-state-cat')) === activeCat;
+      t.classList?.toggle?.('active', on);
+      t.setAttribute?.('aria-selected', on ? 'true' : 'false');
+    });
+    renderGrid();
+    syncMapState();
+    renderInspector();
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode === 'grid' ? 'grid' : 'map';
+    const isMap = viewMode === 'map';
+    if (bodyEl) bodyEl.classList?.toggle?.('is-map-mode', isMap);
+    if (mapWorkspaceEl) mapWorkspaceEl.hidden = !isMap;
+    if (gridEl) gridEl.hidden = isMap;
+    if (viewMapBtn) {
+      viewMapBtn.classList?.toggle?.('active', isMap);
+      viewMapBtn.setAttribute?.('aria-pressed', isMap ? 'true' : 'false');
+    }
+    if (viewGridBtn) {
+      viewGridBtn.classList?.toggle?.('active', !isMap);
+      viewGridBtn.setAttribute?.('aria-pressed', !isMap ? 'true' : 'false');
+    }
+    renderResult();
+    if (isMap) {
+      syncMapState();
+      renderInspector();
+    }
+  }
+
+  function setStudyMode(enabled) {
+    studyMode = Boolean(enabled);
+    if (mapStageEl) mapStageEl.classList?.toggle?.('is-study-mode', studyMode);
+    if (studyBtn) {
+      studyBtn.classList?.toggle?.('is-active', studyMode);
+      studyBtn.setAttribute?.('aria-pressed', studyMode ? 'true' : 'false');
+      studyBtn.innerHTML = studyMode
+        ? '<span>Study Mode: Labels Hidden</span>'
+        : '<span>Study Mode: Hide Labels</span>';
+    }
+  }
+
+  function renderMapSvg() {
+    if (!mapSvgEl) return;
+    const mapPaths = globalThis.JPUsMapPaths;
+    if (!mapPaths || !mapPaths.STATES) return;
+
+    if (mapPaths.VIEW_BOX) {
+      mapSvgEl.setAttribute?.('viewBox', mapPaths.VIEW_BOX);
+    }
+
+    const calloutSet = new Set(mapPaths.CALLOUT_CODES || []);
+    const orderedStates = [
+      ...US_STATES_DATA.filter(st => !calloutSet.has(st.code)),
+      ...US_STATES_DATA.filter(st => calloutSet.has(st.code)),
+    ];
+
+    const groupsHtml = orderedStates.map(st => {
+      const geom = mapPaths.STATES[st.code];
+      if (!geom || !geom.d) return '';
+      const cls = st.restricted ? 'is-restricted' : 'is-eligible';
+      const statusText = st.restricted ? 'Restricted - Do Not Lend' : 'Eligible';
+      const ariaLabel = `${st.name} - ${statusText} - ${st.tzLabel}`;
+      const hatchHtml = st.restricted ? `<path class="us-map-hatch" d="${geom.d}"/>` : '';
+      const dcDotHtml = st.code === 'DC' && mapPaths.DC_MARKER
+        ? `<circle class="us-map-dc-dot" cx="${mapPaths.DC_MARKER.cx}" cy="${mapPaths.DC_MARKER.cy}" r="${mapPaths.DC_MARKER.r}"/>`
+        : '';
+
+      let labelOrCalloutHtml = '';
+      if (geom.callout) {
+        const c = geom.callout;
+        const pillW = 38;
+        const pillH = 22;
+        const pillX = +(c.x - pillW / 2).toFixed(1);
+        const pillY = +(c.y - pillH / 2).toFixed(1);
+        const points = c.side === 'top'
+          ? `${c.anchorX},${c.anchorY} ${c.x},${+(c.y + pillH / 2).toFixed(1)}`
+          : `${c.anchorX},${c.anchorY} ${+(pillX - 8).toFixed(1)},${c.y} ${pillX},${c.y}`;
+        const pillHatch = st.restricted
+          ? `<rect class="us-map-callout-hatch" x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="5"/>`
+          : '';
+        labelOrCalloutHtml =
+          `<polyline class="us-map-leader" points="${points}"/>` +
+          `<rect class="us-map-callout-pill" x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="5"/>` +
+          pillHatch +
+          `<text class="us-map-callout-text" x="${c.x}" y="${c.y}">${escapeHtml(st.code)}</text>`;
+      } else {
+        labelOrCalloutHtml = `<text class="us-map-label" x="${geom.labelX}" y="${geom.labelY}">${escapeHtml(st.code)}</text>`;
+      }
+
+      return `<g class="us-map-state ${cls}" data-state-code="${escapeHtml(st.code)}" tabindex="0" role="button" aria-pressed="false" aria-label="${escapeHtml(ariaLabel)}"><path class="us-map-shape" d="${geom.d}"/>${hatchHtml}${dcDotHtml}${labelOrCalloutHtml}</g>`;
+    }).join('');
+
+    const sepHtml = mapPaths.INSET_SEPARATOR
+      ? `<path class="us-map-inset-sep" d="${mapPaths.INSET_SEPARATOR}"/>`
+      : '';
+
+    mapSvgEl.innerHTML =
+      '<defs>' +
+        '<pattern id="us-map-restricted-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+          '<line x1="0" y1="0" x2="0" y2="7" class="us-map-hatch-line"/>' +
+        '</pattern>' +
+      '</defs>' +
+      sepHtml +
+      groupsHtml;
+  }
+
+  function syncMapState() {
+    if (!mapSvgEl) return;
+    const filtered = getFilteredStates();
+    const matchedCodes = new Set(filtered.map(s => s.code));
+    const hasFilter = activeCat !== 'all' || Boolean(String(query || '').trim());
+
+    const nodes = mapSvgEl.querySelectorAll?.('.us-map-state') || [];
+    nodes.forEach(node => {
+      const code = node.dataset?.stateCode || node.getAttribute?.('data-state-code') || '';
+      const isSelected = Boolean(selectedStateCode && code === selectedStateCode);
+      const isDimmed = hasFilter && !matchedCodes.has(code) && !isSelected;
+      node.classList?.toggle?.('is-selected', isSelected);
+      node.classList?.toggle?.('is-dimmed', isDimmed);
+      node.setAttribute?.('aria-pressed', isSelected ? 'true' : 'false');
+    });
+  }
+
+  function renderInspector(nowDate = new Date()) {
+    if (!inspectorEl) return;
+    const displayCode = hoveredStateCode || selectedStateCode;
+    const isHoverPreview = Boolean(hoveredStateCode && hoveredStateCode !== selectedStateCode);
+
+    if (!displayCode || !STATE_BY_CODE.has(displayCode)) {
+      inspectorEl.classList?.remove?.('is-restricted', 'is-eligible');
+      const filtered = getFilteredStates();
+      const eligibleCount = US_STATES_DATA.filter(s => !s.restricted).length;
+      const restrictedCount = US_STATES_DATA.filter(s => s.restricted).length;
+      const zoneCardsHtml = OVERVIEW_ZONES.map(z => {
+        const clk = getStateLocalTime({ tz: z.tz }, nowDate);
+        return `
+          <div class="state-inspector-zone-card">
+            <div class="state-inspector-zone-head">
+              <span>${escapeHtml(z.label)}</span>
+              <span class="state-tcpa-dot ${clk.withinTcpa ? 'is-ok' : 'is-outside'}" title="${escapeHtml(clk.tcpaLabel)}" aria-label="${escapeHtml(clk.tcpaLabel)}"></span>
+            </div>
+            <span class="state-inspector-zone-time">${escapeHtml(clk.timeText)}</span>
+          </div>`;
+      }).join('');
+
+      inspectorEl.innerHTML = `
+        <div class="state-inspector-top">
+          <strong class="state-inspector-overview-title">Live State Telemetry</strong>
+          <span class="state-lookup-count">${filtered.length} shown</span>
+        </div>
+        <p class="state-inspector-overview-copy">Click or hover any state on the map - or type an area code above - to inspect eligibility, local time, and area codes.</p>
+        <div class="state-inspector-zone-list">${zoneCardsHtml}</div>
+        <div class="state-inspector-quick-row">
+          <button type="button" class="state-inspector-quick-chip is-eligible" data-inspector-filter="eligible">
+            <strong>${eligibleCount} Eligible</strong>
+            <span>Highlight lending states</span>
+          </button>
+          <button type="button" class="state-inspector-quick-chip is-restricted" data-inspector-filter="restricted">
+            <strong>${restrictedCount} Restricted</strong>
+            <span>Highlight Do Not Lend</span>
+          </button>
+        </div>`;
+
+      inspectorEl.querySelectorAll?.('[data-inspector-filter]')?.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextCat = btn.dataset?.inspectorFilter || btn.getAttribute?.('data-inspector-filter') || 'all';
+          setActiveCategory(nextCat);
+        });
+      });
+      return;
+    }
+
+    const st = STATE_BY_CODE.get(displayCode);
+    const activeAreaCode = (!isHoverPreview && matchedAreaCode && st.areaCodes.includes(matchedAreaCode)) ? matchedAreaCode : '';
+    const clock = getStateLocalTime(st, nowDate, activeAreaCode);
+    const statusClass = st.restricted ? 'is-restricted' : 'is-eligible';
+    const statusText = st.restricted ? 'Restricted - Do Not Lend' : 'Eligible Lending State';
+    const statusIcon = st.restricted
+      ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>'
+      : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const tcpaClass = clock.withinTcpa ? 'is-ok' : 'is-outside';
+    const tcpaText = clock.withinTcpa ? 'Calling Allowed (8 AM - 9 PM)' : 'Outside TCPA Hours (8 AM - 9 PM)';
+    const region = STATE_REGION_MAP[st.code] || 'United States';
+    const areaChipsHtml = st.areaCodes.map(ac => {
+      const matchedCls = ac === activeAreaCode ? ' is-matched' : '';
+      return `<span class="state-inspector-code-chip${matchedCls}">${escapeHtml(ac)}</span>`;
+    }).join('');
+    const dstHtml = st.dstNote ? `<p class="state-inspector-note">${escapeHtml(st.dstNote)}</p>` : '';
+    const modeLabel = isHoverPreview ? 'Hover preview - click state to pin' : 'Pinned selection';
+    const unpinHtml = !isHoverPreview
+      ? '<button type="button" class="state-inspector-unpin" id="state-lookup-unpin-btn">Unpin</button>'
+      : '';
+    const areaMatchBadge = activeAreaCode
+      ? `<span class="state-area-match-pill">Area Code ${escapeHtml(activeAreaCode)}</span>`
+      : '';
+    const scriptBtnHtml = st.restricted
+      ? '<button type="button" class="btn btn-sm btn-primary state-inspector-btn" id="state-lookup-inspector-script-btn">Open Restricted State Script</button>'
+      : '';
+
+    inspectorEl.classList?.toggle?.('is-restricted', st.restricted);
+    inspectorEl.classList?.toggle?.('is-eligible', !st.restricted);
+
+    inspectorEl.innerHTML = `
+      <div class="state-inspector-top">
+        <span class="state-inspector-mode">${escapeHtml(modeLabel)}</span>
+        ${unpinHtml}
+      </div>
+      <div class="state-inspector-identity">
+        <span class="state-inspector-code ${statusClass}">${escapeHtml(st.code)}</span>
+        <div class="state-inspector-title-col">
+          <h3 class="state-inspector-name">${escapeHtml(st.name)}</h3>
+          <div class="state-inspector-badges">
+            <span class="state-inspector-status ${statusClass}">${statusIcon}<span>${escapeHtml(statusText)}</span></span>
+            ${areaMatchBadge}
+          </div>
+        </div>
+      </div>
+      <div class="state-inspector-clock-box">
+        <span class="state-inspector-clock-label">Customer Local Time</span>
+        <div class="state-inspector-time">${escapeHtml(clock.timeText)}</div>
+        <span class="state-tcpa-pill ${tcpaClass}">${escapeHtml(tcpaText)}</span>
+      </div>
+      <div class="state-inspector-meta-grid">
+        <div class="state-inspector-meta-cell">
+          <span class="state-inspector-meta-key">Time Zone</span>
+          <span class="state-inspector-meta-val">${escapeHtml(st.tzLabel)}</span>
+        </div>
+        <div class="state-inspector-meta-cell">
+          <span class="state-inspector-meta-key">Region</span>
+          <span class="state-inspector-meta-val">${escapeHtml(region)}</span>
+        </div>
+      </div>
+      ${dstHtml}
+      <div class="state-inspector-codes-section">
+        <div class="state-inspector-codes-head">
+          <span>Area Codes</span>
+          <span>${st.areaCodes.length} total</span>
+        </div>
+        <div class="state-inspector-codes-list">${areaChipsHtml}</div>
+      </div>
+      <div class="state-inspector-actions">
+        <button type="button" class="btn btn-sm btn-ghost state-inspector-btn" id="state-lookup-copy-btn">Copy State Info</button>
+        ${scriptBtnHtml}
+      </div>`;
+
+    const unpinBtn = $('state-lookup-unpin-btn');
+    unpinBtn?.addEventListener('click', () => {
+      selectedStateCode = '';
+      matchedAreaCode = '';
+      if (query) {
+        query = '';
+        if (inputEl) inputEl.value = '';
+      }
+      renderResult();
+      renderGrid();
+      syncMapState();
+      renderInspector();
+    });
+
+    const copyBtn = $('state-lookup-copy-btn');
+    copyBtn?.addEventListener('click', async () => {
+      const summary = `${st.name} (${st.code}) | ${statusText} | ${st.tzLabel} | ${clock.timeText} (${tcpaText}) | Area codes: ${st.areaCodes.join(', ')}`;
+      try { await navigator.clipboard.writeText(summary); } catch { }
+      globalThis.JPUsage?.trackCopy?.('state-lookup', summary);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { if (copyBtn) copyBtn.textContent = 'Copy State Info'; }, 1300);
+    });
+
+    const scriptBtn = $('state-lookup-inspector-script-btn');
+    scriptBtn?.addEventListener('click', openRestrictedStatesScript);
+  }
 
   function renderResult(nowDate = new Date()) {
     if (!resultEl) return;
@@ -23522,8 +23853,13 @@ if (typeof module !== 'undefined' && module.exports) {
     let match = trimmed ? lookupStateOrAreaCode(trimmed, nowDate) : null;
     if (!match && !trimmed && selectedStateCode && STATE_BY_CODE.has(selectedStateCode)) {
       const st = STATE_BY_CODE.get(selectedStateCode);
-      match = { matchType: 'code', areaCode: '', state: st, clock: getStateLocalTime(st, nowDate) };
+      match = { matchType: 'code', areaCode: matchedAreaCode || '', state: st, clock: getStateLocalTime(st, nowDate, matchedAreaCode || '') };
     }
+
+    const isSpecialNotice = Boolean(
+      trimmed && (!match || match.matchType === 'toll-free' || match.matchType === 'territory')
+    );
+    resultEl.classList?.toggle?.('has-special-notice', isSpecialNotice);
 
     if (!match) {
       resultEl.innerHTML = trimmed
@@ -23582,36 +23918,16 @@ if (typeof module !== 'undefined' && module.exports) {
 
     const openBtn = $('state-lookup-open-script-btn');
     if (openBtn) {
-      openBtn.addEventListener('click', () => {
-        routeTo('phone', 'scripts');
-        if (globalThis.JPPhoneScripts) {
-          globalThis.JPPhoneScripts.setCategory?.('all');
-          globalThis.JPPhoneScripts.setSearch?.('');
-          globalThis.JPPhoneScripts.selectScript?.('states');
-        }
-      });
+      openBtn.addEventListener('click', openRestrictedStatesScript);
     }
   }
 
   function renderGrid(nowDate = new Date()) {
-    if (!gridEl) return;
-    const q = String(query || '').trim().toLowerCase();
-    const digits = q.replace(/\D/g, '');
-    const areaPrefix = digits.length >= 3 ? digits.slice(0, 3) : digits;
-
-    const filtered = US_STATES_DATA.filter(st => {
-      if (activeCat === 'restricted' && !st.restricted) return false;
-      if (activeCat === 'eligible' && st.restricted) return false;
-      if (['eastern', 'central', 'mountain', 'pacific'].includes(activeCat) && st.tzGroup !== activeCat) return false;
-      if (!q) return true;
-      if (st.code.toLowerCase().includes(q) || st.name.toLowerCase().includes(q)) return true;
-      if (areaPrefix && st.areaCodes.some(ac => ac.startsWith(areaPrefix))) return true;
-      return false;
-    });
-
+    const filtered = getFilteredStates();
     if (countEl) {
       countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'jurisdiction' : 'jurisdictions'}`;
     }
+    if (!gridEl) return;
 
     if (!filtered.length) {
       gridEl.innerHTML = '<div class="addr-guide-empty">No jurisdictions match the current filter.</div>';
@@ -23639,62 +23955,159 @@ if (typeof module !== 'undefined' && module.exports) {
     }).join('');
   }
 
-  inputEl?.addEventListener('input', () => {
-    query = String(inputEl.value || '');
-    selectedStateCode = '';
+  function selectState(code, { clearQuery = false } = {}) {
+    const clean = String(code || '').trim().toUpperCase();
+    selectedStateCode = STATE_BY_CODE.has(clean) ? clean : '';
+    hoveredStateCode = '';
+    if (clearQuery) {
+      query = '';
+      matchedAreaCode = '';
+      if (inputEl) inputEl.value = '';
+    }
     renderResult();
     renderGrid();
+    syncMapState();
+    renderInspector();
+  }
+
+  inputEl?.addEventListener('input', () => {
+    query = String(inputEl.value || '');
+    hoveredStateCode = '';
+    const trimmed = query.trim();
+    const match = trimmed ? lookupStateOrAreaCode(trimmed) : null;
+    if (match && match.state && STATE_BY_CODE.has(match.state.code)) {
+      selectedStateCode = match.state.code;
+      matchedAreaCode = match.areaCode || '';
+    } else {
+      selectedStateCode = '';
+      matchedAreaCode = '';
+    }
+    renderResult();
+    renderGrid();
+    syncMapState();
+    renderInspector();
   });
 
   clearBtn?.addEventListener('click', () => {
     query = '';
     selectedStateCode = '';
+    hoveredStateCode = '';
+    matchedAreaCode = '';
     if (inputEl) inputEl.value = '';
     renderResult();
     renderGrid();
+    syncMapState();
+    renderInspector();
     inputEl?.focus?.();
   });
 
   tabsEl?.addEventListener('click', e => {
     const tab = e.target?.closest?.('[data-state-cat]');
     if (!tab) return;
-    activeCat = tab.dataset?.stateCat || tab.getAttribute?.('data-state-cat') || 'all';
-    tabsEl.querySelectorAll?.('[data-state-cat]')?.forEach(t => {
-      const on = (t.dataset?.stateCat || t.getAttribute?.('data-state-cat')) === activeCat;
-      t.classList?.toggle?.('active', on);
-      t.setAttribute?.('aria-selected', on ? 'true' : 'false');
-    });
-    renderGrid();
+    const nextCat = tab.dataset?.stateCat || tab.getAttribute?.('data-state-cat') || 'all';
+    setActiveCategory(nextCat);
+  });
+
+  viewMapBtn?.addEventListener('click', () => setViewMode('map'));
+  viewGridBtn?.addEventListener('click', () => setViewMode('grid'));
+  studyBtn?.addEventListener('click', () => setStudyMode(!studyMode));
+
+  mapSvgEl?.addEventListener('mouseover', e => {
+    const stateEl = e.target?.closest?.('.us-map-state');
+    const code = stateEl?.dataset?.stateCode || stateEl?.getAttribute?.('data-state-code') || '';
+    if (code && code !== hoveredStateCode) {
+      hoveredStateCode = code;
+      renderInspector();
+    }
+  });
+
+  mapSvgEl?.addEventListener('mouseleave', () => {
+    if (hoveredStateCode) {
+      hoveredStateCode = '';
+      renderInspector();
+    }
+  });
+
+  mapSvgEl?.addEventListener('click', e => {
+    const stateEl = e.target?.closest?.('.us-map-state');
+    const code = stateEl?.dataset?.stateCode || stateEl?.getAttribute?.('data-state-code') || '';
+    if (!code || !STATE_BY_CODE.has(code)) return;
+    if (selectedStateCode === code && !query) {
+      selectState('', { clearQuery: true });
+    } else {
+      selectState(code, { clearQuery: true });
+    }
+  });
+
+  mapSvgEl?.addEventListener('keydown', e => {
+    const stateEl = e.target?.closest?.('.us-map-state');
+    if (!stateEl) return;
+    const code = stateEl.dataset?.stateCode || stateEl.getAttribute?.('data-state-code') || '';
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault?.();
+      if (code && STATE_BY_CODE.has(code)) {
+        selectState(code, { clearQuery: true });
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault?.();
+      selectState('', { clearQuery: true });
+      return;
+    }
+    if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault?.();
+      const allNodes = Array.from(mapSvgEl.querySelectorAll?.('.us-map-state:not(.is-dimmed)') || []);
+      if (!allNodes.length) return;
+      const idx = allNodes.indexOf(stateEl);
+      const step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      const nextNode = allNodes[(idx + step + allNodes.length) % allNodes.length];
+      nextNode?.focus?.();
+      const nextCode = nextNode?.dataset?.stateCode || nextNode?.getAttribute?.('data-state-code') || '';
+      if (nextCode && STATE_BY_CODE.has(nextCode)) {
+        hoveredStateCode = nextCode;
+        renderInspector();
+      }
+    }
   });
 
   gridEl?.addEventListener('click', e => {
     const card = e.target?.closest?.('[data-state-card]');
     if (!card) return;
-    selectedStateCode = card.dataset?.stateCard || '';
-    query = '';
-    if (inputEl) inputEl.value = '';
-    renderResult();
-    renderGrid();
+    const code = card.dataset?.stateCard || '';
+    selectState(code, { clearQuery: true });
   });
 
   if (typeof setInterval === 'function' && $('statelookupview')) {
     setInterval(() => {
       if ($('statelookupview') && !$('statelookupview').hidden) {
         renderResult();
+        renderInspector();
         renderGrid();
       }
     }, 30000);
   }
 
+  renderMapSvg();
+  setViewMode('map');
+  setStudyMode(false);
   renderResult();
   renderGrid();
+  syncMapState();
+  renderInspector();
 
   globalThis.JPStateLookup = {
     STATES: US_STATES_DATA,
     AREA_CODE_MAP,
     lookup: lookupStateOrAreaCode,
     getStateLocalTime,
-    setCategory: cat => { activeCat = cat || 'all'; renderGrid(); },
-    refreshClocks: () => { renderResult(); renderGrid(); },
+    setCategory: setActiveCategory,
+    setViewMode,
+    getViewMode: () => viewMode,
+    setStudyMode,
+    getStudyMode: () => studyMode,
+    selectState,
+    getSelectedState: () => selectedStateCode,
+    refreshClocks: () => { renderResult(); renderInspector(); renderGrid(); },
   };
 })();

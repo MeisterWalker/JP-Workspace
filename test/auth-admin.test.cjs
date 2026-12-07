@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const brandsConfigJs = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
 const statesConfigJs = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
+const usMapPathsJs = fs.readFileSync(path.resolve(__dirname, '../us-map-paths.js'), 'utf8');
 const scriptsConfigJs = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const epicNotesDataJs = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
 const epicAutoDetectJs = fs.readFileSync(path.resolve(__dirname, '../epic-auto-detect.js'), 'utf8');
@@ -18,6 +19,7 @@ function preloadSharedModules(ctx) {
   if (!ctx.globalThis) ctx.globalThis = ctx;
   vm.runInContext(brandsConfigJs, ctx);
   vm.runInContext(statesConfigJs, ctx);
+  vm.runInContext(usMapPathsJs, ctx);
   vm.runInContext(scriptsConfigJs, ctx);
   vm.runInContext(epicNotesDataJs, ctx);
   vm.runInContext(epicAutoDetectJs, ctx);

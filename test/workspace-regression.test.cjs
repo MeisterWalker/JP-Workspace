@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const brandsConfigSource = fs.readFileSync(path.resolve(__dirname, '../brands.config.js'), 'utf8');
 const statesConfigSource = fs.readFileSync(path.resolve(__dirname, '../states.config.js'), 'utf8');
+const usMapPathsSource = fs.readFileSync(path.resolve(__dirname, '../us-map-paths.js'), 'utf8');
 const scriptsConfigSource = fs.readFileSync(path.resolve(__dirname, '../scripts.config.js'), 'utf8');
 const epicNotesDataSource = fs.readFileSync(path.resolve(__dirname, '../epic-notes-data.js'), 'utf8');
 const epicAutoDetectSource = fs.readFileSync(path.resolve(__dirname, '../epic-auto-detect.js'), 'utf8');
@@ -20,6 +21,7 @@ function runAppBundle(ctx, { includeAgentDrill = true } = {}) {
   if (!ctx.globalThis) ctx.globalThis = ctx;
   vm.runInContext(brandsConfigSource, ctx);
   vm.runInContext(statesConfigSource, ctx);
+  vm.runInContext(usMapPathsSource, ctx);
   vm.runInContext(scriptsConfigSource, ctx);
   vm.runInContext(epicNotesDataSource, ctx);
   vm.runInContext(epicAutoDetectSource, ctx);
@@ -2385,6 +2387,7 @@ test('Website source files contain zero em-dash characters', () => {
     'prepaint.js',
     'brands.config.js',
     'states.config.js',
+    'us-map-paths.js',
     'scripts.config.js',
     'epic-notes-data.js',
     'epic-auto-detect.js',
@@ -12736,4 +12739,194 @@ test('Public Smart Payroll Deposit Finder, 4 Unique Live-Dated Demo Scenarios & 
   els['home-open-grammar'].dispatch('click');
   assert.equal(els['grammarview'].hidden, false);
   assert.equal(activatedModes[activatedModes.length - 1], 'grammar');
+});
+
+test('US State Lookup Albers USA Interactive Map: 51 verified paths, 14 restricted hatch, filter dimming, 612 spotlight, Study Mode, View Switch, and signed-in gate', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const usMapMod = require('../us-map-paths.js');
+  const statesMod = require('../states.config.js');
+
+  // 1) Verified 51 jurisdiction paths + 14 canonical restricted codes + 9 Northeast callouts
+  assert.equal(usMapMod.CODES.length, 51, 'JPUsMapPaths must define all 50 states + DC');
+  assert.equal(new Set(usMapMod.CODES).size, 51, 'All 51 jurisdiction codes must be unique');
+  for (const code of usMapMod.CODES) {
+    const entry = usMapMod.STATES[code];
+    assert.ok(entry && typeof entry.d === 'string' && entry.d.length > 20, `${code} must have non-empty SVG path data`);
+    assert.match(entry.d.trim(), /^[Mm]/, `${code} SVG path must start with M/m`);
+    assert.equal(typeof entry.labelX, 'number');
+    assert.equal(typeof entry.labelY, 'number');
+  }
+  for (const code of statesMod.RESTRICTED_CODES) {
+    assert.ok(usMapMod.STATES[code], `Restricted state ${code} must exist in JPUsMapPaths`);
+  }
+  assert.deepEqual(
+    Array.from(usMapMod.CALLOUT_CODES),
+    ['VT', 'NH', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD', 'DC']
+  );
+  for (const code of usMapMod.CALLOUT_CODES) {
+    const c = usMapMod.STATES[code].callout;
+    assert.ok(c && typeof c.x === 'number' && typeof c.y === 'number' && typeof c.anchorX === 'number' && typeof c.anchorY === 'number', `${code} must define callout pill & anchor coordinates`);
+  }
+
+  // 2) HTML markup checks: script order, required IDs, zero inline style="..." inside #statelookupview, and signed-in only gate
+  assert.match(html, /<script src="states\.config\.js"><\/script>\s*<script src="us-map-paths\.js"><\/script>/);
+  const viewStart = html.indexOf('id="statelookupview"');
+  assert.ok(viewStart !== -1, '#statelookupview must exist');
+  const viewSlice = html.slice(viewStart, html.indexOf('</section>', viewStart));
+  for (const id of [
+    'state-lookup-input',
+    'state-lookup-clear-btn',
+    'state-lookup-result',
+    'state-lookup-tabs',
+    'state-lookup-count',
+    'state-lookup-grid',
+    'state-lookup-map-stage',
+    'state-lookup-us-svg',
+    'state-lookup-inspector',
+    'state-lookup-view-map',
+    'state-lookup-view-grid',
+    'state-lookup-study-btn',
+  ]) {
+    assert.match(viewSlice, new RegExp(`id="${id}"`), `#statelookupview must contain #${id}`);
+  }
+  assert.doesNotMatch(viewSlice, /\sstyle="/i, '#statelookupview must contain zero inline style attributes');
+
+  const headerStart = html.indexOf('id="public-showcase-header"');
+  const headerSlice = html.slice(headerStart, html.indexOf('</header>', headerStart));
+  assert.doesNotMatch(headerSlice, /state-lookup/i, 'Public showcase header must not expose signed-in state-lookup');
+  assert.doesNotMatch(authAdminSrc, /PUBLIC_SECTIONS\s*=\s*new Set\([^)]*'state-lookup'/, 'state-lookup must remain signed-in only');
+
+  // 3) Interactive DOM tests: 51 rendered state groups, 14 restricted hatched states, filter dimming, search spotlight, Study Mode, View Switch
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach(c => set.add(c)),
+      remove: (...cls) => cls.forEach(c => set.delete(c)),
+      toggle: (c, force) => {
+        const next = force === undefined ? !set.has(c) : Boolean(force);
+        if (next) set.add(c); else set.delete(c);
+        return next;
+      },
+      contains: c => set.has(c),
+    };
+  };
+
+  const makeMockEl = (extra = {}) => {
+    const listeners = {};
+    const attrs = {};
+    return {
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      classList: makeClassList(extra.classes || []),
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] ?? null; },
+      addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      dispatch(type, ev = {}) { (listeners[type] || []).forEach(fn => fn(ev)); },
+      querySelectorAll: () => [],
+      focus() {},
+      ...extra,
+    };
+  };
+
+  let parsedMapNodes = [];
+  const mapSvgEl = makeMockEl();
+  let rawSvgHtml = '';
+  Object.defineProperty(mapSvgEl, 'innerHTML', {
+    get() { return rawSvgHtml; },
+    set(val) {
+      rawSvgHtml = String(val || '');
+      parsedMapNodes = [...rawSvgHtml.matchAll(/<g class="([^"]+)" data-state-code="([A-Z]{2})"/g)].map(m => {
+        const clsList = m[1].split(/\s+/).filter(Boolean);
+        const node = makeMockEl({ classes: clsList, dataset: { stateCode: m[2] } });
+        node.setAttribute('data-state-code', m[2]);
+        return node;
+      });
+    },
+  });
+  mapSvgEl.querySelectorAll = sel => {
+    if (sel === '.us-map-state') return parsedMapNodes;
+    if (sel === '.us-map-state:not(.is-dimmed)') return parsedMapNodes.filter(n => !n.classList.contains('is-dimmed'));
+    return [];
+  };
+
+  const els = {
+    'statelookupview': makeMockEl(),
+    'state-lookup-body': makeMockEl({ classes: ['is-map-mode'] }),
+    'state-lookup-input': makeMockEl(),
+    'state-lookup-clear-btn': makeMockEl(),
+    'state-lookup-result': makeMockEl(),
+    'state-lookup-tabs': makeMockEl(),
+    'state-lookup-count': makeMockEl(),
+    'state-lookup-grid': makeMockEl({ hidden: true }),
+    'state-lookup-map-workspace': makeMockEl({ hidden: false }),
+    'state-lookup-map-stage': makeMockEl(),
+    'state-lookup-us-svg': mapSvgEl,
+    'state-lookup-inspector': makeMockEl(),
+    'state-lookup-view-map': makeMockEl({ classes: ['active'] }),
+    'state-lookup-view-grid': makeMockEl(),
+    'state-lookup-study-btn': makeMockEl(),
+  };
+
+  const { context } = loadApp(els);
+  const sl = context.JPStateLookup;
+
+  assert.equal(parsedMapNodes.length, 51, 'Map SVG must render all 51 interactive state elements');
+  assert.doesNotMatch(rawSvgHtml, /\sstyle="/i, 'Rendered SVG markup must contain zero inline style attributes');
+  assert.match(rawSvgHtml, /id="us-map-restricted-hatch"/, 'SVG must define colorblind-accessible diagonal hatch pattern');
+
+  const renderedRestricted = parsedMapNodes.filter(n => n.classList.contains('is-restricted')).map(n => n.dataset.stateCode).sort();
+  assert.deepEqual(renderedRestricted, [...statesMod.RESTRICTED_CODES].sort());
+
+  // Filter dimming: Restricted (14) -> 14 active, 37 dimmed
+  sl.setCategory('restricted');
+  const activeRestricted = parsedMapNodes.filter(n => !n.classList.contains('is-dimmed')).map(n => n.dataset.stateCode).sort();
+  assert.deepEqual(activeRestricted, [...statesMod.RESTRICTED_CODES].sort());
+  assert.equal(parsedMapNodes.filter(n => n.classList.contains('is-dimmed')).length, 37);
+
+  // Filter dimming: Eastern
+  sl.setCategory('eastern');
+  const easternCodes = Array.from(sl.STATES).filter(s => s.tzGroup === 'eastern').map(s => s.code).sort();
+  const activeEastern = parsedMapNodes.filter(n => !n.classList.contains('is-dimmed')).map(n => n.dataset.stateCode).sort();
+  assert.deepEqual(activeEastern, easternCodes);
+
+  // Search-to-map spotlight: typing "612" selects MN and renders Minnesota + 612 + Restricted script CTA in Inspector
+  sl.setCategory('all');
+  els['state-lookup-input'].value = '612';
+  els['state-lookup-input'].dispatch('input');
+  assert.equal(sl.getSelectedState(), 'MN');
+  const mnNode = parsedMapNodes.find(n => n.dataset.stateCode === 'MN');
+  assert.equal(mnNode.classList.contains('is-selected'), true);
+  assert.equal(mnNode.classList.contains('is-dimmed'), false);
+  assert.match(els['state-lookup-inspector'].innerHTML, /Minnesota/);
+  assert.match(els['state-lookup-inspector'].innerHTML, /Area Code 612/);
+  assert.match(els['state-lookup-inspector'].innerHTML, /Open Restricted State Script/);
+
+  // View toggle: Map View <-> Card Grid
+  assert.equal(sl.getViewMode(), 'map');
+  assert.equal(els['state-lookup-map-workspace'].hidden, false);
+  assert.equal(els['state-lookup-grid'].hidden, true);
+  els['state-lookup-view-grid'].dispatch('click');
+  assert.equal(sl.getViewMode(), 'grid');
+  assert.equal(els['state-lookup-map-workspace'].hidden, true);
+  assert.equal(els['state-lookup-grid'].hidden, false);
+  els['state-lookup-view-map'].dispatch('click');
+  assert.equal(sl.getViewMode(), 'map');
+  assert.equal(els['state-lookup-map-workspace'].hidden, false);
+  assert.equal(els['state-lookup-grid'].hidden, true);
+
+  // Study Mode toggle
+  assert.equal(sl.getStudyMode(), false);
+  els['state-lookup-study-btn'].dispatch('click');
+  assert.equal(sl.getStudyMode(), true);
+  assert.equal(els['state-lookup-map-stage'].classList.contains('is-study-mode'), true);
+  assert.equal(els['state-lookup-study-btn'].getAttribute('aria-pressed'), 'true');
+  els['state-lookup-study-btn'].dispatch('click');
+  assert.equal(sl.getStudyMode(), false);
+  assert.equal(els['state-lookup-map-stage'].classList.contains('is-study-mode'), false);
+  assert.equal(els['state-lookup-study-btn'].getAttribute('aria-pressed'), 'false');
 });

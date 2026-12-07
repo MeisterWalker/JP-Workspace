@@ -5893,7 +5893,7 @@
           <span class="brand-dir-subtitle">Check lending eligibility, resolve 3-digit US area codes, and verify customer local time for TCPA calling hours (8 AM - 9 PM)</span>
         </header>
 
-        <div class="card-body phonetics-body">
+        <div class="card-body phonetics-body state-lookup-body is-map-mode" id="state-lookup-body">
           <div class="phonetics-converter-card state-lookup-search-card">
             <div class="phonetics-converter-top">
               <label class="phonetics-input-label" for="state-lookup-input">Instant State or 3-Digit Area Code Lookup</label>
@@ -5917,10 +5917,41 @@
               <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="mountain">Mountain</button>
               <button class="state-lookup-tab" type="button" role="tab" aria-selected="false" data-state-cat="pacific">Pacific / AK / HI</button>
             </div>
-            <span id="state-lookup-count" class="state-lookup-count">51 jurisdictions</span>
+            <div class="state-lookup-view-controls">
+              <span id="state-lookup-count" class="state-lookup-count">51 jurisdictions</span>
+              <div class="state-lookup-view-switch" role="group" aria-label="State Lookup display mode">
+                <button id="state-lookup-view-map" class="state-lookup-view-btn active" type="button" aria-pressed="true" data-state-view="map">Map View</button>
+                <button id="state-lookup-view-grid" class="state-lookup-view-btn" type="button" aria-pressed="false" data-state-view="grid">Card Grid</button>
+              </div>
+            </div>
           </div>
 
-          <div id="state-lookup-grid" class="state-lookup-grid" role="list"></div>
+          <div id="state-lookup-map-workspace" class="state-lookup-map-workspace">
+            <div id="state-lookup-map-stage" class="state-lookup-map-stage">
+              <div class="state-lookup-map-toolbar">
+                <div class="state-map-legend" aria-label="Map eligibility legend">
+                  <span class="state-map-legend-item">
+                    <span class="state-map-swatch is-eligible" aria-hidden="true"></span>
+                    <span>Eligible (37)</span>
+                  </span>
+                  <span class="state-map-legend-item">
+                    <span class="state-map-swatch is-restricted" aria-hidden="true"></span>
+                    <span>Restricted - Do Not Lend (14)</span>
+                  </span>
+                </div>
+                <button id="state-lookup-study-btn" class="state-lookup-study-btn" type="button" aria-pressed="false" title="Hide 2-letter state abbreviations on the map to practice identifying states">
+                  <span>Study Mode: Hide Labels</span>
+                </button>
+              </div>
+              <div class="state-lookup-svg-wrap" id="state-lookup-svg-wrap">
+                <svg id="state-lookup-us-svg" class="us-map-svg" viewBox="0 0 1004 598" role="img" aria-label="Interactive United States Lending Eligibility and Time Zone Map"></svg>
+              </div>
+            </div>
+
+            <aside id="state-lookup-inspector" class="state-lookup-inspector" aria-label="Live State Telemetry Inspector" aria-live="polite"></aside>
+          </div>
+
+          <div id="state-lookup-grid" class="state-lookup-grid" role="list" hidden></div>
         </div>
       </div>
     </section>
@@ -8894,6 +8925,7 @@
 
   <script src="brands.config.js"></script>
   <script src="states.config.js"></script>
+  <script src="us-map-paths.js"></script>
   <script src="scripts.config.js"></script>
   <script src="epic-notes-data.js"></script>
   <script src="epic-auto-detect.js"></script>
