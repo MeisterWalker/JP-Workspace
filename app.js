@@ -8676,10 +8676,70 @@ function formatPlaceholderLabel(rawLabel, noteId) {
   return escapeHtml(label);
 }
 
-function renderDynamicForm(note) {
+function createVerificationForm(container, note, yesNoFields) {
+  const row = document.createElement('div');
+  row.className = 'note-verification-row';
+
+  const progress = document.createElement('div');
+  progress.className = 'note-verification-progress';
+  const count = document.createElement('span');
+  count.id = 'note-verification-yes-count';
+  const track = document.createElement('div');
+  track.className = 'note-verification-track';
+  track.setAttribute('aria-hidden', 'true');
+  const segments = yesNoFields.map(() => {
+    const segment = document.createElement('span');
+    segment.className = 'note-verification-segment';
+    track.appendChild(segment);
+    return segment;
+  });
+  progress.appendChild(count);
+  progress.appendChild(track);
+
+  const button = document.createElement('button');
+  button.id = 'note-set-all-yes';
+  button.type = 'button';
+  button.className = 'btn note-verification-action';
+  button.textContent = 'Set all to Yes';
+  button.setAttribute('aria-describedby', count.id);
+
+  const status = document.createElement('span');
+  status.id = 'note-verification-status';
+  status.className = 'sr-only';
+  status.setAttribute('role', 'status');
+
+  const fields = document.createElement('div');
+  fields.className = 'note-verification-fields';
+  const form = {
+    fields,
+    syncProgress() {
+      const yesCount = yesNoFields.filter(p => getPlaceholderTemplateValue(note.id, p) === 'Y').length;
+      count.textContent = `${yesCount} of ${yesNoFields.length} marked Yes`;
+      segments.forEach((segment, index) => segment.classList.toggle('is-filled', index < yesCount));
+      button.setAttribute('aria-disabled', String(yesCount === yesNoFields.length));
+      status.textContent = '';
+    },
+  };
+
+  button.onclick = () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    yesNoFields.forEach(p => setTemplateValue(note.id, p.key || p.raw, 'Y'));
+    renderDynamicForm(note, form);
+    button.focus();
+    status.textContent = `All ${yesNoFields.length} fields marked Yes.`;
+  };
+  row.appendChild(progress);
+  row.appendChild(button);
+  row.appendChild(status);
+  container.appendChild(row);
+  container.appendChild(fields);
+  return form;
+}
+
+function renderDynamicForm(note, verificationForm = null) {
   const container = $('notes-dynamic-form');
   if (!container) return;
-  container.replaceChildren();
+  (verificationForm?.fields || container).replaceChildren();
 
   if (Array.isArray(note.checklistItems) && note.checklistItems.length > 0) {
     if ($('note-field-count')) {
@@ -8810,22 +8870,10 @@ function renderDynamicForm(note) {
   }
 
   if (note.id === 'note-customer-verification-cs') {
-    const actions = document.createElement('div');
-    const setAllYes = document.createElement('button');
-    setAllYes.id = 'note-set-all-yes';
-    setAllYes.type = 'button';
-    setAllYes.className = 'btn btn-sm btn-ghost';
-    setAllYes.textContent = 'Set all to Yes';
-    setAllYes.onclick = () => {
-      placeholders.forEach(p => {
-        if (p.raw === '(Y/N)') setTemplateValue(note.id, p.key || p.raw, 'Y');
-      });
-      renderDynamicForm(note);
-      $(setAllYes.id)?.focus();
-    };
-    actions.appendChild(setAllYes);
-    container.appendChild(actions);
+    verificationForm ??= createVerificationForm(container, note, placeholders.filter(p => p.raw === '(Y/N)'));
+    verificationForm.syncProgress();
   }
+  const fieldsContainer = verificationForm?.fields || container;
 
   placeholders.forEach((p, idx) => {
     const pKey = p.key || p.raw;
@@ -8913,7 +8961,7 @@ function renderDynamicForm(note) {
       btnY.onclick = () => {
         const newVal = (getPlaceholderTemplateValue(note.id, p) === 'Y' ? fallbackVal : 'Y');
         setTemplateValue(note.id, pKey, newVal);
-        renderDynamicForm(note);
+        renderDynamicForm(note, verificationForm);
       };
 
       const btnSecond = document.createElement('button');
@@ -8923,7 +8971,7 @@ function renderDynamicForm(note) {
       btnSecond.onclick = () => {
         const newVal = (getPlaceholderTemplateValue(note.id, p) === secondCode ? fallbackVal : secondCode);
         setTemplateValue(note.id, pKey, newVal);
-        renderDynamicForm(note);
+        renderDynamicForm(note, verificationForm);
       };
 
       btnGroup.appendChild(btnY);
@@ -9241,7 +9289,7 @@ function renderDynamicForm(note) {
       }
     }
 
-    container.appendChild(group);
+    fieldsContainer.appendChild(group);
   });
 
   // For PIF QUOTE template, render bottom Proceed banner

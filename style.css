@@ -1680,6 +1680,108 @@ svg {
   overflow-y: auto;
 }
 
+.note-verification-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding-block-end: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.note-verification-progress {
+  display: grid;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-verification-track {
+  display: flex;
+  gap: 4px;
+  width: min(100%, 144px);
+}
+
+.note-verification-segment {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--border-line);
+}
+
+.note-verification-segment::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 180ms ease-out;
+}
+
+.note-verification-segment.is-filled::before {
+  transform: scaleX(1);
+}
+
+#notesview .note-verification-action {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--bg-surface));
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+#notesview .note-verification-action:hover:not([aria-disabled="true"]) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg-surface));
+}
+
+#notesview .note-verification-action:active:not([aria-disabled="true"]) {
+  border-color: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg-surface));
+}
+
+#notesview .note-verification-action[aria-disabled="true"] {
+  border-color: var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+#notesview .note-verification-action:focus-visible {
+  outline-color: var(--accent);
+}
+
+.note-verification-fields {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+@media (max-width: 480px) {
+  .note-verification-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #notesview .note-verification-action {
+    justify-self: start;
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-verification-segment::before,
+  #notesview .note-verification-action {
+    transition: none;
+  }
+}
+
 .req-star {
   color: var(--accent);
   font-weight: bold;

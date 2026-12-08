@@ -8777,20 +8777,46 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
   const verificationFields = api.parseTemplatePlaceholders(verification.body);
   const verificationValues = () => Array.from(verificationFields, p =>
     context.getPlaceholderTemplateValue(verification.id, p));
+  const verificationRow = () => els['notes-dynamic-form'].children[0];
+  const verificationToggle = (fieldIndex, choiceIndex) =>
+    els['notes-dynamic-form'].children[1].children[fieldIndex].children[1].children[choiceIndex];
+  const assertVerificationProgress = yesCount => {
+    const [progress, action, status] = verificationRow().children;
+    assert.equal(progress.children[0].textContent, `${yesCount} of 6 marked Yes`);
+    assert.deepEqual(progress.children[1].children.map(segment => segment.classList.contains('is-filled')),
+      Array.from({ length: 6 }, (_, i) => i < yesCount));
+    assert.equal(action.getAttribute('aria-disabled'), String(yesCount === 6));
+    assert.equal(status.getAttribute('role'), 'status');
+  };
   context.selectEpicNote(verification.id);
   assert.deepEqual(verificationValues(), Array(6).fill(''));
-  api.setTemplateValue(verification.id, verificationFields[0].key, 'Y');
-  api.setTemplateValue(verification.id, verificationFields[1].key, 'N');
-  els['note-set-all-yes'].onclick();
+  assertVerificationProgress(0);
+  verificationToggle(0, 0).onclick();
+  verificationToggle(1, 1).onclick();
+  assertVerificationProgress(1);
+  assert.deepEqual(verificationValues(), ['Y', 'N', '', '', '', '']);
+  const action = els['note-set-all-yes'];
+  action.onclick();
   assert.deepEqual(verificationValues(), Array(6).fill('Y'));
-  assert.equal(els.focused, els['note-set-all-yes']);
+  assertVerificationProgress(6);
+  assert.equal(els['note-set-all-yes'], action);
+  assert.equal(els.focused, action);
+  assert.equal(els['note-verification-status'].textContent, 'All 6 fields marked Yes.');
   assert.equal(els['note-output'].value.match(/: Y$/gm)?.length, 6);
-  els['note-set-all-yes'].onclick();
-  const firstGroup = els['notes-dynamic-form'].children[1];
-  firstGroup.children[1].children[1].onclick();
+  action.onclick();
+  assertVerificationProgress(6);
+  verificationToggle(0, 1).onclick();
+  assertVerificationProgress(5);
   assert.deepEqual(verificationValues(), ['N', 'Y', 'Y', 'Y', 'Y', 'Y']);
+  assert.equal(els['note-verification-status'].textContent, '');
+  verificationToggle(0, 1).onclick();
+  assertVerificationProgress(5);
+  assert.deepEqual(verificationValues(), ['', 'Y', 'Y', 'Y', 'Y', 'Y']);
+  action.onclick();
+  assertVerificationProgress(6);
   els['note-reset'].onclick();
   assert.deepEqual(verificationValues(), Array(6).fill(''));
+  assertVerificationProgress(0);
   context.selectEpicNote('note-lite-verify-stores-40-66');
   assert.equal(els['notes-dynamic-form'].children[0].className, 'form-group dynamic-placeholder-group');
 
