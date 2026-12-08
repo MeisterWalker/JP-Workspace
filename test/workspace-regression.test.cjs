@@ -1440,7 +1440,7 @@ test('Unified Military/Bankruptcy/Debt field and Loan Originations workflow work
   assert.equal(els['lo-accepted-amount'].value, '$1,000.00');
 });
 
-test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work with 4-slot isolation', () => {
+test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work with 4-slot isolation', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
   assert.match(style, /\.script-apr-highlight\s*\{/);
@@ -1450,7 +1450,8 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
     'rescind-view', 'rescind-salutation', 'rescind-name', 'rescind-amount',
     'rescind-debit-date', 'rescind-auth-date', 'rescind-dba', 'rescind-phone',
     'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read', 'rescind-auth-email',
-    'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation'
+    'rescind-stage1-text', 'rescind-stage2-text', 'rescind-notation-output',
+    'copy-rescind-stage1', 'copy-rescind-stage2', 'copy-rescind-notation'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -1480,13 +1481,13 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
     'lo-amount-financed', 'lo-regular-payment', 'lo-first-pay-date', 'lo-pif-first-date', 'lo-apr', 'lo-term-months',
     'rescind-salutation', 'rescind-name', 'rescind-amount', 'rescind-debit-date', 'rescind-auth-date',
     'rescind-dba', 'rescind-phone', 'rescind-reason', 'rescind-funding-received', 'rescind-disclosure-read',
-    'rescind-auth-email', 'rescind-script-text', 'rescind-notation-output', 'copy-rescind-script', 'copy-rescind-notation',
-    'rescind-notation-status'
+    'rescind-auth-email', 'rescind-stage1-text', 'rescind-stage2-text', 'rescind-notation-output',
+    'copy-rescind-stage1', 'copy-rescind-stage2', 'copy-rescind-notation', 'rescind-notation-status', 'chat-wf-step-2-meta'
   ]) {
     makeEl(id, id === 'pay-brand' ? 'Minto Money' : (/amount|payment|pif/.test(id) ? '$' : ''));
   }
 
-  const { api } = loadApp(els);
+  const { api, context } = loadApp(els);
 
   // 1. APR preview wraps Your APR is ...% in .script-apr-highlight while keeping plain text
   els['lo-amount-financed'].value = '$1,000.00';
@@ -1511,12 +1512,23 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
   assert.ok(els['rescind-debit-date'].value);
   assert.equal(els['rescind-reason'].classList.contains('is-field-missing'), true);
   assert.equal(els['copy-rescind-notation'].disabled, true);
+  assert.equal(els['copy-rescind-stage1'].disabled, true);
+  assert.equal(els['copy-rescind-stage2'].disabled, true);
 
   els['rescind-name'].value = 'Jane Doe';
   els['rescind-amount'].value = '$500.00';
   api.updateRescind();
   assert.equal(els['rescind-reason'].classList.contains('is-field-guided'), true);
-  assert.equal(els['copy-rescind-script'].disabled, false);
+  assert.equal(els['copy-rescind-stage1'].disabled, false);
+  assert.equal(els['copy-rescind-stage2'].disabled, false);
+  const clipboard = [];
+  context.navigator = { clipboard: { writeText: async text => { clipboard.push(text); } } };
+  await els['copy-rescind-stage1'].onclick();
+  assert.deepEqual(clipboard, [els['rescind-stage1-text'].textContent]);
+  assert.match(clipboard[0], /closed\.\n\nYou Jane Doe/);
+  assert.match(clipboard[0], /\(say yes\)$/);
+  assert.doesNotMatch(clipboard[0], /ACH Payment Disclosure:/);
+  assert.equal(els['chat-wf-step-2-meta'].textContent, '1/2 copied');
 
   // 3. Completing Reason unlocks RESCIND PROCESSED notation with title once on line 1
   els['rescind-reason'].value = 'Changed mind';
@@ -1531,11 +1543,23 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
     'PAYMENT AUTHORIZATION EMAIL SENT: Y'
   ]);
 
-  // 4. 4-slot isolation keeps Chat 1 Rescind separate from Chat 2
+  // A clipboard write that finishes during a slot switch still belongs to its original slot.
+  let finishCopy;
+  context.navigator.clipboard.writeText = text => new Promise(resolve => {
+    clipboard.push(text);
+    finishCopy = resolve;
+  });
+  const pendingCopy = els['copy-rescind-stage2'].onclick();
   api.switchChatSlot(1);
+  api.setChatActiveScript('rescind');
   assert.equal(els['rescind-reason'].value, '');
+  finishCopy();
+  await pendingCopy;
+  assert.equal(clipboard[1], 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
+  assert.equal(els['chat-wf-step-2-meta'].textContent, 'Waiting for details');
   api.switchChatSlot(0);
   assert.equal(els['rescind-reason'].value, 'Changed mind');
+  assert.equal(els['chat-wf-step-2-meta'].textContent, '2/2 copied');
 });
 
 test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) apply on load and reset in both Desks', () => {
@@ -6546,9 +6570,12 @@ test('Chat Desk Reschedule Payment generates exact disclosure script and RESCHED
   assert.match(html, /id="reschedule-payment-view"/);
   assert.match(html, /id="rp-customer-name"/);
   assert.match(html, /id="rp-notation-output"/);
+  for (const stage of ['stage1', 'stage2']) {
+    assert.match(html, new RegExp(`data-stage-key="copy-rp-${stage}"[\\s\\S]*?id="copy-rp-${stage}"[\\s\\S]*?id="rp-${stage}-text"`));
+  }
 
   const { api } = loadApp();
-  const scriptBank = api.makeReschedulePaymentScript({
+  const bankFields = {
     customerName: 'Alex Rivera',
     origDate: '2026-11-17',
     newDate: '2026-11-30',
@@ -6560,11 +6587,14 @@ test('Chat Desk Reschedule Payment generates exact disclosure script and RESCHED
     nextDate: '2026-12-01',
     nextAmount: '$563.13',
     phone: '(844) 446-4686'
-  });
-  assert.equal(
-    scriptBank,
-    'You, Alex Rivera, have rescheduled your original payment due on 11/17/2026 to 11/30/2026. You agree to make a payment to Minto Money in the amount of $281.19 on 11/30/2026 via your bank account ending in 3792. You are authorizing this transaction on 11/15/2026. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on 12/01/2026 in the amount of $563.13. If you have any additional questions, please contact our customer care team at (844) 446-4686.'
-  );
+  };
+  const scriptBank = api.makeReschedulePaymentScript(bankFields);
+  const expectedConsent = 'You, Alex Rivera, have rescheduled your original payment due on 11/17/2026 to 11/30/2026. You agree to make a payment to Minto Money in the amount of $281.19 on 11/30/2026 via your bank account ending in 3792. You are authorizing this transaction on 11/15/2026. Do you agree to this payment?';
+  const expectedFollowup = 'Please be advised the next regularly scheduled payment due date is on 12/01/2026 in the amount of $563.13. If you have any additional questions, please contact our customer care team at (844) 446-4686.';
+  assert.equal(scriptBank.stage1, expectedConsent);
+  assert.equal(scriptBank.stage2, expectedFollowup);
+  assert.equal(api.makeReschedulePaymentScript({ ...bankFields, lastFour: '' }), null);
+  assert.equal(api.makeReschedulePaymentScript({ ...bankFields, nextAmount: '' }), null);
 
   const scriptCard = api.makeReschedulePaymentScript({
     customerName: 'Alex Rivera',
@@ -6579,7 +6609,8 @@ test('Chat Desk Reschedule Payment generates exact disclosure script and RESCHED
     nextAmount: '563.13',
     phone: '(844) 446-4686'
   });
-  assert.match(scriptCard, /via your debit card ending in 9012/);
+  assert.equal(scriptCard.stage1, expectedConsent.replace('bank account ending in 3792', 'debit card ending in 9012'));
+  assert.equal(scriptCard.stage2, expectedFollowup);
 
   const notation = api.makeReschedulePaymentNotation({
     origDate: '2026-11-02',
@@ -7364,12 +7395,14 @@ test('Chat Desk ACH Reinstatement Disclosure and updated Rescind Payment Disclos
     dbaPhone: '(844) 456-4686'
   });
   assert.equal(
-    rescindScript,
+    rescindScript.stage1,
     [
       'Mrs. Jane Doe, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.',
-      'ACH Payment Disclosure: You Mrs. Jane Doe have agreed to make a payment to Minto Money in the amount of $400.00 on 11/04/2026 via ACH using the bank account on file. You are authorizing this transaction on 10/30/2026. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at (844) 456-4686.'
+      'You Mrs. Jane Doe have agreed to make a payment to Minto Money in the amount of $400.00 on 11/04/2026 via ACH using the bank account on file. You are authorizing this transaction on 10/30/2026. Do you agree to this payment? (say yes)'
     ].join('\n\n')
   );
+  assert.equal(rescindScript.stage2, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
+  assert.doesNotMatch(rescindScript.stage1 + rescindScript.stage2, /ACH Payment Disclosure:/);
 });
 
 
@@ -10004,8 +10037,8 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
     nextAmount: '$281.19',
     phone: '(844) 456-4686',
   });
-  assert.match(rpNoDigits, /via your debit card\. You are authorizing/);
-  assert.doesNotMatch(rpNoDigits, /ending in/);
+  assert.match(rpNoDigits.stage1, /via your debit card\. You are authorizing/);
+  assert.doesNotMatch(rpNoDigits.stage1, /ending in/);
 
   const rpWithDigits = api.makeReschedulePaymentScript({
     customerName: 'Alex Rivera',
@@ -10020,7 +10053,7 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
     nextAmount: '$281.19',
     phone: '(844) 456-4686',
   });
-  assert.match(rpWithDigits, /via your debit card ending in 1234\./);
+  assert.match(rpWithDigits.stage1, /via your debit card ending in 1234\./);
 
   // 4) Pending + PIF DOM validation & #pp-method sync
   els['pp-lastfour'].dispatch('input');

@@ -3900,6 +3900,39 @@ function formatRescindCustomerName(salutation, name) {
   return cleanSal ? `${cleanSal} ${cleanName}` : cleanName;
 }
 
+function renderPaymentDisclosureStages(prefix, script, incompleteHint) {
+  for (const stage of ['stage1', 'stage2']) {
+    const text = $(`${prefix}-${stage}-text`);
+    const button = $(`copy-${prefix}-${stage}`);
+    if (text) text.textContent = script?.[stage] || (stage === 'stage1' ? incompleteHint : '');
+    if (button) button.disabled = !script;
+  }
+}
+
+function wirePaymentDisclosureStages(prefix, viewId, onCopy) {
+  for (const [index, stage] of ['stage1', 'stage2'].entries()) {
+    const button = $(`copy-${prefix}-${stage}`);
+    if (!button) continue;
+    button.onclick = async () => {
+      const text = $(`${prefix}-${stage}-text`)?.textContent;
+      if (button.disabled || !text) return;
+      const copiedStages = chatCopiedStages;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        return;
+      }
+      if (copiedStages === chatCopiedStages) {
+        markChatStageCopied(button.id);
+        setChatViewProgress(viewId, chatViewProgress[viewId]);
+      } else {
+        copiedStages[button.id] = true;
+      }
+      onCopy?.(text, index + 1);
+    };
+  }
+}
+
 function makeRescindScript({
   salutation = '',
   customerName,
@@ -3916,12 +3949,15 @@ function makeRescindScript({
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
   const phone = resolveBrandPhone(dba, dbaPhone);
 
-  if (!fullCustomer || !money || !debitFormatted || !authFormatted) return '';
+  if (!fullCustomer || !money || !debitFormatted || !authFormatted) return null;
 
-  return [
-    `${fullCustomer}, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
-    `ACH Payment Disclosure: You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes) If you have any additional questions, please contact our customer care team at ${phone}.`
-  ].join('\n\n');
+  return {
+    stage1: [
+      `${fullCustomer}, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
+      `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes)`
+    ].join('\n\n'),
+    stage2: `If you have any additional questions, please contact our customer care team at ${phone}.`
+  };
 }
 
 function makeRescindNotation({
@@ -3982,10 +4018,7 @@ function updateRescind() {
     authEmailSent: $('rescind-auth-email')?.value || 'Y'
   });
 
-  if ($('rescind-script-text')) {
-    $('rescind-script-text').textContent = script || 'Complete Customer Name, Principal Payment Amount, ACH Debit Date, and Authorization Date on the left to generate the Rescind Payment Disclosure.';
-  }
-  if ($('copy-rescind-script')) $('copy-rescind-script').disabled = !script;
+  renderPaymentDisclosureStages('rescind', script, 'Complete Customer Name, Principal Payment Amount, ACH Debit Date, and Authorization Date on the left to generate the Rescind Payment Disclosure.');
 
   if ($('rescind-notation-output')) $('rescind-notation-output').value = notation;
   if ($('copy-rescind-notation')) $('copy-rescind-notation').disabled = !notation;
@@ -4018,7 +4051,7 @@ function updateRescind() {
     detailsMissing: allMissing.length,
     scriptReady: Boolean(script),
     noteReady: Boolean(notation),
-    stageBtnIds: ['copy-rescind-script']
+    stageBtnIds: ['copy-rescind-stage1', 'copy-rescind-stage2']
   });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
@@ -4035,16 +4068,7 @@ for (const id of [
   }
 }
 
-if ($('copy-rescind-script')) {
-  $('copy-rescind-script').onclick = async () => {
-    const text = $('rescind-script-text')?.textContent?.trim();
-    if (!text) return;
-    try { await navigator.clipboard.writeText(text); } catch { }
-    markChatStageCopied('copy-rescind-script');
-    $('copy-rescind-script').textContent = 'Copied!';
-    setTimeout(() => { if ($('copy-rescind-script')) $('copy-rescind-script').textContent = 'Copy Disclosure'; }, 1600);
-  };
-}
+wirePaymentDisclosureStages('rescind', 'rescind-view');
 if ($('copy-rescind-notation')) {
   $('copy-rescind-notation').onclick = () => copyNotationOutput('rescind-notation-output', 'copy-rescind-notation', 'Copy Notation', 'rescind');
 }
@@ -4841,10 +4865,13 @@ function makeReschedulePaymentScript({
     (!isDebitCard && !hasValidLast4) || !authDateFormatted || !nextDateFormatted ||
     !nextMoney || !resolvedPhone
   ) {
-    return '';
+    return null;
   }
 
-  return `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
+  return {
+    stage1: `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment?`,
+    stage2: `Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`
+  };
 }
 
 function makeReschedulePaymentNotation({
@@ -4973,10 +5000,7 @@ function updateReschedulePayment() {
     disclosureRead
   });
 
-  if ($('rp-script-text')) {
-    $('rp-script-text').textContent = script || 'Complete the reschedule payment fields on the left to generate the disclosure script.';
-  }
-  if ($('copy-rp-script')) $('copy-rp-script').disabled = !script;
+  renderPaymentDisclosureStages('rp', script, 'Complete the reschedule payment fields on the left to generate the disclosure script.');
 
   if ($('rp-notation-output')) $('rp-notation-output').value = notation;
   if ($('copy-rp-notation')) $('copy-rp-notation').disabled = !notation;
@@ -5020,7 +5044,7 @@ function updateReschedulePayment() {
     detailsMissing: missing.length,
     scriptReady: Boolean(script),
     noteReady: Boolean(notation),
-    stageBtnIds: ['copy-rp-script']
+    stageBtnIds: ['copy-rp-stage1', 'copy-rp-stage2']
   });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
@@ -5037,18 +5061,10 @@ for (const id of [
   }
 }
 
-if ($('copy-rp-script')) {
-  $('copy-rp-script').onclick = async () => {
-    const text = $('rp-script-text')?.textContent?.trim();
-    if (!text || $('copy-rp-script').disabled) return;
-    try { await navigator.clipboard.writeText(text); } catch { }
-    globalThis.JPUsage?.trackCopy('reschedule-payment');
-    globalThis.JPWorkspaceCopyHistory?.record?.('Reschedule Payment Script', text);
-    markChatStageCopied('copy-rp-script');
-    $('copy-rp-script').textContent = 'Copied!';
-    setTimeout(() => { if ($('copy-rp-script')) $('copy-rp-script').textContent = 'Copy Script'; }, 1600);
-  };
-}
+wirePaymentDisclosureStages('rp', 'reschedule-payment-view', (text, stage) => {
+  globalThis.JPUsage?.trackCopy?.('reschedule-payment');
+  globalThis.JPWorkspaceCopyHistory?.record?.(`Reschedule Payment Stage ${stage}`, text);
+});
 if ($('copy-rp-notation')) {
   $('copy-rp-notation').onclick = () => copyNotationOutput('rp-notation-output', 'copy-rp-notation', 'Copy Notation', 'reschedule-payment');
 }
@@ -6230,13 +6246,15 @@ function snapshotActiveChatSlot() {
     ppAdjManualState: ppFeeCalc.getState().manualState ?? null,
     prevPpDiffNonZero: Boolean(ppFeeCalc.getState().prevDiffTrigger),
     chatOutputTabs: { ...chatOutputTabs },
-    copiedStages: { ...chatCopiedStages }
+    // Let pending clipboard writes finish against the slot that started them.
+    copiedStages: chatCopiedStages
   };
   persistChatSlots();
 }
 
 function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
   if (!slot) return;
+  chatCopiedStages = (slot.copiedStages && typeof slot.copiedStages === 'object') ? slot.copiedStages : {};
   isRestoringChatSlot = true;
   try {
     const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
@@ -6457,7 +6475,6 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof updatePendingPif === 'function') updatePendingPif();
 
     chatOutputTabs = (slot.chatOutputTabs && typeof slot.chatOutputTabs === 'object') ? { ...slot.chatOutputTabs } : {};
-    chatCopiedStages = (slot.copiedStages && typeof slot.copiedStages === 'object') ? { ...slot.copiedStages } : {};
     prevPayMethodForDrawer = $('pay-method')?.value || '';
     prevPpMethodForDrawer = $('pp-method')?.value || '';
     if ($('pay-diff-drawer')) {
