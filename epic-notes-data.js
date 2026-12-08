@@ -632,6 +632,7 @@
     {
       "id": "note-customer-verification-cs",
       "title": "CUSTOMER VERIFICATION (CUSTOMER SERVICE)",
+      "searchAliases": ["customer verification"],
       "category": "Verification & Underwriting",
       "kbLink": "https://operations.helpdocsonline.com/customer-verification-process",
       "kbText": "https://operations.helpdocsonline.com/customer-verification-process",
@@ -1220,6 +1221,7 @@
     {
       "id": "note-verification-questions-complete",
       "title": "VERIFICATION QUESTIONS COMPLETE",
+      "searchAliases": ["verification complete"],
       "category": "Verification & Underwriting",
       "kbLink": "https://operations.helpdocsonline.com/store-cards",
       "kbText": "https://operations.helpdocsonline.com/stores",
@@ -1235,6 +1237,7 @@
     {
       "id": "note-verification-questions-rc-vip-af",
       "title": "VERIFICATION QUESTIONS (RC/VIP STORES 02,11,12) (AF STORES 39, 57, 60,61, 65, 68, 73)",
+      "searchAliases": ["rc vip"],
       "category": "Verification & Underwriting",
       "kbLink": "https://operations.helpdocsonline.com/store-cards",
       "kbText": "https://operations.helpdocsonline.com/stores",

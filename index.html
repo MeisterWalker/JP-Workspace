@@ -2065,7 +2065,7 @@
               <div class="notes-search-controls">
                 <div class="notes-search-box">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input type="text" id="notes-search-input" class="notes-search-input" placeholder="Search 51 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
+                  <input type="text" id="notes-search-input" class="notes-search-input" aria-label="Search EPIC note templates" placeholder="Search 51 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
                   <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
@@ -2126,10 +2126,10 @@
               <div class="situation-finder-bar" id="notes-situation-bar">
                 <div class="situation-finder-input-wrap">
                   <svg class="situation-finder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
-                  <input id="notes-situation-input" class="situation-finder-input" type="search" autocomplete="off" spellcheck="false" aria-label="Describe customer situation" placeholder="Situation Finder: type what the customer is asking (e.g. cancel payment, frozen credit, move due date)...">
+                  <input id="notes-situation-input" class="situation-finder-input" type="search" autocomplete="off" spellcheck="false" aria-label="Find EPIC notes and suggested workflows" placeholder="Situation Finder: search notes or describe a situation (e.g. bank verification)">
                   <button id="notes-situation-clear" class="btn btn-sm btn-ghost situation-finder-clear" type="button" hidden>Clear</button>
                 </div>
-                <div id="notes-situation-results" class="situation-finder-results" role="region" aria-live="polite" aria-label="Matched situation bundles" hidden></div>
+                <div id="notes-situation-results" class="situation-finder-results" role="region" aria-live="polite" aria-label="Note and workflow results" hidden></div>
               </div>
               <div class="notes-shelf-tabs" id="notes-shelf-tabs" role="tablist" aria-label="Template shelves">
                 <button class="notes-shelf-tab active" id="notes-shelf-tab-quick" type="button" role="tab" data-shelf="quick" aria-selected="true" aria-controls="notes-quick-picks">

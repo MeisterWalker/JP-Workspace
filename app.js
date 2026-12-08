@@ -9617,47 +9617,42 @@ function updateDynamicNote(note) {
   globalThis.JPShiftScratchpad?.syncActiveNoteFields?.();
 }
 
+function normalizeNoteSearch(text) {
+  return String(text || '').toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\b(?:verify|verified|verifying)\b/g, 'verification');
+}
+
 function scoreNoteSearch(note, query) {
-  if (!query) return 0;
-  const q = query.toLowerCase().trim();
-  const title = (note.title || '').toLowerCase();
-  const cat = (note.category || '').toLowerCase();
-  const body = (note.body || '').toLowerCase();
-  const instructions = (note.instructions || '').toLowerCase();
-  const keywords = (note.keywords || []).map(k => k.toLowerCase());
+  const q = normalizeNoteSearch(query);
+  if (!q) return 0;
+  const title = normalizeNoteSearch(note.title);
+  const aliases = [...(note.aliases || []), ...(note.searchAliases || []), ...(note.keywords || [])]
+    .map(normalizeNoteSearch);
+  const terms = q.split(' ');
+  const coversQuery = words => terms.every(term => words.some(word => word.startsWith(term)));
 
-  // 1. Exact title matches
   if (title === q) return 1000;
-  // 2. Title prefix matches
-  if (title.startsWith(q)) return 800;
-  // 3. Partial title matches
-  if (title.includes(q)) {
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const isWord = new RegExp('\\b' + escaped, 'i').test(title);
-    return isWord ? 650 : 600;
-  }
-  // 4. Keyword matches
-  if (keywords.some(k => k.includes(q))) return 400;
-  // 5. Template body / instructions matches
-  if (body.includes(q) || instructions.includes(q)) {
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const isWord = new RegExp('\\b' + escaped, 'i').test(body);
-    return isWord ? 250 : 200;
-  }
-  // 6. Category matches
-  if (cat.includes(q)) return 100;
-
-  // Multi-token matches
-  const tokens = q.split(/\s+/).filter(t => t.length > 1);
-  if (tokens.length > 1) {
-    let score = 0;
-    for (const t of tokens) {
-      if (title.includes(t)) score += 50;
-      else if (body.includes(t)) score += 10;
-    }
-    return score;
-  }
+  if (aliases.includes(q)) return 950;
+  if (title.startsWith(q)) return 850;
+  if (aliases.some(alias => alias.startsWith(q))) return 800;
+  if (title.includes(` ${q}`)) return 750;
+  if (aliases.some(alias => alias.includes(` ${q}`))) return 700;
+  if (coversQuery(title.split(' '))) return 650;
+  if (coversQuery([title, ...aliases].join(' ').split(' '))) return 600;
+  if ([note.body, note.instructions].some(text => coversQuery(normalizeNoteSearch(text).split(' ')))) return 200;
+  if (coversQuery(normalizeNoteSearch(note.category).split(' '))) return 100;
   return 0;
+}
+
+function rankEpicNotes(query, notes = availableEpicNotes) {
+  return notes
+    .map(note => ({ note, score: scoreNoteSearch(note, query) }))
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.note.title.localeCompare(b.note.title, 'en'))
+    .map(item => item.note);
 }
 
 let lastRenderedBrowseNotes = null;
@@ -9851,11 +9846,7 @@ function filterEpicNotes() {
   }
 
   if (q) {
-    const scored = filtered
-      .map(n => ({ note: n, score: scoreNoteSearch(n, q) }))
-      .filter(item => item.score > 0)
-      .sort((a, b) => b.score - a.score || a.note.title.localeCompare(b.note.title));
-    filtered = scored.map(item => item.note);
+    filtered = rankEpicNotes(q, filtered);
   }
 
   populateNotesTemplateSelect(filtered);
@@ -16830,20 +16821,29 @@ globalThis.JPLaunchSituation = launchSituationBundle;
   function renderSituationMatches(query) {
     const q = String(query || '').trim();
     if (sitClear) sitClear.hidden = !q;
-    if (q.length < 2) {
+    if (!q) {
       sitResults.hidden = true;
       sitResults.innerHTML = '';
       return;
     }
+    const notes = rankEpicNotes(q).slice(0, 3);
     const matches = globalThis.JPSituationFinder?.searchSituations?.(q, { limit: 3 }) || [];
-    if (!matches.length) {
-      sitResults.hidden = false;
-      sitResults.innerHTML = '<div class="situation-empty">No paired situation found. Try keywords like "cancel payment", "frozen credit", "move due date", or "skip".</div>';
+    sitResults.hidden = false;
+    if (!notes.length && !matches.length) {
+      sitResults.innerHTML = '<div class="situation-empty">No matching notes or workflows. Try a note title or a phrase like “bank verification.”</div>';
       return;
     }
 
-    sitResults.hidden = false;
-    sitResults.innerHTML = matches.map(sit => {
+    const noteResults = notes.length ? `
+      <h3 class="situation-results-heading">Matching notes</h3>
+      ${notes.map(note => `
+        <button type="button" class="situation-match-card situation-note-result" data-situation-note-id="${escapeHtml(note.id)}">
+          <strong class="situation-match-title">${escapeHtml(note.title)}</strong>
+          <span class="situation-match-cat">${escapeHtml(note.category)}</span>
+        </button>
+      `).join('')}
+    ` : '';
+    const workflowResults = matches.map(sit => {
       const hasBranches = Array.isArray(sit.branches) && sit.branches.length > 0;
       const decisionHtml = sit.decisionPrompt
         ? `<div class="situation-decision-prompt">${escapeHtml(sit.decisionPrompt)}</div>`
@@ -16865,6 +16865,8 @@ globalThis.JPLaunchSituation = launchSituationBundle;
         </article>
       `;
     }).join('');
+    sitResults.innerHTML = noteResults +
+      (workflowResults ? `<h3 class="situation-results-heading">Suggested workflows</h3>${workflowResults}` : '');
   }
 
   sitInput.addEventListener('input', e => renderSituationMatches(e.target?.value || ''));
@@ -16874,6 +16876,14 @@ globalThis.JPLaunchSituation = launchSituationBundle;
     sitInput.focus?.();
   });
   sitResults.addEventListener('click', e => {
+    const noteButton = e.target?.closest?.('[data-situation-note-id]');
+    if (noteButton) {
+      selectEpicNote(noteButton.dataset.situationNoteId);
+      sitInput.value = '';
+      renderSituationMatches('');
+      $('notes-template-select')?.focus();
+      return;
+    }
     const btn = e.target?.closest?.('.situation-launch-btn');
     if (!btn) return;
     const sitId = btn.dataset?.sitId || '';

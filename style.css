@@ -19741,12 +19741,30 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
 
 .situation-finder-results {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 8px;
 }
 
 .situation-finder-results[hidden] {
   display: none;
+}
+
+.situation-results-heading {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.situation-note-result {
+  justify-content: space-between;
+  text-align: left;
+}
+
+.situation-note-result:hover {
+  border-color: var(--accent);
+  background: var(--bg-subtle);
 }
 
 .situation-match-card {

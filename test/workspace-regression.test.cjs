@@ -119,9 +119,31 @@ test('theme controller toggles and persists both themes', () => {
   assert.equal(savedLightCtx.document.documentElement.dataset.theme, 'light', 'saved Day Mode preference must be respected');
 });
 test('EPIC search prioritizes titles and isolates saved template values', () => {
-  const { api } = loadApp();
+  const { api, context } = loadApp();
   assert.ok(api.scoreNoteSearch({ title: 'Customer Verification', body: '' }, 'customer') >
     api.scoreNoteSearch({ title: 'ACH', body: 'customer' }, 'customer'));
+  const topThree = [
+    'note-customer-verification-cs',
+    'note-verification-questions-complete',
+    'note-verification-questions-rc-vip-af',
+  ];
+  for (const query of ['ver', 'verify', 'verification']) {
+    const ids = Array.from(context.rankEpicNotes(query), note => note.id);
+    assert.deepEqual(ids.slice(0, 3).sort(), topThree, query);
+    assert.ok(!ids.includes('note-customer-verification-gaia'), 'Excluded templates stay excluded');
+    assert.ok(!ids.includes('note-banking-verification-manual-3way'), 'Excluded templates stay excluded');
+  }
+  for (const [query, expected] of [
+    ['verification complete', 'note-verification-questions-complete'],
+    ['rc vip', 'note-verification-questions-rc-vip-af'],
+    ['  RC/VIP  ', 'note-verification-questions-rc-vip-af'],
+    ['customer verification', 'note-customer-verification-cs'],
+    ['underwriting questions', 'note-verification-questions-complete'],
+  ]) {
+    assert.equal(context.rankEpicNotes(query)[0]?.id, expected, query);
+  }
+  assert.equal(api.scoreNoteSearch({ title: 'Reversal' }, 'ver'), 0);
+  assert.equal(api.scoreNoteSearch({ title: 'Payment Request', body: 'Customer called today' }, 'payment verification'), 0);
   api.setTemplateValue('one', 'followup', '8 PM');
   api.setTemplateValue('two', 'followup', '9 PM');
   assert.equal(api.getTemplateValue('one', 'followup'), '8 PM');
@@ -10491,6 +10513,22 @@ test('Features 4, 5, 6: Situation Finder intent routing, Reply Co-Pilot UI hooks
   const finder = require('../situation-finder.js');
 
   // Feature 4: Plain-English Situation Finder matching & bundle resolution
+  for (const query of ['ver', 'verify', 'verification', 'bank', 'pay', 've', 'payment request']) {
+    assert.deepEqual(finder.searchSituations(query), [], query);
+  }
+  for (const [query, expected] of [
+    ['bank verification', 'three-way-bank-call'],
+    ['decision logic', 'three-way-bank-call'],
+    ['west virginia', 'restricted-state'],
+    ['PIF', 'payoff-pif'],
+    ['cx asked about PIF today', 'payoff-pif'],
+    ['cx wants to reschedule tomorrow', 'reschedule-payment'],
+    ['cancel payment', 'rescind-loan-payment'],
+    ['move due date', 'reschedule-payment'],
+  ]) {
+    assert.equal(finder.searchSituations(query)[0]?.id, expected, query);
+  }
+
   const cancelMatches = finder.searchSituations('cx wants to cancel payment from yesterday');
   assert.ok(cancelMatches.length >= 1);
   assert.equal(cancelMatches[0].id, 'rescind-loan-payment');

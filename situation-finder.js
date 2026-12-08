@@ -20,10 +20,11 @@
       summary: 'Customer wants to cancel or return a newly funded or pending loan.',
       category: 'Payments & Account',
       decisionPrompt: 'Has the loan funding already cleared the customer bank account?',
+      contextualKeywords: ['rescind'],
       keywords: [
         'rescind', 'cancel loan', 'cancel my loan', 'return loan', 'send money back',
         'changed mind', 'undo loan', 'cancel funding', 'return funds', 'cancel yesterday',
-        'cancel payment from yesterday', 'cancel recent loan', 'dont want loan', "don't want loan"
+        'cancel payment', 'cancel payment from yesterday', 'cancel recent loan', 'dont want loan', "don't want loan"
       ],
       noteId: 'note-rescind-pending',
       scriptId: 'rescind-loan',
@@ -51,6 +52,7 @@
       summary: 'Customer wants to pay off their entire remaining loan balance today.',
       category: 'Payments & Account',
       decisionPrompt: 'Is there a regular scheduled payment currently pending?',
+      contextualKeywords: ['pif', 'payoff'],
       keywords: [
         'pay off', 'payoff', 'pay in full', 'pif', 'close loan', 'clear balance',
         'pay everything', 'pay entire balance', 'pay whole loan', 'pending pif',
@@ -129,6 +131,7 @@
       title: 'Reschedule / Move Due Date',
       summary: 'Customer wants to change their scheduled payment date to a different payday.',
       category: 'Payments & Account',
+      contextualKeywords: ['reschedule'],
       keywords: [
         'reschedule', 'move due date', 'change due date', 'change payment date',
         'push payment', 'different payday', 'pay on friday', 'extend due date', 'shift payment'
@@ -156,6 +159,7 @@
       summary: 'Customer wants to stop automatic bank withdrawals for one or all future payments.',
       category: 'Payments & Account',
       decisionPrompt: 'Revoking a single upcoming draft or all future ACH drafts?',
+      contextualKeywords: ['revoke'],
       keywords: [
         'revoke', 'ach revoke', 'stop ach', 'stop automatic', 'stop auto debit',
         'cancel autopay', 'remove bank', 'stop withdrawing', 'block ach', 'turn off ach',
@@ -183,6 +187,7 @@
       title: 'ACH Reinstatement (Turn Autopay Back On)',
       summary: 'Customer previously revoked ACH and now wants to resume automatic payments.',
       category: 'Payments & Account',
+      contextualKeywords: ['reinstate'],
       keywords: [
         'reinstate', 'ach reinstatement', 'turn ach back on', 'resume autopay',
         'restart automatic payments', 're-enable ach', 'put back on autopay'
@@ -209,6 +214,7 @@
       summary: 'Existing customer asks to add funds or refinance their current loan.',
       category: 'Loan & Terms',
       decisionPrompt: 'Is the customer approved or denied for a Top Up?',
+      contextualKeywords: ['refinance'],
       keywords: [
         'top up', 'topup', 'borrow more', 'additional funds', 'more money',
         'refinance', 'increase loan', 'add money', 'top up denial', 'not eligible for top up'
@@ -238,6 +244,7 @@
       title: 'New Loan Origination / Terms & Conditions',
       summary: 'Walk customer through Terms & Conditions, APR digits, and 7 PM CST e-sign cutoff.',
       category: 'Loan & Terms',
+      contextualKeywords: ['origination', 'apr'],
       keywords: [
         'new loan', 'origination', 'terms and conditions', 't&c', 'apr', 'e-sign',
         'esign', 'funding cutoff', 'approved loan', 'read terms'
@@ -252,6 +259,7 @@
       summary: 'Verify checking account ownership or deposits with the customer bank teller or Decision Logic.',
       category: 'Loan & Terms',
       decisionPrompt: 'Are you doing a live 3-way teller call or walking through Decision Logic?',
+      contextualKeywords: ['ibv'],
       keywords: [
         '3 way', '3-way', 'three way', 'bank verification', 'call bank', 'bank teller',
         'decision logic', 'verify bank', 'verify deposits', 'ibv', 'instant bank verification'
@@ -305,6 +313,7 @@
       summary: 'Customer is silent, line is lagging, or caller disconnected mid-call.',
       category: 'Call Handling',
       decisionPrompt: 'Dead air / no response, or audio delay / echo?',
+      contextualKeywords: ['latency'],
       keywords: [
         'ghost', 'ghost call', 'dead air', 'no response', 'hung up', 'cuhu', 'disconnected',
         'cant hear', "can't hear", 'latency', 'audio lag', 'delay', 'echo', 'breaking up'
@@ -332,6 +341,7 @@
       summary: 'Upset customer requesting supervisor escalation, formal complaint, or settlement offer.',
       category: 'Call Handling',
       decisionPrompt: 'General complaint/escalation or settlement offer?',
+      contextualKeywords: ['complaint', 'settlement', 'bbb'],
       keywords: [
         'complaint', 'angry', 'upset', 'escalate', 'supervisor', 'manager', 'bbb',
         'attorney', 'lawyer', 'settlement', 'settle loan', 'hardship', 'de-escalate'
@@ -355,40 +365,23 @@
     },
   ]);
 
-  function tokenize(text) {
+  function normalizeSituationSearch(text) {
     return String(text || '')
       .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, ' ')
-      .split(/\s+/)
-      .filter(w => w.length >= 2);
+      .replace(/['’]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
   }
 
-  function scoreSituation(sit, queryLower, tokens) {
-    if (!queryLower) return 0;
+  function scoreSituation(sit, q) {
+    if (normalizeSituationSearch(sit.title) === q) return 120;
     let score = 0;
-    const titleLower = sit.title.toLowerCase();
-    const summaryLower = sit.summary.toLowerCase();
-
-    if (titleLower.includes(queryLower)) score += 36;
-    if (summaryLower.includes(queryLower)) score += 18;
-
-    for (const kw of sit.keywords) {
-      if (kw === queryLower) score += 60;
-      else if (kw.includes(queryLower)) score += 30;
-      else if (queryLower.includes(kw) && kw.length >= 3) score += 34;
-    }
-
-    if (tokens.length) {
-      let matchedTokens = 0;
-      const haystack = `${titleLower} ${summaryLower} ${sit.keywords.join(' ')}`;
-      for (const tok of tokens) {
-        if (haystack.includes(tok)) {
-          matchedTokens += 1;
-          score += 9;
-        }
-      }
-      if (matchedTokens === tokens.length && tokens.length >= 2) {
-        score += 20;
+    for (const keyword of sit.keywords) {
+      const phrase = normalizeSituationSearch(keyword);
+      if (phrase === q) return 100;
+      // Inside a longer description, require a whole phrase or a distinctive catalog term.
+      if ((phrase.includes(' ') || sit.contextualKeywords?.includes(keyword)) && ` ${q} `.includes(` ${phrase} `)) {
+        score = Math.max(score, phrase.split(' ').length);
       }
     }
 
@@ -396,12 +389,11 @@
   }
 
   function searchSituations(query, { limit = 4 } = {}) {
-    const q = String(query || '').trim().toLowerCase();
+    const q = normalizeSituationSearch(query);
     if (q.length < 2) return [];
-    const tokens = tokenize(q);
     return SITUATIONS
-      .map(sit => ({ situation: sit, score: scoreSituation(sit, q, tokens) }))
-      .filter(entry => entry.score >= 12)
+      .map(sit => ({ situation: sit, score: scoreSituation(sit, q) }))
+      .filter(entry => entry.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map(entry => entry.situation);
