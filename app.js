@@ -7373,6 +7373,71 @@ function formatDateMMDDYYYY(dateStr) {
   return JPPaymentUtils.formatUsDate(dateStr, { shortYear: false });
 }
 
+function isPaymentProcessingDatePlaceholder(p) {
+  if (!p || p.type !== 'date') return false;
+  return /payment\s+processing\s+date/i.test(String(p.label || ''))
+    || /payment\s+processing\s+date/i.test(String(p.raw || ''));
+}
+
+function resolveBusinessProcessingDate(rawValue, baseDate = null) {
+  const trimmed = String(rawValue ?? '').trim();
+  if (!trimmed) {
+    const nextBizIso = getNextBusinessDay(baseDate || getUsBusinessToday());
+    const nextStatus = getDateStatus(nextBizIso);
+    const formatted = formatDateMMDDYYYY(nextBizIso) || nextBizIso;
+    return {
+      defaulted: true,
+      adjusted: false,
+      originalIso: nextBizIso,
+      iso: nextBizIso,
+      formatted,
+      status: nextStatus,
+      nextStatus,
+      notice: '',
+    };
+  }
+
+  if (!/^(?:\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})|\d{4}-\d{2}-\d{2})$/.test(trimmed)) {
+    return null;
+  }
+
+  const iso = normalizeFlexibleDateToIso(trimmed);
+  if (!iso) return null;
+
+  const status = getDateStatus(iso);
+  if (!status.isBusinessDay) {
+    const nextIso = getNextBusinessDay(iso);
+    const nextStatus = getDateStatus(nextIso);
+    const origFormatted = formatDateMMDDYYYY(iso) || trimmed;
+    const nextFormatted = formatDateMMDDYYYY(nextIso) || nextIso;
+    const reason = status.isHoliday
+      ? `${status.holidayName} (${origFormatted})`
+      : `${status.dowName} (${origFormatted})`;
+    return {
+      defaulted: false,
+      adjusted: true,
+      originalIso: iso,
+      iso: nextIso,
+      formatted: nextFormatted,
+      status,
+      nextStatus,
+      notice: `Adjusted from ${reason} to next U.S. business day: ${nextStatus.dowName}, ${nextFormatted}.`,
+    };
+  }
+
+  const formatted = formatDateMMDDYYYY(iso) || iso;
+  return {
+    defaulted: false,
+    adjusted: false,
+    originalIso: iso,
+    iso,
+    formatted,
+    status,
+    nextStatus: status,
+    notice: '',
+  };
+}
+
 let manualProcDateSelected = false;
 
 function initPifDates(force = false) {
@@ -8175,6 +8240,7 @@ const EPIC_NOTE_TO_SCRIPT_MAP = {
   'note-banking-verification-manual-3way': { scriptKey: 'three-way-bank-call', label: '3 Way Bank Call' },
   'note-banking-verification-payment-3way': { scriptKey: 'three-way-bank-call', label: '3 Way Bank Call' },
   'note-pay-in-full': { scriptKey: 'pay-in-full-disclosure', label: 'Pay in Full Disclosure' },
+  'note-take-a-payment': { scriptKey: 'single-payment-disclosure', label: 'Single Payment Disclosure' },
   'note-rescind-pending': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-rescind-processed': { scriptKey: 'rescind-loan', label: 'Rescind a Loan' },
   'note-reschedule-payment': { scriptKey: 'reschedule-payment', label: 'Reschedule Payment' },
@@ -8376,10 +8442,10 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('note-reset')) $('note-reset').hidden = false;
 
   // Reset internal form panel scroll to top
-  $('notes-pif-form')?.scrollTo(0, 0);
-  $('notes-dynamic-form')?.scrollTo(0, 0);
-  $('notes-input-pane')?.scrollTo(0, 0);
-  $('notes-output-pane')?.scrollTo(0, 0);
+  $('notes-pif-form')?.scrollTo?.(0, 0);
+  $('notes-dynamic-form')?.scrollTo?.(0, 0);
+  $('notes-input-pane')?.scrollTo?.(0, 0);
+  $('notes-output-pane')?.scrollTo?.(0, 0);
 
   // Sync select dropdown
   const selectEl = $('notes-template-select');
@@ -8706,12 +8772,23 @@ function renderDynamicForm(note) {
   }
 
   const placeholders = parseTemplatePlaceholders(note.body);
-  // Default Managed Fee(s) fields ("Amount of Fees Managed $XXX.XX") to NA for agent convenience
+  // Default Managed Fee(s) fields ("Amount of Fees Managed $XXX.XX") to NA and Payment Processing Date to next U.S. business day
   placeholders.forEach(p => {
     const pKey = p.key || p.raw;
     if (p.type === 'currency' && /fees\s+managed/i.test(p.label)) {
       if (!getPlaceholderTemplateValue(note.id, p)) {
         setTemplateValue(note.id, pKey, 'NA');
+      }
+    } else if (isPaymentProcessingDatePlaceholder(p)) {
+      const existing = String(getPlaceholderTemplateValue(note.id, p) || '').trim();
+      if (!existing) {
+        const def = resolveBusinessProcessingDate('');
+        if (def) setTemplateValue(note.id, pKey, def.formatted);
+      } else {
+        const resolved = resolveBusinessProcessingDate(existing);
+        if (resolved && resolved.adjusted) {
+          setTemplateValue(note.id, pKey, resolved.formatted);
+        }
       }
     }
   });
@@ -9056,6 +9133,7 @@ function renderDynamicForm(note) {
           group.appendChild(calcBox);
         }
 
+        const isProcDateField = isPaymentProcessingDatePlaceholder(p);
         if (p.type === 'currency') {
           input.inputMode = 'decimal';
           input.value = val ? normalizeCurrencyInput(val) : '$';
@@ -9068,13 +9146,74 @@ function renderDynamicForm(note) {
           input.value = val;
           input.placeholder = `Enter ${p.label.toLowerCase()}`;
         }
+        let lastAdjustedProcIso = '';
+        let procAdjustNoticeEl = null;
         input.addEventListener('input', e => {
+          if (isProcDateField && procAdjustNoticeEl && lastAdjustedProcIso) {
+            const curIso = normalizeFlexibleDateToIso(e.target.value);
+            if (curIso !== lastAdjustedProcIso) {
+              lastAdjustedProcIso = '';
+              procAdjustNoticeEl.hidden = true;
+              procAdjustNoticeEl.textContent = '';
+            }
+          }
           setTemplateValue(note.id, pKey, e.target.value);
           updateDynamicNote(note);
           if (isPifQuote) syncProceedButtonState(note);
         });
         group.appendChild(input);
         if (isDateField) enhanceDateInput(input);
+        if (isProcDateField) {
+          const bizHint = document.createElement('span');
+          bizHint.className = 'field-hint-text proc-date-biz-hint';
+          bizHint.id = `${fieldId}-biz-hint`;
+          bizHint.textContent = 'Next U.S. business day (automatically avoids weekends & federal holidays)';
+          group.appendChild(bizHint);
+
+          procAdjustNoticeEl = document.createElement('div');
+          procAdjustNoticeEl.className = 'field-warning-text proc-date-adjust-notice';
+          procAdjustNoticeEl.id = `${fieldId}-adjust-notice`;
+          procAdjustNoticeEl.setAttribute('role', 'status');
+          procAdjustNoticeEl.setAttribute('aria-live', 'polite');
+          procAdjustNoticeEl.hidden = true;
+          group.appendChild(procAdjustNoticeEl);
+
+          const enforceProcBusinessDay = () => {
+            const raw = String(input.value || '').trim();
+            if (!raw) {
+              lastAdjustedProcIso = '';
+              procAdjustNoticeEl.hidden = true;
+              procAdjustNoticeEl.textContent = '';
+              return;
+            }
+            const resolved = resolveBusinessProcessingDate(raw);
+            if (!resolved) return;
+            if (resolved.adjusted) {
+              lastAdjustedProcIso = resolved.iso;
+              setDateInputValue(input, resolved.iso);
+              setTemplateValue(note.id, pKey, resolved.formatted);
+              procAdjustNoticeEl.textContent = resolved.notice;
+              procAdjustNoticeEl.hidden = false;
+              updateDynamicNote(note);
+              if (isPifQuote) syncProceedButtonState(note);
+            } else {
+              if (input.value !== resolved.formatted) {
+                setDateInputValue(input, resolved.iso);
+              }
+              setTemplateValue(note.id, pKey, resolved.formatted);
+              if (resolved.iso !== lastAdjustedProcIso) {
+                lastAdjustedProcIso = '';
+                procAdjustNoticeEl.hidden = true;
+                procAdjustNoticeEl.textContent = '';
+              }
+              updateDynamicNote(note);
+              if (isPifQuote) syncProceedButtonState(note);
+            }
+          };
+
+          input.addEventListener('change', enforceProcBusinessDay);
+          input.addEventListener('blur', enforceProcBusinessDay);
+        }
       }
     }
 
@@ -17366,17 +17505,17 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   if (reducedMotion) {
     applyBootStage(3);
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 600));
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 1400));
     return true;
   }
 
-  bootStepTimers.push(setTimeout(() => applyBootStage(1), 620));
-  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1220));
-  bootStepTimers.push(setTimeout(() => applyBootStage(3), 1650));
+  bootStepTimers.push(setTimeout(() => applyBootStage(1), 950));
+  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1750));
+  bootStepTimers.push(setTimeout(() => applyBootStage(3), 2500));
   bootStepTimers.push(setTimeout(() => {
     screen.classList?.add('is-exiting');
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 360));
-  }, 1940));
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 450));
+  }, 3750));
   return true;
 }
 
@@ -18470,6 +18609,17 @@ function initHomeExperience() {
     };
   }
   if ($('boot-skip-btn')) $('boot-skip-btn').onclick = dismissWorkspaceBootScreen;
+  if ($('workspace-boot-screen')) {
+    $('workspace-boot-screen').onclick = e => {
+      if ($('workspace-boot-screen')?.hidden) return;
+      const target = e?.target;
+      if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) {
+        return;
+      }
+      if (target && target.id === 'boot-skip-btn') return;
+      dismissWorkspaceBootScreen();
+    };
+  }
   if ($('home-replay-boot-btn')) $('home-replay-boot-btn').onclick = () => runWorkspaceBootSequence({ force: true });
   if ($('home-problem-toggle-both')) $('home-problem-toggle-both').onclick = () => setHomeProblemView('both');
   if ($('home-problem-toggle-fragmented')) $('home-problem-toggle-fragmented').onclick = () => setHomeProblemView('before');
@@ -18682,6 +18832,8 @@ if (typeof module !== 'undefined' && module.exports) {
     clearNotesSearch,
     getSuggestedProcessingDate,
     formatDateMMDDYYYY,
+    isPaymentProcessingDatePlaceholder,
+    resolveBusinessProcessingDate,
     handlePifPayMethodChange,
     updatePayDateWarning,
     updatePayoffFeeCalculator,
@@ -21031,6 +21183,7 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'three-way-bank-call', title: '3 Way Bank Call', badge: 'Bank Verification' },
     { key: 'pay-in-full-disclosure', title: 'ACH/Debit Pay in Full Payment Disclosure', badge: 'Pay in Full' },
     { key: 'pay-in-full-pending-disclosure', title: 'ACH/Debit Pay in Full + Pending Payment Disclosure', badge: 'Pay in Full + Pending' },
+    { key: 'single-payment-disclosure', title: 'Single Payment Disclosure', badge: 'Take a Payment' },
     { key: 'rescind-loan', title: 'Rescind a Loan', badge: 'Cancellation & ACH' },
     { key: 'reschedule-payment', title: 'Reschedule Payment', badge: 'Due Date Change' },
     { key: 'skip-payment', title: 'Skip a Payment', badge: 'One-Time Courtesy' },
@@ -21744,6 +21897,13 @@ if (typeof module !== 'undefined' && module.exports) {
       if (skipped) out.skippedDate = skipped;
       if (maturity) out.maturityDate = maturity;
       if (finalAmt) out.finalPaymentAmount = finalAmt;
+    } else if (noteId === 'note-take-a-payment' && typeof getTemplateValue === 'function') {
+      const amt = typeof responseAmount === 'function' ? responseAmount(getTemplateValue(noteId, '(Insert Payment Amount $XXX.XX)')) : '';
+      const method = mapNotePaymentTypeForScript(getTemplateValue(noteId, '(Insert Payment Method ACH/Debit)'));
+      const proc = typeof responseDate === 'function' ? responseDate(getTemplateValue(noteId, '(Insert Payment Processing Date MM/DD/YY)')) : '';
+      if (amt) out.paymentAmount = amt;
+      if (method) out.paymentType = method;
+      if (proc) out.debitDate = proc;
     }
     return out;
   }

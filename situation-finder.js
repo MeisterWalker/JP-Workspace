@@ -147,7 +147,7 @@
         'process payment', 'extra payment', 'partial payment', 'pay past due', 'one time payment'
       ],
       noteId: 'note-take-a-payment',
-      scriptId: 'pay-in-full-disclosure',
+      scriptId: 'single-payment-disclosure',
       chatScript: 'take-payment',
     },
     {

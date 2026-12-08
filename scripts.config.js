@@ -181,6 +181,34 @@
     "showRestrictedStates": false
   },
   {
+    "id": "single-payment-disclosure",
+    "category": "payments",
+    "ariaLabel": "Single Payment Disclosure",
+    "badge": "Take a Payment",
+    "title": "Single Payment Disclosure",
+    "pairedNoteIds": [
+      "note-take-a-payment"
+    ],
+    "noteLinks": [
+      {
+        "noteId": "note-take-a-payment",
+        "title": "Open TAKE A PAYMENT EPIC Note",
+        "label": "Open Note"
+      }
+    ],
+    "jumpLinks": [
+      {
+        "scriptId": "pay-in-full-disclosure",
+        "title": "Switch to Pay in Full Payment Disclosure",
+        "label": "Pay in Full"
+      }
+    ],
+    "helpLinks": [],
+    "bodyHtml": "<p><strong>ACH/Debit Payment Disclosure:</strong> You <strong class=\"phone-script-var\">(Insert Customer&rsquo;s First and Last Name)</strong> have agreed to make a payment to <strong class=\"phone-script-var\">(Insert DBA Name)</strong> in the amount of <strong class=\"phone-script-var\">(Insert Payment Amount $XXX.XX)</strong> on <strong class=\"phone-script-var\">(Insert Date Account will be Debited)</strong> via your <strong class=\"phone-script-var\">(Insert Payment Type - Bank Account, Debit Card, Cashier&rsquo;s Check or Money Order)</strong>. You are authorizing this transaction on <strong class=\"phone-script-var\">(Insert Today&rsquo;s Date MM/DD/YY)</strong>. Please say <strong class=\"phone-script-var\">(Yes)</strong> if you agree to this payment <span class=\"phone-script-cue\">(Pause - Wait for Customer Verbal Response)</span>. If you have any additional questions, please contact our Customer Care Team at <strong class=\"phone-script-var\">(Insert DBA Customer Service Phone Number)</strong>.</p>\r\n                  <div class=\"phone-script-step\">\r\n                    <span class=\"phone-script-step-label\">If Cashier&rsquo;s Check or Money Order:</span>\r\n                    <p><strong>Offer ACH Payment Method:</strong> For your convenience, we can set up payments to be drafted out of your checking account on your pay dates. Electronic payment is the fastest and easiest method to make payments and avoid late fees and penalties. Would you like us to ACH the payments out of the checking account that we have on file?</p>\r\n                    <p><span class=\"phone-script-cue\">If Customer Does Not Elect to ACH: Provide DBA specific mailing address.</span></p>\r\n                    <p><strong>Advise Customer:</strong> Please be advised that your payment must be received on or before your scheduled payment date and it may take 7-10 business days for your payment to reach the payment mailbox.</p>\r\n                  </div>",
+    "checklist": null,
+    "showRestrictedStates": false
+  },
+  {
     "id": "rescind-loan",
     "category": "payments",
     "ariaLabel": "Rescind a Loan",

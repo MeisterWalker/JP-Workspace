@@ -3288,7 +3288,7 @@ select.is-field-guided {
     #07070a;
   color: #ffffff;
   opacity: 1;
-  transition: opacity 360ms var(--jp-ease-exit);
+  transition: opacity 450ms var(--jp-ease-exit);
   overflow: hidden;
 }
 
@@ -3315,7 +3315,7 @@ select.is-field-guided {
   justify-content: center;
   gap: 18px;
   max-width: 100%;
-  transition: opacity 340ms var(--jp-ease-exit), transform 340ms var(--jp-ease-exit);
+  transition: opacity 420ms var(--jp-ease-exit), transform 420ms var(--jp-ease-exit);
 }
 
 .workspace-boot-screen.is-exiting .boot-stage {
@@ -3481,41 +3481,41 @@ select.is-field-guided {
   color: #475569;
 }
 
-/* 2.3s GPU-Composited Brand Reveal Choreography */
+/* 4.2s GPU-Composited Brand Reveal Choreography (with 1,400ms clear reading hold) */
 .workspace-boot-screen.is-playing .jp-mark-frame {
-  animation: jpBootFrameIn 360ms var(--jp-ease-expo) 220ms both;
+  animation: jpBootFrameIn 500ms var(--jp-ease-expo) 320ms both;
 }
 
 .workspace-boot-screen.is-playing .jp-j-spine {
-  animation: jpBootSpineDown 420ms var(--jp-ease-expo) 40ms both;
+  animation: jpBootSpineDown 560ms var(--jp-ease-expo) 60ms both;
 }
 
 .workspace-boot-screen.is-playing .jp-p-spine {
-  animation: jpBootSpineUp 420ms var(--jp-ease-expo) 100ms both;
+  animation: jpBootSpineUp 560ms var(--jp-ease-expo) 150ms both;
 }
 
 .workspace-boot-screen.is-playing .jp-j-keel {
-  animation: jpBootKeelLock 420ms var(--jp-ease-expo) 170ms both;
+  animation: jpBootKeelLock 580ms var(--jp-ease-expo) 250ms both;
 }
 
 .workspace-boot-screen.is-playing .jp-p-bowl {
-  animation: jpBootBowlLock 420ms var(--jp-ease-expo) 220ms both;
+  animation: jpBootBowlLock 580ms var(--jp-ease-expo) 320ms both;
 }
 
 .workspace-boot-screen.is-playing .boot-badge {
-  animation: jpBootBadgeGlide 540ms var(--jp-ease-glide) 660ms both;
+  animation: jpBootBadgeGlide 720ms var(--jp-ease-glide) 900ms both;
 }
 
 .workspace-boot-screen.is-playing .boot-wordmark-text {
-  animation: jpBootWordmarkReveal 520ms var(--jp-ease-expo) 730ms both;
+  animation: jpBootWordmarkReveal 680ms var(--jp-ease-expo) 970ms both;
 }
 
 .workspace-boot-screen.is-playing .boot-accent-rule {
-  animation: jpBootRuleExpand 380ms var(--jp-ease-expo) 1220ms both;
+  animation: jpBootRuleExpand 460ms var(--jp-ease-expo) 1650ms both;
 }
 
 .workspace-boot-screen.is-playing .boot-tagline-text {
-  animation: jpBootTaglineReveal 480ms var(--jp-ease-expo) 1310ms both;
+  animation: jpBootTaglineReveal 580ms var(--jp-ease-expo) 1770ms both;
 }
 
 @keyframes jpBootFrameIn {
@@ -6666,16 +6666,37 @@ select.dynamic-select:focus {
 
 .field-warning-text {
   font-size: 11px;
-  color: #eab308;
-  background: rgba(234, 179, 8, 0.09);
-  border: 1px solid rgba(234, 179, 8, 0.25);
+  color: #fcd34d;
+  background: rgba(234, 179, 8, 0.11);
+  border: 1px solid rgba(234, 179, 8, 0.3);
   border-radius: var(--radius-sm, 4px);
-  padding: 4px 8px;
+  padding: 5px 8px;
   margin-top: 4px;
   display: flex;
   align-items: center;
   gap: 6px;
   line-height: 1.35;
+}
+
+.field-warning-text[hidden],
+.proc-date-adjust-notice[hidden] {
+  display: none;
+}
+
+:root[data-theme="light"] .field-warning-text {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
+.proc-date-biz-hint {
+  display: block;
+  margin-top: 4px;
+}
+
+.proc-date-adjust-notice {
+  font-weight: 500;
+  margin-top: 5px;
 }
 
 .pif-transfer-toast {

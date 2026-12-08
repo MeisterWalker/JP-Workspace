@@ -9204,10 +9204,11 @@ test('Phone Desk Call Scripts include ACH/Debit Pay in Full Payment Disclosures 
   assert.match(renderedCards, /7-10 business days for your payment to reach the payment mailbox/);
   assert.match(renderedCards, /data-jump-script="pay-in-full-pending-disclosure"/);
   assert.match(renderedCards, /data-jump-script="pay-in-full-disclosure"/);
-  assert.match(html, /id="phone-scripts-count-badge"[^>]*>18 scripts</);
+  assert.match(html, /id="phone-scripts-count-badge"[^>]*>19 scripts</);
 
   const { api } = loadApp({});
   assert.equal(api.getPairedScriptForNote('note-pay-in-full')?.scriptKey, 'pay-in-full-disclosure');
+  assert.equal(api.getPairedScriptForNote('note-take-a-payment')?.scriptKey, 'single-payment-disclosure');
   assert.equal(api.getPairedScriptForNote('note-loan-transfer')?.scriptKey, 'loan-transfer');
 });
 
@@ -9240,6 +9241,7 @@ test('Call Companion auto-fill toggle populates DBA Name and CS Phone Number dyn
       setAttribute: () => {},
       getAttribute: () => null,
       focus: () => {},
+      scrollTo: () => {},
       querySelectorAll: () => [],
       querySelector: () => null,
       closest: () => null,
@@ -10085,12 +10087,12 @@ test('Phase 1.1 & 1.2 & 1.3: single #pp-method + legacy migration, unified Activ
 });
 
 
-test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 18 verbatim scripts, Quote+Pending hands off to Pending+PIF, and JPLendingStates unifies all 14 restricted states', () => {
+test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 19 verbatim scripts, Quote+Pending hands off to Pending+PIF, and JPLendingStates unifies all 14 restricted states', () => {
   const statesMod = require('../states.config.js');
   const scriptsMod = require('../scripts.config.js');
 
-  // 2.1 All 18 scripts exist in JPPhoneScriptsData with non-empty verbatim plain text
-  assert.equal(scriptsMod.getAllScripts().length, 18);
+  // 2.1 All 19 scripts exist in JPPhoneScriptsData with non-empty verbatim plain text
+  assert.equal(scriptsMod.getAllScripts().length, 19);
   const loanTransferScript = scriptsMod.getScript('loan-transfer');
   assert.ok(loanTransferScript, 'Loan Transfer script must be registered in scripts.config.js');
   assert.equal(loanTransferScript.title, 'Loan Transfer');
@@ -13013,17 +13015,19 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
   vm.createContext(ctx);
   runAppBundle(ctx);
 
-  // 1) Natural completion runs onComplete exactly once
+  // 1) Natural completion runs onComplete exactly once on the 4.2s timeline (950, 1750, 2500, 3750 + 450 = 4200ms)
   let naturalCalls = 0;
   timers.length = 0;
   assert.equal(ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { naturalCalls += 1; } }), true);
   assert.equal(els['workspace-boot-screen'].hidden, false);
   assert.equal(els['workspace-boot-screen'].classList.contains('is-playing'), true);
   assert.equal(els['workspace-boot-screen'].dataset.bootMode, 'post-login');
-  // Fire all queued timers (including nested exit timer)
+  assert.deepEqual(timers.map(t => t.ms), [950, 1750, 2500, 3750]);
+  // Fire all queued timers (including nested 450ms exit timer)
   for (let i = 0; i < timers.length; i++) {
     if (!timers[i].cleared) timers[i].fn();
   }
+  assert.equal(timers[4]?.ms, 450);
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(naturalCalls, 1, 'onComplete must fire once on natural showcase completion');
   // Calling dismiss again must not re-fire onComplete
@@ -13043,4 +13047,336 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
     if (!timers[i].cleared) timers[i].fn();
   }
   assert.equal(skipCalls, 1);
+
+  // 3) Backdrop click outside interactive buttons dismisses showcase immediately and fires onComplete once
+  let backdropCalls = 0;
+  timers.length = 0;
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { backdropCalls += 1; } });
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  // Click inside interactive button is ignored by backdrop handler (handled by button itself)
+  els['workspace-boot-screen'].onclick({
+    target: { id: 'boot-skip-btn', closest: sel => (sel.includes('button') ? els['boot-skip-btn'] : null) },
+  });
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  // Click on dimmed backdrop area dismisses immediately
+  els['workspace-boot-screen'].onclick({
+    target: { id: 'workspace-boot-screen', closest: () => null },
+  });
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(backdropCalls, 1, 'Backdrop click must fire onComplete once immediately');
+
+  // 4) prefers-reduced-motion holds static lockup + tagline for 1400ms
+  ctx.window.matchMedia = () => ({ matches: true });
+  timers.length = 0;
+  let reducedCalls = 0;
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { reducedCalls += 1; } });
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 1400);
+  timers[0].fn();
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(reducedCalls, 1);
+
+  // CSS timing verification: tagline reveal finishes by 2350ms (1770ms + 580ms), giving >= 1200ms hold before 3750ms exit
+  assert.match(style, /transition:\s*opacity\s+450ms\s+var\(--jp-ease-exit\)/);
+  assert.match(style, /jpBootTaglineReveal\s+580ms\s+var\(--jp-ease-expo\)\s+1770ms\s+both/);
+});
+
+test('Single Payment Disclosure is registered as 19th script and live-syncs exclusively with TAKE A PAYMENT', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const scriptsMod = require('../scripts.config.js');
+  const sitFinder = require('../situation-finder.js');
+
+  const singleScript = scriptsMod.getScript('single-payment-disclosure');
+  assert.ok(singleScript, 'single-payment-disclosure must exist in scripts.config.js');
+  assert.equal(singleScript.title, 'Single Payment Disclosure');
+  assert.equal(singleScript.category, 'payments');
+  assert.deepEqual(Array.from(singleScript.pairedNoteIds), ['note-take-a-payment']);
+
+  const pifScript = scriptsMod.getScript('pay-in-full-disclosure');
+  assert.deepEqual(Array.from(pifScript.pairedNoteIds), ['note-pay-in-full']);
+
+  const plain = scriptsMod.extractScriptPlainText('single-payment-disclosure');
+  assert.match(plain, /ACH\/Debit Payment Disclosure: You \(Insert Customer’s First and Last Name\) have agreed to make a payment to \(Insert DBA Name\) in the amount of \(Insert Payment Amount \$XXX\.XX\) on \(Insert Date Account will be Debited\) via your \(Insert Payment Type - Bank Account, Debit Card, Cashier’s Check or Money Order\)\./);
+  assert.match(plain, /You are authorizing this transaction on \(Insert Today’s Date MM\/DD\/YY\)\. Please say \(Yes\) if you agree to this payment \(Pause - Wait for Customer Verbal Response\)\./);
+  assert.match(plain, /Offer ACH Payment Method: For your convenience, we can set up payments to be drafted out of your checking account on your pay dates\./);
+  assert.match(plain, /7-10 business days for your payment to reach the payment mailbox\./);
+  assert.doesNotMatch(plain, /\u2014/, 'Single Payment Disclosure must contain zero em dashes');
+
+  assert.match(html, /data-script-row="single-payment-disclosure"\s+data-script-cat="payments"\s+data-script-order="6"/);
+  const takePaySit = sitFinder.SITUATIONS.find(s => s.id === 'take-payment');
+  assert.ok(takePaySit);
+  assert.equal(takePaySit.phone.scriptId, 'single-payment-disclosure');
+
+  // Verify live field sync from TAKE A PAYMENT into Call Companion Single Payment Disclosure
+  const mkEl = (init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    const el = {
+      hidden: false,
+      disabled: false,
+      checked: true,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      options: [],
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      appendChild(child) {
+        this.children.push(child);
+        child.parentNode = this;
+        return child;
+      },
+      replaceChildren() { this.children = []; },
+      insertBefore(newNode, refNode) {
+        const idx = this.children.indexOf(refNode);
+        if (idx >= 0) this.children.splice(idx, 0, newNode);
+        else this.children.push(newNode);
+        newNode.parentNode = this;
+        return newNode;
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: el, ...extra })); },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      focus: () => {},
+      scrollTo: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  let copiedScript = '';
+  const els = {
+    'notes-dynamic-form': mkEl(),
+    'note-output': mkEl(),
+    'note-blocker-banner': mkEl({ hidden: true }),
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-pad-tab-pad': mkEl(),
+    'shift-pad-tab-scripts': mkEl(),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-scripts': mkEl({ hidden: true }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'companion-script-brand-dot': mkEl(),
+    'companion-script-brand-select': mkEl({ value: 'Minto Money' }),
+    'companion-script-brand-phone': mkEl(),
+    'companion-script-select': mkEl(),
+    'companion-script-badge': mkEl(),
+    'companion-script-title': mkEl(),
+    'companion-script-copy-btn': mkEl(),
+    'companion-script-body': mkEl(),
+    'companion-script-autofill-toggle': mkEl({ checked: true }),
+    'companion-script-autofill-status': mkEl(),
+  };
+
+  const { context, api } = loadApp(els, null, {
+    createElement: tag => {
+      const node = mkEl({ tagName: String(tag || 'div').toUpperCase() });
+      let nodeId = '';
+      Object.defineProperty(node, 'id', {
+        get: () => nodeId,
+        set: v => {
+          nodeId = String(v || '');
+          if (nodeId) els[nodeId] = node;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      return node;
+    },
+  });
+  context.navigator = {
+    clipboard: {
+      writeText: text => {
+        copiedScript = text;
+        return Promise.resolve();
+      },
+    },
+  };
+
+  api.selectEpicNote('note-take-a-payment');
+  api.setTemplateValue('note-take-a-payment', '(Insert Payment Amount $XXX.XX)', '$145.50');
+  api.setTemplateValue('note-take-a-payment', '(Insert Payment Method ACH/Debit)', 'ACH');
+  api.setTemplateValue('note-take-a-payment', '(Insert Payment Processing Date MM/DD/YY)', '05/11/2026');
+
+  const pad = context.JPShiftScratchpad;
+  pad.openScript('single-payment-disclosure', { noteId: 'note-take-a-payment', noteTitle: 'TAKE A PAYMENT' });
+  assert.match(els['companion-script-body'].innerHTML, />\$145\.50</);
+  assert.match(els['companion-script-body'].innerHTML, />Bank Account</);
+  assert.match(els['companion-script-body'].innerHTML, />05\/11\/26</);
+  assert.match(els['companion-script-body'].innerHTML, />Minto Money</);
+
+  // Switch payment method to Debit and confirm live companion re-sync
+  api.setTemplateValue('note-take-a-payment', '(Insert Payment Method ACH/Debit)', 'Debit');
+  pad.syncActiveNoteFields();
+  assert.match(els['companion-script-body'].innerHTML, />Debit Card</);
+
+  els['companion-script-copy-btn'].dispatch('click');
+  assert.match(copiedScript, /in the amount of \$145\.50 on 05\/11\/26 via your Debit Card\./);
+});
+
+test('TAKE A PAYMENT Payment Processing Date defaults to next U.S. business day and auto-advances weekends and observed federal holidays', () => {
+  const mkNode = (tag = 'div', init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    const attrs = {};
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      children: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      appendChild(child) {
+        this.children.push(child);
+        child.parentNode = this;
+        return child;
+      },
+      replaceChildren() { this.children = []; },
+      insertBefore(newNode, refNode) {
+        const idx = this.children.indexOf(refNode);
+        if (idx >= 0) this.children.splice(idx, 0, newNode);
+        else this.children.push(newNode);
+        newNode.parentNode = this;
+        return newNode;
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatchEvent(evObj) {
+        const type = typeof evObj === 'string' ? evObj : evObj?.type;
+        (listeners[type] || []).forEach(fn => fn({ target: el, type }));
+        return true;
+      },
+      dispatch(type) {
+        (listeners[type] || []).forEach(fn => fn({ target: el, type }));
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => (k in attrs ? attrs[k] : null),
+      focus: () => {},
+      scrollTo: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  const els = {
+    'notes-dynamic-form': mkNode('div'),
+    'note-output': mkNode('textarea'),
+    'note-blocker-banner': mkNode('div', { hidden: true }),
+    'note-reset': mkNode('button'),
+    'note-procdate': mkNode('input'),
+    'note-reqdate': mkNode('input'),
+    'note-paymethod': mkNode('select', { value: 'ACH' }),
+    'note-procdate-warning': mkNode('div', { hidden: true }),
+    'note-procdate-hint': mkNode('span'),
+  };
+
+  const { api } = loadApp(els, null, {
+    createElement: tag => {
+      const node = mkNode(tag);
+      let nodeId = '';
+      Object.defineProperty(node, 'id', {
+        get: () => nodeId,
+        set: v => {
+          nodeId = String(v || '');
+          if (nodeId) els[nodeId] = node;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      return node;
+    },
+  });
+
+  // 1) Pure resolver checks: Friday -> Monday, day before observed Independence Day -> Monday, weekend & holiday adjustments
+  const friDefault = api.resolveBusinessProcessingDate('', '2026-05-08');
+  assert.equal(friDefault.iso, '2026-05-11');
+  assert.equal(friDefault.formatted, '05/11/2026');
+
+  const preHolidayDefault = api.resolveBusinessProcessingDate('', '2026-07-02');
+  assert.equal(preHolidayDefault.iso, '2026-07-06');
+  assert.equal(preHolidayDefault.formatted, '07/06/2026');
+
+  // 2) Live TAKE A PAYMENT form defaults Payment Processing Date (dyn-field-2) to next U.S. business day
+  const expectedNextBiz = api.formatDateMMDDYYYY(api.getNextBusinessDay(api.getUsBusinessToday()));
+  api.selectEpicNote('note-take-a-payment');
+  const procInput = els['dyn-field-2'];
+  const bizHint = els['dyn-field-2-biz-hint'];
+  const adjustNotice = els['dyn-field-2-adjust-notice'];
+  assert.ok(procInput, 'Payment Processing Date input dyn-field-2 must be rendered');
+  assert.equal(procInput.value, expectedNextBiz);
+  assert.ok(bizHint);
+  assert.match(bizHint.textContent, /Next U\.S\. business day/);
+  assert.ok(adjustNotice);
+  assert.equal(adjustNotice.hidden, true);
+  assert.equal(adjustNotice.getAttribute('role'), 'status');
+  assert.equal(adjustNotice.getAttribute('aria-live'), 'polite');
+
+  // 3) Manual Saturday selection (05/09/2026) auto-advances to Monday 05/11/2026 and preserves notice on blur
+  procInput.value = '05/09/2026';
+  procInput.dispatch('input');
+  procInput.dispatch('change');
+  assert.equal(procInput.value, '05/11/2026');
+  assert.equal(api.getTemplateValue('note-take-a-payment', '(Insert Payment Processing Date MM/DD/YY)'), '05/11/2026');
+  assert.equal(adjustNotice.hidden, false);
+  assert.match(adjustNotice.textContent, /Adjusted from Saturday \(05\/09\/2026\) to next U\.S\. business day: Monday, 05\/11\/2026\./);
+  procInput.dispatch('blur');
+  assert.equal(adjustNotice.hidden, false, 'Adjustment notice must remain visible after tabbing out');
+
+  // 4) Manual Memorial Day holiday (05/25/2026) auto-advances to Tuesday 05/26/2026
+  procInput.value = '05/25/2026';
+  procInput.dispatch('input');
+  procInput.dispatch('blur');
+  assert.equal(procInput.value, '05/26/2026');
+  assert.equal(adjustNotice.hidden, false);
+  assert.match(adjustNotice.textContent, /Memorial Day \(05\/25\/2026\)/);
+  assert.match(adjustNotice.textContent, /Tuesday, 05\/26\/2026\./);
+
+  // 5) Manual Observed Independence Day holiday (Friday 07/03/2026) auto-advances across weekend to Monday 07/06/2026
+  procInput.value = '07/03/2026';
+  procInput.dispatch('input');
+  procInput.dispatch('change');
+  assert.equal(procInput.value, '07/06/2026');
+  assert.equal(adjustNotice.hidden, false);
+  assert.match(adjustNotice.textContent, /Independence Day.*\(07\/03\/2026\)/);
+  assert.match(adjustNotice.textContent, /Monday, 07\/06\/2026\./);
+
+  // 6) Complete remaining required fields and confirm generated notation outputs 07/06/26
+  els['dyn-field-0'].value = '$125.00';
+  els['dyn-field-0'].dispatch('input');
+  els['dyn-field-1'].value = 'ACH';
+  els['dyn-field-1'].dispatch('change');
+  api.setTemplateValue('note-take-a-payment', '(Y/N)__occ1', 'Y');
+  api.setTemplateValue('note-take-a-payment', '(Y/N)__occ2', 'Y');
+  api.selectEpicNote('note-take-a-payment');
+  assert.match(els['note-output'].value, /Payment Processing Date: 07\/06\/26/);
+
+  // 7) Clicking Clear/Reset re-defaults Payment Processing Date back to next U.S. business day
+  els['note-reset'].onclick();
+  assert.equal(els['dyn-field-2'].value, expectedNextBiz);
+  assert.equal(els['dyn-field-2-adjust-notice'].hidden, true);
+
+  // 8) PAY IN FULL (#note-procdate) still defaults cleanly to next U.S. business day
+  api.selectEpicNote('note-pay-in-full');
+  assert.equal(els['note-procdate'].value, expectedNextBiz);
 });
