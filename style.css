@@ -19698,6 +19698,7 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  container-type: inline-size;
 }
 
 .situation-finder-input-wrap {
@@ -19741,8 +19742,8 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
 
 .situation-finder-results {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 .situation-finder-results[hidden] {
@@ -19750,38 +19751,57 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
 }
 
 .situation-results-heading {
-  grid-column: 1 / -1;
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 700;
 }
 
+.situation-results-heading:not(:first-child) {
+  margin-block-start: 4px;
+}
+
+.situation-match-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+}
+
 .situation-note-result {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 2px 12px;
   text-align: left;
 }
 
-.situation-note-result:hover {
+.situation-note-result:is(:hover, :focus-visible) {
   border-color: var(--accent);
   background: var(--bg-subtle);
 }
 
-.situation-match-card {
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
-  background: var(--bg-surface);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.situation-match-content {
+  display: grid;
+  min-inline-size: 0;
+  gap: 3px;
 }
 
 .situation-match-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 2px 8px;
+}
+
+.situation-match-title,
+.situation-match-cat {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .situation-match-title {
@@ -19792,11 +19812,11 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
 .situation-match-cat {
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--text-muted);
-  white-space: nowrap;
+  color: var(--text-secondary);
 }
 
 .situation-match-summary {
+  max-inline-size: 70ch;
   margin: 0;
   font-size: 12px;
   line-height: 1.45;
@@ -19813,11 +19833,25 @@ html[data-theme="light"] .drill-badge-rarity.is-legendary {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 2px;
+}
+
+.situation-launch-btn {
+  max-inline-size: 100%;
+  min-block-size: 28px;
+  white-space: normal;
+}
+
+@container (min-width: 640px) {
+  .situation-match-card:not(.situation-note-result) {
+    grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  }
+
+  .situation-branch-actions {
+    justify-content: flex-end;
+  }
 }
 
 .situation-empty {
-  grid-column: 1 / -1;
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 12px;

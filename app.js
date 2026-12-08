@@ -16855,12 +16855,14 @@ globalThis.JPLaunchSituation = launchSituationBundle;
         : `<div class="situation-branch-actions"><button type="button" class="btn btn-sm btn-primary situation-launch-btn" data-sit-id="${escapeHtml(sit.id)}" data-branch-id="">Launch Note${sit.scriptId ? ' + Script' : ''}</button></div>`;
       return `
         <article class="situation-match-card">
-          <div class="situation-match-head">
-            <strong class="situation-match-title">${escapeHtml(sit.title)}</strong>
-            <span class="situation-match-cat">${escapeHtml(sit.category)}</span>
+          <div class="situation-match-content">
+            <div class="situation-match-head">
+              <strong class="situation-match-title">${escapeHtml(sit.title)}</strong>
+              <span class="situation-match-cat">${escapeHtml(sit.category)}</span>
+            </div>
+            <p class="situation-match-summary">${escapeHtml(sit.summary)}</p>
+            ${decisionHtml}
           </div>
-          <p class="situation-match-summary">${escapeHtml(sit.summary)}</p>
-          ${decisionHtml}
           ${actionsHtml}
         </article>
       `;
