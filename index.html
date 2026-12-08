@@ -40,9 +40,10 @@
       <a href="#home" class="pub-brand-link" data-pub-route="home" aria-label="JP Workspace Home">
         <span class="pub-brand-mark" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+            <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
           </svg>
         </span>
         <span>JP Workspace</span>
@@ -109,36 +110,39 @@
     </nav>
   </header>
 
-  <!-- User-Initiated Workstation Boot / Loading Overlay -->
+  <!-- Post-Login & User-Initiated Brand Showcase Overlay -->
   <div id="workspace-boot-screen" class="workspace-boot-screen" role="status" aria-live="polite" aria-label="Initializing JP Workspace" hidden>
-    <div class="boot-card">
-      <div class="boot-header">
-        <div class="boot-brand">
-          <span class="brand-badge boot-badge" aria-hidden="true">
-            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-boot)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
-              <defs>
-                <linearGradient id="jp-logo-grad-boot" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#ff6647"/>
-                  <stop offset="100%" stop-color="#d43518"/>
-                </linearGradient>
-              </defs>
-            </svg>
-          </span>
-          <div class="boot-brand-text">
-            <span class="boot-title">JP Workspace</span>
-            <span class="boot-subtitle">Agent Workstation &bull; Built by John Paul Lacaron</span>
-          </div>
+    <button id="boot-skip-btn" class="btn btn-sm btn-ghost boot-skip-btn" type="button">Skip (Esc)</button>
+
+    <div class="boot-stage">
+      <div class="boot-lockup">
+        <span class="brand-badge boot-badge" aria-hidden="true">
+          <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect class="jp-mark-frame" x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-boot)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+            <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
+            <defs>
+              <linearGradient id="jp-logo-grad-boot" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ff6b35"/>
+                <stop offset="100%" stop-color="#d43518"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <div class="boot-wordmark-mask">
+          <span class="boot-title boot-wordmark-text">JP Workspace</span>
         </div>
-        <button id="boot-skip-btn" class="btn btn-sm btn-ghost boot-skip-btn" type="button">Skip Intro (Esc)</button>
       </div>
-      <div class="boot-progress-track" aria-hidden="true">
-        <div id="boot-progress-fill" class="boot-progress-fill" data-stage="0"></div>
+
+      <div class="boot-accent-rule" aria-hidden="true"></div>
+
+      <div class="boot-tagline-mask">
+        <p class="boot-tagline-text">Precision over hustle.</p>
       </div>
-      <div class="boot-steps" id="boot-steps-list">
+
+      <div class="boot-steps sr-only" id="boot-steps-list">
         <div class="boot-step active" data-boot-step="0">
           <span class="boot-step-dot"></span>
           <span>Loading 51 EPIC required note templates &amp; 23 Customer FAQs</span>
@@ -156,10 +160,13 @@
           <span>Workstation ready &bull; 100% client-side privacy active</span>
         </div>
       </div>
-      <div class="boot-footer">
-        <span id="boot-status-text">Preparing workstation modules...</span>
-        <span class="boot-shortcut-hint">Press <kbd class="kbd">Ctrl K</kbd> anytime to jump tools</span>
+    </div>
+
+    <div class="boot-telemetry">
+      <div class="boot-progress-track" aria-hidden="true">
+        <div id="boot-progress-fill" class="boot-progress-fill" data-stage="0"></div>
       </div>
+      <span id="boot-status-text" class="boot-status-text">Preparing workstation modules...</span>
     </div>
   </div>
 
@@ -171,12 +178,13 @@
           <span class="brand-badge" aria-hidden="true">
             <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-top)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
               <defs>
                 <linearGradient id="jp-logo-grad-top" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="0%" stop-color="#ff6b35"/>
                   <stop offset="100%" stop-color="#d43518"/>
                 </linearGradient>
               </defs>
@@ -786,12 +794,13 @@
           <div class="sc-circuit-core">
             <svg class="home-mark-svg" viewBox="0 0 36 36" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-hero)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-              <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+              <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+              <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
               <defs>
                 <linearGradient id="jp-logo-grad-hero" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#ff6647"/>
+                  <stop offset="0%" stop-color="#ff6b35"/>
                   <stop offset="100%" stop-color="#d43518"/>
                 </linearGradient>
               </defs>
@@ -1185,9 +1194,10 @@
             <div class="sc-playground-header">
               <span class="pub-brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                  <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
                 </svg>
               </span>
               <h3>Try JP Situation Finder Live</h3>
@@ -1458,12 +1468,13 @@
         <div class="sc-horizon-inner">
           <svg class="home-mark-svg" viewBox="0 0 36 36" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-finale)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-            <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+            <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+            <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
             <defs>
               <linearGradient id="jp-logo-grad-finale" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ff6647"/>
+                <stop offset="0%" stop-color="#ff6b35"/>
                 <stop offset="100%" stop-color="#d43518"/>
               </linearGradient>
             </defs>
@@ -1485,12 +1496,13 @@
               <span class="pub-brand-mark" aria-hidden="true">
                 <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-footer)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-                  <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                  <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+                  <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
                   <defs>
                     <linearGradient id="jp-logo-grad-footer" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#ff6647"/>
+                      <stop offset="0%" stop-color="#ff6b35"/>
                       <stop offset="100%" stop-color="#d43518"/>
                     </linearGradient>
                   </defs>
@@ -7010,12 +7022,13 @@
             <span class="auth-brand-mark" aria-hidden="true">
               <svg class="auth-brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#jp-logo-grad-auth)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-                <path d="M14.5 11.5V21.2C14.5 23.4 12.9 25 10.7 25C9.3 25 8.2 24.3 7.7 23.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M19.5 25V11.5H24.2C26.7 11.5 28.4 13.1 28.4 15.5C28.4 17.9 26.7 19.5 24.2 19.5H19.5" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="27.2" cy="24.2" r="2" fill="#ffe4dc"/>
+                <path class="jp-mark-part jp-j-spine" d="M14.4 8H16.7V22.2H12.6V9.8Z" fill="#ffffff"/>
+                <path class="jp-mark-part jp-j-keel" d="M12.6 22H16.7V22.8A5.2 5.2 0 0 1 6.3 22.8V21.5H10.4V22.8A1.1 1.1 0 0 0 12.6 22.8Z" fill="#ffffff"/>
+                <path class="jp-mark-part jp-p-spine" d="M18.9 8H23V28H18.9Z" fill="#ffffff"/>
+                <path class="jp-mark-part jp-p-bowl" d="M22.8 8H23.7A6.1 6.1 0 0 1 23.7 20.2H22.8V16.6H23.7A2.5 2.5 0 0 0 23.7 11.6H22.8Z" fill="#ffe6dc"/>
                 <defs>
                   <linearGradient id="jp-logo-grad-auth" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#ff6647"/>
+                    <stop offset="0%" stop-color="#ff6b35"/>
                     <stop offset="100%" stop-color="#d43518"/>
                   </linearGradient>
                 </defs>

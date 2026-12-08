@@ -17285,9 +17285,19 @@ function setStoryCompareMode(mode = 'after') {
   return safeMode;
 }
 
+let pendingBootCompleteCb = null;
+
 function clearBootTimers() {
   bootStepTimers.forEach(t => clearTimeout(t));
   bootStepTimers = [];
+}
+
+function invokePendingBootComplete() {
+  const cb = pendingBootCompleteCb;
+  pendingBootCompleteCb = null;
+  if (typeof cb === 'function') {
+    try { cb(); } catch { }
+  }
 }
 
 function applyBootStage(stepIndex) {
@@ -17314,28 +17324,43 @@ function dismissWorkspaceBootScreen() {
   const screen = $('workspace-boot-screen');
   if (screen) {
     screen.classList?.remove('is-exiting');
+    screen.classList?.remove('is-playing');
     screen.hidden = true;
   }
   const bootStorage = getBootSessionStorage();
   if (bootStorage) {
     try { bootStorage.setItem(WORKSPACE_BOOT_KEY, '1'); } catch { }
   }
+  invokePendingBootComplete();
   return true;
 }
 
-function runWorkspaceBootSequence({ force = false } = {}) {
+function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = null } = {}) {
   const screen = $('workspace-boot-screen');
-  if (!screen) return false;
+  if (!screen) {
+    if (force && typeof onComplete === 'function') {
+      try { onComplete(); } catch { }
+    }
+    return false;
+  }
   if (!force) {
     clearBootTimers();
+    pendingBootCompleteCb = null;
     screen.classList?.remove('is-exiting');
+    screen.classList?.remove('is-playing');
     screen.hidden = true;
     return false;
   }
 
   clearBootTimers();
+  pendingBootCompleteCb = typeof onComplete === 'function' ? onComplete : null;
   screen.classList?.remove('is-exiting');
+  screen.classList?.remove('is-playing');
+  if (screen.dataset) screen.dataset.bootMode = String(mode || 'intro');
   screen.hidden = false;
+  // Force reflow so repeated replays restart all CSS keyframes cleanly from frame 0
+  void screen.offsetWidth;
+  screen.classList?.add('is-playing');
   applyBootStage(0);
 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -17345,15 +17370,21 @@ function runWorkspaceBootSequence({ force = false } = {}) {
     return true;
   }
 
-  bootStepTimers.push(setTimeout(() => applyBootStage(1), 650));
-  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1350));
-  bootStepTimers.push(setTimeout(() => applyBootStage(3), 2050));
+  bootStepTimers.push(setTimeout(() => applyBootStage(1), 620));
+  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1220));
+  bootStepTimers.push(setTimeout(() => applyBootStage(3), 1650));
   bootStepTimers.push(setTimeout(() => {
     screen.classList?.add('is-exiting');
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 380));
-  }, 2750));
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 360));
+  }, 1940));
   return true;
 }
+
+globalThis.JPWorkspaceBoot = {
+  run: runWorkspaceBootSequence,
+  runPostLoginShowcase: (opts = {}) => runWorkspaceBootSequence({ ...(opts || {}), force: true, mode: 'post-login' }),
+  dismiss: dismissWorkspaceBootScreen,
+};
 
 const CREATOR_CONTACT_EMAIL = 'johnpaulwalkerlacaron@gmail.com';
 const CREATOR_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

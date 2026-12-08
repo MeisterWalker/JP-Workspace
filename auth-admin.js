@@ -1627,7 +1627,6 @@
       syncAuthViewShell();
       globalThis.JPUsage?.refresh?.();
       ensureSessionStartedAt({ reset: true });
-      showWelcomeBackToast(state.user, { force: true });
 
       const pending = consumePendingRoute();
       const target = pending && canAccessSection(pending.section)
@@ -1635,8 +1634,17 @@
         : { desk: 'chat', section: 'payoff' };
       globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
       startLiveAccessSync();
-      openDeskChooserModal();
-      loadUpdates({ silent: true });
+
+      const finishPostLoginHandoff = () => {
+        showWelcomeBackToast(state.user, { force: true });
+        openDeskChooserModal();
+        loadUpdates({ silent: true });
+      };
+      if (typeof globalThis.JPWorkspaceBoot?.runPostLoginShowcase === 'function') {
+        globalThis.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: finishPostLoginHandoff });
+      } else {
+        finishPostLoginHandoff();
+      }
     } catch {
       setAuthAlert('Network error while signing in. Please try again.');
     } finally {
@@ -1728,10 +1736,17 @@
           : { desk: 'chat', section: 'payoff' };
         const target = pending && canAccessSection(pending.section) ? pending : defaultTarget;
         globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
-        if (!data.bootstrappedAdmin) {
-          openDeskChooserModal();
+        const finishPostRegisterHandoff = () => {
+          if (!data.bootstrappedAdmin) {
+            openDeskChooserModal();
+          }
+          loadUpdates({ silent: true });
+        };
+        if (typeof globalThis.JPWorkspaceBoot?.runPostLoginShowcase === 'function') {
+          globalThis.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: finishPostRegisterHandoff });
+        } else {
+          finishPostRegisterHandoff();
         }
-        loadUpdates({ silent: true });
       } else {
         setAuthTab('login', { preserveAlert: true });
         setAuthAlert('Account created. Sign in with your nickname and password.', 'success');

@@ -12930,3 +12930,117 @@ test('US State Lookup Albers USA Interactive Map: 51 verified paths, 14 restrict
   assert.equal(els['state-lookup-map-stage'].classList.contains('is-study-mode'), false);
   assert.equal(els['state-lookup-study-btn'].getAttribute('aria-pressed'), 'false');
 });
+
+test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero inline styles, Precision over hustle tagline, and single-fire onComplete callback', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+  const favicon = fs.readFileSync(path.resolve(__dirname, '../favicon.svg'), 'utf8');
+  const emDashRe = /\u2014|&mdash;|&#8212;|&#x2014;/i;
+
+  assert.equal(emDashRe.test(favicon), false, 'favicon.svg must contain zero em dashes');
+  assert.match(favicon, /id="jp-fav-grad"/, 'favicon.svg must preserve id="jp-fav-grad"');
+  assert.doesNotMatch(favicon, /stroke-width="4\.8"/, 'favicon.svg must use solid geometric primitives instead of thin strokes');
+  for (const part of ['jp-j-spine', 'jp-j-keel', 'jp-p-spine', 'jp-p-bowl']) {
+    assert.match(favicon, new RegExp(`class="jp-mark-part ${part}"`), `favicon.svg must contain ${part}`);
+    assert.equal((html.match(new RegExp(`class="jp-mark-part ${part}"`, 'g')) || []).length, 8, `All 8 inline JP marks in index.html must contain ${part}`);
+  }
+
+  // Boot showcase HTML structure, tagline, Option A editorial telemetry, and zero inline styles
+  const bootStart = html.indexOf('<div id="workspace-boot-screen"');
+  assert.ok(bootStart !== -1);
+  const bootEnd = html.indexOf('<!-- Persistent Shell:', bootStart);
+  const bootSlice = html.slice(bootStart, bootEnd);
+  assert.match(bootSlice, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
+  assert.match(bootSlice, /Precision over hustle\./);
+  assert.match(bootSlice, /class="boot-steps sr-only"\s+id="boot-steps-list"/);
+  assert.doesNotMatch(bootSlice, /\sstyle="/i, '#workspace-boot-screen must contain zero inline style attributes');
+  assert.match(style, /--jp-boot-mark-offset:\s*126px;/);
+  assert.match(style, /@media\s*\(max-width:\s*640px\)[\s\S]*--jp-boot-mark-offset:\s*88px;/);
+
+  // Runtime: single-fire onComplete on both natural completion and early dismiss/skip
+  const timers = [];
+  const makeNode = (id) => {
+    const classes = new Set();
+    return {
+      id,
+      hidden: id === 'workspace-boot-screen',
+      textContent: '',
+      dataset: {},
+      offsetWidth: 64,
+      style: { width: '' },
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      addEventListener() {},
+    };
+  };
+  const els = {
+    'workspace-boot-screen': makeNode('workspace-boot-screen'),
+    'boot-skip-btn': makeNode('boot-skip-btn'),
+    'boot-progress-fill': makeNode('boot-progress-fill'),
+    'boot-status-text': makeNode('boot-status-text'),
+  };
+
+  const ctx = {
+    document: {
+      documentElement: { dataset: {}, style: {} },
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+    },
+    window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false }) },
+    location: { protocol: 'file:', hash: '#home', search: '' },
+    localStorage: { getItem: () => undefined, setItem() {} },
+    sessionStorage: { getItem: () => undefined, setItem() {} },
+    URLSearchParams, URL, Intl, Date,
+    Option: function Option(text = '', value = text) { return { text, value }; },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: (fn, ms) => {
+      const t = { fn, ms, cleared: false };
+      timers.push(t);
+      return t;
+    },
+    clearTimeout: (t) => { if (t) t.cleared = true; },
+    fetch() { throw Error('No network'); },
+    module: { exports: {} },
+  };
+  ctx.window.location = ctx.location;
+  vm.createContext(ctx);
+  runAppBundle(ctx);
+
+  // 1) Natural completion runs onComplete exactly once
+  let naturalCalls = 0;
+  timers.length = 0;
+  assert.equal(ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { naturalCalls += 1; } }), true);
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  assert.equal(els['workspace-boot-screen'].classList.contains('is-playing'), true);
+  assert.equal(els['workspace-boot-screen'].dataset.bootMode, 'post-login');
+  // Fire all queued timers (including nested exit timer)
+  for (let i = 0; i < timers.length; i++) {
+    if (!timers[i].cleared) timers[i].fn();
+  }
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(naturalCalls, 1, 'onComplete must fire once on natural showcase completion');
+  // Calling dismiss again must not re-fire onComplete
+  ctx.JPWorkspaceBoot.dismiss();
+  assert.equal(naturalCalls, 1);
+
+  // 2) Early Skip via #boot-skip-btn cancels timers and fires onComplete once immediately
+  let skipCalls = 0;
+  timers.length = 0;
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { skipCalls += 1; } });
+  assert.equal(els['workspace-boot-screen'].hidden, false);
+  els['boot-skip-btn'].onclick();
+  assert.equal(els['workspace-boot-screen'].hidden, true);
+  assert.equal(skipCalls, 1, 'onComplete must fire once immediately on Skip');
+  // Remaining cleared timers must not fire anything
+  for (let i = 0; i < timers.length; i++) {
+    if (!timers[i].cleared) timers[i].fn();
+  }
+  assert.equal(skipCalls, 1);
+});

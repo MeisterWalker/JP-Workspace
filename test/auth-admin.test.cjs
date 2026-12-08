@@ -7938,3 +7938,131 @@ test('3 Live-Dated Five9 Demo Roleplays: POST /api/ai-assist transcript-to-note 
     'PAYMENT AUTHORIZATION EMAIL SENT: Y',
   ].join('\n'));
 });
+
+test('Post-login brand showcase triggers on fresh Sign In and defers Desk Chooser until onComplete, while silent session restore skips showcase', async () => {
+  const authJs = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
+  const els = {};
+  const listeners = {};
+  const mkEl = (id, extra = {}) => {
+    const classes = new Set();
+    const el = {
+      id,
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : Boolean(f)) ? (classes.add(c), true) : (classes.delete(c), false)),
+        contains: c => classes.has(c),
+      },
+      setAttribute() {},
+      getAttribute() { return null; },
+      addEventListener(type, fn) { (listeners[`${id}:${type}`] ||= []).push(fn); },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      focus() {},
+      ...extra,
+    };
+    els[id] = el;
+    return el;
+  };
+
+  mkEl('auth-login-form');
+  mkEl('auth-login-email', { value: 'alex.morgan' });
+  mkEl('auth-login-password', { value: 'Sup3rS3cret!' });
+  mkEl('auth-login-submit');
+  mkEl('desk-chooser-modal', { hidden: true });
+  mkEl('desk-chooser-backdrop', { hidden: true });
+  mkEl('welcome-back-toast', { hidden: true });
+
+  const showcaseCalls = [];
+  let pendingShowcaseComplete = null;
+  let routeCalls = 0;
+
+  const sampleUser = {
+    id: 'usr-agent-1',
+    displayName: 'Alex Morgan',
+    nickname: 'Alex',
+    email: 'alex.morgan@example.com',
+    role: 'agent',
+    status: 'approved',
+  };
+
+  let fetchMode = 'restore';
+  const context = {
+    document: {
+      readyState: 'complete',
+      documentElement: { dataset: {}, classList: mkEl('root').classList, style: {} },
+      body: { classList: mkEl('body').classList },
+      getElementById: id => els[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+      visibilityState: 'visible',
+    },
+    window: {
+      addEventListener() {},
+      location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', href: 'https://jp-workspace.vercel.app/#login', search: '', hash: '#login' },
+    },
+    location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', href: 'https://jp-workspace.vercel.app/#login', search: '', hash: '#login' },
+    history: { replaceState() {}, pushState() {} },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    URLSearchParams, URL, Intl, Date,
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    JPWorkspaceRouter: {
+      routeTo() { routeCalls += 1; },
+      getCurrentSection: () => 'login',
+      getCurrentDesk: () => 'chat',
+    },
+    JPWorkspaceBoot: {
+      runPostLoginShowcase(opts = {}) {
+        showcaseCalls.push(opts);
+        pendingShowcaseComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
+        return true;
+      },
+    },
+    fetch: async (url, init = {}) => {
+      if (String(url).includes('/api/auth') && (!init.method || init.method === 'GET')) {
+        if (fetchMode === 'restore') {
+          return makeResponse(200, { configured: true, authenticated: true, user: sampleUser });
+        }
+        return makeResponse(200, { configured: true, authenticated: false, user: null });
+      }
+      if (String(url).includes('/api/auth') && init.method === 'POST') {
+        return makeResponse(200, { configured: true, authenticated: true, user: sampleUser });
+      }
+      return makeResponse(200, { ok: true, updates: [] });
+    },
+    module: { exports: {} },
+  };
+  context.window.history = context.history;
+  vm.createContext(context);
+  preloadSharedModules(context);
+  vm.runInContext(authJs, context);
+  if (typeof context.JPAuth?.init === 'function') {
+    await context.JPAuth.init();
+  }
+
+  // 1) Silent session restore on load must NEVER trigger the post-login showcase
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(showcaseCalls.length, 0, 'Silent session restore must not run post-login brand showcase');
+
+  // 2) Explicit fresh Sign In triggers showcase and defers Desk Chooser until onComplete
+  const submitHandlers = listeners['auth-login-form:submit'] || [];
+  assert.ok(submitHandlers.length >= 1, 'auth-login-form submit listener must be registered');
+  await submitHandlers[0]({ preventDefault() {} });
+
+  assert.equal(showcaseCalls.length, 1, 'Fresh login must trigger JPWorkspaceBoot.runPostLoginShowcase');
+  assert.ok(routeCalls >= 1, 'Underlying desk should route cleanly behind the showcase curtain');
+  assert.equal(els['desk-chooser-modal'].hidden, true, 'Desk Chooser must stay deferred until showcase finishes');
+  assert.equal(typeof pendingShowcaseComplete, 'function');
+
+  pendingShowcaseComplete();
+  assert.equal(els['desk-chooser-modal'].hidden, false, 'Desk Chooser must open cleanly once showcase completes');
+});
