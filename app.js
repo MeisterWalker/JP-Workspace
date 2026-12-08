@@ -8061,6 +8061,9 @@ function getPlaceholderTemplateValue(noteId, placeholder) {
   return getTemplateValue(noteId, key);
 }
 
+const ACH_REVOKE_ALL_NOTE_ID = 'note-ach-revoke-all-payments';
+const ACH_REQUEST_DATE_PLACEHOLDER = '(Insert Date of Request MM/DD/YY)';
+
 function applyTemplatePlaceholderReplacements(body, placeholders, resolveFn) {
   const source = String(body || '');
   if (!source || !Array.isArray(placeholders) || !placeholders.length) return source;
@@ -8806,6 +8809,24 @@ function renderDynamicForm(note) {
     return;
   }
 
+  if (note.id === 'note-customer-verification-cs') {
+    const actions = document.createElement('div');
+    const setAllYes = document.createElement('button');
+    setAllYes.id = 'note-set-all-yes';
+    setAllYes.type = 'button';
+    setAllYes.className = 'btn btn-sm btn-ghost';
+    setAllYes.textContent = 'Set all to Yes';
+    setAllYes.onclick = () => {
+      placeholders.forEach(p => {
+        if (p.raw === '(Y/N)') setTemplateValue(note.id, p.key || p.raw, 'Y');
+      });
+      renderDynamicForm(note);
+      $(setAllYes.id)?.focus();
+    };
+    actions.appendChild(setAllYes);
+    container.appendChild(actions);
+  }
+
   placeholders.forEach((p, idx) => {
     const pKey = p.key || p.raw;
     const group = document.createElement('div');
@@ -9001,7 +9022,10 @@ function renderDynamicForm(note) {
         input.spellcheck = false;
       }
 
-      if (isManagedFee) {
+      if (note.id === ACH_REVOKE_ALL_NOTE_ID && p.raw === ACH_REQUEST_DATE_PLACEHOLDER) {
+        input.readOnly = true;
+        group.appendChild(input);
+      } else if (isManagedFee) {
         input.inputMode = 'text';
         input.value = val ? normalizeManagedFeeInput(val) : '$';
         input.placeholder = '$0.00 or NA';
@@ -9418,6 +9442,12 @@ function updateDynamicNote(note) {
   const lineEntriesByLineIdx = new Map();
   placeholders.forEach((p, idx) => {
     const pKey = p.key || p.raw;
+    const fieldEl = $(`dyn-field-${idx}`);
+    if (note.id === ACH_REVOKE_ALL_NOTE_ID && p.raw === ACH_REQUEST_DATE_PLACEHOLDER) {
+      const today = localDateValue();
+      setTemplateValue(note.id, pKey, today);
+      if (fieldEl) fieldEl.value = formatDateMMDDYYYY(today);
+    }
     const val = getPlaceholderTemplateValue(note.id, p);
     const strVal = String(val ?? '').trim();
     const isManagedFee = p.type === 'currency' && /fees\s+managed/i.test(p.label);
@@ -9438,7 +9468,6 @@ function updateDynamicNote(note) {
       }
     }
     const cleanLabel = formatPlaceholderLabel(p.label || p.raw, note.id).replace(/<[^>]*>/g, '').trim() || p.label;
-    const fieldEl = $(`dyn-field-${idx}`);
     fields.push({
       el: fieldEl,
       label: cleanLabel,
@@ -9877,6 +9906,7 @@ async function copyNoteBodyOnly() {
   const out = $('note-output');
   if (!out || $('copy-note-body')?.disabled) return;
   const currentNote = availableEpicNotes.find(n => n.id === currentEpicNoteId) || availableEpicNotes[0];
+  if (currentNote?.id === ACH_REVOKE_ALL_NOTE_ID) updateDynamicNote(currentNote);
   const bodyOnly = extractNoteBodyWithoutTitle(out.value, currentNote?.title);
   if (!bodyOnly) return;
   try {
@@ -10246,6 +10276,10 @@ if ($('note-example')) {
 
   if ($('copy-note')) {
     $('copy-note').onclick = async () => {
+      if (currentEpicNoteId === ACH_REVOKE_ALL_NOTE_ID) {
+        const note = availableEpicNotes.find(n => n.id === currentEpicNoteId);
+        if (note) updateDynamicNote(note);
+      }
       const text = $('note-output')?.value;
       if (!text) return;
       try {

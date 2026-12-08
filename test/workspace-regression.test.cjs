@@ -8662,7 +8662,7 @@ test('Agent Warmup Drill prevents immediate repeats across runs, expands dynamic
   fresh.finish();
 });
 
-test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight shift clock, brand fixes, slot isolation, formatter, address & state edge cases', () => {
+test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight shift clock, brand fixes, slot isolation, formatter, address & state edge cases', async () => {
   const authAdminSrc = fs.readFileSync(path.resolve(__dirname, '../auth-admin.js'), 'utf8');
   assert.match(authAdminSrc, /JPWorkspaceWipeSession\?\.\(\{\s*resetDrillLocal:\s*true\s*\}\)/, 'logout and session eviction must invoke JPWorkspaceWipeSession');
 
@@ -8691,6 +8691,7 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
         querySelector: () => null,
         querySelectorAll: () => [],
         scrollTo() { },
+        focus() { e.focused = node; },
         add() { },
         ...extra,
       };
@@ -8699,7 +8700,7 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
     };
     for (const id of [
       'notes-dynamic-form', 'notes-pif-form', 'notes-browse-view', 'notes-input-pane', 'notes-output-pane',
-      'note-output', 'copy-note', 'copy-note-body', 'note-ready-status', 'note-output-subject', 'note-line-count',
+      'note-output', 'copy-note', 'copy-note-body', 'note-reset', 'note-ready-status', 'note-output-subject', 'note-line-count',
       'note-field-count', 'note-blocker-banner', 'note-structured-preview', 'note-progress-pill',
       'fmt-summary-box', 'fmt-summary-output', 'raw', 'output', 'pay-brand', 'pay-phone', 'pay-name',
       'qf-name', 'qf-last4', 'qf-amount', 'qf-pending-amount', 'qf-pay-date', 'qf-auth-date',
@@ -8731,27 +8732,67 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
   const achYnPhs = achPhs.filter(p => p.raw === '(Y/N)');
   assert.equal(achYnPhs.length, 4, 'ACH REVOKE must produce 4 independent (Y/N) controls');
   assert.equal(new Set(achYnPhs.map(p => p.key)).size, 4);
-  context.renderDynamicForm(achNote);
+  let requestDay = 5; // Saturday, then Sunday and Monday.
+  context.Date = class extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [2026, 11, requestDay]));
+    }
+  };
+  let copiedNote;
+  context.navigator = { clipboard: { writeText: async text => { copiedNote = text; } } };
+  context.selectEpicNote(achNote.id);
+  assert.equal(els['dyn-field-0'].readOnly, true);
+  assert.equal(els['dyn-field-0'].value, '12/05/2026');
+  els['note-reset'].onclick();
+  assert.equal(els['dyn-field-0'].value, '12/05/2026');
   const achMethodSelect = els['dyn-field-3'];
   assert.ok(achMethodSelect, 'ACH REVOKE Payment Method control must render at index 3');
   assert.equal(achMethodSelect.tagName, 'SELECT', 'ACH REVOKE Payment Method must render as a dropdown');
   const achMethodOptions = (achMethodSelect.children || []).map(o => o.value).filter(Boolean);
   assert.deepEqual(achMethodOptions, ['Debit Card', 'Cashier Check', 'Money Order']);
-  for (const p of achPhs) {
-    if (p.raw !== '(Y/N)') {
-      api.setTemplateValue(achNote.id, p.key, p.type === 'date' ? '11/30/26' : 'Cashier Check');
-    }
-  }
+  const methodPlaceholder = achPhs.find(p => p.raw === '(Insert New Payment Method Debit, CC, or Money Order)');
+  api.setTemplateValue(achNote.id, methodPlaceholder.key, 'Cashier Check');
   api.setTemplateValue(achNote.id, achYnPhs[0].key, 'Y');
   api.setTemplateValue(achNote.id, achYnPhs[1].key, 'N');
   api.setTemplateValue(achNote.id, achYnPhs[2].key, 'Y');
   api.setTemplateValue(achNote.id, achYnPhs[3].key, 'N');
   context.updateDynamicNote(achNote);
+  assert.match(els['note-output'].value, /for all Future Payments on 12\/05\/26/);
   assert.match(els['note-output'].value, /ACH Authorization has been Revoked: Y/);
   assert.match(els['note-output'].value, /Account Flagged as ACH Revocation: N/);
   assert.match(els['note-output'].value, /New Payment Method: Cashier Check/);
   assert.match(els['note-output'].value, /ACH REVOKE EMAIL SENT: Y/);
   assert.match(els['note-output'].value, /SUPERVISOR EMAILED: N/);
+  requestDay = 6;
+  await els['copy-note'].onclick();
+  assert.match(copiedNote, /for all Future Payments on 12\/06\/26/);
+  assert.equal(els['dyn-field-0'].value, '12/06/2026');
+  requestDay = 7;
+  await els['copy-note-body'].onclick();
+  assert.match(copiedNote, /^Customer requested ACH Revocation for all Future Payments on 12\/07\/26/);
+  assert.equal(els['dyn-field-0'].value, '12/07/2026');
+  context.Date = Date;
+
+  const verification = api.availableEpicNotes.find(n => n.id === 'note-customer-verification-cs');
+  const verificationFields = api.parseTemplatePlaceholders(verification.body);
+  const verificationValues = () => Array.from(verificationFields, p =>
+    context.getPlaceholderTemplateValue(verification.id, p));
+  context.selectEpicNote(verification.id);
+  assert.deepEqual(verificationValues(), Array(6).fill(''));
+  api.setTemplateValue(verification.id, verificationFields[0].key, 'Y');
+  api.setTemplateValue(verification.id, verificationFields[1].key, 'N');
+  els['note-set-all-yes'].onclick();
+  assert.deepEqual(verificationValues(), Array(6).fill('Y'));
+  assert.equal(els.focused, els['note-set-all-yes']);
+  assert.equal(els['note-output'].value.match(/: Y$/gm)?.length, 6);
+  els['note-set-all-yes'].onclick();
+  const firstGroup = els['notes-dynamic-form'].children[1];
+  firstGroup.children[1].children[1].onclick();
+  assert.deepEqual(verificationValues(), ['N', 'Y', 'Y', 'Y', 'Y', 'Y']);
+  els['note-reset'].onclick();
+  assert.deepEqual(verificationValues(), Array(6).fill(''));
+  context.selectEpicNote('note-lite-verify-stores-40-66');
+  assert.equal(els['notes-dynamic-form'].children[0].className, 'form-group dynamic-placeholder-group');
 
   // LITE VERIFY keeps 2 distinct (MM/DD/YY) dates independent while unifying 3 Mil/BK/CCCS (Y/N/NA)
   const lvNote = api.availableEpicNotes.find(n => n.id === 'note-lite-verify-stores-40-66');
