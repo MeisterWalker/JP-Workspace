@@ -17550,14 +17550,22 @@ function applyBootStage(stepIndex) {
   }
 }
 
+function resetWorkspaceBootVisuals(screen, greetingEl) {
+  if (screen) {
+    screen.hidden = true;
+    for (const phase of ['is-exiting', 'is-playing', 'is-brand-exiting', 'is-greeting', 'is-wiping', 'can-curve']) {
+      screen.classList?.remove(phase);
+    }
+  }
+  if (greetingEl) {
+    greetingEl.hidden = true;
+    greetingEl.textContent = '';
+  }
+}
+
 function dismissWorkspaceBootScreen() {
   clearBootTimers();
-  const screen = $('workspace-boot-screen');
-  if (screen) {
-    screen.classList?.remove('is-exiting');
-    screen.classList?.remove('is-playing');
-    screen.hidden = true;
-  }
+  resetWorkspaceBootVisuals($('workspace-boot-screen'), $('boot-greeting'));
   const bootStorage = getBootSessionStorage();
   if (bootStorage) {
     try { bootStorage.setItem(WORKSPACE_BOOT_KEY, '1'); } catch { }
@@ -17566,38 +17574,47 @@ function dismissWorkspaceBootScreen() {
   return true;
 }
 
-function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = null } = {}) {
+function runWorkspaceBootSequence({ force = false, mode = 'intro', greeting = '', onComplete = null } = {}) {
   const screen = $('workspace-boot-screen');
+  const greetingEl = $('boot-greeting');
   if (!screen) {
     if (force && typeof onComplete === 'function') {
       try { onComplete(); } catch { }
     }
     return false;
   }
+  if (!screen.hidden && pendingBootCompleteCb && mode === 'intro') return false;
+
+  clearBootTimers();
+  resetWorkspaceBootVisuals(screen, greetingEl);
   if (!force) {
-    clearBootTimers();
     pendingBootCompleteCb = null;
-    screen.classList?.remove('is-exiting');
-    screen.classList?.remove('is-playing');
-    screen.hidden = true;
     return false;
   }
 
-  clearBootTimers();
-  pendingBootCompleteCb = typeof onComplete === 'function' ? onComplete : null;
-  screen.classList?.remove('is-exiting');
-  screen.classList?.remove('is-playing');
+  const hasGreeting = Boolean(mode === 'post-login' && greeting && greetingEl);
+  let greeted = false;
+  pendingBootCompleteCb = typeof onComplete === 'function' ? () => onComplete({ greeted }) : null;
   if (screen.dataset) screen.dataset.bootMode = String(mode || 'intro');
   applyBootStage(0);
   screen.hidden = false;
-  // Force reflow so repeated replays restart all CSS keyframes cleanly from frame 0
+  // Force reflow so repeated replays restart all CSS keyframes cleanly from frame 0.
   void screen.offsetWidth;
   screen.classList?.add('is-playing');
+  if (hasGreeting) $('boot-skip-btn')?.focus?.();
+
+  const showGreeting = () => {
+    greeted = true;
+    greetingEl.textContent = greeting;
+    greetingEl.hidden = false;
+    screen.classList?.add('is-greeting');
+  };
 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   if (reducedMotion) {
     applyBootStage(3);
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 1400));
+    if (hasGreeting) showGreeting();
+    bootStepTimers.push(setTimeout(dismissWorkspaceBootScreen, 1400));
     return true;
   }
 
@@ -17606,9 +17623,24 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = 
   // Let the 200 ms progress transition finish as the exit begins.
   bootStepTimers.push(setTimeout(() => applyBootStage(3), 3050));
   bootStepTimers.push(setTimeout(() => {
-    screen.classList?.add('is-exiting');
-    // Match the overlay's opacity transition in style.css.
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 350));
+    screen.classList?.add(hasGreeting ? 'is-brand-exiting' : 'is-exiting');
+    bootStepTimers.push(setTimeout(() => {
+      if (!hasGreeting) {
+        dismissWorkspaceBootScreen();
+        return;
+      }
+
+      showGreeting();
+      bootStepTimers.push(setTimeout(() => {
+        const css = globalThis.CSS;
+        if (typeof css?.registerProperty === 'function' && css.supports?.('mask-image', 'radial-gradient(circle, transparent, black)')) {
+          screen.classList?.add('can-curve');
+        }
+        screen.classList?.add('is-wiping');
+        // Match the backdrop animation in style.css.
+        bootStepTimers.push(setTimeout(dismissWorkspaceBootScreen, 500));
+      }, 600));
+    }, 350));
   }, 3250));
   return true;
 }

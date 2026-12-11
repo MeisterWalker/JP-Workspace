@@ -1635,13 +1635,13 @@
       globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
       startLiveAccessSync();
 
-      const finishPostLoginHandoff = () => {
-        showWelcomeBackToast(state.user, { force: true });
+      const finishPostLoginHandoff = ({ greeted = false } = {}) => {
+        showWelcomeBackToast(state.user, { force: true, silent: greeted });
         openDeskChooserModal();
         loadUpdates({ silent: true });
       };
       if (typeof globalThis.JPWorkspaceBoot?.runPostLoginShowcase === 'function') {
-        globalThis.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: finishPostLoginHandoff });
+        globalThis.JPWorkspaceBoot.runPostLoginShowcase({ greeting: getWorkspaceGreeting(state.user), onComplete: finishPostLoginHandoff });
       } else {
         finishPostLoginHandoff();
       }
@@ -1736,14 +1736,15 @@
           : { desk: 'chat', section: 'payoff' };
         const target = pending && canAccessSection(pending.section) ? pending : defaultTarget;
         globalThis.JPWorkspaceRouter?.routeTo?.(target.desk, target.section, true);
-        const finishPostRegisterHandoff = () => {
+        const finishPostRegisterHandoff = ({ greeted = false } = {}) => {
+          if (greeted) showWelcomeBackToast(state.user, { force: true, silent: true });
           if (!data.bootstrappedAdmin) {
             openDeskChooserModal();
           }
           loadUpdates({ silent: true });
         };
         if (typeof globalThis.JPWorkspaceBoot?.runPostLoginShowcase === 'function') {
-          globalThis.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: finishPostRegisterHandoff });
+          globalThis.JPWorkspaceBoot.runPostLoginShowcase({ greeting: getWorkspaceGreeting(state.user), onComplete: finishPostRegisterHandoff });
         } else {
           finishPostRegisterHandoff();
         }
@@ -4010,11 +4011,20 @@
     }
   }
 
-  function showWelcomeBackToast(user, { force = false } = {}) {
+  function getWorkspaceGreeting(user) {
+    const firstName = String(user?.displayName || '').trim().split(/\s+/)[0];
+    return firstName && !firstName.includes('@') ? `Welcome, ${firstName}` : 'Welcome';
+  }
+
+  function showWelcomeBackToast(user, { force = false, silent = false } = {}) {
     const targetUser = user || state.user;
     if (!targetUser || (!isAuthenticated() && !force)) return;
     if (!force && readSessionValue(WELCOME_SHOWN_STORAGE_KEY) === '1') return;
     writeSessionValue(WELCOME_SHOWN_STORAGE_KEY, '1');
+    if (silent) {
+      hideWelcomeBackToast();
+      return;
+    }
 
     const toast = el('welcome-back-toast');
     if (!toast) return;

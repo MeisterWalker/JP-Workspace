@@ -3373,7 +3373,14 @@ select.is-field-guided {
 /* ==========================================================================
    POST-LOGIN & USER-INITIATED BRAND SHOWCASE OVERLAY
    ========================================================================== */
+@property --jp-boot-opening {
+  syntax: "<percentage>";
+  initial-value: -4%;
+  inherits: false;
+}
+
 .workspace-boot-screen {
+  --boot-surface: #07070a;
   --boot-accent: #ff6b35;
   --boot-bowl-ink: #ffe6dc;
   --boot-tagline-ink: #b9b9c7;
@@ -3384,7 +3391,7 @@ select.is-field-guided {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #07070a;
+  isolation: isolate;
   color: #fff;
   opacity: 1;
   /* Keep the exit in sync with the 350 ms dismiss timer in app.js. */
@@ -3396,8 +3403,16 @@ select.is-field-guided {
   --boot-accent: #c43e22;
   --boot-bowl-ink: #35262a;
   --boot-tagline-ink: #475569;
-  background: #f8fafc;
+  --boot-surface: #f8fafc;
   color: #0f172a;
+}
+
+.workspace-boot-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--boot-surface);
 }
 
 .workspace-boot-screen[hidden] {
@@ -3411,6 +3426,67 @@ select.is-field-guided {
 
 .workspace-boot-screen .boot-stage {
   width: 100%;
+}
+
+.workspace-boot-screen .boot-stage,
+.workspace-boot-screen .boot-telemetry {
+  transition: opacity 350ms ease-in;
+}
+
+.workspace-boot-screen.is-brand-exiting .boot-stage,
+.workspace-boot-screen.is-brand-exiting .boot-telemetry {
+  opacity: 0;
+}
+
+.workspace-boot-screen.is-greeting .boot-stage,
+.workspace-boot-screen.is-greeting .boot-telemetry {
+  visibility: hidden;
+}
+
+.boot-greeting {
+  position: absolute;
+  inset-inline: 24px;
+  top: 50%;
+  width: min(calc(100% - 48px), 44rem);
+  margin: 0 auto;
+  transform: translateY(-50%);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.75rem, 5.5vw, 3.5rem);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.workspace-boot-screen.is-greeting .boot-greeting {
+  animation: jpBootGreetingIn 230ms var(--boot-ease-out) both;
+}
+
+.workspace-boot-screen.is-wiping .boot-greeting {
+  animation: jpBootGreetingOut 180ms ease-in both;
+}
+
+.workspace-boot-screen.is-wiping::before {
+  animation: jpBootGreetingOut 500ms ease-in-out both;
+}
+
+.workspace-boot-screen.is-wiping.can-curve::before {
+  mask-image: radial-gradient(circle at 4% 6%, transparent var(--jp-boot-opening), black calc(var(--jp-boot-opening) + 4%));
+  animation: jpBootOpenCurve 500ms cubic-bezier(0.4, 0, 0.35, 1) both;
+}
+
+@keyframes jpBootGreetingIn {
+  from { opacity: 0; transform: translateY(calc(-50% + 6px)); }
+  to { opacity: 1; transform: translateY(-50%); }
+}
+
+@keyframes jpBootGreetingOut {
+  to { opacity: 0; }
+}
+
+@keyframes jpBootOpenCurve {
+  from { --jp-boot-opening: -4%; }
+  to { --jp-boot-opening: 103%; }
 }
 
 .workspace-boot-screen .boot-lockup {
@@ -3578,6 +3654,8 @@ select.is-field-guided {
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-boot-screen,
+  .workspace-boot-screen .boot-stage,
+  .workspace-boot-screen .boot-telemetry,
   .boot-progress-fill,
   .boot-step,
   .boot-step-dot,
@@ -3589,6 +3667,10 @@ select.is-field-guided {
   .workspace-boot-screen.is-playing .boot-monogram-letter,
   .workspace-boot-screen.is-playing .boot-wordmark-text,
   .workspace-boot-screen.is-playing .boot-tagline {
+    animation: none;
+  }
+
+  .workspace-boot-screen.is-greeting .boot-greeting {
     animation: none;
   }
 }

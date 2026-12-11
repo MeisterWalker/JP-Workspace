@@ -13149,6 +13149,8 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
     'boot-skip-btn': makeNode('boot-skip-btn'),
     'boot-progress-fill': makeNode('boot-progress-fill'),
     'boot-status-text': makeNode('boot-status-text'),
+    'boot-greeting': makeNode('boot-greeting'),
+    'home-replay-boot-btn': makeNode('home-replay-boot-btn'),
   };
 
   const ctx = {
@@ -13205,10 +13207,50 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   ctx.JPWorkspaceBoot.dismiss();
   assert.equal(naturalCalls, 1);
 
+  // The fresh-auth greeting starts after branding and ends after the shared wipe.
+  let greetedResult;
+  timers.length = 0;
+  const bootScreen = els['workspace-boot-screen'];
+  const greeting = els['boot-greeting'];
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome, 山田', onComplete: result => { greetedResult = result; } });
+  assert.equal(greeting.hidden, true);
+  assert.equal(greeting.textContent, '');
+  timers[3].fn();
+  assert.equal(bootScreen.classList.contains('is-brand-exiting'), true);
+  assert.equal(bootScreen.classList.contains('is-exiting'), false);
+  assert.equal(timers[4].ms, 350);
+  timers[4].fn();
+  assert.equal(greeting.hidden, false);
+  assert.equal(greeting.textContent, 'Welcome, 山田');
+  assert.equal(timers[5].ms, 600);
+  timers[5].fn();
+  assert.equal(bootScreen.classList.contains('is-wiping'), true);
+  assert.equal(timers[6].ms, 500);
+  assert.equal(greetedResult, undefined);
+  timers[6].fn();
+  assert.equal(greetedResult.greeted, true);
+  assert.equal(greeting.textContent, '');
+  assert.equal(bootScreen.hidden, true);
+
+  // Skip after the greeting starts still hands off once and clears it.
+  let greetingSkipCalls = 0;
+  timers.length = 0;
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome', onComplete: ({ greeted }) => {
+    assert.equal(greeted, true);
+    greetingSkipCalls++;
+  } });
+  timers[3].fn();
+  timers[4].fn();
+  els['boot-skip-btn'].onclick();
+  ctx.JPWorkspaceBoot.dismiss();
+  assert.equal(greetingSkipCalls, 1);
+  assert.equal(greeting.textContent, '');
+  assert.equal(timers.every(timer => timer.cleared), true);
+
   // 2) Early Skip via #boot-skip-btn cancels timers and fires onComplete once immediately
   let skipCalls = 0;
   timers.length = 0;
-  ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { skipCalls += 1; } });
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome', onComplete: ({ greeted }) => { assert.equal(greeted, false); skipCalls += 1; } });
   assert.equal(els['workspace-boot-screen'].hidden, false);
   els['boot-skip-btn'].onclick();
   assert.equal(els['workspace-boot-screen'].hidden, true);
@@ -13240,12 +13282,21 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   ctx.window.matchMedia = () => ({ matches: true });
   timers.length = 0;
   let reducedCalls = 0;
-  ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { reducedCalls += 1; } });
+  ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome', onComplete: ({ greeted }) => { assert.equal(greeted, true); reducedCalls += 1; } });
+  assert.equal(els['boot-greeting'].textContent, 'Welcome');
+  assert.equal(els['boot-greeting'].hidden, false);
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, 1400);
   timers[0].fn();
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(reducedCalls, 1);
+
+  // Watch Intro stays brand-only after a personalized run.
+  els['home-replay-boot-btn'].onclick();
+  assert.equal(bootScreen.dataset.bootMode, 'intro');
+  assert.equal(greeting.hidden, true);
+  assert.equal(greeting.textContent, '');
+  ctx.JPWorkspaceBoot.dismiss();
 
   // The tagline comes in after the wordmark and shares the 350 ms exit.
   assert.match(style, /transition:\s*opacity\s+350ms\s+ease-in/);

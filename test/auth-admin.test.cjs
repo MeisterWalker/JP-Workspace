@@ -7976,10 +7976,17 @@ test('Post-login brand showcase triggers on fresh Sign In and defers Desk Choose
   mkEl('auth-login-email', { value: 'alex.morgan' });
   mkEl('auth-login-password', { value: 'Sup3rS3cret!' });
   mkEl('auth-login-submit');
+  mkEl('auth-register-form');
+  mkEl('auth-reg-invite', { value: 'FIXTURE-INVITE' });
+  mkEl('auth-reg-name', { value: '山田 太郎' });
+  mkEl('auth-reg-nickname', { value: 'fixture' });
+  mkEl('auth-reg-password', { value: 'fixture-password' });
+  mkEl('auth-reg-confirm', { value: 'fixture-password' });
   mkEl('desk-chooser-modal', { hidden: true });
   mkEl('desk-chooser-backdrop', { hidden: true });
   mkEl('welcome-back-toast', { hidden: true });
 
+  const session = new Map();
   const showcaseCalls = [];
   let pendingShowcaseComplete = null;
   let routeCalls = 0;
@@ -8012,7 +8019,7 @@ test('Post-login brand showcase triggers on fresh Sign In and defers Desk Choose
     location: { protocol: 'https:', origin: 'https://jp-workspace.vercel.app', href: 'https://jp-workspace.vercel.app/#login', search: '', hash: '#login' },
     history: { replaceState() {}, pushState() {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: key => session.get(key), setItem: (key, value) => session.set(key, value), removeItem: key => session.delete(key) },
     URLSearchParams, URL, Intl, Date,
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     JPWorkspaceRouter: {
@@ -8052,6 +8059,9 @@ test('Post-login brand showcase triggers on fresh Sign In and defers Desk Choose
   // 1) Silent session restore on load must NEVER trigger the post-login showcase
   await new Promise(r => setTimeout(r, 20));
   assert.equal(showcaseCalls.length, 0, 'Silent session restore must not run post-login brand showcase');
+  assert.equal(els['welcome-back-toast'].hidden, false);
+  context.JPAuth.hideWelcomeBackToast();
+  session.delete('jp-workspace.welcome-shown.v1');
 
   // 2) Explicit fresh Sign In triggers showcase and defers Desk Chooser until onComplete
   const submitHandlers = listeners['auth-login-form:submit'] || [];
@@ -8063,6 +8073,27 @@ test('Post-login brand showcase triggers on fresh Sign In and defers Desk Choose
   assert.equal(els['desk-chooser-modal'].hidden, true, 'Desk Chooser must stay deferred until showcase finishes');
   assert.equal(typeof pendingShowcaseComplete, 'function');
 
-  pendingShowcaseComplete();
+  assert.equal(showcaseCalls[0].greeting, 'Welcome, Alex');
+  pendingShowcaseComplete({ greeted: true });
   assert.equal(els['desk-chooser-modal'].hidden, false, 'Desk Chooser must open cleanly once showcase completes');
+  assert.equal(els['welcome-back-toast'].hidden, true);
+  assert.equal(session.get('jp-workspace.welcome-shown.v1'), '1');
+
+  for (const displayName of ['', sampleUser.email]) {
+    sampleUser.displayName = displayName;
+    els['auth-login-password'].value = 'fixture-password';
+    await submitHandlers[0]({ preventDefault() {} });
+    assert.equal(showcaseCalls.at(-1).greeting, 'Welcome');
+    pendingShowcaseComplete({ greeted: false });
+    assert.equal(els['welcome-back-toast'].hidden, false, 'Skipping before the greeting keeps the toast fallback');
+  }
+
+  context.JPAuth.closeDeskChooserModal();
+  sampleUser.displayName = '山田 太郎';
+  await listeners['auth-register-form:submit'][0]({ preventDefault() {} });
+  assert.equal(showcaseCalls.at(-1).greeting, 'Welcome, 山田');
+  assert.equal(els['desk-chooser-modal'].hidden, true);
+  pendingShowcaseComplete({ greeted: true });
+  assert.equal(els['desk-chooser-modal'].hidden, false);
+  assert.equal(els['welcome-back-toast'].hidden, true);
 });
