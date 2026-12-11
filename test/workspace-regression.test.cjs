@@ -1564,6 +1564,12 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
 
 test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) apply on load and reset in both Desks', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  for (const id of ['pay-dc-dispute', 'pay-ach-policy']) {
+    const select = html.match(new RegExp(`<select id="${id}"[\\s\\S]*?<\\/select>`))?.[0] || '';
+    assert.match(select, /<option value="N" selected>N \(No\)<\/option>/, `${id} defaults to No`);
+    assert.match(select, /<option value="NA">NA \(Not Applicable\)<\/option>/, `${id} keeps manual NA available`);
+    assert.doesNotMatch(select, /<option value="NA" selected>/);
+  }
   assert.match(html, /id="pay-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
   assert.match(html, /id="pay-pending"[\s\S]*?<option value="NA" selected>NA \(Not Applicable\)<\/option>/);
   assert.match(html, /id="pay-authemail"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
@@ -4164,8 +4170,8 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
   makeNode('pay-phone', 'INPUT', { value: '(844) 456-4686' });
   makeNode('pay-method', 'SELECT', { value: 'ACH' });
   makeNode('pay-debit-checks-wrap', 'DIV', { hidden: true });
-  makeNode('pay-dc-dispute', 'SELECT', { value: '' });
-  makeNode('pay-ach-policy', 'SELECT', { value: '' });
+  makeNode('pay-dc-dispute', 'SELECT', { value: 'N' });
+  makeNode('pay-ach-policy', 'SELECT', { value: 'N' });
   makeNode('pay-disclosure', 'SELECT', { value: 'Y' });
   makeNode('pay-pending', 'SELECT', { value: 'NA' });
   makeNode('pay-authemail', 'SELECT', { value: 'Y' });
@@ -4203,13 +4209,15 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
 
   const h = loadApp(els);
 
-  // 1. Chat Desk: Debit Card section is always visible, defaults to NA for ACH, and supports Y/N/NA
+  // 1. Chat Desk: Debit Card checks default to N and keep Y/N/NA available
+  assert.equal(els['pay-dc-dispute'].value, 'N');
+  assert.equal(els['pay-ach-policy'].value, 'N');
   els['pay-authdate'].value = '2026-11-20';
   els['pay-date'].value = '2026-11-20';
   h.api.updatePayoffNotation();
   assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   assert.equal(els['copy-payoff-notation'].disabled, false);
-  assert.match(els['payoff-notation-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA/);
+  assert.match(els['payoff-notation-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: N\n• Agent reviewed the Policy for utilizing bank account on file via ACH N/);
 
   els['pay-method'].value = 'Debit Card';
   els['pay-dc-dispute'].value = 'Y';
@@ -4232,14 +4240,27 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
     'PAYMENT AUTHORIZATION EMAIL SENT: Y'
   ].join('\n'));
 
-  // 4-slot isolation preserves Debit Card Y/N/NA answers
+  // Fresh slots default to N, and switching preserves deliberate Y and NA answers.
   h.api.switchChatSlot(1);
-  assert.equal(els['pay-dc-dispute'].value, 'NA');
+  assert.equal(els['pay-dc-dispute'].value, 'N');
+  assert.equal(els['pay-ach-policy'].value, 'N');
   assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   h.api.switchChatSlot(0);
   assert.equal(els['pay-dc-dispute'].value, 'Y');
   assert.equal(els['pay-ach-policy'].value, 'Y');
   assert.equal(els['pay-debit-checks-wrap'].hidden, false);
+  els['pay-dc-dispute'].value = 'NA';
+  els['pay-ach-policy'].value = 'NA';
+  h.api.switchChatSlot(1);
+  h.api.switchChatSlot(0);
+  assert.equal(els['pay-dc-dispute'].value, 'NA');
+  assert.equal(els['pay-ach-policy'].value, 'NA');
+  h.api.updatePayoffNotation();
+  assert.match(els['payoff-notation-output'].value, /there is no DC Dispute Flag on the account: NA[\s\S]*Policy for utilizing bank account on file via ACH NA/);
+
+  h.api.resetChatSlot(0, { keepCurrentView: true });
+  assert.equal(els['pay-dc-dispute'].value, 'N');
+  assert.equal(els['pay-ach-policy'].value, 'N');
 
   // 2. Phone Desk: PAY IN FULL always shows Debit Card checks with NA option and Y/N support
   h.api.selectEpicNote('note-pay-in-full');

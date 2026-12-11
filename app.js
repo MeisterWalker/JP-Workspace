@@ -2231,8 +2231,8 @@ function syncChatFormDrawers() {
   const payDis = $('pay-disclosure')?.value || '';
   const payPend = $('pay-pending')?.value || 'NA';
   const payEmail = $('pay-authemail')?.value || '';
-  const payDc = $('pay-dc-dispute')?.value || 'NA';
-  const payAch = $('pay-ach-policy')?.value || 'NA';
+  const payDc = $('pay-dc-dispute')?.value || 'N';
+  const payAch = $('pay-ach-policy')?.value || 'N';
   const payWrapIncomplete = !['Y', 'N'].includes(payDis) || !['Y', 'N'].includes(payEmail) || !['Y', 'N', 'NA'].includes(payDc) || !['Y', 'N', 'NA'].includes(payAch);
   const payWrapPill = $('pay-wrapup-summary-pill');
   if (payWrapPill) {
@@ -3409,8 +3409,8 @@ function updatePayoffNotation() {
   const procIso = normalizeFlexibleDateToIso(procDate);
   const amount = $('pay-amount')?.value;
   const method = $('pay-method')?.value || '';
-  const dcDispute = $('pay-dc-dispute')?.value || 'NA';
-  const achPolicy = $('pay-ach-policy')?.value || 'NA';
+  const dcDispute = $('pay-dc-dispute')?.value || 'N';
+  const achPolicy = $('pay-ach-policy')?.value || 'N';
   if ($('pay-debit-checks-wrap')) $('pay-debit-checks-wrap').hidden = false;
   const disclosure = $('pay-disclosure')?.value || '';
   const authEmail = $('pay-authemail')?.value || '';
@@ -5740,8 +5740,8 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payPhone: resolveBrandPhone(defaultBrand),
     payMethod: '',
     payScriptVersion: 'v1',
-    payDcDispute: 'NA',
-    payAchPolicy: 'NA',
+    payDcDispute: 'N',
+    payAchPolicy: 'N',
     payDisclosure: 'Y',
     payPending: 'NA',
     payAuthEmail: 'Y',
@@ -6271,8 +6271,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pay-lastfour')) $('pay-lastfour').value = slot.payLastFour ?? '';
     if ($('pay-method')) $('pay-method').value = slot.payMethod ?? '';
     if (typeof setPayScriptVersion === 'function') setPayScriptVersion(slot.payScriptVersion || 'v1');
-    if ($('pay-dc-dispute')) $('pay-dc-dispute').value = slot.payDcDispute || 'NA';
-    if ($('pay-ach-policy')) $('pay-ach-policy').value = slot.payAchPolicy || 'NA';
+    if ($('pay-dc-dispute')) $('pay-dc-dispute').value = slot.payDcDispute || 'N';
+    if ($('pay-ach-policy')) $('pay-ach-policy').value = slot.payAchPolicy || 'N';
     if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
     if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
     if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
