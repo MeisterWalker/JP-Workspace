@@ -419,6 +419,7 @@
     profileTimerId: null,
     memberProfileUserId: null,
     memberProfileStats: null,
+    memberProfileRequest: 0,
     memberProfileLoading: false,
     memberProfileWindow: 'all',
     memberProfileError: '',
@@ -851,6 +852,10 @@
     const enforced = isAuthEnforced();
     const authed = isAuthenticated();
     const admin = isAdmin();
+    if (!admin) {
+      delete state.memberProfileStats?.adminIdentity;
+      renderMemberProfileIdentity();
+    }
     const pendingHint = !state.sessionResolved ? state.sessionHint : null;
     const uiAuthed = authed || Boolean(pendingHint);
     const uiAdmin = admin || Boolean(pendingHint && pendingHint.role === 'admin');
@@ -1243,8 +1248,12 @@
     }
 
     if (section === 'member-profile') {
-      renderMemberProfileView();
       loadMemberProfileStats();
+    } else if (state.memberProfileUserId) {
+      state.memberProfileRequest += 1;
+      state.memberProfileLoading = false;
+      delete state.memberProfileStats?.adminIdentity;
+      renderMemberProfileIdentity();
     }
 
     if (section === 'updates') {
@@ -4511,7 +4520,34 @@
   }
 
   function setMemberProfileUserId(userId) {
-    state.memberProfileUserId = userId ? String(userId).trim() : null;
+    const nextId = userId ? String(userId).trim() : null;
+    if (nextId === state.memberProfileUserId) return;
+    state.memberProfileUserId = nextId;
+    state.memberProfileRequest += 1;
+    state.memberProfileStats = null;
+    state.memberProfileLoading = false;
+    state.memberProfileError = '';
+    renderMemberProfileIdentity();
+  }
+
+  function renderMemberProfileIdentity(identity) {
+    const panel = el('member-agent-identity');
+    if (!panel) return;
+    const values = {
+      'full-name': identity?.displayName,
+      email: identity?.email,
+      role: identity?.role === 'admin' ? 'Admin' : identity?.role === 'agent' ? 'Agent' : identity?.role,
+      'agent-type': formatAgentTypeLabel(identity?.agentType),
+    };
+    let hasValue = false;
+    for (const [key, value] of Object.entries(values)) {
+      const cell = el('member-identity-' + key);
+      if (!cell) continue;
+      cell.textContent = value || '';
+      if (cell.parentElement) cell.parentElement.hidden = !value;
+      hasValue ||= Boolean(value);
+    }
+    panel.hidden = !hasValue;
   }
 
   function setMemberProfileTimeframe(win) {
@@ -4557,6 +4593,7 @@
       applyAvatarToElement(heroAvatarEl, profile.avatarKey, getInitials(displayName, ''));
     }
     if (el('member-hero-name')) el('member-hero-name').textContent = displayName;
+    renderMemberProfileIdentity(isAdmin() && !state.memberProfileLoading && !state.memberProfileError ? stats?.adminIdentity : null);
     const roleEl = el('member-hero-role');
     if (roleEl) {
       const isAdminRole = profile.role === 'admin';
@@ -4716,27 +4753,38 @@
     if (!isAuthenticated() || typeof globalThis.fetch !== 'function') return null;
     const targetId = state.memberProfileUserId;
     if (!targetId) return null;
+
+    const viewerId = state.user.id;
+    const request = ++state.memberProfileRequest;
+    const isCurrent = () => request === state.memberProfileRequest && isAuthenticated() && state.user.id === viewerId;
     state.memberProfileLoading = true;
     state.memberProfileError = '';
-    if (!silent) renderMemberProfileView();
+    delete state.memberProfileStats?.adminIdentity;
+    if (silent) renderMemberProfileIdentity();
+    else renderMemberProfileView();
     try {
-      const res = await requestJson(`/api/auth?view=profile-stats&userId=${encodeURIComponent(targetId)}`, {
+      const res = await requestJson('/api/auth?view=profile-stats&userId=' + encodeURIComponent(targetId), {
         method: 'GET',
         cache: 'no-store',
       });
+      if (!isCurrent()) return null;
       const data = res.data;
       if (res.ok && data?.ok) {
+        if (!isAdmin()) delete data.adminIdentity;
         state.memberProfileStats = data;
       } else {
-        state.memberProfileError = data.error || 'Unable to load this teammate profile right now.';
+        state.memberProfileError = data?.error || 'Unable to load this teammate profile right now.';
       }
       return state.memberProfileStats;
     } catch {
+      if (!isCurrent()) return null;
       state.memberProfileError = 'Network error while loading teammate profile.';
       return state.memberProfileStats;
     } finally {
-      state.memberProfileLoading = false;
-      renderMemberProfileView();
+      if (isCurrent()) {
+        state.memberProfileLoading = false;
+        renderMemberProfileView();
+      }
     }
   }
 
@@ -4751,9 +4799,7 @@
     if (curState?.section && curState.section !== 'member-profile') {
       state.memberProfileReturnRoute = { desk: curState.desk || 'chat', section: curState.section };
     }
-    state.memberProfileUserId = cleanId;
-    state.memberProfileStats = null;
-    state.memberProfileError = '';
+    setMemberProfileUserId(cleanId);
     state.memberProfileWindow = 'all';
     globalThis.JPWorkspaceRouter?.routeTo?.('chat', 'member-profile', true);
   }

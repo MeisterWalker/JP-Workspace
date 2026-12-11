@@ -6015,6 +6015,42 @@
   margin-bottom: 14px;
 }
 
+.member-profile-panel .profile-hero-left:has(.member-agent-identity:not([hidden])) {
+  align-items: flex-start;
+}
+
+.member-agent-identity {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.member-agent-identity h2 {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.member-agent-identity-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.member-agent-identity-fields dt {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.member-agent-identity-fields dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
 .member-hero-avatar-static {
   cursor: default;
   pointer-events: none;

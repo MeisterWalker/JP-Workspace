@@ -4710,18 +4710,23 @@ test('Testimonials allow toggling Nickname vs Full Name and inline Full Name/Nic
   assert.equal(fullRes.json().user.displayName, 'Samuel Rivera');
 });
 
-test('Signed-in users can browse team directory and view another teammate profile stats without leaking email', async () => {
+test('Signed-in users can browse team directory and view another teammate profile with private identity restricted to Admins', async () => {
   const { createAuthHandler } = await import('../api/auth.mjs');
 
   const selfId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const teammateId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const adminId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const targetSelections = [];
+  let targetHasIdentity = true;
+  let targetHasNickname = true;
 
   const handler = createAuthHandler({
     env: BASE_ENV,
-    fetchImpl: async url => {
+    fetchImpl: async (url, init = {}) => {
       const target = String(url);
       if (target.endsWith('/auth/v1/user')) {
-        return makeResponse(200, { id: selfId, email: 'self@example.com' });
+        const isAdminToken = init.headers.Authorization === 'Bearer valid-admin';
+        return makeResponse(200, { id: isAdminToken ? adminId : selfId, role: 'admin' });
       }
       if (target.includes(`/rest/v1/profiles?id=eq.${selfId}`)) {
         return makeResponse(200, [{
@@ -4734,15 +4739,22 @@ test('Signed-in users can browse team directory and view another teammate profil
           created_at: '2026-11-10T00:00:00.000Z',
         }]);
       }
+      if (target.includes('/rest/v1/profiles?id=eq.' + adminId)) {
+        return makeResponse(200, [{ id: adminId, role: 'admin', status: 'active' }]);
+      }
       if (target.includes(`/rest/v1/profiles?id=eq.${teammateId}`)) {
+        targetSelections.push(new URL(target).searchParams.get('select').split(','));
         return makeResponse(200, [{
           id: teammateId,
-          email: 'private.teammate@example.com',
-          display_name: 'Taylor Phone',
+          email: targetHasIdentity ? 'private.teammate@example.com' : undefined,
+          display_name: targetHasIdentity ? 'Taylor Phone' : undefined,
           role: 'agent',
           status: 'active',
           avatar_key: 'cat',
-          workspace_prefs: { nickname: 'TayP', agentType: 'phone' },
+          workspace_prefs: {
+            ...(targetHasNickname ? { nickname: 'TayP' } : {}),
+            ...(targetHasIdentity ? { agentType: 'phone' } : {}),
+          },
           created_at: '2026-11-05T00:00:00.000Z',
         }]);
       }
@@ -4773,6 +4785,7 @@ test('Signed-in users can browse team directory and view another teammate profil
           { event_type: 'tool_use', desk: 'phone', tool_key: 'payroll-deposits', note_id: null, created_at: '2026-11-27T11:00:00.000Z' },
         ]);
       }
+      if (target.includes('/rest/v1/tool_usage_events?user_id=eq.' + selfId)) return makeResponse(200, []);
       return makeResponse(404, {});
     },
   });
@@ -4805,14 +4818,61 @@ test('Signed-in users can browse team directory and view another teammate profil
   assert.equal(statsBody.isOwnProfile, false);
   assert.equal(statsBody.profile.publicName, 'TayP');
   assert.equal(statsBody.profile.agentType, 'phone');
-  assert.equal(statsBody.profile.email, '');
+  assert.equal(Object.hasOwn(statsBody.profile, 'email'), false);
+  assert.equal(Object.hasOwn(statsBody.profile, 'displayName'), false);
+  assert.equal(Object.hasOwn(statsBody, 'adminIdentity'), false);
+  assert.doesNotMatch(statsRes.bodyText, /Taylor Phone|private\.teammate@example\.com/);
+  assert.equal(targetSelections[0].includes('email'), false);
+  assert.equal(targetSelections[0].includes('display_name'), false);
   assert.equal(statsBody.summary.totalAllTimeUses, 2);
   assert.equal(statsBody.summary.totalNoteCopies, 1);
 
-  // 3. Dedicated teammate profile page exists separately from My Profile (no Team Profiles bar in My Profile)
+  const getProfile = async (userId, cookie) => {
+    const res = makeMockRes();
+    const url = '/api/auth?view=profile-stats&userId=' + userId + '&role=admin&includeIdentity=true';
+    await handler(makeReq({ url, headers: cookie ? { cookie: 'jpw_at=' + cookie } : {} }), res);
+    return res;
+  };
+
+  const anonymous = await getProfile(teammateId);
+  assert.equal(anonymous.statusCode, 401);
+  assert.doesNotMatch(anonymous.bodyText, /adminIdentity|Taylor Phone|private\.teammate@example\.com/);
+  const regular = await getProfile(teammateId, 'valid-self');
+  assert.equal(regular.statusCode, 200);
+  assert.doesNotMatch(regular.bodyText, /adminIdentity|Taylor Phone|private\.teammate@example\.com/);
+
+  const admin = await getProfile(teammateId, 'valid-admin');
+  assert.equal(admin.statusCode, 200);
+  assert.equal(admin.headers.get('cache-control'), 'no-store');
+  assert.equal(admin.json().profile.publicName, 'TayP');
+  assert.equal(admin.json().profile.displayName, undefined);
+  assert.deepEqual(admin.json().adminIdentity, {
+    displayName: 'Taylor Phone', email: 'private.teammate@example.com', role: 'agent', agentType: 'phone',
+  });
+  assert.ok(targetSelections.at(-1).includes('email'));
+
+  const own = await getProfile(selfId, 'valid-self');
+  assert.equal(own.statusCode, 200);
+  assert.equal(own.json().isOwnProfile, true);
+  assert.equal(own.json().profile.displayName, 'Self Agent');
+  assert.equal(own.json().profile.email, 'self@example.com');
+  assert.equal(own.json().adminIdentity, undefined);
+
+  targetHasNickname = false;
+  const noNickname = await getProfile(teammateId, 'valid-self');
+  assert.equal(noNickname.json().profile.publicName, 'Workspace User');
+  assert.doesNotMatch(noNickname.bodyText, /Taylor Phone|private\.teammate@example\.com/);
+
+  targetHasIdentity = false;
+  const missing = await getProfile(teammateId, 'valid-admin');
+  assert.equal(missing.json().profile.publicName, 'Workspace User');
+  assert.deepEqual(missing.json().adminIdentity, { role: 'agent' });
+
+  // Dedicated teammate profile markup and unchanged public controls.
   const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
   assert.doesNotMatch(html, /id="profile-team-directory"/);
   assert.match(html, /id="memberprofileview"/);
+  assert.match(html, /id="member-agent-identity"[^>]*\bhidden\b/);
   assert.match(html, /id="member-hero-agent-type"/);
   assert.match(html, /id="online-user-context-menu"/);
   assert.match(html, /id="online-context-view-profile"/);

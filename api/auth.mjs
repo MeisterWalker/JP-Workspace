@@ -495,16 +495,18 @@ export function buildUserProfileStats(user = {}, events = [], nowDate = new Date
     isOwnProfile: !isPublicView,
     profile: {
       id: user?.id || null,
-      displayName: user?.displayName || 'Workspace User',
-      nickname: user?.nickname || null,
-      publicName: getSafePublicName(user, 'Workspace User'),
+      publicName: getSafePublicName(isPublicView ? { nickname: user?.nickname } : user, 'Workspace User'),
       agentType: resolvedAgentType,
-      reviewNameMode: resolvedReviewNameMode,
-      email: isPublicView ? '' : (user?.email || ''),
       role: user?.role || 'agent',
       avatarKey: user?.avatarKey || null,
       createdAt: user?.createdAt || null,
-      lastSignInAt: isPublicView ? null : (user?.lastSignInAt || null),
+      ...(!isPublicView && {
+        displayName: user?.displayName || 'Workspace User',
+        nickname: user?.nickname || null,
+        reviewNameMode: resolvedReviewNameMode,
+        email: user?.email || '',
+        lastSignInAt: user?.lastSignInAt || null,
+      }),
     },
     summary: {
       activeDays,
@@ -655,15 +657,17 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           const reqUrlObj = new URL(req.url || '/', 'https://jp-workspace.local');
           const requestedUserId = String(reqUrlObj.searchParams.get('userId') || '').trim();
           const isViewingOther = Boolean(requestedUserId && requestedUserId !== session.user.id);
+          const canViewIdentity = isViewingOther && session.user.role === 'admin';
 
           let targetUser = session.user;
           if (isViewingOther) {
             if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)) {
               return sendJson(res, 400, { error: 'Valid user ID is required.' });
             }
+            const identityColumns = canViewIdentity ? ',display_name,email' : '';
             const targetRes = await supabaseRequest(
               config,
-              `/rest/v1/profiles?id=eq.${encodeURIComponent(requestedUserId)}&status=eq.active&select=id,display_name,role,status,avatar_key,workspace_prefs,created_at&limit=1`,
+              `/rest/v1/profiles?id=eq.${encodeURIComponent(requestedUserId)}&status=eq.active&select=id,role,status,avatar_key,workspace_prefs,created_at${identityColumns}&limit=1`,
               { method: 'GET', keyType: 'secret' },
               fetchImpl
             );
@@ -683,13 +687,18 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
           if (!eventsRes.ok) {
             return sendJson(res, 503, { error: 'Unable to load profile statistics right now.' });
           }
-          return sendJson(
-            res,
-            200,
-            buildUserProfileStats(targetUser, Array.isArray(eventsRes.data) ? eventsRes.data : [], new Date(), {
-              isPublicView: isViewingOther,
-            })
-          );
+          const stats = buildUserProfileStats(targetUser, Array.isArray(eventsRes.data) ? eventsRes.data : [], new Date(), {
+            isPublicView: isViewingOther,
+          });
+          if (canViewIdentity) {
+            stats.adminIdentity = Object.fromEntries(Object.entries({
+              displayName: targetUser.displayName,
+              email: targetUser.email,
+              role: targetUser.role,
+              agentType: targetUser.agentType,
+            }).filter(([, value]) => value));
+          }
+          return sendJson(res, 200, stats);
         }
 
         let needsAdminBootstrap = false;
