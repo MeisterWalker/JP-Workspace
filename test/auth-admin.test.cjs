@@ -878,6 +878,70 @@ test('POST /api/auth update-profile validates, persists, and resets avatarKey', 
   assert.equal(patchPayloads[1].avatar_key, null);
 });
 
+test('Admin activity reads past 5,000 rows and groups offset timestamps into UTC days', async () => {
+  const { createAdminHandler } = await import('../api/admin.mjs');
+  const now = new Date();
+  const utcDay = daysAgo => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo))
+    .toISOString().slice(0, 10);
+  const newestDay = utcDay(1);
+  const boundaryDay = utcDay(12);
+  const rows = Array.from({ length: 5300 }, (_, i) => ({
+    id: 5303 - i, event_type: 'tool_use', desk: 'chat', tool_key: 'pay-off',
+    created_at: `${newestDay}T04:00:00.123456+00:00`,
+  }));
+  rows.push(
+    { id: 3, created_at: `${boundaryDay}T23:30:00-05:00`, event_type: 'note_use', desk: 'phone', tool_key: 'epic-notes', note_id: 'note-pay-in-full' },
+    { id: 2, created_at: `${boundaryDay}T21:00:00+00:00`, event_type: 'desk_visit', desk: 'phone', tool_key: 'epic-notes' },
+    { id: 1, created_at: `${utcDay(20)}T01:00:00+00:00`, event_type: 'tool_use', desk: 'bank', tool_key: 'bank-lookup' },
+  );
+  let pages = 0;
+  let failSecondPage = false;
+  const handler = createAdminHandler({
+    env: BASE_ENV,
+    fetchImpl: async rawUrl => {
+      const { pathname, searchParams: params } = new URL(rawUrl);
+      if (pathname.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'admin-1' });
+      if (pathname.endsWith('/profiles')) {
+        return makeResponse(200, [{ id: 'admin-1', role: 'admin', status: 'active' }]);
+      }
+      if (!pathname.endsWith('/tool_usage_events')) return makeResponse(200, []);
+      pages += 1;
+      const cursor = params.get('or');
+      if (cursor && failSecondPage) return makeResponse(503, {});
+      assert.equal(params.get('order'), 'created_at.desc,id.desc');
+      assert.match(params.getAll('created_at')[0], /^gte\./);
+      assert.match(params.getAll('created_at')[1], /^lte\./);
+      const lastId = cursor ? Number(cursor.match(/id\.lt\.(\d+)\)\)$/)[1]) : Infinity;
+      if (cursor) assert.ok(cursor.includes(rows.find(row => row.id === lastId).created_at));
+      const page = rows.filter(row => row.id < lastId).slice(0, Math.min(400, Number(params.get('limit'))));
+      const response = makeResponse(200, page);
+      response.headers.set('content-range', page.length ? `0-${page.length - 1}/*` : '*/*');
+      return response;
+    },
+  });
+  const req = makeReq({ headers: { cookie: 'jpw_at=valid-admin' } });
+  const res = makeMockRes();
+  await handler(req, res);
+  assert.equal(res.statusCode, 200);
+  assert.ok(pages > 13);
+  const { analytics, summary } = res.json();
+  assert.equal(analytics.dailyTrend.length, 14);
+  assert.equal(analytics.dailyTrend.find(day => day.date === newestDay).count, 5300);
+  assert.equal(analytics.dailyTrend.find(day => day.date === boundaryDay).count, 0);
+  assert.equal(analytics.dailyTrend.find(day => day.date === utcDay(11)).count, 1);
+  assert.equal(analytics.dailyTrend.reduce((total, day) => total + day.count, 0), 5301);
+  assert.deepEqual(analytics.deskBreakdown, { chat: 5300, phone: 1, bank: 1, overview: 0 });
+  assert.equal(summary.totalToolUses30d, 5302);
+  assert.equal(analytics.topNotes[0].count, 1);
+  assert.equal(analytics.recentEvents.length, 20);
+  assert.equal(analytics.recentEvents[0].id, 5303);
+  failSecondPage = true;
+  const failed = makeMockRes();
+  await handler(req, failed);
+  assert.equal(failed.statusCode, 503);
+  assert.equal(failed.json().analytics, undefined);
+});
+
 test('GET /api/admin includes avatarKey in users list and recentEvents', async () => {
   const { createAdminHandler } = await import('../api/admin.mjs');
   const handler = createAdminHandler({
@@ -928,7 +992,7 @@ test('GET /api/admin includes avatarKey in users list and recentEvents', async (
           desk: 'chat',
           tool_key: 'pay-off',
           note_id: null,
-          created_at: new Date().toISOString(),
+          created_at: new Date(Date.now() - 1000).toISOString(),
         }]);
       }
       return makeResponse(404, {});

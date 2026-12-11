@@ -3240,7 +3240,7 @@
         const heightPct = d.count > 0 ? Math.max(10, Math.round((d.count / maxDay) * 100)) : 4;
         const shortDay = d.date.slice(5);
         return `
-          <div class="admin-trend-col" title="${escapeHtml(d.date)}: ${d.count} actions">
+          <div class="admin-trend-col" title="${escapeHtml(d.date)} UTC: ${d.count} actions">
             <div class="admin-trend-bar" data-pct="${heightPct}"></div>
             <span class="admin-trend-label">${escapeHtml(shortDay)}</span>
           </div>`;

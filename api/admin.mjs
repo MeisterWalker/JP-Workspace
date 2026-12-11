@@ -113,6 +113,38 @@ async function readRedisToolTotals(env = process.env, fetchImpl = globalThis.fet
   }
 }
 
+const ACTIVITY_PAGE_SIZE = 500;
+const MAX_ACTIVITY_PAGES = 100;
+
+async function readAdminActivityWindow(config, now, fetchImpl) {
+  const cutoff = new Date(now.getTime() - 30 * 86400000).toISOString();
+  const params = new URLSearchParams({
+    select: 'id,user_id,event_type,desk,tool_key,note_id,created_at',
+    order: 'created_at.desc,id.desc',
+    limit: String(ACTIVITY_PAGE_SIZE),
+  });
+  params.append('created_at', `gte.${cutoff}`);
+  params.append('created_at', `lte.${now.toISOString()}`);
+  const events = [];
+  let previousCursor;
+  for (let page = 0; page < MAX_ACTIVITY_PAGES; page += 1) {
+    const result = await supabaseRequest(config, `/rest/v1/tool_usage_events?${params}`, {}, fetchImpl);
+    if (!result.ok || !Array.isArray(result.data)) return { ok: false };
+    events.push(...result.data);
+    if (result.data.length === 0 || (result.data.length < ACTIVITY_PAGE_SIZE && !result.headers?.get('content-range'))) {
+      return { ok: true, data: events };
+    }
+    const last = result.data.at(-1);
+    // Retain the database timestamp's full precision for the keyset cursor.
+    if (!Number.isFinite(Date.parse(last.created_at)) || !/^\d+$/.test(String(last.id))) return { ok: false };
+    const cursor = `(created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id}))`;
+    if (cursor === previousCursor) return { ok: false };
+    params.set('or', cursor);
+    previousCursor = cursor;
+  }
+  return { ok: false };
+}
+
 export function buildAdminDashboardPayload({
   profiles = [],
   invites = [],
@@ -136,7 +168,7 @@ export function buildAdminDashboardPayload({
 
   const recentFilteredEvents = events.filter(ev => {
     const ts = new Date(ev.created_at).getTime();
-    return Number.isFinite(ts) && ts >= cutoff30dMs;
+    return Number.isFinite(ts) && ts >= cutoff30dMs && ts <= nowMs;
   });
 
   const userEventStats = new Map();
@@ -182,7 +214,7 @@ export function buildAdminDashboardPayload({
       deskBreakdown[ev.desk] += 1;
     }
 
-    const dayKey = String(ev.created_at || '').slice(0, 10);
+    const dayKey = new Date(ev.created_at).toISOString().slice(0, 10);
     if (dayMap.has(dayKey)) {
       dayMap.set(dayKey, dayMap.get(dayKey) + 1);
     }
@@ -236,7 +268,7 @@ export function buildAdminDashboardPayload({
   const dailyTrend = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }));
 
   const mappedInvites = [...invites]
-    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .map(inv => {
       const expiresMs = inv.expires_at ? new Date(inv.expires_at).getTime() : NaN;
       const isExpired = inv.status === 'active' && Number.isFinite(expiresMs) && expiresMs <= nowMs;
@@ -573,7 +605,7 @@ export function createAdminHandler({
           );
         }
 
-        const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
+        const now = new Date();
 
         const [profilesRes, invitesRes, eventsRes, updatesRes, visitorsRes, countersRes, redisTotals] = await Promise.all([
           supabaseRequest(
@@ -588,12 +620,7 @@ export function createAdminHandler({
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
-          supabaseRequest(
-            config,
-            `/rest/v1/tool_usage_events?select=id,user_id,event_type,desk,tool_key,note_id,created_at&created_at=gte.${encodeURIComponent(cutoffIso)}&order=created_at.desc&limit=5000`,
-            { method: 'GET', keyType: 'secret' },
-            fetchImpl
-          ),
+          readAdminActivityWindow(config, now, fetchImpl),
           supabaseRequest(
             config,
             '/rest/v1/site_updates?select=id,title,summary,category,version_tag,is_pinned,published_by,created_at&order=is_pinned.desc,created_at.desc&limit=100',
@@ -620,7 +647,7 @@ export function createAdminHandler({
         }
 
         const visitorRows = visitorsRes?.ok && Array.isArray(visitorsRes.data) ? visitorsRes.data : [];
-        const nowTs = Date.now();
+        const nowTs = now.getTime();
         const todayStr = new Date(nowTs).toISOString().slice(0, 10);
         const sevenDaysAgoTs = nowTs - 7 * 86400000;
         let todayCount = 0;
@@ -651,6 +678,7 @@ export function createAdminHandler({
           events: Array.isArray(eventsRes.data) ? eventsRes.data : [],
           updates: updatesRes.ok && Array.isArray(updatesRes.data) ? updatesRes.data : [],
           redisTotals,
+          now,
         });
         payload.visitorStats = visitorStats;
         payload.allSiteUsage = buildAllSiteUsageStats(
