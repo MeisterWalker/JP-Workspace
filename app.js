@@ -17244,11 +17244,11 @@ updateCategoryChipCounts();
 
 // --- 13. INTERACTIVE HOMEPAGE, CREATOR STORY & FRESH-VISIT BOOT SCREEN ---
 const WORKSPACE_BOOT_KEY = 'jp_workspace_booted_v1';
-const BOOT_STEPS_CONFIG = [
-  { width: '25%', status: 'Loading 51 EPIC required note templates & 23 Customer FAQs...' },
-  { width: '55%', status: 'Mounting 8 brand routing profiles & 183 U.S. bank directories...' },
-  { width: '85%', status: 'Initializing 4-slot Five9 Chat Desk & DecisionLogic Payroll Finder...' },
-  { width: '100%', status: 'Workstation ready. Client-side privacy active.' }
+const BOOT_STEP_STATUS = [
+  'Loading 51 EPIC required note templates & 23 Customer FAQs...',
+  'Mounting 8 brand routing profiles & 183 U.S. bank directories...',
+  'Initializing 4-slot Five9 Chat Desk & DecisionLogic Payroll Finder...',
+  'Workstation ready. Client-side privacy active.'
 ];
 
 const HOME_DEMO_MODES = {
@@ -17551,14 +17551,10 @@ function invokePendingBootComplete() {
 }
 
 function applyBootStage(stepIndex) {
-  const idx = Math.max(0, Math.min(BOOT_STEPS_CONFIG.length - 1, stepIndex));
-  const stage = BOOT_STEPS_CONFIG[idx];
+  const idx = Math.max(0, Math.min(BOOT_STEP_STATUS.length - 1, stepIndex));
   const fillEl = $('boot-progress-fill');
-  if (fillEl) {
-    if (fillEl.dataset) fillEl.dataset.stage = String(idx);
-    fillEl.style.width = stage.width;
-  }
-  if ($('boot-status-text')) $('boot-status-text').textContent = stage.status;
+  if (fillEl?.dataset) fillEl.dataset.stage = String(idx);
+  if ($('boot-status-text')) $('boot-status-text').textContent = BOOT_STEP_STATUS[idx];
 
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('#boot-steps-list [data-boot-step]').forEach(stepEl => {
@@ -17607,11 +17603,11 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = 
   screen.classList?.remove('is-exiting');
   screen.classList?.remove('is-playing');
   if (screen.dataset) screen.dataset.bootMode = String(mode || 'intro');
+  applyBootStage(0);
   screen.hidden = false;
   // Force reflow so repeated replays restart all CSS keyframes cleanly from frame 0
   void screen.offsetWidth;
   screen.classList?.add('is-playing');
-  applyBootStage(0);
 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   if (reducedMotion) {
@@ -17620,13 +17616,15 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', onComplete = 
     return true;
   }
 
-  bootStepTimers.push(setTimeout(() => applyBootStage(1), 950));
-  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1750));
-  bootStepTimers.push(setTimeout(() => applyBootStage(3), 2500));
+  bootStepTimers.push(setTimeout(() => applyBootStage(1), 900));
+  bootStepTimers.push(setTimeout(() => applyBootStage(2), 1200));
+  // Let the 200 ms progress transition finish as the exit begins.
+  bootStepTimers.push(setTimeout(() => applyBootStage(3), 3050));
   bootStepTimers.push(setTimeout(() => {
     screen.classList?.add('is-exiting');
-    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 450));
-  }, 3750));
+    // Match the overlay's opacity transition in style.css.
+    bootStepTimers.push(setTimeout(() => dismissWorkspaceBootScreen(), 350));
+  }, 3250));
   return true;
 }
 

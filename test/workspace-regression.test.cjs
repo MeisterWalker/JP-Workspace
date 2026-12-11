@@ -2625,14 +2625,14 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
 
   assert.match(style, /\.workspace-boot-screen\s*\{/);
   assert.match(style, /\.workspace-boot-screen\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
-  assert.match(style, /\.boot-progress-fill\[data-stage="3"\]\s*\{\s*width:\s*100%;\s*\}/);
+  assert.match(style, /\.boot-progress-fill\[data-stage="3"\]\s*\{\s*transform:\s*scaleX\(1\);\s*\}/);
   assert.match(style, /\.home-example\s*\{[^}]*transform:\s*none;/s);
   assert.match(style, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.workspace-boot-screen/s);
 
   const faviconSvg = fs.readFileSync(path.resolve(__dirname, '../favicon.svg'), 'utf8');
   assert.match(faviconSvg, /id="jp-fav-grad"/);
-  assert.equal((html.match(/class="brand-logo-svg"/g) || []).length, 3, 'All 3 brand badges render the vector monogram');
-  for (const gradId of ['jp-logo-grad-boot', 'jp-logo-grad-top', 'jp-logo-grad-footer']) {
+  assert.equal((html.match(/class="brand-logo-svg"/g) || []).length, 2, 'The sidebar and footer retain their existing brand badge');
+  for (const gradId of ['jp-logo-grad-top', 'jp-logo-grad-footer']) {
     assert.equal((html.match(new RegExp(`id="${gradId}"`, 'g')) || []).length, 1, `${gradId} must be unique`);
   }
 
@@ -2736,7 +2736,7 @@ test('Homepage interactive demo, John Paul story chapters, and fresh-visit boot 
   assert.equal(api.runWorkspaceBootSequence({ force: true }), true);
   assert.equal(els['workspace-boot-screen'].hidden, false);
   assert.equal(els['boot-progress-fill'].dataset.stage, '0');
-  assert.equal(els['boot-progress-fill'].style.width, '25%');
+  assert.equal(els['boot-progress-fill'].style.width, '', 'The progress stage is styled by CSS');
   api.dismissWorkspaceBootScreen();
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(sessionStored.jp_workspace_booted_v1, '1');
@@ -13071,7 +13071,7 @@ test('US State Lookup Albers USA Interactive Map: 51 verified paths, 14 restrict
   assert.equal(els['state-lookup-study-btn'].getAttribute('aria-pressed'), 'false');
 });
 
-test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero inline styles, Precision over hustle tagline, and single-fire onComplete callback', () => {
+test('Post-login brand showcase uses its own stacked JP lockup and completes exactly once', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const style = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
   const favicon = fs.readFileSync(path.resolve(__dirname, '../favicon.svg'), 'utf8');
@@ -13082,20 +13082,22 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
   assert.doesNotMatch(favicon, /stroke-width="4\.8"/, 'favicon.svg must use solid geometric primitives instead of thin strokes');
   for (const part of ['jp-j-spine', 'jp-j-keel', 'jp-p-spine', 'jp-p-bowl']) {
     assert.match(favicon, new RegExp(`class="jp-mark-part ${part}"`), `favicon.svg must contain ${part}`);
-    assert.equal((html.match(new RegExp(`class="jp-mark-part ${part}"`, 'g')) || []).length, 8, `All 8 inline JP marks in index.html must contain ${part}`);
+    assert.equal((html.match(new RegExp(`class="jp-mark-part ${part}"`, 'g')) || []).length, 7, `The 7 other inline JP marks in index.html must retain ${part}`);
   }
 
-  // Boot showcase HTML structure, tagline, Option A editorial telemetry, and zero inline styles
+  // The showcase uses its own paths, live text, and the existing status controls.
   const bootStart = html.indexOf('<div id="workspace-boot-screen"');
   assert.ok(bootStart !== -1);
   const bootEnd = html.indexOf('<!-- Persistent Shell:', bootStart);
   const bootSlice = html.slice(bootStart, bootEnd);
   assert.match(bootSlice, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
-  assert.match(bootSlice, /Precision over hustle\./);
+  assert.match(bootSlice, /<div class="boot-lockup">\s*<svg class="boot-monogram"[\s\S]*?class="boot-monogram-letter boot-monogram-j"[\s\S]*?class="boot-monogram-letter boot-monogram-p"[^>]*fill-rule="evenodd"[\s\S]*?<\/svg>\s*<span class="boot-wordmark-text">JP Workspace<\/span>/);
+  assert.doesNotMatch(bootSlice, /brand-logo-svg|boot-tagline/);
+  assert.equal((html.match(/class="boot-monogram"/g) || []).length, 1);
+  assert.match(style, /\.workspace-boot-screen \.boot-lockup\s*\{[^}]*display:\s*grid;[^}]*justify-items:\s*center;/);
   assert.match(bootSlice, /class="boot-steps sr-only"\s+id="boot-steps-list"/);
   assert.doesNotMatch(bootSlice, /\sstyle="/i, '#workspace-boot-screen must contain zero inline style attributes');
-  assert.match(style, /--jp-boot-mark-offset:\s*126px;/);
-  assert.match(style, /@media\s*\(max-width:\s*640px\)[\s\S]*--jp-boot-mark-offset:\s*88px;/);
+  assert.doesNotMatch(style, /--jp-boot-mark-offset/);
 
   // Runtime: single-fire onComplete on both natural completion and early dismiss/skip
   const timers = [];
@@ -13153,19 +13155,25 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
   vm.createContext(ctx);
   runAppBundle(ctx);
 
-  // 1) Natural completion runs onComplete exactly once on the 4.2s timeline (950, 1750, 2500, 3750 + 450 = 4200ms)
+  // 1) Natural completion runs onComplete exactly once after the 3250 ms entrance and hold plus 350 ms exit
   let naturalCalls = 0;
   timers.length = 0;
   assert.equal(ctx.JPWorkspaceBoot.runPostLoginShowcase({ onComplete: () => { naturalCalls += 1; } }), true);
   assert.equal(els['workspace-boot-screen'].hidden, false);
   assert.equal(els['workspace-boot-screen'].classList.contains('is-playing'), true);
   assert.equal(els['workspace-boot-screen'].dataset.bootMode, 'post-login');
-  assert.deepEqual(timers.map(t => t.ms), [950, 1750, 2500, 3750]);
-  // Fire all queued timers (including nested 450ms exit timer)
-  for (let i = 0; i < timers.length; i++) {
-    if (!timers[i].cleared) timers[i].fn();
+  assert.deepEqual(timers.map(t => t.ms), [900, 1200, 3050, 3250]);
+  for (const [index, timer] of timers.slice(0, 3).entries()) {
+    timer.fn();
+    assert.equal(els['boot-progress-fill'].dataset.stage, String(index + 1));
+    assert.equal(els['workspace-boot-screen'].classList.contains('is-exiting'), false);
   }
-  assert.equal(timers[4]?.ms, 450);
+  timers[3].fn();
+  assert.equal(els['workspace-boot-screen'].classList.contains('is-exiting'), true);
+  assert.equal(els['boot-progress-fill'].dataset.stage, '3');
+  assert.equal(naturalCalls, 0, 'The handoff waits for the exit');
+  assert.equal(timers[4]?.ms, 350);
+  timers[4].fn();
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(naturalCalls, 1, 'onComplete must fire once on natural showcase completion');
   // Calling dismiss again must not re-fire onComplete
@@ -13203,7 +13211,7 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(backdropCalls, 1, 'Backdrop click must fire onComplete once immediately');
 
-  // 4) prefers-reduced-motion holds static lockup + tagline for 1400ms
+  // 4) prefers-reduced-motion holds the static lockup for 1400ms
   ctx.window.matchMedia = () => ({ matches: true });
   timers.length = 0;
   let reducedCalls = 0;
@@ -13214,9 +13222,10 @@ test('Interlock Blades JP Monogram & Post-Login Brand Showcase: 9 surfaces, zero
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(reducedCalls, 1);
 
-  // CSS timing verification: tagline reveal finishes by 2350ms (1770ms + 580ms), giving >= 1200ms hold before 3750ms exit
-  assert.match(style, /transition:\s*opacity\s+450ms\s+var\(--jp-ease-exit\)/);
-  assert.match(style, /jpBootTaglineReveal\s+580ms\s+var\(--jp-ease-expo\)\s+1770ms\s+both/);
+  // The fully visible wordmark holds for 2050 ms before the 350 ms exit.
+  assert.match(style, /transition:\s*opacity\s+350ms\s+ease-in/);
+  assert.match(style, /jpBootLetterAlign\s+900ms\s+var\(--boot-ease-out\)\s+both/);
+  assert.match(style, /jpBootWordmarkFade\s+600ms\s+ease-out\s+600ms\s+both/);
 });
 
 test('Single Payment Disclosure is registered as 19th script and live-syncs exclusively with TAKE A PAYMENT', () => {

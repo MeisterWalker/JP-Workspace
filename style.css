@@ -3374,30 +3374,27 @@ select.is-field-guided {
    POST-LOGIN & USER-INITIATED BRAND SHOWCASE OVERLAY
    ========================================================================== */
 .workspace-boot-screen {
-  --jp-boot-mark-offset: 126px;
-  --jp-ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
-  --jp-ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
-  --jp-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --boot-accent: #ff6b35;
+  --boot-bowl-ink: #ffe6dc;
+  --boot-ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   position: fixed;
   inset: 0;
   z-index: 950;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   padding: 24px;
-  background:
-    radial-gradient(640px 360px at 50% 44%, rgba(255, 107, 53, 0.14), transparent 72%),
-    #07070a;
-  color: #ffffff;
+  background: #07070a;
+  color: #fff;
   opacity: 1;
-  transition: opacity 450ms var(--jp-ease-exit);
+  /* Keep the exit in sync with the 350 ms dismiss timer in app.js. */
+  transition: opacity 350ms ease-in;
   overflow: hidden;
 }
 
 :root[data-theme="light"] .workspace-boot-screen {
-  background:
-    radial-gradient(640px 360px at 50% 44%, rgba(212, 53, 24, 0.08), transparent 72%),
-    #f8fafc;
+  --boot-accent: #c43e22;
+  --boot-bowl-ink: #35262a;
+  background: #f8fafc;
   color: #0f172a;
 }
 
@@ -3410,101 +3407,45 @@ select.is-field-guided {
   pointer-events: none;
 }
 
-.boot-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  max-width: 100%;
-  transition: opacity 420ms var(--jp-ease-exit), transform 420ms var(--jp-ease-exit);
+.workspace-boot-screen .boot-stage {
+  width: 100%;
 }
 
-.workspace-boot-screen.is-exiting .boot-stage {
-  opacity: 0;
-  transform: scale(0.985);
-}
-
-.boot-lockup {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-}
-
-.boot-badge {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  flex-shrink: 0;
-  background: transparent;
-  box-shadow: 0 14px 36px rgba(212, 53, 24, 0.28);
-  will-change: transform;
-}
-
-:root[data-theme="light"] .boot-badge {
-  box-shadow: 0 12px 30px rgba(212, 53, 24, 0.2);
-}
-
-.workspace-boot-screen .brand-logo-svg .jp-mark-frame,
-.workspace-boot-screen .brand-logo-svg .jp-mark-part {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.boot-wordmark-mask {
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-}
-
-.boot-title,
-.boot-wordmark-text {
-  display: inline-block;
-  font-size: 36px;
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  color: #ffffff;
-  white-space: nowrap;
-}
-
-:root[data-theme="light"] .boot-title,
-:root[data-theme="light"] .boot-wordmark-text {
-  color: #0f172a;
-}
-
-.boot-accent-rule {
-  width: 64px;
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ff6b35, #d43518);
-  transform-origin: center;
-}
-
-.boot-tagline-mask {
-  overflow: hidden;
-}
-
-.boot-tagline-text {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: rgba(255, 255, 255, 0.86);
+.workspace-boot-screen .boot-lockup {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 3.5vw, 20px);
   text-align: center;
 }
 
-:root[data-theme="light"] .boot-tagline-text {
-  color: #334155;
+.workspace-boot-screen .boot-monogram {
+  display: block;
+  width: clamp(112px, 31vw, 168px);
+  height: auto;
+  fill: currentColor;
+}
+
+.workspace-boot-screen .boot-monogram-j {
+  --boot-letter-offset: translate(-10px, 5px);
+}
+
+.workspace-boot-screen .boot-monogram-p {
+  --boot-letter-offset: translate(10px, -5px);
+  fill: var(--boot-bowl-ink);
+}
+
+.workspace-boot-screen .boot-wordmark-text {
+  font-size: clamp(1.875rem, 7vw, 2.875rem);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
 }
 
 .boot-skip-btn {
   position: absolute;
   top: 22px;
   right: 24px;
-  height: 32px;
+  min-height: 44px;
   padding: 0 13px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -3560,16 +3501,16 @@ select.is-field-guided {
 
 .boot-progress-fill {
   height: 100%;
-  width: 25%;
   border-radius: var(--radius-full);
-  background: linear-gradient(90deg, #ff6b35, #d43518);
-  transition: width 460ms var(--jp-ease-expo);
+  background: var(--boot-accent);
+  transform-origin: left;
+  transition: transform 200ms var(--boot-ease-out);
 }
 
-.boot-progress-fill[data-stage="0"] { width: 25%; }
-.boot-progress-fill[data-stage="1"] { width: 55%; }
-.boot-progress-fill[data-stage="2"] { width: 85%; }
-.boot-progress-fill[data-stage="3"] { width: 100%; }
+.boot-progress-fill[data-stage="0"] { transform: scaleX(0.25); }
+.boot-progress-fill[data-stage="1"] { transform: scaleX(0.55); }
+.boot-progress-fill[data-stage="2"] { transform: scaleX(0.85); }
+.boot-progress-fill[data-stage="3"] { transform: scaleX(1); }
 
 .boot-status-text {
   font-size: 12px;
@@ -3583,169 +3524,26 @@ select.is-field-guided {
   color: #475569;
 }
 
-/* 4.2s GPU-Composited Brand Reveal Choreography (with 1,400ms clear reading hold) */
-.workspace-boot-screen.is-playing .jp-mark-frame {
-  animation: jpBootFrameIn 500ms var(--jp-ease-expo) 320ms both;
-}
-
-.workspace-boot-screen.is-playing .jp-j-spine {
-  animation: jpBootSpineDown 560ms var(--jp-ease-expo) 60ms both;
-}
-
-.workspace-boot-screen.is-playing .jp-p-spine {
-  animation: jpBootSpineUp 560ms var(--jp-ease-expo) 150ms both;
-}
-
-.workspace-boot-screen.is-playing .jp-j-keel {
-  animation: jpBootKeelLock 580ms var(--jp-ease-expo) 250ms both;
-}
-
-.workspace-boot-screen.is-playing .jp-p-bowl {
-  animation: jpBootBowlLock 580ms var(--jp-ease-expo) 320ms both;
-}
-
-.workspace-boot-screen.is-playing .boot-badge {
-  animation: jpBootBadgeGlide 720ms var(--jp-ease-glide) 900ms both;
+/* Letter alignment, then a short wordmark fade and a reading hold. */
+.workspace-boot-screen.is-playing .boot-monogram-letter {
+  animation: jpBootLetterAlign 900ms var(--boot-ease-out) both;
 }
 
 .workspace-boot-screen.is-playing .boot-wordmark-text {
-  animation: jpBootWordmarkReveal 680ms var(--jp-ease-expo) 970ms both;
+  animation: jpBootWordmarkFade 600ms ease-out 600ms both;
 }
 
-.workspace-boot-screen.is-playing .boot-accent-rule {
-  animation: jpBootRuleExpand 460ms var(--jp-ease-expo) 1650ms both;
+@keyframes jpBootLetterAlign {
+  from { transform: var(--boot-letter-offset); }
+  to { transform: translate(0, 0); }
 }
 
-.workspace-boot-screen.is-playing .boot-tagline-text {
-  animation: jpBootTaglineReveal 580ms var(--jp-ease-expo) 1770ms both;
-}
-
-@keyframes jpBootFrameIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.88);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes jpBootSpineDown {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes jpBootSpineUp {
-  0% {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes jpBootKeelLock {
-  0% {
-    opacity: 0;
-    transform: translate(7px, 4px) scale(0.84);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-}
-
-@keyframes jpBootBowlLock {
-  0% {
-    opacity: 0;
-    transform: translate(-7px, -4px) scale(0.84);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-}
-
-@keyframes jpBootBadgeGlide {
-  0% {
-    transform: translateX(var(--jp-boot-mark-offset));
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-@keyframes jpBootWordmarkReveal {
-  0% {
-    opacity: 0.15;
-    transform: translateX(-14px);
-    clip-path: inset(0 100% 0 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(0);
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes jpBootRuleExpand {
-  0% {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-
-@keyframes jpBootTaglineReveal {
-  0% {
-    opacity: 0;
-    transform: translateY(12px);
-    clip-path: inset(0 0 100% 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-    clip-path: inset(0 0 0 0);
-  }
+@keyframes jpBootWordmarkFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (max-width: 640px) {
-  .workspace-boot-screen {
-    --jp-boot-mark-offset: 88px;
-    padding: 20px;
-  }
-
-  .boot-lockup {
-    gap: 12px;
-  }
-
-  .boot-badge {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-  }
-
-  .boot-title,
-  .boot-wordmark-text {
-    font-size: 25px;
-  }
-
-  .boot-tagline-text {
-    font-size: 16px;
-  }
-
   .boot-skip-btn {
     top: 16px;
     right: 16px;
@@ -3754,7 +3552,6 @@ select.is-field-guided {
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-boot-screen,
-  .boot-stage,
   .boot-progress-fill,
   .boot-step,
   .boot-step-dot,
@@ -3763,19 +3560,9 @@ select.is-field-guided {
     transition: none;
   }
 
-  .workspace-boot-screen.is-playing .jp-mark-frame,
-  .workspace-boot-screen.is-playing .jp-j-spine,
-  .workspace-boot-screen.is-playing .jp-p-spine,
-  .workspace-boot-screen.is-playing .jp-j-keel,
-  .workspace-boot-screen.is-playing .jp-p-bowl,
-  .workspace-boot-screen.is-playing .boot-badge,
-  .workspace-boot-screen.is-playing .boot-wordmark-text,
-  .workspace-boot-screen.is-playing .boot-accent-rule,
-  .workspace-boot-screen.is-playing .boot-tagline-text {
+  .workspace-boot-screen.is-playing .boot-monogram-letter,
+  .workspace-boot-screen.is-playing .boot-wordmark-text {
     animation: none;
-    opacity: 1;
-    transform: none;
-    clip-path: none;
   }
 }
 
