@@ -3376,6 +3376,7 @@ select.is-field-guided {
 .workspace-boot-screen {
   --boot-accent: #ff6b35;
   --boot-bowl-ink: #ffe6dc;
+  --boot-tagline-ink: #b9b9c7;
   --boot-ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   position: fixed;
   inset: 0;
@@ -3394,6 +3395,7 @@ select.is-field-guided {
 :root[data-theme="light"] .workspace-boot-screen {
   --boot-accent: #c43e22;
   --boot-bowl-ink: #35262a;
+  --boot-tagline-ink: #475569;
   background: #f8fafc;
   color: #0f172a;
 }
@@ -3414,7 +3416,6 @@ select.is-field-guided {
 .workspace-boot-screen .boot-lockup {
   display: grid;
   justify-items: center;
-  gap: clamp(12px, 3.5vw, 20px);
   text-align: center;
 }
 
@@ -3435,10 +3436,19 @@ select.is-field-guided {
 }
 
 .workspace-boot-screen .boot-wordmark-text {
+  margin-block-start: clamp(12px, 3.5vw, 20px);
   font-size: clamp(1.875rem, 7vw, 2.875rem);
   font-weight: 650;
   line-height: 1.08;
   letter-spacing: -0.04em;
+}
+
+.workspace-boot-screen .boot-tagline {
+  margin: 8px 0 0;
+  color: var(--boot-tagline-ink);
+  font-size: clamp(0.875rem, 2.9vw, 1rem);
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .boot-skip-btn {
@@ -3524,13 +3534,17 @@ select.is-field-guided {
   color: #475569;
 }
 
-/* Letter alignment, then a short wordmark fade and a reading hold. */
+/* Letter alignment, wordmark fade, then the tagline and reading hold. */
 .workspace-boot-screen.is-playing .boot-monogram-letter {
   animation: jpBootLetterAlign 900ms var(--boot-ease-out) both;
 }
 
 .workspace-boot-screen.is-playing .boot-wordmark-text {
   animation: jpBootWordmarkFade 600ms ease-out 600ms both;
+}
+
+.workspace-boot-screen.is-playing .boot-tagline {
+  animation: jpBootTaglineReveal 450ms var(--boot-ease-out) 1200ms both;
 }
 
 @keyframes jpBootLetterAlign {
@@ -3541,6 +3555,18 @@ select.is-field-guided {
 @keyframes jpBootWordmarkFade {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes jpBootTaglineReveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 640px) {
@@ -3561,7 +3587,8 @@ select.is-field-guided {
   }
 
   .workspace-boot-screen.is-playing .boot-monogram-letter,
-  .workspace-boot-screen.is-playing .boot-wordmark-text {
+  .workspace-boot-screen.is-playing .boot-wordmark-text,
+  .workspace-boot-screen.is-playing .boot-tagline {
     animation: none;
   }
 }

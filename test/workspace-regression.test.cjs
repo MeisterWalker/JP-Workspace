@@ -13091,8 +13091,8 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   const bootEnd = html.indexOf('<!-- Persistent Shell:', bootStart);
   const bootSlice = html.slice(bootStart, bootEnd);
   assert.match(bootSlice, /<div id="workspace-boot-screen"[^>]*\bhidden\b/);
-  assert.match(bootSlice, /<div class="boot-lockup">\s*<svg class="boot-monogram"[\s\S]*?class="boot-monogram-letter boot-monogram-j"[\s\S]*?class="boot-monogram-letter boot-monogram-p"[^>]*fill-rule="evenodd"[\s\S]*?<\/svg>\s*<span class="boot-wordmark-text">JP Workspace<\/span>/);
-  assert.doesNotMatch(bootSlice, /brand-logo-svg|boot-tagline/);
+  assert.match(bootSlice, /<div class="boot-lockup">\s*<svg class="boot-monogram"[\s\S]*?class="boot-monogram-letter boot-monogram-j"[\s\S]*?class="boot-monogram-letter boot-monogram-p"[^>]*fill-rule="evenodd"[\s\S]*?<\/svg>\s*<span class="boot-wordmark-text">JP Workspace<\/span>\s*<p class="boot-tagline">Precision over hustle\.<\/p>\s*<\/div>/);
+  assert.doesNotMatch(bootSlice, /brand-logo-svg/);
   assert.equal((html.match(/class="boot-monogram"/g) || []).length, 1);
   assert.match(style, /\.workspace-boot-screen \.boot-lockup\s*\{[^}]*display:\s*grid;[^}]*justify-items:\s*center;/);
   assert.match(bootSlice, /class="boot-steps sr-only"\s+id="boot-steps-list"/);
@@ -13222,10 +13222,12 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(reducedCalls, 1);
 
-  // The fully visible wordmark holds for 2050 ms before the 350 ms exit.
+  // The tagline comes in after the wordmark and shares the 350 ms exit.
   assert.match(style, /transition:\s*opacity\s+350ms\s+ease-in/);
   assert.match(style, /jpBootLetterAlign\s+900ms\s+var\(--boot-ease-out\)\s+both/);
   assert.match(style, /jpBootWordmarkFade\s+600ms\s+ease-out\s+600ms\s+both/);
+  assert.match(style, /\.workspace-boot-screen\.is-playing \.boot-tagline\s*\{\s*animation:\s*jpBootTaglineReveal 450ms var\(--boot-ease-out\) 1200ms both;/);
+  assert.match(style, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\}\s*[^{}]*\.boot-tagline\s*\{\s*animation:\s*none;/);
 });
 
 test('Single Payment Disclosure is registered as 19th script and live-syncs exclusively with TAKE A PAYMENT', () => {
