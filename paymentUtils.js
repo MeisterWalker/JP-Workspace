@@ -147,8 +147,8 @@
     processDate,
     pifAmount,
     paymentMethod = 'ACH',
-    dcDisputeValidated = 'NA',
-    achPolicyReviewed = 'NA',
+    dcDisputeValidated = 'N',
+    achPolicyReviewed = 'N',
     disclosureRead = 'Y',
     managedFees = '',
     pendingNotify = 'NA',
@@ -159,8 +159,8 @@
     const pifCents = parseCents(pifAmount);
     const pifFormatted = formatCurrency(pifCents);
     const feesText = String(managedFees || '').trim();
-    const dcDisputeText = String(dcDisputeValidated || '').trim() || 'NA';
-    const achPolicyText = String(achPolicyReviewed || '').trim() || 'NA';
+    const dcDisputeText = String(dcDisputeValidated || '').trim() || 'N';
+    const achPolicyText = String(achPolicyReviewed || '').trim() || 'N';
 
     return [
       'PAY IN FULL',

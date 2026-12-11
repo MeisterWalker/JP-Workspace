@@ -1819,6 +1819,134 @@ test('POST /api/auth save-workspace-prefs persists customNotes, customFolders, c
   assert.deepEqual(patchedPrefs.pinnedNoteIds, ['note-pay-in-full', 'note-ghost-call']);
 });
 
+test('Testimonial translations claim existing and new reviews once, preserve original feedback, and reject stale writes', async () => {
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const korean = '이 도구 덕분에 일을 더 쉽게 할 수 있어요.';
+  const english = 'This tool makes my work easier.';
+  const rows = [
+    { id: 1, user_id: 'legacy', feedback: korean, feedback_version: 1 },
+    { id: 2, user_id: 'english', feedback: english, feedback_version: 1 },
+    { id: 3, user_id: 'failed', feedback: '서비스를 이용하기 편합니다.', feedback_version: 1 },
+  ];
+  const requests = [];
+  let providerAvailable = false;
+  let releaseLegacy;
+  let startedLegacy;
+  const legacyStarted = new Promise(resolve => { startedLegacy = resolve; });
+  const legacyGate = new Promise(resolve => { releaseLegacy = resolve; });
+  const handler = createTestimonialsHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'fixture-key' },
+    fetchImpl: async (url, init) => {
+      const { pathname, searchParams: params } = new URL(url);
+      const body = init.body ? JSON.parse(init.body) : null;
+      if (pathname.endsWith('/chat/completions')) {
+        const input = body.messages[1].content;
+        requests.push(input);
+        assert.doesNotMatch(JSON.stringify(body), /Agent Full Name|agent@example\.com|private@example\.com/);
+        if (input === korean) {
+          startedLegacy();
+          await legacyGate;
+        }
+        if (input === rows[2].feedback && !providerAvailable) return makeResponse(503, {});
+        return makeResponse(200, { choices: [{ message: { content: JSON.stringify({
+          sourceLanguage: input === english ? 'en' : 'ko', english,
+        }) } }] });
+      }
+      if (pathname.endsWith('/auth/v1/user')) return makeResponse(200, { id: 'agent', email: 'agent@example.com' });
+      if (pathname.endsWith('/profiles')) return makeResponse(200, [{
+        id: 'agent', display_name: 'Agent Full Name', email: 'agent@example.com', role: 'agent', status: 'active',
+      }]);
+      if (pathname.endsWith('/claim_testimonial_translations')) {
+        const candidates = rows.filter(row => (!body.review_id || body.review_id === row.id)
+          && row.feedback_version !== row.translation_version
+          && (!row.translation_retry_at || Date.parse(row.translation_retry_at) <= Date.now())).slice(0, 3);
+        for (const row of candidates) {
+          row.translation_claim = body.claim_token;
+          row.translation_retry_at = new Date(Date.now() + 120000).toISOString();
+        }
+        return makeResponse(200, candidates);
+      }
+      if (pathname.endsWith('/testimonials')) {
+        if (params.has('translation_claim')) {
+          const row = rows.find(entry => params.get('id') === `eq.${entry.id}`
+            && params.get('feedback_version') === `eq.${entry.feedback_version}`
+            && params.get('translation_claim') === `eq.${entry.translation_claim}`);
+          return makeResponse(200, row ? [Object.assign(row, body)] : []);
+        }
+        if (init.method === 'POST') {
+          const row = { ...body, id: 4, feedback_version: 1 };
+          rows.push(row);
+          return makeResponse(201, [row]);
+        }
+        if (init.method === 'PATCH') {
+          const row = rows.find(entry => params.get('user_id') === `eq.${entry.user_id}`);
+          if (row.feedback !== body.feedback) {
+            Object.assign(row, { feedback_version: row.feedback_version + 1, translation_version: null,
+              translation_claim: null, translation_retry_at: null, translation_failed: false,
+              feedback_en: null, source_language: null });
+          }
+          return makeResponse(200, [Object.assign(row, body)]);
+        }
+        return makeResponse(200, params.has('user_id') ? rows.filter(row => params.get('user_id') === `eq.${row.user_id}`) : rows);
+      }
+      return makeResponse(404, {});
+    },
+  });
+  async function call(method = 'GET', url = '/', feedback) {
+    const res = makeMockRes();
+    await handler(makeReq({ method, url, ...(feedback ? {
+      headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=test-session' },
+      body: { feedback, rating: 5, bestFeature: 'Overall Workspace' },
+    } : {}) }), res);
+    assert.ok(res.statusCode < 300, res.bodyText);
+    return res.json();
+  }
+  const initial = await call();
+  assert.equal(initial.testimonials[0].translationStatus, 'pending');
+  assert.equal(requests.length, 0);
+  const worker = call('GET', '/api/testimonials?view=translations');
+  await legacyStarted;
+  const concurrent = await call('GET', '/api/testimonials?view=translations');
+  assert.equal(concurrent.translations[0].translationStatus, 'pending');
+  assert.equal(requests.filter(text => text === korean).length, 1);
+  // Simulate a concurrent feedback edit while the old provider response is pending.
+  Object.assign(rows[0], { feedback: korean + ' 감사합니다.', feedback_version: 2,
+    translation_claim: null, translation_retry_at: null });
+  releaseLegacy();
+  await worker;
+  const waiting = await call();
+  assert.equal(waiting.testimonials[0].feedbackEnglish, null);
+  assert.equal(waiting.testimonials[1].sourceLanguage, 'en');
+  assert.equal(waiting.testimonials[1].feedbackEnglish, null);
+  assert.equal(waiting.testimonials[2].translationStatus, 'failed');
+  await call('GET', '/api/testimonials?view=translations');
+  const prepared = await call();
+  assert.equal(prepared.testimonials[0].feedbackEnglish, english);
+  assert.equal(requests.filter(text => text === rows[2].feedback).length, 1);
+  providerAvailable = true;
+  rows[2].translation_retry_at = new Date(Date.now() - 1000).toISOString();
+  assert.equal((await call()).testimonials[2].translationStatus, 'pending');
+  const recovered = await call('GET', '/api/testimonials?view=translations');
+  assert.equal(recovered.translations[2].feedbackEnglish, english);
+  await call('GET', '/api/testimonials?view=translations');
+  assert.equal(requests.filter(text => text === rows[2].feedback).length, 2);
+
+  const original = korean + ' private@example.com';
+  const created = await call('POST', '/', original);
+  assert.equal(created.testimonial.feedback, original);
+  assert.equal(created.testimonial.feedbackEnglish, english);
+  assert.ok(requests.at(-1).includes('[EMAIL]'));
+  const callsBeforeUnchangedEdit = requests.length;
+  await call('PATCH', '/', original);
+  assert.equal(requests.length, callsBeforeUnchangedEdit);
+  const edited = await call('PATCH', '/', english);
+  assert.equal(edited.testimonial.sourceLanguage, 'en');
+  assert.equal(edited.testimonial.feedbackEnglish, null);
+  assert.equal(edited.testimonial.feedback, english);
+  const frontend = fs.readFileSync(path.join(__dirname, '..', 'auth-admin.js'), 'utf8');
+  assert.match(frontend, /testimonial-feedback-input'\)\.value = mine\.feedback \|\| ''/);
+});
+
 test('GET and POST /api/testimonials return stats, enforce auth, and allow only one review per registered user', async () => {
   const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
   const rows = [

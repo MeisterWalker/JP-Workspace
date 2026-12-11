@@ -13,6 +13,7 @@ import {
   sendJson,
   supabaseRequest,
 } from './_supabase.mjs';
+import { createTestimonialTranslator, getTestimonialTranslation } from './_testimonial-translations.mjs';
 
 export const ALLOWED_TESTIMONIAL_FEATURES = new Set([
   'Phone Desk - EPIC Notes',
@@ -27,7 +28,9 @@ export const ALLOWED_TESTIMONIAL_FEATURES = new Set([
   'Overall Workspace',
 ]);
 
-function mapTestimonialRow(row, profileById, currentUserId = null) {
+const recentTestimonialsPath = '/rest/v1/testimonials?select=*&order=created_at.desc,id.desc&limit=200';
+
+function mapTestimonialRow(row, profileById, currentUserId, translationEnabled) {
   const profile = profileById.get(row.user_id) || null;
   const authorName = resolveTestimonialAuthorName(profile);
   const rawPrefs = extractProjectedPrefs(profile);
@@ -37,6 +40,7 @@ function mapTestimonialRow(row, profileById, currentUserId = null) {
     rating: Number(row.rating || 5),
     bestFeature: String(row.best_feature || ''),
     feedback: String(row.feedback || ''),
+    ...getTestimonialTranslation(row, translationEnabled),
     authorName,
     authorAvatarKey: resolveProfileAvatarKey(profile),
     authorAgentType: normalizeAgentType(rawPrefs.agentType || profile?.agentType),
@@ -164,6 +168,7 @@ function computeStats(items) {
 }
 
 export function createTestimonialsHandler({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const translate = createTestimonialTranslator(env, fetchImpl);
   return async function handler(req, res) {
     const config = getSupabaseConfig(env);
     if (!config.configured) {
@@ -171,6 +176,20 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
     }
 
     if (req.method === 'GET') {
+      if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'translations') {
+        try {
+          await translate?.(config);
+          const result = await supabaseRequest(config, recentTestimonialsPath, {}, fetchImpl);
+          if (result.ok && Array.isArray(result.data)) {
+            return sendJson(res, 200, {
+              translations: result.data.map(row => ({ id: row.id, ...getTestimonialTranslation(row, Boolean(translate)) })),
+            });
+          }
+        } catch {
+          // The initial page response already contains the original reviews.
+        }
+        return sendJson(res, 503, { error: 'Translations are temporarily unavailable.' });
+      }
       let session = { authenticated: false, user: null, config };
       try {
         session = await getSessionContext(req, res, { env, fetchImpl });
@@ -182,7 +201,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
         const [testiRes, profilesRes] = await Promise.all([
           supabaseRequest(
             config,
-            '/rest/v1/testimonials?select=id,user_id,rating,best_feature,feedback,created_at&order=created_at.desc&limit=200',
+            recentTestimonialsPath,
             { method: 'GET', keyType: 'secret' },
             fetchImpl
           ),
@@ -207,7 +226,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
 
         const currentUserId = session.authenticated && session.user ? session.user.id : null;
         const rows = Array.isArray(testiRes.data) ? testiRes.data : [];
-        const testimonials = rows.map(row => mapTestimonialRow(row, profileById, currentUserId));
+        const testimonials = rows.map(row => mapTestimonialRow(row, profileById, currentUserId, Boolean(translate)));
         const myTestimonial = currentUserId ? (testimonials.find(t => t.isOwn) || null) : null;
 
         return sendJson(res, 200, {
@@ -302,7 +321,9 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
         const profileById = new Map([
           [session.user.id, identityResult.profile],
         ]);
-        const testimonial = mapTestimonialRow(inserted, profileById, session.user.id);
+        const [translated] = await translate?.(config, inserted.id) || [];
+        const current = translated && translated.feedback_version === inserted.feedback_version ? translated : inserted;
+        const testimonial = mapTestimonialRow(current, profileById, session.user.id, Boolean(translate));
         return sendJson(res, 201, {
           testimonial,
           hasSubmitted: true,
@@ -358,7 +379,7 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
 
         const patchRes = await supabaseRequest(
           config,
-          `/rest/v1/testimonials?user_id=eq.${encodeURIComponent(session.user.id)}&select=id,user_id,rating,best_feature,feedback,created_at`,
+          `/rest/v1/testimonials?user_id=eq.${encodeURIComponent(session.user.id)}&select=*`,
           {
             method: 'PATCH',
             keyType: 'secret',
@@ -384,7 +405,9 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
         const profileById = new Map([
           [session.user.id, identityResult.profile],
         ]);
-        const testimonial = mapTestimonialRow(updated, profileById, session.user.id);
+        const [translated] = await translate?.(config, updated.id) || [];
+        const current = translated && translated.feedback_version === updated.feedback_version ? translated : updated;
+        const testimonial = mapTestimonialRow(current, profileById, session.user.id, Boolean(translate));
         return sendJson(res, 200, {
           testimonial,
           hasSubmitted: true,

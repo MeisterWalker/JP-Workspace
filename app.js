@@ -2271,8 +2271,8 @@ function syncChatFormDrawers() {
   const ppDis = $('pp-disclosure')?.value || '';
   const ppPend = $('pp-pending-notify')?.value || 'Y';
   const ppEmail = $('pp-authemail')?.value || '';
-  const ppDc = $('pp-dc-dispute')?.value || 'NA';
-  const ppAch = $('pp-ach-policy')?.value || 'NA';
+  const ppDc = $('pp-dc-dispute')?.value || 'N';
+  const ppAch = $('pp-ach-policy')?.value || 'N';
   const ppWrapIncomplete = !ppDis || !ppEmail || !ppDc || !ppAch;
   const ppWrapPill = $('pp-wrapup-summary-pill');
   if (ppWrapPill) {
@@ -5425,8 +5425,8 @@ function updatePendingPifNotation() {
   const processDate = $('pp-debit-date')?.value || '';
   const pifAmount = $('pp-pif-amount')?.value || '';
   const method = $('pp-method')?.value || '';
-  const dcDispute = $('pp-dc-dispute')?.value || 'NA';
-  const achPolicy = $('pp-ach-policy')?.value || 'NA';
+  const dcDispute = $('pp-dc-dispute')?.value || 'N';
+  const achPolicy = $('pp-ach-policy')?.value || 'N';
   const disclosure = $('pp-disclosure')?.value || '';
   const pendingNotify = $('pp-pending-notify')?.value || 'NA';
   const authEmail = $('pp-authemail')?.value || '';
@@ -5846,8 +5846,8 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppEpicAmount: '$',
     ppOrigInterest: '$',
     ppMethod: '',
-    ppDcDispute: 'NA',
-    ppAchPolicy: 'NA',
+    ppDcDispute: 'N',
+    ppAchPolicy: 'N',
     ppDisclosure: 'Y',
     ppPendingNotify: 'Y',
     ppAuthEmail: 'Y',
@@ -6234,8 +6234,8 @@ function snapshotActiveChatSlot() {
     ppEpicAmount: $('pp-epicamount') ? $('pp-epicamount').value : prev.ppEpicAmount,
     ppOrigInterest: $('pp-originterest') ? $('pp-originterest').value : prev.ppOrigInterest,
     ppMethod: $('pp-method') ? $('pp-method').value : prev.ppMethod,
-    ppDcDispute: $('pp-dc-dispute') ? $('pp-dc-dispute').value : (prev.ppDcDispute || 'NA'),
-    ppAchPolicy: $('pp-ach-policy') ? $('pp-ach-policy').value : (prev.ppAchPolicy || 'NA'),
+    ppDcDispute: $('pp-dc-dispute') ? $('pp-dc-dispute').value : (prev.ppDcDispute || 'N'),
+    ppAchPolicy: $('pp-ach-policy') ? $('pp-ach-policy').value : (prev.ppAchPolicy || 'N'),
     ppDisclosure: $('pp-disclosure') ? $('pp-disclosure').value : (prev.ppDisclosure || 'Y'),
     ppPendingNotify: $('pp-pending-notify') ? $('pp-pending-notify').value : (prev.ppPendingNotify || 'Y'),
     ppAuthEmail: $('pp-authemail') ? $('pp-authemail').value : (prev.ppAuthEmail || 'Y'),
@@ -6433,8 +6433,8 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
     if ($('pp-originterest')) $('pp-originterest').value = slot.ppOrigInterest || '$';
     if ($('pp-method')) $('pp-method').value = slot.ppMethod || mapLegacyPpPayTypeToMethod(slot.ppPayType);
-    if ($('pp-dc-dispute')) $('pp-dc-dispute').value = slot.ppDcDispute || 'NA';
-    if ($('pp-ach-policy')) $('pp-ach-policy').value = slot.ppAchPolicy || 'NA';
+    if ($('pp-dc-dispute')) $('pp-dc-dispute').value = slot.ppDcDispute || 'N';
+    if ($('pp-ach-policy')) $('pp-ach-policy').value = slot.ppAchPolicy || 'N';
     if ($('pp-disclosure')) $('pp-disclosure').value = slot.ppDisclosure || 'Y';
     if ($('pp-pending-notify')) $('pp-pending-notify').value = slot.ppPendingNotify || 'Y';
     if ($('pp-authemail')) $('pp-authemail').value = slot.ppAuthEmail || 'Y';
@@ -10045,8 +10045,8 @@ function updateNotes() {
   const pifAmount = $('note-pifamount')?.value;
   const epicAmount = $('note-epicamount')?.value;
   const payMethod = $('note-paymethod')?.value || 'ACH';
-  const dcDispute = $('note-dc-dispute')?.value || 'NA';
-  const achPolicy = $('note-ach-policy')?.value || 'NA';
+  const dcDispute = $('note-dc-dispute')?.value || 'N';
+  const achPolicy = $('note-ach-policy')?.value || 'N';
   if ($('note-debit-checks-wrap')) $('note-debit-checks-wrap').hidden = false;
   const disclosure = $('note-disclosure')?.value || 'Y';
   const pendingNotify = $('note-pendingnotify')?.value || 'NA';
@@ -10281,8 +10281,8 @@ if ($('note-example')) {
         prevDiffTrigger: false,
       });
       if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
-      if ($('note-dc-dispute')) $('note-dc-dispute').value = 'NA';
-      if ($('note-ach-policy')) $('note-ach-policy').value = 'NA';
+      if ($('note-dc-dispute')) $('note-dc-dispute').value = 'N';
+      if ($('note-ach-policy')) $('note-ach-policy').value = 'N';
       if ($('note-disclosure')) $('note-disclosure').value = 'Y';
       if ($('note-managedfees')) {
         $('note-managedfees').value = '';

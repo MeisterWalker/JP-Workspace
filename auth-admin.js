@@ -1556,6 +1556,8 @@
     const router = globalThis.JPWorkspaceRouter;
     const currentSection = router?.getCurrentSection?.() || '';
 
+    if (currentSection === 'testimonials' && state.testimonialsLoaded) renderTestimonials();
+
     if (state.authenticated) {
       ensureSessionStartedAt();
       showWelcomeBackToast(state.user, { force: false });
@@ -2267,6 +2269,27 @@
     updateTestimonialNamePreview();
   }
 
+  function testimonialLanguageName(code) {
+    if (!code || code === 'und') return '';
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function renderTestimonialText(item) {
+    const language = testimonialLanguageName(item.sourceLanguage);
+    return `
+      <p class="testimonial-quote"${item.feedbackEnglish ? ' lang="en"' : item.sourceLanguage ? ` lang="${escapeHtml(item.sourceLanguage)}"` : ''}>${escapeHtml(item.feedbackEnglish || item.feedback)}</p>
+      ${item.feedbackEnglish ? `<div class="testimonial-language">
+        <span>Translated from ${escapeHtml(language || 'the original')}</span>
+        <button type="button" data-testimonial-action="toggle-original" aria-pressed="false">Show original</button>
+      </div>` : item.translationStatus === 'pending' ? '<p class="testimonial-language">Preparing English translation…</p>'
+        : ['failed', 'unavailable'].includes(item.translationStatus) ? `<p class="testimonial-language">${escapeHtml(language ? `Original in ${language}` : 'Original language unconfirmed')} · English unavailable</p>` : ''}
+    `;
+  }
+
   function renderTestimonials() {
     const avgEl = el('testimonials-avg-rating');
     const totalEl = el('testimonials-total-count');
@@ -2340,7 +2363,7 @@
       const agentBadge = renderAgentTypeBadge(item.authorAgentType);
       const canViewProfile = Boolean(authed && item.authorId);
       return `
-        <article class="testimonial-card testimonial-badge${item.isOwn ? ' testimonial-card-own' : ''}" style="--badge-i:${idx}">
+        <article class="testimonial-card testimonial-badge${item.isOwn ? ' testimonial-card-own' : ''}" data-testimonial-id="${escapeHtml(String(item.id))}" style="--badge-i:${idx}">
           <svg class="badge-wire" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8.5 C 22 8.5, 34 1.5, 50 1.5 C 66 1.5, 78 8.5, 100 8.5"/></svg>
           <span class="badge-clip" aria-hidden="true"></span>
           <span class="badge-cord" aria-hidden="true"></span>
@@ -2376,7 +2399,7 @@
                   <span class="testimonial-feature-badge badge-back-tag">${feature}</span>
                   ${agentBadge}
                 </div>
-                <p class="testimonial-quote">${escapeHtml(item.feedback)}</p>
+                <div class="testimonial-text" aria-live="polite">${renderTestimonialText(item)}</div>
                 <div class="badge-back-foot">
                   <span class="testimonial-date">${escapeHtml(formatRelativeOrDate(item.createdAt))}</span>
                   <div style="display:flex;align-items:center;gap:6px;">
@@ -2415,6 +2438,20 @@
     if (!listEl) return;
 
     listEl.addEventListener('click', e => {
+      const originalBtn = e.target?.closest?.('[data-testimonial-action="toggle-original"]');
+      if (originalBtn) {
+        const card = originalBtn.closest('.testimonial-card');
+        const item = state.testimonials.find(review => String(review.id) === card?.dataset.testimonialId);
+        const quote = card?.querySelector('.testimonial-quote');
+        if (!item?.feedbackEnglish || !quote) return;
+        const showOriginal = originalBtn.getAttribute('aria-pressed') !== 'true';
+        quote.textContent = showOriginal ? item.feedback : item.feedbackEnglish;
+        quote.lang = showOriginal ? item.sourceLanguage || 'und' : 'en';
+        quote.scrollTop = 0;
+        originalBtn.setAttribute('aria-pressed', String(showOriginal));
+        originalBtn.textContent = showOriginal ? 'Show English' : 'Show original';
+        return;
+      }
       const editBtn = e.target?.closest?.('[data-testimonial-action="edit-own"]');
       if (editBtn) {
         e.stopPropagation?.();
@@ -2435,7 +2472,7 @@
 
     // Tabbing onto back-face action buttons turns the card so they are visible
     listEl.addEventListener('focusin', e => {
-      if (e.target?.matches?.('[data-testimonial-action="edit-own"], [data-testimonial-action="view-profile"]')) {
+      if (e.target?.matches?.('[data-testimonial-action]')) {
         setTestimonialFlip(e.target.closest?.('.testimonial-card'), true);
       }
     });
@@ -2484,8 +2521,46 @@
     });
   }
 
+  let testimonialLoadVersion = 0;
+
+  async function refreshTestimonialTranslations(version) {
+    for (let attempt = 0; attempt <= 6; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 400 : 1500));
+      if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
+      if (!state.testimonials.some(item => item.translationStatus === 'pending')) return;
+      const updates = new Map();
+      if (attempt < 6) {
+        try {
+          const res = await requestJson('/api/testimonials?view=translations', { method: 'GET' });
+          if (res.ok && Array.isArray(res.data?.translations)) {
+            for (const update of res.data.translations) updates.set(String(update.id), update);
+          }
+        } catch {
+          // Leave the original visible and try again within the polling limit.
+        }
+      }
+      if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
+      const cards = el('testimonials-list')?.querySelectorAll('.testimonial-card') || [];
+      for (const item of state.testimonials) {
+        if (item.translationStatus !== 'pending') continue;
+        const update = updates.get(String(item.id));
+        if (update && update.feedbackVersion === item.feedbackVersion && update.translationStatus !== 'pending') {
+          Object.assign(item, update);
+        } else if (attempt === 6) {
+          item.translationStatus = 'unavailable';
+        } else {
+          continue;
+        }
+        const card = Array.from(cards).find(node => node.dataset.testimonialId === String(item.id));
+        const content = card?.querySelector('.testimonial-text');
+        if (content) content.innerHTML = renderTestimonialText(item);
+      }
+    }
+  }
+
   async function loadTestimonials({ silent = false } = {}) {
     if (typeof globalThis.fetch !== 'function') return state.testimonials;
+    const version = ++testimonialLoadVersion;
     state.testimonialsLoading = true;
     if (!silent && !state.testimonialsLoaded) renderTestimonials();
     try {
@@ -2493,7 +2568,7 @@
         method: 'GET',
       });
       const data = res.data;
-      if (!res.ok || !Array.isArray(data.testimonials)) {
+      if (version !== testimonialLoadVersion || !res.ok || !Array.isArray(data?.testimonials)) {
         return state.testimonials;
       }
       state.testimonials = data.testimonials;
@@ -2501,13 +2576,17 @@
       state.testimonialsHasSubmitted = Boolean(data.hasSubmitted);
       state.myTestimonial = data.myTestimonial || null;
       state.testimonialsLoaded = true;
-      renderTestimonials();
+      if (state.testimonials.some(item => item.translationStatus === 'pending')) {
+        void refreshTestimonialTranslations(version);
+      }
       return state.testimonials;
     } catch {
       return state.testimonials;
     } finally {
-      state.testimonialsLoading = false;
-      renderTestimonials();
+      if (version === testimonialLoadVersion) {
+        state.testimonialsLoading = false;
+        renderTestimonials();
+      }
     }
   }
 

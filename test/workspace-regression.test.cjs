@@ -236,7 +236,7 @@ test('Pay in Full notation preserves entered method, disclosure, fees, and autho
     authEmailSent: 'Y'
   });
   assert.equal(note.split('\n').length, 12);
-  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nIf Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
+  assert.match(note, /^PAY IN FULL\nCustomer requested to Pay in Full on: 11\/03\/26\nPIF Processing Date: 11\/04\/26\nPIF Amount: \$752\.30\nPayment Method: ACH\nIf Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: N\n• Agent reviewed the Policy for utilizing bank account on file via ACH N\nPAYMENT DISCLOSURE READ: Y\nManaged Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\nNotified Customer of Pending Payment \(if applicable\): NA\nPAYMENT AUTHORIZATION EMAIL SENT: Y$/);
   const no = api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '752.30', disclosureRead: 'N', authEmailSent: 'N' });
   assert.match(no, /PAYMENT DISCLOSURE READ: N/);
   assert.match(no, /PAYMENT AUTHORIZATION EMAIL SENT: N$/);
@@ -1564,10 +1564,11 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
 
 test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) apply on load and reset in both Desks', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  for (const id of ['pay-dc-dispute', 'pay-ach-policy']) {
+  for (const id of ['pay-dc-dispute', 'pay-ach-policy', 'note-dc-dispute', 'note-ach-policy', 'pp-dc-dispute', 'pp-ach-policy']) {
     const select = html.match(new RegExp(`<select id="${id}"[\\s\\S]*?<\\/select>`))?.[0] || '';
     assert.match(select, /<option value="N" selected>N \(No\)<\/option>/, `${id} defaults to No`);
     assert.match(select, /<option value="NA">NA \(Not Applicable\)<\/option>/, `${id} keeps manual NA available`);
+    assert.match(select, /<option value="Y">Y \(Yes\)<\/option>/);
     assert.doesNotMatch(select, /<option value="NA" selected>/);
   }
   assert.match(html, /id="pay-disclosure"[\s\S]*?<option value="Y" selected>Y \(Yes\)<\/option>/);
@@ -1606,6 +1607,7 @@ test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) appl
     ['note-reqdate', '2026-11-16'], ['note-procdate', '2026-11-17'],
     ['note-pifamount', '$'], ['note-epicamount', '$'], ['note-originterest', '$'],
     ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
+    ['note-dc-dispute', 'N'], ['note-ach-policy', 'N'],
     ['note-pendingnotify', 'NA'], ['note-authemail', 'Y'],
     ['payoff-notation-output', ''], ['payoff-notation-status', ''], ['copy-payoff-notation', ''],
     ['note-output', ''], ['copy-note', ''], ['note-ready-status', ''], ['note-reset', ''], ['response-clear', '']
@@ -1630,10 +1632,14 @@ test('Pay in Full dropdown defaults (Disclosure=Y, Pending=NA, AuthEmail=Y) appl
 
   // Switch to N in Phone Desk, then Reset Form -> restores Y / NA / Y
   context.selectEpicNote('note-pay-in-full');
+  els['note-dc-dispute'].value = 'NA';
+  els['note-ach-policy'].value = 'Y';
   els['note-disclosure'].value = 'N';
   els['note-pendingnotify'].value = 'Y';
   els['note-authemail'].value = 'N';
   els['note-reset'].onclick();
+  assert.equal(els['note-dc-dispute'].value, 'N');
+  assert.equal(els['note-ach-policy'].value, 'N');
   assert.equal(els['note-disclosure'].value, 'Y');
   assert.equal(els['note-pendingnotify'].value, 'NA');
   assert.equal(els['note-authemail'].value, 'Y');
@@ -4127,7 +4133,7 @@ test('Phone Desk CLIENT CELL PHONE # - NOT UNIQUE renders 4 fields including Bri
   ].join('\n'));
 });
 
-test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional Debit Card checks and updated wording', () => {
+test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional Debit Card checks and updated wording', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'note-debit-checks-wrap', 'note-dc-dispute', 'note-ach-policy',
@@ -4208,6 +4214,8 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
   makeNode('note-authemail', 'SELECT', { value: 'Y' });
 
   const h = loadApp(els);
+  const copied = [];
+  h.context.navigator = { clipboard: { writeText: async value => { copied.push(value); } } };
 
   // 1. Chat Desk: Debit Card checks default to N and keep Y/N/NA available
   assert.equal(els['pay-dc-dispute'].value, 'N');
@@ -4218,6 +4226,8 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
   assert.equal(els['pay-debit-checks-wrap'].hidden, false);
   assert.equal(els['copy-payoff-notation'].disabled, false);
   assert.match(els['payoff-notation-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: N\n• Agent reviewed the Policy for utilizing bank account on file via ACH N/);
+  await els['copy-payoff-notation'].onclick();
+  assert.equal(copied.at(-1), els['payoff-notation-output'].value);
 
   els['pay-method'].value = 'Debit Card';
   els['pay-dc-dispute'].value = 'Y';
@@ -4261,6 +4271,12 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
   h.api.resetChatSlot(0, { keepCurrentView: true });
   assert.equal(els['pay-dc-dispute'].value, 'N');
   assert.equal(els['pay-ach-policy'].value, 'N');
+  const olderSlot = h.api.getChatSessionState().slots[3];
+  delete olderSlot.payDcDispute;
+  delete olderSlot.payAchPolicy;
+  h.api.switchChatSlot(3);
+  assert.equal(els['pay-dc-dispute'].value, 'N');
+  assert.equal(els['pay-ach-policy'].value, 'N');
 
   // 2. Phone Desk: PAY IN FULL always shows Debit Card checks with NA option and Y/N support
   h.api.selectEpicNote('note-pay-in-full');
@@ -4270,7 +4286,9 @@ test('PAY IN FULL notations across Phone Desk and Chat Desk include conditional 
   h.context.updateNotes();
   assert.equal(els['note-debit-checks-wrap'].hidden, false);
   assert.equal(els['copy-note'].disabled, false);
-  assert.match(els['note-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: NA\n• Agent reviewed the Policy for utilizing bank account on file via ACH NA/);
+  assert.match(els['note-output'].value, /If Payment Method is Debit Card:\n• Agent validated there is no DC Dispute Flag on the account: N\n• Agent reviewed the Policy for utilizing bank account on file via ACH N/);
+  await els['copy-note'].onclick();
+  assert.equal(copied.at(-1), els['note-output'].value);
 
   els['note-paymethod'].value = 'Debit Card';
   els['note-dc-dispute'].value = 'Y';
@@ -4559,7 +4577,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['pp-lastfour'].value, '4242');
 });
 
-test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan notation, Processing Difference, Managed Fee adjustment, and 4-slot isolation', () => {
+test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan notation, Processing Difference, Managed Fee adjustment, and 4-slot isolation', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'pp-epicamount', 'pp-diff-badge', 'pp-diff-calc-formula', 'pp-diff-calc-note', 'pp-calc-fee-jump',
@@ -4646,8 +4664,8 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-diff-calc-note', '', 'SPAN');
   makeNode('pp-calc-fee-jump', '', 'BUTTON');
   makeNode('pp-method', '', 'SELECT');
-  makeNode('pp-dc-dispute', 'NA', 'SELECT');
-  makeNode('pp-ach-policy', 'NA', 'SELECT');
+  makeNode('pp-dc-dispute', 'N', 'SELECT');
+  makeNode('pp-ach-policy', 'N', 'SELECT');
   makeNode('pp-disclosure', 'Y', 'SELECT');
   makeNode('pp-pending-notify', 'Y', 'SELECT');
   makeNode('pp-authemail', 'Y', 'SELECT');
@@ -4675,13 +4693,20 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-pif-notation-blocker-banner', '', 'DIV');
   makeNode('pp-pif-notation-status', '', 'DIV');
 
-  const { api } = loadApp(els);
+  const { api, context } = loadApp(els);
   api.setChatActiveScript('pending-pif');
   api.updatePendingPif();
 
   // Payment method is required for PAY IN FULL notation
   assert.equal(els['copy-pp-pif-notation'].disabled, true);
   assert.match(els['pp-pif-notation-blocker-banner'].textContent, /Payment Method/);
+  els['pp-method'].value = 'ACH';
+  api.updatePendingPifNotation();
+  assert.match(els['pp-pif-notation-output'].value, /account: N\n.*via ACH N\n/);
+  let copied;
+  context.navigator = { clipboard: { writeText: async value => { copied = value; } } };
+  await els['copy-pp-pif-notation'].onclick();
+  assert.equal(copied, els['pp-pif-notation-output'].value);
 
   // Enter Debit Card + EpicLoan higher than PIF ($270.00 vs $255.00 => +$15.00 diff)
   els['pp-method'].value = 'Debit Card';
@@ -4732,12 +4757,25 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   api.switchChatSlot(1);
   assert.equal(els['pp-epicamount'].value, '$');
   assert.equal(els['pp-method'].value, '');
+  assert.equal(els['pp-dc-dispute'].value, 'N');
+  assert.equal(els['pp-ach-policy'].value, 'N');
   assert.equal(els['copy-pp-pif-notation'].disabled, true);
 
   api.switchChatSlot(0);
   assert.equal(els['pp-epicamount'].value, '$270.00');
   assert.equal(els['pp-method'].value, 'ACH');
+  assert.equal(els['pp-dc-dispute'].value, 'NA');
+  assert.equal(els['pp-ach-policy'].value, 'NA');
   assert.equal(els['copy-pp-pif-notation'].disabled, false);
+  api.resetChatSlot(0, { keepCurrentView: true });
+  assert.equal(els['pp-dc-dispute'].value, 'N');
+  assert.equal(els['pp-ach-policy'].value, 'N');
+  const olderSlot = api.getChatSessionState().slots[3];
+  delete olderSlot.ppDcDispute;
+  delete olderSlot.ppAchPolicy;
+  api.switchChatSlot(3);
+  assert.equal(els['pp-dc-dispute'].value, 'N');
+  assert.equal(els['pp-ach-policy'].value, 'N');
 });
 
 test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Version 2 wording, and 4-slot isolation', () => {
