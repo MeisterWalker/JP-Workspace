@@ -13150,6 +13150,14 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
     'boot-progress-fill': makeNode('boot-progress-fill'),
     'boot-status-text': makeNode('boot-status-text'),
     'boot-greeting': makeNode('boot-greeting'),
+    'boot-daily-quote': makeNode('boot-daily-quote'),
+    'boot-quote-text': makeNode('boot-quote-text'),
+    'boot-quote-author': makeNode('boot-quote-author'),
+    'boot-quote-title': makeNode('boot-quote-title'),
+    'boot-quote-source': {
+      setAttribute(key, value) { this[key] = value; },
+      removeAttribute(key) { delete this[key]; },
+    },
     'home-replay-boot-btn': makeNode('home-replay-boot-btn'),
   };
 
@@ -13207,6 +13215,21 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   ctx.JPWorkspaceBoot.dismiss();
   assert.equal(naturalCalls, 1);
 
+  const selectQuote = ctx.getWorkspaceDailyQuote;
+  const catalog = Array.from({ length: 9 }, (_, i) => selectQuote(new Date(2026, 11, 10 + i, 12)));
+  assert.equal(new Set(catalog.map(quote => quote.text)).size, 9);
+  assert.equal(new Set(catalog.map(quote => quote.author)).size, 3);
+  for (const quote of catalog) {
+    assert.ok(quote.title);
+    assert.match(quote.sourceUrl, /^https:\/\/www\.gutenberg\.org\/files\//);
+  }
+  for (const [year, month, day] of [[2026, 2, 8], [2026, 10, 1], [2026, 11, 31], [2028, 1, 29]]) {
+    const before = new Date(year, month, day, 23, 59, 59, 999);
+    const after = new Date(year, month, day + 1);
+    assert.equal(selectQuote(new Date(year, month, day)), selectQuote(before));
+    assert.notEqual(selectQuote(before).text, selectQuote(after).text);
+  }
+
   // The fresh-auth greeting starts after branding and ends after the shared wipe.
   let greetedResult;
   timers.length = 0;
@@ -13222,7 +13245,13 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   timers[4].fn();
   assert.equal(greeting.hidden, false);
   assert.equal(greeting.textContent, 'Welcome, 山田');
-  assert.equal(timers[5].ms, 600);
+  const selectedQuote = selectQuote();
+  assert.equal(els['boot-daily-quote'].hidden, false);
+  assert.equal(els['boot-quote-text'].textContent, selectedQuote.text);
+  assert.equal(els['boot-quote-author'].textContent, selectedQuote.author);
+  assert.equal(els['boot-quote-title'].textContent, selectedQuote.title);
+  assert.equal(els['boot-quote-source'].cite, selectedQuote.sourceUrl);
+  assert.equal(timers[5].ms, 2800);
   timers[5].fn();
   assert.equal(bootScreen.classList.contains('is-wiping'), true);
   assert.equal(timers[6].ms, 500);
@@ -13232,7 +13261,7 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   assert.equal(greeting.textContent, '');
   assert.equal(bootScreen.hidden, true);
 
-  // Skip after the greeting starts still hands off once and clears it.
+  // Skip during the quote still hands off once and clears the greeting and attribution.
   let greetingSkipCalls = 0;
   timers.length = 0;
   ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome', onComplete: ({ greeted }) => {
@@ -13245,6 +13274,11 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   ctx.JPWorkspaceBoot.dismiss();
   assert.equal(greetingSkipCalls, 1);
   assert.equal(greeting.textContent, '');
+  assert.equal(els['boot-daily-quote'].hidden, true);
+  assert.equal(els['boot-quote-text'].textContent, '');
+  assert.equal(els['boot-quote-author'].textContent, '');
+  assert.equal(els['boot-quote-title'].textContent, '');
+  assert.equal(els['boot-quote-source'].cite, undefined);
   assert.equal(timers.every(timer => timer.cleared), true);
 
   // 2) Early Skip via #boot-skip-btn cancels timers and fires onComplete once immediately
@@ -13278,15 +13312,17 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(backdropCalls, 1, 'Backdrop click must fire onComplete once immediately');
 
-  // 4) prefers-reduced-motion holds the static lockup for 1400ms
+  // Reduced motion shows the static greeting and quote for the full reading time.
   ctx.window.matchMedia = () => ({ matches: true });
   timers.length = 0;
   let reducedCalls = 0;
   ctx.JPWorkspaceBoot.runPostLoginShowcase({ greeting: 'Welcome', onComplete: ({ greeted }) => { assert.equal(greeted, true); reducedCalls += 1; } });
   assert.equal(els['boot-greeting'].textContent, 'Welcome');
   assert.equal(els['boot-greeting'].hidden, false);
+  assert.equal(els['boot-daily-quote'].hidden, false);
+  assert.equal(els['boot-quote-text'].textContent, selectedQuote.text);
   assert.equal(timers.length, 1);
-  assert.equal(timers[0].ms, 1400);
+  assert.equal(timers[0].ms, 2800);
   timers[0].fn();
   assert.equal(els['workspace-boot-screen'].hidden, true);
   assert.equal(reducedCalls, 1);
@@ -13296,6 +13332,8 @@ test('Post-login brand showcase uses its own stacked JP lockup and completes exa
   assert.equal(bootScreen.dataset.bootMode, 'intro');
   assert.equal(greeting.hidden, true);
   assert.equal(greeting.textContent, '');
+  assert.equal(els['boot-daily-quote'].hidden, true);
+  assert.equal(timers.at(-1).ms, 1400);
   ctx.JPWorkspaceBoot.dismiss();
 
   // The tagline comes in after the wordmark and shares the 350 ms exit.

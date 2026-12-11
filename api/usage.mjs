@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {ACCESS_COOKIE,REFRESH_COOKIE,checkSameOrigin,enforceRateLimit,extractClientNetworkInfo,getSessionContext,getSupabaseConfig,parseCookies,sendRateLimited,supabaseRequest} from './_supabase.mjs';
+import {ACCESS_COOKIE,REFRESH_COOKIE,checkSameOrigin,enforceRateLimit,extractClientNetworkInfo,getSafePublicName,getSessionContext,getSupabaseConfig,parseCookies,sendRateLimited,supabaseRequest} from './_supabase.mjs';
 
 const BOT_UA_RE=/bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|postman|insomnia|ahrefs|semrush|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vercel-screenshot|playwright|puppeteer|selenium/i;
 
@@ -252,7 +252,7 @@ async function bodyOf(req){
    const verifiedId='usr_'+String(authUser.id||'').replace(/[^a-zA-Z0-9_-]/g,'');
    if(action==='heartbeat'){
     if(verifiedId.length>=16&&verifiedId.length<=80)clientId=verifiedId;
-    cleanName=String(authUser.publicName||authUser.displayName||'Workspace Agent').trim().slice(0,48);
+    cleanName=getSafePublicName(authUser).slice(0,48);
     cleanRole=authUser.role==='admin'?'admin':'agent';
     cleanAvatar=typeof authUser.avatarKey==='string'&&SHORT_KEY.test(authUser.avatarKey)?authUser.avatarKey:'';
     userMeta=JSON.stringify({name:cleanName,role:cleanRole,avatarKey:cleanAvatar,section:cleanSection});

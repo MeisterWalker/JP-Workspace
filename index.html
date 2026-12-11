@@ -144,7 +144,13 @@
       </div>
     </div>
 
-    <p id="boot-greeting" class="boot-greeting" dir="auto" hidden></p>
+    <div class="boot-welcome">
+      <p id="boot-greeting" class="boot-greeting" dir="auto" hidden></p>
+      <figure id="boot-daily-quote" class="boot-daily-quote" hidden>
+        <blockquote id="boot-quote-source"><p id="boot-quote-text"></p></blockquote>
+        <figcaption><span id="boot-quote-author"></span><cite id="boot-quote-title"></cite></figcaption>
+      </figure>
+    </div>
 
     <div class="boot-telemetry">
       <div class="boot-progress-track" aria-hidden="true">
@@ -7158,13 +7164,10 @@
           </div>
         </div>
 
-        <nav class="auth-public-strip" aria-label="Public tools">
-          <span class="auth-public-label">Open without an account</span>
-          <div class="auth-public-links">
-            <button id="auth-public-home" class="auth-public-link" type="button">Overview</button>
-            <button id="auth-public-bank" class="auth-public-link" type="button">Bank Lookup</button>
-            <button id="auth-public-bankdir" class="auth-public-link" type="button">Bank Directory</button>
-          </div>
+        <nav class="auth-public-strip" aria-label="Tools you can open without an account">
+          <button id="auth-public-home" class="auth-public-link" type="button">Overview</button>
+          <button id="auth-public-bank" class="auth-public-link" type="button">Bank Lookup</button>
+          <button id="auth-public-bankdir" class="auth-public-link" type="button">Bank Directory</button>
         </nav>
       </div>
     </section>
@@ -8143,7 +8146,7 @@
   <!-- ====================================================================
        Raycast Persistent Status Bar (Bottom)
        ==================================================================== -->
-  <footer class="raycast-statusbar">
+  <footer id="workspace-statusbar" class="raycast-statusbar">
     <div class="statusbar-left">
       <span class="statusbar-item" id="status-desk-indicator">
         <span class="activity-dot" style="width: 6px; height: 6px;"></span>

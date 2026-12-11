@@ -464,7 +464,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
 
   const trackedIds = [
     'homeview', 'aboutview', 'bankview', 'view-bank-directory', 'authview', 'adminview',
-    'auth-checking-shell', 'auth-split-shell',
+    'auth-checking-shell', 'auth-split-shell', 'workspace-statusbar',
     'notesview', 'faqview', 'formatview', 'payoffview', 'brandsview', 'payrollview',
     'worksheetview', 'usage-panel', 'subnav-phone', 'subnav-chat', 'chat-session-bar',
     'desk-home-btn', 'desk-phone-btn', 'desk-chat-btn', 'desk-bank-btn', 'desk-bank-dir-btn',
@@ -528,6 +528,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
 
   // Signed-out user attempting #pay-off gets gated to #authview & saved as pendingRoute
   assert.equal(els.authview.hidden, false);
+  assert.equal(els['workspace-statusbar'].hidden, true);
   assert.equal(els.payoffview.hidden, true);
   assert.equal(els['desk-chat-btn'].dataset.locked, 'true');
   assert.equal(els['desk-phone-btn'].dataset.locked, 'true');
@@ -538,6 +539,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
   els['desk-bank-btn'].onclick();
   assert.equal(els.bankview.hidden, false);
   assert.equal(els.authview.hidden, true);
+  assert.equal(els['workspace-statusbar'].hidden, false);
   els['desk-home-btn'].onclick();
   assert.equal(els.homeview.hidden, false);
 
@@ -547,6 +549,7 @@ test('Frontend route guard keeps Overview/Bank Lookup/Directory public, gates Ch
   assert.equal(els.authview.hidden, false);
   assert.equal(els['auth-register-form'].hidden, false);
   assert.equal(els['auth-reg-invite'].value, 'JPW-TEAM-9999-2345');
+  assert.equal(els['workspace-statusbar'].hidden, true);
 
   // Signed-in Agent unlocks desks, cannot access #admin
   context.JPAuth.setTestState({
@@ -1551,6 +1554,99 @@ test('Overview hides on login, Desk Chooser routes Chat/Phone, Phone Desk spotli
   assert.equal(fetchCalls.some(c => c.url.includes('/api/auth') && c.method === 'POST' && c.body?.action === 'logout'), true, 'Browser reopen must call POST /api/auth logout to revoke any residual cookies');
   assert.equal(reopenedCtx.JPAuth.isAuthenticated(), false);
   assert.equal(els['desk-home-btn'].hidden, false, 'Overview reappears after automatic browser-close logout');
+});
+
+test('Presence name never leaks email: register nickname wins, synthetic email hidden, email-looking displayName masked', async () => {
+  const { createAuthHandler } = await import('../api/auth.mjs');
+  const usageMod = await import('../api/usage.mjs');
+  const supa = await import('../api/_supabase.mjs');
+  assert.equal(supa.getSafePublicName({ nickname: 'nick', displayName: 'a@b.com' }), 'nick');
+  assert.equal(supa.getSafePublicName({ displayName: 'a@b.com' }), 'Workspace Agent');
+  assert.equal(supa.getSafePublicName({ nickname: 'x@y.app', displayName: 'Real Name' }), 'Real Name');
+  assert.equal(supa.getSafePublicName(null), 'Workspace Agent');
+
+  const origFetch = globalThis.fetch;
+  const saved = {};
+  for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY']) saved[k] = process.env[k];
+  try {
+    async function registerAndHeartbeat(body) {
+      let profile = null;
+      const metas = [];
+      const sbFetch = async (url, init = {}) => {
+        const u = String(url);
+        const method = init.method || 'GET';
+        if (u.includes('upstash.io')) {
+          const cmd = JSON.parse(init.body);
+          metas.push(cmd[16] ? JSON.parse(cmd[16]) : null);
+          return makeResponse(200, { result: JSON.stringify({ configured: true, onlineNow: 1, onlineUsers: [], totalUses: 0, tools: {}, noteCounts: {}, windowSeconds: 90, updatedAt: Date.now() }) });
+        }
+        if (u.includes('role=eq.admin')) return makeResponse(200, [{ id: 'admin-1' }]);
+        if (u.includes('/rest/v1/profiles?email=eq.')) return makeResponse(200, []);
+        if (u.includes('workspace_prefs->>nickname=ilike')) return makeResponse(200, []);
+        if (u.includes('/rest/v1/invite_codes?code=eq.') && method === 'PATCH') return makeResponse(200, [{ id: 5, status: 'used' }]);
+        if (u.includes('/rest/v1/invite_codes?id=eq.')) return makeResponse(200, []);
+        if (u.endsWith('/auth/v1/admin/users') && method === 'POST') return makeResponse(200, { id: '99999999-9999-4999-8999-999999999999' });
+        if (u.endsWith('/rest/v1/profiles') && method === 'POST') {
+          profile = { ...JSON.parse(init.body), avatar_key: null, created_at: new Date().toISOString() };
+          return makeResponse(201, [profile]);
+        }
+        if (u.includes('/auth/v1/token?grant_type=password')) return makeResponse(200, { access_token: 'at-1', refresh_token: 'rt-1', expires_in: 3600 });
+        if (u.includes('/rest/v1/profiles?id=eq.') && method === 'PATCH') {
+          profile = { ...profile, ...JSON.parse(init.body) };
+          return makeResponse(200, [profile]);
+        }
+        if (u.endsWith('/auth/v1/user')) return makeResponse(200, { id: '99999999-9999-4999-8999-999999999999' });
+        if (u.includes('/rest/v1/profiles?id=eq.') && method === 'GET') return makeResponse(200, [profile]);
+        return makeResponse(404, {});
+      };
+      const regRes = makeMockRes();
+      await createAuthHandler({ env: BASE_ENV, fetchImpl: sbFetch })(makeReq({
+        method: 'POST',
+        headers: { origin: 'https://jp-workspace.vercel.app' },
+        body: { action: 'register', password: 'password123', inviteCode: 'JPW-GOOD-CODE-2345', ...body },
+      }), regRes);
+      assert.equal(regRes.statusCode, 201, JSON.stringify(regRes.json()));
+      globalThis.fetch = sbFetch;
+      process.env.SUPABASE_URL = BASE_ENV.SUPABASE_URL;
+      process.env.SUPABASE_PUBLISHABLE_KEY = BASE_ENV.SUPABASE_PUBLISHABLE_KEY;
+      process.env.SUPABASE_SECRET_KEY = BASE_ENV.SUPABASE_SECRET_KEY;
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-upstash-token';
+      const hbRes = makeMockRes();
+      await usageMod.default(makeReq({
+        method: 'POST',
+        headers: { origin: 'https://jp-workspace.vercel.app', cookie: 'jpw_at=at-1' },
+        body: { action: 'heartbeat', clientId: 'cli_aaaaaaaaaaaaaaaaaaaa', tabId: 'tab_aaaaaaaa_1111_2222', tool: 'workspace', section: 'notes' },
+      }), hbRes);
+      assert.equal(hbRes.statusCode, 200);
+      return { user: regRes.json().user, meta: metas.find(Boolean) };
+    }
+
+    const a = await registerAndHeartbeat({ displayName: 'Alex Morgan', nickname: 'AlexM', email: 'alex@example.com' });
+    assert.equal(a.user.publicName, 'AlexM');
+    assert.equal(a.user.nickname, 'AlexM');
+    assert.equal(a.meta.name, 'AlexM');
+
+    const b = await registerAndHeartbeat({ displayName: 'Brook Lane', nickname: 'BrookyB' });
+    assert.match(b.user.email, /@users\.jpworkspace\.app$/);
+    assert.equal(b.meta.name, 'BrookyB');
+    assert.equal(b.meta.name.includes('@'), false);
+
+    const c = await registerAndHeartbeat({ displayName: 'Casey Fox', email: 'casey@example.com' });
+    assert.equal(c.meta.name, 'Casey Fox');
+
+    const d = await registerAndHeartbeat({ displayName: 'dana@example.com', email: 'dana@example.com' });
+    assert.equal(d.meta.name, 'Workspace Agent');
+
+    const e = await registerAndHeartbeat({ displayName: 'erin@example.com', nickname: 'ErinE', email: 'erin@example.com' });
+    assert.equal(e.user.displayName, 'ErinE');
+    assert.equal(e.meta.name, 'ErinE');
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
 });
 
 test('POST /api/usage accepts workspace heartbeats across all views and counts multiple logged-in users online', async () => {

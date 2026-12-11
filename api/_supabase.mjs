@@ -738,6 +738,31 @@ export async function fetchRawWorkspacePrefs(config, userId, fetchImpl = globalT
   return { ok: false, prefs: null };
 }
 
+const EMAIL_LIKE_RE = /[^\s@]+@[^\s@]+/;
+
+export function looksLikeEmail(value) {
+  return EMAIL_LIKE_RE.test(String(value || ''));
+}
+
+/**
+ * Safe label for any presence or public surface.
+ * Priority: nickname > displayName > 'Workspace Agent'. Anything email-like is masked.
+ */
+export function getSafePublicName(user, fallback = 'Workspace Agent') {
+  if (!user || typeof user !== 'object') return fallback;
+  const candidates = [
+    user.nickname,
+    user.publicName,
+    user.displayName,
+    user.display_name,
+  ];
+  for (const raw of candidates) {
+    const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (clean && !looksLikeEmail(clean)) return clean;
+  }
+  return fallback;
+}
+
 export function sanitizeProfile(row) {
   if (!row) return null;
   const rawPrefs = extractProjectedPrefs(row);
@@ -750,7 +775,7 @@ export function sanitizeProfile(row) {
     email: row.email,
     displayName: row.display_name,
     nickname,
-    publicName: nickname || row.display_name,
+    publicName: getSafePublicName({ nickname, displayName: row.display_name }),
     agentType,
     reviewNameMode,
     role: row.role,

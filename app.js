@@ -11853,12 +11853,20 @@ updatePayroll(true);
         ? String(authUser?.id || extractedUuid || '')
         : (UUID_PRESENCE_RE.test(extractedUuid) ? extractedUuid : '');
       const isProfileLinkable = Boolean(canOpenProfiles && targetUserId);
-      const displayName = escapeHtml(u.name || 'Workspace User');
+      const safePresenceName = (() => {
+        const cands = [isMe ? (authUser?.nickname || authUser?.publicName) : '', u.name, isMe ? authUser?.displayName : ''];
+        for (const c of cands) {
+          const t = String(c || '').trim();
+          if (t && !/[^\s@]+@[^\s@]+/.test(t)) return t;
+        }
+        return 'Workspace Agent';
+      })();
+      const displayName = escapeHtml(safePresenceName);
       const roleLabel = u.role === 'admin' ? 'Admin' : u.role === 'guest' ? 'Guest' : 'Agent';
       const roleClass = u.role === 'admin' ? 'is-admin' : '';
       const rawAvatar = String(u.avatarKey || (isMe && authUser?.avatarKey) || '').toLowerCase();
       const avatarSrc = PRESENCE_AVATAR_MAP[rawAvatar] || '';
-      const initials = escapeHtml(getInitialsForPresence(u.name));
+      const initials = escapeHtml(getInitialsForPresence(safePresenceName));
       const avatarHtml = avatarSrc
         ? `<span class="online-user-avatar has-avatar-img" aria-hidden="true"><img class="avatar-img" src="${escapeHtml(avatarSrc)}" alt="" loading="lazy" decoding="async"></span>`
         : `<span class="online-user-avatar" aria-hidden="true">${initials}</span>`;
@@ -13015,6 +13023,7 @@ function showSection(section) {
   if ($('bankview')) $('bankview').hidden = !isBank;
   if ($('view-bank-directory')) $('view-bank-directory').hidden = !isBankDir;
   if ($('authview')) $('authview').hidden = !isLogin;
+  if ($('workspace-statusbar')) $('workspace-statusbar').hidden = isLogin;
   if ($('profileview')) $('profileview').hidden = !isProfile;
   if ($('memberprofileview')) $('memberprofileview').hidden = !isMemberProfile;
   if ($('updatesview')) $('updatesview').hidden = !isUpdates;
@@ -17550,7 +17559,42 @@ function applyBootStage(stepIndex) {
   }
 }
 
+// Fixed shuffled order so each local calendar day advances to a different excerpt.
+const WORKSPACE_WELCOME_QUOTES = [
+  {text: "What good shall I do this day?", author: "Benjamin Franklin", title: "The Autobiography of Benjamin Franklin", sourceUrl: "https://www.gutenberg.org/files/20203/20203-h/20203-h.htm"},
+  {text: "he who remembers a benefit is grateful for it", author: "Seneca", title: "On Benefits", sourceUrl: "https://www.gutenberg.org/files/3794/3794-h/3794-h.htm"},
+  {text: "Life is a series of surprises.", author: "Ralph Waldo Emerson", title: "Essays: First Series, “Circles”", sourceUrl: "https://www.gutenberg.org/files/2944/2944-h/2944-h.htm"},
+  {text: "Nothing great was ever achieved without enthusiasm.", author: "Ralph Waldo Emerson", title: "Essays: First Series, “Circles”", sourceUrl: "https://www.gutenberg.org/files/2944/2944-h/2944-h.htm"},
+  {text: "The intention is enough.", author: "Seneca", title: "On Benefits", sourceUrl: "https://www.gutenberg.org/files/3794/3794-h/3794-h.htm"},
+  {text: "Resolve to perform what you ought; perform without fail what you resolve.", author: "Benjamin Franklin", title: "The Autobiography of Benjamin Franklin", sourceUrl: "https://www.gutenberg.org/files/20203/20203-h/20203-h.htm"},
+  {text: "gratitude demands neither labour, wealth, nor good fortune", author: "Seneca", title: "On Benefits", sourceUrl: "https://www.gutenberg.org/files/3794/3794-h/3794-h.htm"},
+  {text: "every end is a beginning", author: "Ralph Waldo Emerson", title: "Essays: First Series, “Circles”", sourceUrl: "https://www.gutenberg.org/files/2944/2944-h/2944-h.htm"},
+  {text: "What good have I done to-day?", author: "Benjamin Franklin", title: "The Autobiography of Benjamin Franklin", sourceUrl: "https://www.gutenberg.org/files/148/148-h/148-h.htm"},
+];
+
+const WORKSPACE_WELCOME_READING_MS = 2800;
+
+function getWorkspaceDailyQuote(date = new Date()) {
+  // Convert local calendar fields to a day number without dividing a local timestamp across DST.
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  const size = WORKSPACE_WELCOME_QUOTES.length;
+  return WORKSPACE_WELCOME_QUOTES[(day % size + size) % size];
+}
+
+function setWorkspaceBootQuote(quote = null) {
+  const figure = $('boot-daily-quote');
+  if (!figure) return;
+  $('boot-quote-text').textContent = quote?.text || '';
+  $('boot-quote-author').textContent = quote?.author || '';
+  $('boot-quote-title').textContent = quote?.title || '';
+  const source = $('boot-quote-source');
+  if (quote) source.setAttribute('cite', quote.sourceUrl);
+  else source.removeAttribute('cite');
+  figure.hidden = !quote;
+}
+
 function resetWorkspaceBootVisuals(screen, greetingEl) {
+  setWorkspaceBootQuote();
   if (screen) {
     screen.hidden = true;
     for (const phase of ['is-exiting', 'is-playing', 'is-brand-exiting', 'is-greeting', 'is-wiping', 'can-curve']) {
@@ -17606,6 +17650,7 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', greeting = ''
   const showGreeting = () => {
     greeted = true;
     greetingEl.textContent = greeting;
+    setWorkspaceBootQuote(getWorkspaceDailyQuote());
     greetingEl.hidden = false;
     screen.classList?.add('is-greeting');
   };
@@ -17614,7 +17659,7 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', greeting = ''
   if (reducedMotion) {
     applyBootStage(3);
     if (hasGreeting) showGreeting();
-    bootStepTimers.push(setTimeout(dismissWorkspaceBootScreen, 1400));
+    bootStepTimers.push(setTimeout(dismissWorkspaceBootScreen, hasGreeting ? WORKSPACE_WELCOME_READING_MS : 1400));
     return true;
   }
 
@@ -17639,7 +17684,7 @@ function runWorkspaceBootSequence({ force = false, mode = 'intro', greeting = ''
         screen.classList?.add('is-wiping');
         // Match the backdrop animation in style.css.
         bootStepTimers.push(setTimeout(dismissWorkspaceBootScreen, 500));
-      }, 600));
+      }, WORKSPACE_WELCOME_READING_MS));
     }, 350));
   }, 3250));
   return true;

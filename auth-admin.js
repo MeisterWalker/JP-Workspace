@@ -259,8 +259,16 @@
 
   function getPublicDisplayName(user) {
     if (!user || typeof user !== 'object') return 'Workspace User';
-    const raw = user.nickname || user.publicName || user.displayName || (!isSyntheticEmail(user.email) ? user.email : '');
-    return String(raw || 'Workspace User').trim() || 'Workspace User';
+    return getSafePublicName(user, 'Workspace User');
+  }
+
+  function getSafePublicName(user, fallback = 'Workspace Agent') {
+    if (!user || typeof user !== 'object') return fallback;
+    for (const raw of [user.nickname, user.publicName, user.displayName, user.name]) {
+      const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (clean && !/[^\s@]+@[^\s@]+/.test(clean)) return clean;
+    }
+    return fallback;
   }
 
   function formatAgentTypeLabel(agentType) {
@@ -2883,7 +2891,7 @@
     }
 
     boardEl.innerHTML = users.map(u => {
-      const displayName = String(u?.displayName || u?.name || 'Workspace Agent');
+      const displayName = getSafePublicName(u);
       const role = u?.role === 'admin' ? 'Admin' : 'Agent';
       const desk = String(u?.desk || inferDeskFromSection(u?.section || u?.tool));
       const deskLabel = getDeskLabel(desk);

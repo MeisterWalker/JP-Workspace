@@ -9,6 +9,7 @@ import {
   fetchRawWorkspacePrefs,
   generateSessionId,
   getRawSecurityState,
+  getSafePublicName,
   getSessionContext,
   getSupabaseConfig,
   isAvatarConstraintError,
@@ -496,7 +497,7 @@ export function buildUserProfileStats(user = {}, events = [], nowDate = new Date
       id: user?.id || null,
       displayName: user?.displayName || 'Workspace User',
       nickname: user?.nickname || null,
-      publicName: user?.publicName || user?.nickname || user?.displayName || 'Workspace User',
+      publicName: getSafePublicName(user, 'Workspace User'),
       agentType: resolvedAgentType,
       reviewNameMode: resolvedReviewNameMode,
       email: isPublicView ? '' : (user?.email || ''),
@@ -972,10 +973,13 @@ export function createAuthHandler({ env = process.env, fetchImpl = globalThis.fe
             return sendRateLimited(res, regLimit.retryAfterSec, 'Too many registration attempts. Please wait a minute and try again.');
           }
         }
-        const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ');
+        let displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ');
         const rawEmail = String(body.email || '').trim();
         const parsedNickname = parseNicknameInput(body.nickname);
         const nickname = parsedNickname.valid ? parsedNickname.value : null;
+        if (nickname && (!displayName || /[^\s@]+@[^\s@]+/.test(displayName))) {
+          displayName = nickname;
+        }
         const password = typeof body.password === 'string' ? body.password : '';
         const inviteCode = String(body.inviteCode || '').trim().toUpperCase();
 
