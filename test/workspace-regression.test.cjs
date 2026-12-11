@@ -8850,6 +8850,31 @@ test('Tier 4 F1-F7: Shared-PC wipe, EPIC per-occurrence placeholders, overnight 
   verificationToggle(1, 1).onclick();
   assertVerificationProgress(1);
   assert.deepEqual(verificationValues(), ['Y', 'N', '', '', '', '']);
+  assert.equal(verificationToggle(2, 2).textContent, 'NA (Not Applicable)');
+  verificationToggle(2, 2).onclick();
+  assert.equal(verificationToggle(2, 2).getAttribute('aria-pressed'), 'true');
+  assert.equal(verificationToggle(2, 1).getAttribute('aria-pressed'), 'false');
+  assert.equal(els.focused, verificationToggle(2, 2));
+  verificationToggle(2, 2).onclick();
+  assert.equal(verificationValues()[2], '');
+  assert.equal(els['copy-note'].disabled, true);
+
+  const mixed = ['Y', 'Y', 'N', 'NA', 'NA', 'NA'];
+  mixed.forEach((value, index) => {
+    const choice = verificationToggle(index, ['Y', 'N', 'NA'].indexOf(value));
+    if (choice.getAttribute('aria-pressed') !== 'true') choice.onclick();
+  });
+  assert.deepEqual(verificationValues(), mixed);
+  assertVerificationProgress(2);
+  assert.equal(els['copy-note'].disabled, false);
+  assert.equal(els['copy-note-body'].disabled, false);
+  const expectedLines = verification.body.split('\n').map((line, index) => line.replace('(Y/N)', mixed[index]));
+  assert.deepEqual(els['note-output'].value.split('\n').filter(line => line.includes(': ')), expectedLines);
+  await els['copy-note'].onclick();
+  assert.deepEqual(copiedNote.split('\n').filter(line => line.includes(': ')), expectedLines);
+  await els['copy-note-body'].onclick();
+  assert.deepEqual(copiedNote.split('\n'), expectedLines);
+
   const action = els['note-set-all-yes'];
   action.onclick();
   assert.deepEqual(verificationValues(), Array(6).fill('Y'));

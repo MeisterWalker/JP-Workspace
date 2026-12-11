@@ -8963,54 +8963,39 @@ function renderDynamicForm(note, verificationForm = null) {
       const isPifQuotePending = isPifQuote && p.raw === '(Y/N)';
       const fallbackVal = isPifQuotePending ? 'NA' : '';
       const effectiveVal = val || fallbackVal;
-      const secondCode = isYnaOnly ? 'NA' : 'N';
-      const secondLabel = isYnaOnly ? 'NA (Not Applicable)' : 'N (No)';
-      // Accessible Y/N (or Y/NA or Y/N/NA for PIF Quote Pending Payment) toggle group
+      const isCustomerServiceChoice = Boolean(verificationForm && p.raw === '(Y/N)');
+      const choices = [['Y', 'Y (Yes)']];
+      if (!isYnaOnly) choices.push(['N', 'N (No)']);
+      if (isYnaOnly || isPifQuotePending || isCustomerServiceChoice) {
+        choices.push(['NA', 'NA (Not Applicable)']);
+      }
       const btnGroup = document.createElement('div');
       btnGroup.className = 'dynamic-yn-group';
-      btnGroup.role = 'radiogroup';
+      btnGroup.setAttribute('role', 'group');
       btnGroup.setAttribute('aria-label', p.label);
 
-      const btnY = document.createElement('button');
-      btnY.type = 'button';
-      btnY.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'Y' ? ' active' : '');
-      btnY.textContent = 'Y (Yes)';
-      btnY.onclick = () => {
-        const newVal = (getPlaceholderTemplateValue(note.id, p) === 'Y' ? fallbackVal : 'Y');
-        setTemplateValue(note.id, pKey, newVal);
-        renderDynamicForm(note, verificationForm);
-      };
-
-      const btnSecond = document.createElement('button');
-      btnSecond.type = 'button';
-      btnSecond.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === secondCode ? ' active' : '');
-      btnSecond.textContent = secondLabel;
-      btnSecond.onclick = () => {
-        const newVal = (getPlaceholderTemplateValue(note.id, p) === secondCode ? fallbackVal : secondCode);
-        setTemplateValue(note.id, pKey, newVal);
-        renderDynamicForm(note, verificationForm);
-      };
-
-      btnGroup.appendChild(btnY);
-      btnGroup.appendChild(btnSecond);
-
-      if (isPifQuotePending) {
-        const btnNA = document.createElement('button');
-        btnNA.type = 'button';
-        btnNA.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === 'NA' ? ' active' : '');
-        btnNA.textContent = 'NA (Not Applicable)';
-        btnNA.onclick = () => {
-          setTemplateValue(note.id, pKey, 'NA');
-          renderDynamicForm(note);
+      for (const [code, text] of choices) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-ghost dynamic-yn-btn' + (effectiveVal === code ? ' active' : '');
+        button.setAttribute('aria-pressed', String(effectiveVal === code));
+        button.textContent = text;
+        if (isCustomerServiceChoice) button.id = fieldId + '-' + code.toLowerCase();
+        button.onclick = () => {
+          const selected = getPlaceholderTemplateValue(note.id, p) === code;
+          setTemplateValue(note.id, pKey, selected ? fallbackVal : code);
+          renderDynamicForm(note, verificationForm);
+          if (isCustomerServiceChoice) $(button.id)?.focus?.();
         };
-        btnGroup.appendChild(btnNA);
+        btnGroup.appendChild(button);
       }
 
       group.appendChild(btnGroup);
 
       const hint = document.createElement('span');
       hint.className = 'field-hint-text';
-      hint.textContent = effectiveVal ? `Selected: ${effectiveVal}` : 'Unselected (Click Y or N to record disclosure)';
+      const choiceHint = isCustomerServiceChoice ? 'Select Y (Yes), N (No), or NA (Not Applicable).' : 'Unselected (Click Y or N to record disclosure)';
+      hint.textContent = effectiveVal ? `Selected: ${effectiveVal}` : choiceHint;
       group.appendChild(hint);
     } else if (p.type === 'ynna') {
       const select = document.createElement('select');
