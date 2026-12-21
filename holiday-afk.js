@@ -17,7 +17,8 @@
     ? root.JPPrepaint.HOLIDAY_SEASON_DEFAULT
     : true;
   const HOLIDAY_STORAGE_KEY = root.JPPrepaint?.HOLIDAY_STORAGE_KEY || 'jp-workspace.holiday-mode.v1';
-  const IDLE_TIMEOUT_MS = 120000;
+  const IDLE_TIMEOUT_MS = 20000;
+  const FORMATTER_IDLE_TIMEOUT_MS = 5000;
   const ACT_DURATION_MS = 14000;
   const MELT_DURATION_MS = 400;
   const PREVIEW_GRACE_MS = 650;
@@ -63,7 +64,7 @@
     'Zamboni Finale',
   ]);
 
-  const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll'];
+  const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll', 'input', 'paste', 'focusin'];
 
   let initialized = false;
   let enabled = HOLIDAY_SEASON_DEFAULT;
@@ -71,6 +72,7 @@
   let melting = false;
   let lockedUntilEsc = false;
   let previewGraceUntil = 0;
+  let scope = 'global';
 
   let idleTimerId = null;
   let meltTimerId = null;
@@ -97,6 +99,21 @@
 
   function getDoc() {
     return root.document || null;
+  }
+
+  function getFormatterHost() {
+    const doc = getDoc();
+    const view = doc?.getElementById?.('formatview');
+    const host = doc?.getElementById?.('formatter-ice-host');
+    return view && !view.hidden && host?.getClientRects?.().length ? host : null;
+  }
+
+  function syncPreviewButton() {
+    const btn = getDoc()?.getElementById?.('formatter-ice-preview');
+    if (!btn) return;
+    const inspecting = active && scope === 'formatter' && lockedUntilEsc;
+    btn.textContent = inspecting ? 'Stop ice preview (Esc)' : 'Preview ice';
+    btn.setAttribute?.('aria-pressed', inspecting ? 'true' : 'false');
   }
 
   function isReducedMotion() {
@@ -213,8 +230,9 @@
   }
 
   function resizeCanvases() {
-    const w = Math.max(320, Math.floor(Number(root.innerWidth) || 1280));
-    const h = Math.max(240, Math.floor(Number(root.innerHeight) || 720));
+    const host = scope === 'formatter' ? getFormatterHost() : null;
+    const w = host ? Math.max(1, Math.floor(host.clientWidth)) : Math.max(320, Math.floor(Number(root.innerWidth) || 1280));
+    const h = host ? Math.max(1, Math.floor(host.clientHeight)) : Math.max(240, Math.floor(Number(root.innerHeight) || 720));
     viewportW = w;
     viewportH = h;
     if (canvasEl) {
@@ -326,6 +344,33 @@
       for (let i = 1; i < pts.length; i++) {
         targetCtx.lineTo(pts[i][0], pts[i][1]);
       }
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
+  }
+
+  function drawFormatterIce(targetCtx, w, h, dark, elapsedSec) {
+    const freeze = Math.min(1, elapsedSec / 1.4);
+    targetCtx.save();
+    targetCtx.globalAlpha = 0.42 * freeze;
+    drawIceBackdrop(targetCtx, w, h, dark);
+    targetCtx.restore();
+    targetCtx.save();
+    targetCtx.strokeStyle = dark ? 'rgba(186,230,253,0.36)' : 'rgba(71,118,162,0.32)';
+    targetCtx.lineWidth = 0.8;
+    // Hairline fractures grow inward from the perimeter, keeping text readable.
+    for (let i = 0; i < 7; i++) {
+      const x = w * ((i + 0.5) / 7);
+      const fromTop = i % 2 === 0;
+      const edge = fromTop ? 0 : h;
+      const depth = Math.min(h * 0.28, 95) * freeze * (fromTop ? 1 : -1);
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, edge);
+      targetCtx.lineTo(x + 12, edge + depth * 0.45);
+      targetCtx.lineTo(x - 6, edge + depth * 0.72);
+      targetCtx.lineTo(x + 8, edge + depth);
+      targetCtx.moveTo(x + 12, edge + depth * 0.45);
+      targetCtx.lineTo(x + 30, edge + depth * 0.63);
       targetCtx.stroke();
     }
     targetCtx.restore();
@@ -570,6 +615,7 @@
 
   function renderFrame(now) {
     if (!active || !ctx || !canvasEl) return;
+    if (scope === 'formatter' && !getFormatterHost()) { dismiss(); return; }
     if (!sceneStartTime) sceneStartTime = now;
     if (!lastFrameTime) lastFrameTime = now;
     const dtSec = Math.min(0.1, Math.max(0.001, (now - lastFrameTime) / 1000));
@@ -591,16 +637,20 @@
     const w = viewportW;
     const h = viewportH;
     const dark = isDarkTheme();
-    const scale = w < 640 ? 1.5 : 2;
+    const scale = scope === 'formatter' ? Math.max(0.65, Math.min(1.25, w / 480, h / 320)) : (w < 640 ? 1.5 : 2);
 
     ctx.clearRect(0, 0, w, h);
-    drawIceBackdrop(ctx, w, h, dark);
+    if (scope === 'formatter') drawFormatterIce(ctx, w, h, dark, (now - sceneStartTime) / 1000);
+    else drawIceBackdrop(ctx, w, h, dark);
     if (trailCanvas) {
       ctx.drawImage(trailCanvas, 0, 0);
     }
+    ctx.save();
+    if (scope === 'formatter') ctx.globalAlpha = Math.min(1, Math.max(0, ((now - sceneStartTime) / 1000 - 0.6) / 0.8));
     drawCozyCorner(ctx, w, h, elapsedSec, scale, dark);
     renderAct(ctx, actIndex, actProgress, elapsedSec, w, h, scale, dark);
     updateAndDrawSnow(ctx, dtSec, elapsedSec, w, h, dark);
+    ctx.restore();
 
     if (typeof root.requestAnimationFrame === 'function') {
       rafId = root.requestAnimationFrame(renderFrame);
@@ -628,12 +678,15 @@
     idleTimerId = setTimeout(() => {
       idleTimerId = null;
       if (!enabled || active || isReducedMotion() || getDoc()?.hidden) return;
-      activate({ isPreview: false, startActIndex: 0 });
-    }, IDLE_TIMEOUT_MS);
+      activate({ isPreview: false, startActIndex: 0, targetScope: getFormatterHost() ? 'formatter' : 'global' });
+    }, getFormatterHost() ? FORMATTER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS);
   }
 
-  function activate({ isPreview = false, startActIndex = 0, lockUntilEsc = false } = {}) {
+  function activate({ isPreview = false, startActIndex = 0, lockUntilEsc = false, targetScope = 'global' } = {}) {
     if (!isPreview && (!enabled || isReducedMotion())) return false;
+    const host = targetScope === 'formatter' ? getFormatterHost() : null;
+    if (targetScope === 'formatter' && !host) return false;
+    scope = targetScope;
     clearIdleTimer();
     if (meltTimerId !== null) {
       clearTimeout(meltTimerId);
@@ -641,6 +694,10 @@
     }
     const el = ensureOverlayDom();
     if (!el) return false;
+
+    (host || getDoc().body).appendChild(el);
+    el.classList?.remove?.('is-formatter');
+    if (host) el.classList?.add?.('is-formatter');
 
     lazyLoadSprites();
     resizeCanvases();
@@ -664,6 +721,7 @@
         : 'Winter Break Mode - Move mouse or press any key to return';
     }
 
+    syncPreviewButton();
     el.hidden = false;
     el.classList?.remove?.('is-melting');
     el.classList?.add?.('is-visible');
@@ -681,6 +739,7 @@
       return false;
     }
     active = false;
+    syncPreviewButton();
     melting = true;
     lockedUntilEsc = false;
     stopAnimationLoop();
@@ -714,7 +773,7 @@
       pop.hidden = true;
       toggle?.setAttribute?.('aria-expanded', 'false');
     }
-    return activate({ isPreview: true, startActIndex, lockUntilEsc });
+    return activate({ isPreview: true, startActIndex, lockUntilEsc, targetScope: options?.scope === 'formatter' ? 'formatter' : 'global' });
   }
 
   function setEnabled(nextEnabled) {
@@ -748,7 +807,8 @@
       active,
       melting,
       lockedUntilEsc,
-      idleTimeoutMs: IDLE_TIMEOUT_MS,
+      scope,
+      idleTimeoutMs: getFormatterHost() ? FORMATTER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS,
       actIndex: Math.max(0, lastActIndex),
       actName: ACTS[Math.max(0, lastActIndex)] || ACTS[0],
     };
@@ -782,6 +842,11 @@
 
   function onWindowResize() {
     if (active) resizeCanvases();
+  }
+
+  function onRouteChange() {
+    if (active) dismiss();
+    scheduleIdleTimer();
   }
 
   function bindUiControls() {
@@ -819,9 +884,18 @@
           target.addEventListener(ev, onUserActivity, { passive: true });
         }
         target.addEventListener('resize', onWindowResize, { passive: true });
+        target.addEventListener('hashchange', onRouteChange);
       }
       if (doc && typeof doc.addEventListener === 'function') {
         doc.addEventListener('visibilitychange', onVisibilityChange);
+        const view = doc.getElementById?.('formatview');
+        if (view && typeof root.MutationObserver === 'function') {
+          const observer = new root.MutationObserver(onRouteChange);
+          observer.observe(view, { attributes: true, attributeFilter: ['hidden'] });
+        }
+        const host = doc.getElementById?.('formatter-ice-host');
+        if (host && typeof root.ResizeObserver === 'function') new root.ResizeObserver(onWindowResize).observe(host);
+        root.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', onRouteChange);
       }
     }
 
@@ -843,6 +917,7 @@
     HOLIDAY_SEASON_DEFAULT,
     HOLIDAY_STORAGE_KEY,
     IDLE_TIMEOUT_MS,
+    FORMATTER_IDLE_TIMEOUT_MS,
     ACT_DURATION_MS,
     SPRITE_SHEETS,
     SPRITE_MAP,

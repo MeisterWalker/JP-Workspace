@@ -13885,15 +13885,15 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   vm.runInContext(afkJs, ctx);
   const afk = ctx.JPHolidayAFK;
   assert.ok(afk);
-  assert.equal(afk.IDLE_TIMEOUT_MS, 120000);
+  assert.equal(afk.IDLE_TIMEOUT_MS, 20000);
   assert.equal(afk.isEnabled(), true);
   assert.equal(afk.isActive(), false);
 
-  // Idle timer fires at 120000ms -> activates overlay
-  const idleTimer = timers.find(t => t.ms === 120000 && !t.cleared);
-  assert.ok(idleTimer, 'init() must schedule 120000ms idle timer');
+  // Idle timer fires at 20000ms -> activates overlay
+  const idleTimer = timers.find(t => t.ms === 20000 && !t.cleared);
+  assert.ok(idleTimer, 'init() must schedule 20000ms idle timer');
   idleTimer.fn();
-  assert.equal(afk.isActive(), true, 'Overlay must activate after 120s idle timeout');
+  assert.equal(afk.isActive(), true, 'Overlay must activate after 20s idle timeout');
   assert.ok(rafCount >= 1, 'Animation loop must start on activation');
 
   // User mousemove dismisses immediately and cancels RAF
@@ -13915,6 +13915,41 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   assert.equal(afk.getState().actIndex, 3);
   afk.dismiss();
   assert.equal(afk.isActive(), false);
+
+  // Five9 uses a smaller rink and a 5s timer, preserving the global 20s default.
+  const formatterView = makeMockEl('section', 'formatview');
+  const formatterHost = makeMockEl('div', 'formatter-ice-host');
+  formatterHost.clientWidth = 560;
+  formatterHost.clientHeight = 430;
+  formatterHost.getClientRects = () => [{}];
+  byId.formatview = formatterView;
+  byId['formatter-ice-host'] = formatterHost;
+  bodyEl.appendChild(formatterHost);
+  afk.setEnabled(true);
+  assert.equal(afk.FORMATTER_IDLE_TIMEOUT_MS, 5000);
+  const formatterTimer = timers.findLast(t => t.ms === 5000 && !t.cleared);
+  assert.ok(formatterTimer);
+  formatterTimer.fn();
+  assert.equal(afk.getState().scope, 'formatter');
+  const overlay = bodyEl.children.find(c => c.id === 'holiday-afk-overlay');
+  assert.ok(formatterHost.children.includes(overlay));
+  assert.ok(overlay.classList.contains('is-formatter'));
+  assert.equal(overlay.children[0].width, 560);
+  assert.equal(overlay.children[0].height, 430);
+  (winListeners.input || []).forEach(fn => fn({ type: 'input' }));
+  assert.equal(afk.isActive(), false, 'Typing must wake the local rink');
+  assert.equal(afk.preview(0, { scope: 'formatter', lockUntilEsc: true }), true);
+  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
+  assert.equal(afk.isActive(), true);
+  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'Escape' }));
+  assert.equal(afk.isActive(), false);
+  formatterView.hidden = true;
+  (winListeners.hashchange || []).forEach(fn => fn());
+  assert.equal(afk.getState().idleTimeoutMs, 20000);
+  assert.equal(afk.preview(0, { scope: 'formatter' }), false, 'Hidden Five9 must not start a local preview');
+  ctx.document.hidden = true;
+  (winListeners.mousemove || []).forEach(fn => fn());
+  assert.equal(timers.filter(t => !t.cleared && (t.ms === 5000 || t.ms === 20000) && t !== formatterTimer && t !== idleTimer).length, 0);
 });
 
 test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand local SVG picker, searchable A-Z script filter, and zero inline styles', () => {

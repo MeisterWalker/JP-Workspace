@@ -366,6 +366,20 @@ html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mod
   image-rendering: crisp-edges;
 }
 
+/* The Five9 rink stays inside the raw editor and never captures input. */
+#formatter-ice-host {
+  isolation: isolate;
+  overflow: hidden;
+}
+.holiday-afk-overlay.is-formatter {
+  position: absolute;
+  z-index: 3;
+  border-radius: inherit;
+}
+.holiday-afk-overlay.is-formatter .holiday-afk-hint {
+  display: none;
+}
+
 .holiday-afk-hint {
   position: absolute;
   left: 50%;

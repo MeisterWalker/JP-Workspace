@@ -1951,6 +1951,7 @@
                 <span>Step 1: Paste Raw Five9 Chat</span>
               </div>
               <div class="pane-actions">
+                <button id="formatter-ice-preview" class="btn btn-sm btn-ghost" type="button" aria-pressed="false" hidden title="Preview ice in the raw chat area. Press Escape to stop.">Preview ice</button>
                 <button id="paste" class="btn btn-sm btn-primary" type="button">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/></svg>
                   <span>Paste (Ctrl+V)</span>
@@ -1961,7 +1962,7 @@
                 </button>
               </div>
             </div>
-            <div class="pane-editor">
+            <div class="pane-editor" id="formatter-ice-host">
               <textarea id="raw" aria-label="Original Five9 conversation" spellcheck="false" placeholder="Paste the Five9 conversation here.&#10;&#10;Customer Name 8:22 am&#10;Customer message&#10;Agent Name 8:23 am&#10;Agent reply"></textarea>
               <div class="input-hint" id="hint" hidden>
                 <span>Names and times may be on the same line or separate lines.</span>
