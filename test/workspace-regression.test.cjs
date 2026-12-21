@@ -13764,6 +13764,7 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   let nextTimerId = 1;
   let rafCount = 0;
   let cancelledRaf = 0;
+  let idleNowMs = 1000;
 
   const makeMockEl = (tag = 'div', id = '') => {
     const attrs = {};
@@ -13825,6 +13826,7 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   const toggleBtn = makeMockEl('button', 'holiday-theme-toggle');
   const statePill = makeMockEl('span', 'holiday-toggle-state');
   const previewBtn = makeMockEl('button', 'holiday-preview-btn');
+  const visibilityListeners = [];
   const byId = {
     'holiday-theme-toggle': toggleBtn,
     'holiday-toggle-state': statePill,
@@ -13834,7 +13836,7 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
 
   const ctx = {
     URLSearchParams,
-    Date,
+    Date: class extends Date { static now() { return idleNowMs; } },
     Math,
     Number,
     String,
@@ -13872,7 +13874,7 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
         const node = makeMockEl(tag);
         return node;
       },
-      addEventListener() {},
+      addEventListener(ev, fn) { if (ev === 'visibilitychange') visibilityListeners.push(fn); },
     },
   };
   ctx.window = ctx;
@@ -13896,9 +13898,11 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   assert.equal(afk.isActive(), true, 'Overlay must activate after 20s idle timeout');
   assert.ok(rafCount >= 1, 'Animation loop must start on activation');
 
-  // User mousemove dismisses immediately and cancels RAF
-  (winListeners.mousemove || []).forEach(fn => fn());
-  assert.equal(afk.isActive(), false, 'User activity must immediately dismiss active AFK overlay');
+  // Pointer movement keeps the scene open; a click dismisses and cancels RAF.
+  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
+  assert.equal(afk.isActive(), true, 'Mouse movement must leave the AFK scene open');
+  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
+  assert.equal(afk.isActive(), false, 'Click must dismiss active AFK overlay');
   assert.ok(cancelledRaf >= 1, 'Dismiss must cancel requestAnimationFrame immediately');
 
   // setEnabled(false) removes data-season and prevents auto-activation
@@ -13937,7 +13941,9 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   assert.equal(overlay.children[0].width, 560);
   assert.equal(overlay.children[0].height, 430);
   (winListeners.input || []).forEach(fn => fn({ type: 'input' }));
-  assert.equal(afk.isActive(), false, 'Typing must wake the local rink');
+  assert.equal(afk.isActive(), true, 'Input alone must not dismiss the local rink');
+  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
+  assert.equal(afk.isActive(), false, 'Click must dismiss the local rink');
   assert.equal(afk.preview(0, { scope: 'formatter', lockUntilEsc: true }), true);
   (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
   assert.equal(afk.isActive(), true);
@@ -13948,8 +13954,21 @@ test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch pre
   assert.equal(afk.getState().idleTimeoutMs, 20000);
   assert.equal(afk.preview(0, { scope: 'formatter' }), false, 'Hidden Five9 must not start a local preview');
   ctx.document.hidden = true;
+  visibilityListeners.forEach(fn => fn());
   (winListeners.mousemove || []).forEach(fn => fn());
   assert.equal(timers.filter(t => !t.cleared && (t.ms === 5000 || t.ms === 20000) && t !== formatterTimer && t !== idleTimer).length, 0);
+  idleNowMs += 21000;
+  ctx.document.hidden = false;
+  visibilityListeners.forEach(fn => fn());
+  assert.equal(afk.isActive(), true, 'Returning from a background tab must honor elapsed idle time');
+  assert.equal(afk.getState().scope, 'global');
+  ctx.document.hidden = true;
+  visibilityListeners.forEach(fn => fn());
+  assert.equal(afk.isActive(), true, 'Switching tabs must retain an active scene');
+  ctx.document.hidden = false;
+  visibilityListeners.forEach(fn => fn());
+  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
+  assert.equal(afk.isActive(), false);
 });
 
 test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand local SVG picker, searchable A-Z script filter, and zero inline styles', () => {
@@ -14295,7 +14314,7 @@ test('Admin Holiday Animation QA Controls & lockUntilEsc Inspection Mode: mousem
   assert.equal(afk.dismiss(), true);
   assert.equal(afk.isActive(), false);
 
-  // Standard preview(0) (without lockUntilEsc) still dismisses on mousemove after the 650ms grace period
+  // Standard preview ignores mouse movement and dismisses on click after grace.
   assert.equal(afk.preview(0), true);
   assert.equal(afk.isActive(), true);
   assert.equal(afk.getState().lockedUntilEsc, false);
@@ -14305,5 +14324,7 @@ test('Admin Holiday Animation QA Controls & lockUntilEsc Inspection Mode: mousem
   // Past grace period -> dismisses cleanly
   nowMs += 1000;
   (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
-  assert.equal(afk.isActive(), false, 'Standard preview must dismiss on mousemove after grace window');
+  assert.equal(afk.isActive(), true, 'Standard preview must remain on mousemove after grace window');
+  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
+  assert.equal(afk.isActive(), false, 'Standard preview must dismiss on click after grace window');
 });

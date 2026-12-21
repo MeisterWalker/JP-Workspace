@@ -73,6 +73,7 @@
   let lockedUntilEsc = false;
   let previewGraceUntil = 0;
   let scope = 'global';
+  let lastActivityAt = Date.now();
 
   let idleTimerId = null;
   let meltTimerId = null;
@@ -204,7 +205,7 @@
       dot.setAttribute('aria-hidden', 'true');
       const label = doc.createElement('span');
       label.id = 'holiday-afk-hint-text';
-      label.textContent = 'Winter Break Mode - Move mouse or press any key to return';
+      label.textContent = 'Winter Break Mode - Click or press Esc to return';
       hintLabelEl = label;
       hint.appendChild(dot);
       hint.appendChild(label);
@@ -679,7 +680,7 @@
       idleTimerId = null;
       if (!enabled || active || isReducedMotion() || getDoc()?.hidden) return;
       activate({ isPreview: false, startActIndex: 0, targetScope: getFormatterHost() ? 'formatter' : 'global' });
-    }, getFormatterHost() ? FORMATTER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS);
+    }, Math.max(0, lastActivityAt + (getFormatterHost() ? FORMATTER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS) - Date.now()));
   }
 
   function activate({ isPreview = false, startActIndex = 0, lockUntilEsc = false, targetScope = 'global' } = {}) {
@@ -718,7 +719,7 @@
     if (hintLabelEl) {
       hintLabelEl.textContent = lockedUntilEsc
         ? 'Inspection Lock Active - Press Esc or click Stop Preview to exit'
-        : 'Winter Break Mode - Move mouse or press any key to return';
+        : 'Winter Break Mode - Click or press Esc to return';
     }
 
     syncPreviewButton();
@@ -733,6 +734,7 @@
   }
 
   function dismiss() {
+    lastActivityAt = Date.now();
     if (!active && !melting) {
       lockedUntilEsc = false;
       scheduleIdleTimer();
@@ -787,6 +789,7 @@
       clearIdleTimer();
       if (active) dismiss();
     } else {
+      lastActivityAt = Date.now();
       scheduleIdleTimer();
     }
     return enabled;
@@ -816,17 +819,21 @@
 
   function onUserActivity(ev) {
     if (active) {
-      if (lockedUntilEsc) {
+      if (lockedUntilEsc && scope !== 'formatter') {
         const key = ev && typeof ev.key === 'string' ? ev.key : '';
         if (ev?.type === 'keydown' && (key === 'Escape' || key === 'Esc')) {
           dismiss();
         }
         return;
       }
-      if (Date.now() < previewGraceUntil) return;
-      dismiss();
+      if (Date.now() < previewGraceUntil && !(ev?.type === 'keydown' && (ev.key === 'Escape' || ev.key === 'Esc'))) return;
+      if (ev?.target?.closest?.('#formatter-ice-preview')) return;
+      if (ev?.type === 'mousedown' || ev?.type === 'touchstart'
+        || (ev?.type === 'keydown' && (ev.key === 'Escape' || ev.key === 'Esc'))) dismiss();
       return;
     }
+    if (getDoc()?.hidden) return;
+    lastActivityAt = Date.now();
     scheduleIdleTimer();
   }
 
@@ -834,9 +841,14 @@
     const doc = getDoc();
     if (doc?.hidden) {
       clearIdleTimer();
-      if (active) dismiss();
+      stopAnimationLoop();
     } else {
-      scheduleIdleTimer();
+      if (active) {
+        lastFrameTime = 0;
+        renderFrame(typeof root.performance?.now === 'function' ? root.performance.now() : Date.now());
+      } else if (enabled && !isReducedMotion() && Date.now() - lastActivityAt >= (getFormatterHost() ? FORMATTER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS)) {
+        activate({ targetScope: getFormatterHost() ? 'formatter' : 'global' });
+      } else scheduleIdleTimer();
     }
   }
 
