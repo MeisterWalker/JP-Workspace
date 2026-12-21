@@ -408,6 +408,14 @@ html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mod
   box-shadow: none;
 }
 
+/* Admin-only Holiday Animation QA bar inside Admin Control Center */
+.admin-holiday-qa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 @media (max-width: 640px) {
   .holiday-afk-hint {
     bottom: 14px;

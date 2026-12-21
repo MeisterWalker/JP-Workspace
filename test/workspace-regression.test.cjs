@@ -14101,3 +14101,174 @@ test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand loca
   assert.equal(els['companion-script-select'].value, 'credit-freeze-denial');
   assert.equal(els['companion-script-picker-label'].textContent, 'Credit Freeze Denial');
 });
+
+test('Admin Holiday Animation QA Controls & lockUntilEsc Inspection Mode: mousemove/scroll ignored while locked, Escape & dismiss exit cleanly, standard preview wakes after grace', () => {
+  const rootDir = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(rootDir, 'holiday-theme.css'), 'utf8');
+  const afkJs = fs.readFileSync(path.join(rootDir, 'holiday-afk.js'), 'utf8');
+  const authAdminJs = fs.readFileSync(path.join(rootDir, 'auth-admin.js'), 'utf8');
+
+  // 1) Admin-only placement strictly inside #adminview + zero inline styles + zero em dashes
+  const adminStart = html.indexOf('id="adminview"');
+  const adminEnd = html.indexOf('</section>', adminStart);
+  assert.ok(adminStart > 0 && adminEnd > adminStart, '#adminview must exist');
+  const adminSlice = html.slice(adminStart, adminEnd);
+
+  for (const id of [
+    'admin-holiday-qa-card', 'admin-holiday-qa-actions',
+    'admin-holiday-act-0', 'admin-holiday-act-1', 'admin-holiday-act-2', 'admin-holiday-act-3',
+    'admin-holiday-qa-stop',
+  ]) {
+    assert.ok(adminSlice.includes(`id="${id}"`), `#${id} must live inside #adminview`);
+    const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
+    assert.ok(tagMatch, `#${id} tag must exist`);
+    assert.equal(/\bstyle\s*=/.test(tagMatch[0]), false, `#${id} must have zero inline style attributes`);
+  }
+  assert.match(adminSlice, /Inspection lock stays open until you press Esc or click Stop\./);
+  assert.match(authAdminJs, /el\('admin-holiday-qa-actions'\)\?\.addEventListener\('click'[\s\S]*?state\.user\?\.role\s*!==\s*'admin'/);
+  assert.match(authAdminJs, /preview\?\.\(actIdx,\s*\{\s*lockUntilEsc:\s*true\s*\}\)/);
+
+  for (const [label, src] of [['holiday-theme.css', css], ['holiday-afk.js', afkJs], ['auth-admin.js', authAdminJs]]) {
+    assert.equal(src.includes('\u2014'), false, `${label} must contain zero U+2014 em dashes`);
+    assert.equal(src.includes('&mdash;'), false, `${label} must contain zero mdash entities`);
+  }
+
+  // 2) Runtime verification of lockUntilEsc vs normal preview wake
+  let nowMs = 10000;
+  const FakeDate = function () { return new Date(nowMs); };
+  FakeDate.now = () => nowMs;
+
+  const makeMockEl = (tag = 'div', id = '') => {
+    const attrs = {};
+    const classes = new Set();
+    return {
+      tagName: tag.toUpperCase(),
+      id,
+      hidden: false,
+      width: 0,
+      height: 0,
+      textContent: '',
+      children: [],
+      dataset: {},
+      classList: {
+        add(...t) { t.forEach(x => classes.add(x)); },
+        remove(...t) { t.forEach(x => classes.delete(x)); },
+        contains(x) { return classes.has(x); },
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] ?? null; },
+      appendChild(c) { this.children.push(c); return c; },
+      contains(target) { return target === this || this.children.some(c => c.contains?.(target)); },
+      querySelector() { return null; },
+      addEventListener() {},
+      getContext() {
+        return {
+          imageSmoothingEnabled: true,
+          globalCompositeOperation: 'source-over',
+          globalAlpha: 1,
+          fillStyle: '',
+          strokeStyle: '',
+          lineWidth: 1,
+          lineCap: 'round',
+          save() {},
+          restore() {},
+          clearRect() {},
+          fillRect() {},
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          arc() {},
+          ellipse() {},
+          stroke() {},
+          fill() {},
+          translate() {},
+          scale() {},
+          drawImage() {},
+          createRadialGradient() { return { addColorStop() {} }; },
+          createLinearGradient() { return { addColorStop() {} }; },
+        };
+      },
+    };
+  };
+
+  const bodyEl = makeMockEl('body');
+  const winListeners = {};
+  const ctx = {
+    Date: FakeDate,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Array,
+    Set,
+    Map,
+    JSON,
+    console,
+    innerWidth: 1440,
+    innerHeight: 900,
+    performance: { now: () => nowMs },
+    matchMedia: () => ({ matches: false }),
+    location: { search: '', hash: '' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    Image: class MockImage { set src(v) { this._src = v; } },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+    document: {
+      readyState: 'complete',
+      hidden: false,
+      documentElement: { dataset: {} },
+      body: bodyEl,
+      getElementById: id => bodyEl.children.find(c => c.id === id) || null,
+      createElement: tag => makeMockEl(tag),
+      addEventListener() {},
+    },
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  vm.createContext(ctx);
+  vm.runInContext(afkJs, ctx);
+  const afk = ctx.JPHolidayAFK;
+
+  // Launch Act 4 (Zamboni) pinned open with lockUntilEsc: true
+  assert.equal(afk.preview(3, { lockUntilEsc: true }), true);
+  assert.equal(afk.isActive(), true);
+  assert.equal(afk.getState().actIndex, 3);
+  assert.equal(afk.getState().lockedUntilEsc, true);
+
+  // Advance well past the 650ms grace period and fire mousemove, wheel, scroll, mousedown, and non-Esc keydown
+  nowMs += 5000;
+  for (const ev of ['mousemove', 'wheel', 'scroll', 'mousedown']) {
+    (winListeners[ev] || []).forEach(fn => fn({ type: ev }));
+  }
+  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'a' }));
+  assert.equal(afk.isActive(), true, 'Inspection lock must stay open on mousemove, wheel, scroll, and non-Esc keys');
+
+  // Pressing Escape exits cleanly
+  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'Escape' }));
+  assert.equal(afk.isActive(), false, 'Pressing Escape must exit lockUntilEsc inspection mode');
+  assert.equal(afk.getState().lockedUntilEsc, false);
+
+  // Re-launch locked Act 2 and exit via explicit dismiss()
+  assert.equal(afk.preview(1, { lockUntilEsc: true }), true);
+  assert.equal(afk.isActive(), true);
+  assert.equal(afk.dismiss(), true);
+  assert.equal(afk.isActive(), false);
+
+  // Standard preview(0) (without lockUntilEsc) still dismisses on mousemove after the 650ms grace period
+  assert.equal(afk.preview(0), true);
+  assert.equal(afk.isActive(), true);
+  assert.equal(afk.getState().lockedUntilEsc, false);
+  // Within grace period -> stays open
+  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
+  assert.equal(afk.isActive(), true, 'Standard preview must ignore activity inside 650ms grace window');
+  // Past grace period -> dismisses cleanly
+  nowMs += 1000;
+  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
+  assert.equal(afk.isActive(), false, 'Standard preview must dismiss on mousemove after grace window');
+});

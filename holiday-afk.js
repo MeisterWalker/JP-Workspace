@@ -69,6 +69,7 @@
   let enabled = HOLIDAY_SEASON_DEFAULT;
   let active = false;
   let melting = false;
+  let lockedUntilEsc = false;
   let previewGraceUntil = 0;
 
   let idleTimerId = null;
@@ -80,6 +81,7 @@
 
   let overlayEl = null;
   let canvasEl = null;
+  let hintLabelEl = null;
   let ctx = null;
   let trailCanvas = null;
   let trailCtx = null;
@@ -184,7 +186,9 @@
       dot.className = 'holiday-afk-hint-dot';
       dot.setAttribute('aria-hidden', 'true');
       const label = doc.createElement('span');
+      label.id = 'holiday-afk-hint-text';
       label.textContent = 'Winter Break Mode - Move mouse or press any key to return';
+      hintLabelEl = label;
       hint.appendChild(dot);
       hint.appendChild(label);
 
@@ -193,6 +197,7 @@
       doc.body.appendChild(overlayEl);
     } else {
       canvasEl = doc.getElementById?.('holiday-afk-canvas') || overlayEl.querySelector?.('canvas') || null;
+      hintLabelEl = doc.getElementById?.('holiday-afk-hint-text') || null;
     }
 
     if (canvasEl && typeof canvasEl.getContext === 'function') {
@@ -627,7 +632,7 @@
     }, IDLE_TIMEOUT_MS);
   }
 
-  function activate({ isPreview = false, startActIndex = 0 } = {}) {
+  function activate({ isPreview = false, startActIndex = 0, lockUntilEsc = false } = {}) {
     if (!isPreview && (!enabled || isReducedMotion())) return false;
     clearIdleTimer();
     if (meltTimerId !== null) {
@@ -643,6 +648,7 @@
 
     active = true;
     melting = false;
+    lockedUntilEsc = Boolean(isPreview && lockUntilEsc);
     const safeAct = Number.isInteger(startActIndex) && startActIndex >= 0 && startActIndex < ACTS.length
       ? startActIndex
       : 0;
@@ -651,6 +657,12 @@
     lastFrameTime = 0;
     lastActIndex = safeAct;
     previewGraceUntil = isPreview ? (Date.now() + PREVIEW_GRACE_MS) : 0;
+
+    if (hintLabelEl) {
+      hintLabelEl.textContent = lockedUntilEsc
+        ? 'Inspection Lock Active - Press Esc or click Stop Preview to exit'
+        : 'Winter Break Mode - Move mouse or press any key to return';
+    }
 
     el.hidden = false;
     el.classList?.remove?.('is-melting');
@@ -664,11 +676,13 @@
 
   function dismiss() {
     if (!active && !melting) {
+      lockedUntilEsc = false;
       scheduleIdleTimer();
       return false;
     }
     active = false;
     melting = true;
+    lockedUntilEsc = false;
     stopAnimationLoop();
 
     if (overlayEl) {
@@ -690,7 +704,8 @@
     return true;
   }
 
-  function preview(startActIndex = 0) {
+  function preview(startActIndex = 0, options = {}) {
+    const lockUntilEsc = Boolean(options && typeof options === 'object' && options.lockUntilEsc);
     const doc = getDoc();
     // Close Style popover cleanly if open so the preview is unobstructed
     const pop = doc?.getElementById?.('customize-popover');
@@ -699,7 +714,7 @@
       pop.hidden = true;
       toggle?.setAttribute?.('aria-expanded', 'false');
     }
-    return activate({ isPreview: true, startActIndex });
+    return activate({ isPreview: true, startActIndex, lockUntilEsc });
   }
 
   function setEnabled(nextEnabled) {
@@ -732,14 +747,22 @@
       enabled,
       active,
       melting,
+      lockedUntilEsc,
       idleTimeoutMs: IDLE_TIMEOUT_MS,
       actIndex: Math.max(0, lastActIndex),
       actName: ACTS[Math.max(0, lastActIndex)] || ACTS[0],
     };
   }
 
-  function onUserActivity() {
+  function onUserActivity(ev) {
     if (active) {
+      if (lockedUntilEsc) {
+        const key = ev && typeof ev.key === 'string' ? ev.key : '';
+        if (ev?.type === 'keydown' && (key === 'Escape' || key === 'Esc')) {
+          dismiss();
+        }
+        return;
+      }
       if (Date.now() < previewGraceUntil) return;
       dismiss();
       return;
