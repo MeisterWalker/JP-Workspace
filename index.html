@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="bank-lookup.css">
   <link rel="stylesheet" href="auth-admin.css">
   <link rel="stylesheet" href="home-showcase.css">
+  <link rel="stylesheet" href="holiday-theme.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
@@ -542,6 +543,19 @@
               <button id="density-compact-btn" class="density-btn" type="button" data-density-choice="compact" aria-pressed="false">Compact</button>
             </div>
           </div>
+
+          <div class="customize-section holiday-customize-section" id="holiday-customize-section">
+            <span class="customize-label" id="holiday-season-label">Seasonal Theme</span>
+            <div class="holiday-controls-row">
+              <button id="holiday-theme-toggle" class="holiday-toggle-btn" type="button" role="switch" aria-checked="true" aria-labelledby="holiday-season-label">
+                <span class="holiday-toggle-title">Holiday Theme</span>
+                <span class="holiday-toggle-pill" id="holiday-toggle-state">On</span>
+              </button>
+              <button id="holiday-preview-btn" class="holiday-preview-btn" type="button" title="Preview the Holiday AFK winter ice animation">
+                <span>Preview Ice Scene</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -703,6 +717,7 @@
           <div class="sc-eyebrow">
             <span class="sc-eyebrow-dot" aria-hidden="true"></span>
             <span>JP Workspace 2.7 &middot; Zero-PII Agent Workstation</span>
+            <span class="holiday-edition-badge" aria-label="Holiday Edition active">Holiday Edition</span>
           </div>
 
           <h1 id="home-hero-heading" class="sc-hero-title">
@@ -1538,7 +1553,7 @@
         </div>
 
         <div class="sc-footer-bottom">
-          <span>Created by John Paul Lacaron &middot; JP Workspace 2.7</span>
+          <span>Created by John Paul Lacaron &middot; JP Workspace 2.7 <span class="holiday-footer-badge">Holiday Edition</span></span>
           <span>100% browser-side customer data privacy</span>
         </div>
       </footer>
@@ -8907,43 +8922,73 @@
       </div>
 
       <div id="shift-pad-panel-scripts" class="shift-pad-panel shift-scripts-panel" role="tabpanel" aria-labelledby="shift-pad-tab-scripts" hidden>
-        <div class="companion-script-picker-row">
-          <select id="companion-script-select" class="config-select companion-script-select" aria-label="Select Phone Desk verbatim call script"></select>
-          <button id="companion-script-open-full-btn" class="btn btn-sm btn-ghost" type="button" title="Open the full Call Scripts page">Full Page</button>
-        </div>
-
-        <div id="companion-script-context" class="companion-script-context" hidden>
-          <span class="companion-script-context-dot" aria-hidden="true"></span>
-          <span id="companion-script-context-text" class="companion-script-context-text">Paired with active EPIC note</span>
-          <button id="companion-script-return-paired-btn" class="btn btn-sm btn-ghost" type="button" hidden>Matched Script</button>
-        </div>
-
-        <div id="companion-script-brand-bar" class="companion-script-brand-bar" aria-label="Active brand DBA and customer care phone">
-          <div class="companion-script-brand-row">
-            <span id="companion-script-brand-dot" class="phone-scripts-brand-dot" aria-hidden="true"></span>
-            <select id="companion-script-brand-select" class="config-select companion-script-brand-select" aria-label="Active brand for call script"></select>
-            <span id="companion-script-brand-phone" class="companion-script-brand-phone"></span>
-            <button id="companion-script-brand-copy" class="btn btn-sm btn-ghost" type="button">Copy #</button>
+        <div class="companion-controls-deck">
+          <div id="companion-script-picker-row" class="companion-script-picker-row">
+            <select id="companion-script-select" class="config-select companion-script-select" aria-label="Select Phone Desk verbatim call script"></select>
+            <div id="companion-script-picker" class="companion-custom-picker companion-script-picker">
+              <button id="companion-script-picker-btn" class="companion-picker-trigger companion-script-picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="companion-script-popover" aria-label="Select verbatim call script (sorted A to Z)">
+                <svg class="companion-picker-lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span id="companion-script-picker-label" class="companion-picker-label">Select Call Script</span>
+                <span id="companion-script-picker-meta" class="companion-picker-az-tag" aria-hidden="true">A-Z</span>
+                <svg class="companion-picker-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>
+              </button>
+              <div id="companion-script-popover" class="companion-picker-popover companion-script-popover" hidden>
+                <div class="companion-script-filter-wrap">
+                  <svg class="companion-filter-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><line x1="13.5" y1="13.5" x2="17.5" y2="17.5"/></svg>
+                  <input id="companion-script-filter" class="companion-script-filter" type="search" placeholder="Filter 19 scripts (A-Z)..." autocomplete="off" spellcheck="false" aria-label="Filter verbatim call scripts">
+                </div>
+                <div id="companion-script-listbox" class="companion-picker-listbox companion-script-listbox" role="listbox" aria-label="Verbatim call scripts (A-Z)"></div>
+              </div>
+            </div>
+            <button id="companion-script-open-full-btn" class="btn btn-sm btn-ghost companion-open-full-btn" type="button" title="Open the full Call Scripts page">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3H3v10h10v-3"/><path d="M9 3h4v4"/><path d="M13 3L7.5 8.5"/></svg>
+              <span>Full Page</span>
+            </button>
           </div>
-          <div class="companion-script-autofill-row">
-            <label class="companion-autofill-toggle" for="companion-script-autofill-toggle">
-              <input id="companion-script-autofill-toggle" type="checkbox" checked>
-              <span class="companion-autofill-track" aria-hidden="true"></span>
-              <span class="companion-autofill-label">Auto-fill Brand &amp; Note fields</span>
-            </label>
-            <span id="companion-script-autofill-status" class="companion-autofill-status">Auto-filled</span>
+
+          <div id="companion-script-brand-bar" class="companion-script-brand-bar" aria-label="Active brand DBA and customer care phone">
+            <div class="companion-script-brand-row">
+              <span id="companion-script-brand-dot" class="phone-scripts-brand-dot" aria-hidden="true"></span>
+              <select id="companion-script-brand-select" class="config-select companion-script-brand-select" aria-label="Active brand for call script"></select>
+              <div id="companion-brand-picker" class="companion-custom-picker companion-brand-picker">
+                <button id="companion-brand-picker-btn" class="companion-picker-trigger companion-brand-picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="companion-brand-listbox" aria-label="Select active brand">
+                  <span class="brand-logo-badge companion-brand-logo-plate" aria-hidden="true">
+                    <img id="companion-brand-picker-logo" class="companion-brand-logo-img" src="favicon.svg" alt="" width="18" height="18" decoding="async">
+                  </span>
+                  <span id="companion-brand-picker-name" class="companion-picker-label companion-brand-picker-name">Active Brand</span>
+                  <svg class="companion-picker-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>
+                </button>
+                <div id="companion-brand-listbox" class="companion-picker-popover companion-picker-listbox companion-brand-listbox" role="listbox" aria-label="Select lending brand" hidden></div>
+              </div>
+              <span id="companion-script-brand-phone" class="companion-script-brand-phone" role="button" tabindex="0" title="Click to copy customer care phone number"></span>
+              <button id="companion-script-brand-copy" class="btn btn-sm btn-ghost companion-brand-copy-btn" type="button">Copy #</button>
+            </div>
+            <div class="companion-script-autofill-row">
+              <label class="companion-autofill-toggle" for="companion-script-autofill-toggle" title="Automatically fill Brand DBA, CS #, and active EPIC Note amounts/dates">
+                <input id="companion-script-autofill-toggle" type="checkbox" checked>
+                <span class="companion-autofill-track" aria-hidden="true"></span>
+                <span class="companion-autofill-label">Auto-fill</span>
+              </label>
+              <span id="companion-script-autofill-status" class="companion-autofill-status">Auto-filled</span>
+            </div>
+          </div>
+
+          <div id="companion-script-context" class="companion-script-context" hidden>
+            <span class="companion-script-context-dot" aria-hidden="true"></span>
+            <span id="companion-script-context-text" class="companion-script-context-text">Paired with active EPIC note</span>
+            <button id="companion-script-return-paired-btn" class="btn btn-sm btn-ghost companion-context-return-btn" type="button" hidden>Matched Script</button>
           </div>
         </div>
 
         <article id="companion-script-reader" class="companion-script-reader" aria-label="Selected verbatim call script">
           <div class="companion-script-reader-head">
             <div class="companion-script-reader-title">
-              <span id="companion-script-badge" class="phone-script-badge">Script</span>
+              <span id="companion-script-badge" class="phone-script-badge companion-reader-badge">Script</span>
               <strong id="companion-script-title" class="companion-script-title">Call Script</strong>
             </div>
             <div class="companion-script-reader-actions">
-              <button id="companion-script-jump-btn" class="btn btn-sm btn-ghost" type="button" hidden></button>
-              <button id="companion-script-copy-btn" class="btn btn-sm btn-primary" type="button">Copy Script</button>
+              <button id="companion-script-jump-btn" class="btn btn-sm btn-ghost companion-jump-btn" type="button" hidden></button>
+              <button id="companion-script-copy-btn" class="btn btn-sm btn-primary companion-copy-script-btn" type="button">Copy Script</button>
             </div>
           </div>
           <div id="companion-script-body" class="companion-script-body phone-script-body"></div>
@@ -8997,5 +9042,6 @@
   <script src="app.js"></script>
   <script src="home-showcase.js"></script>
   <script src="bank-lookup-ui.js"></script>
+  <script src="holiday-afk.js"></script>
 </body>
 </html>

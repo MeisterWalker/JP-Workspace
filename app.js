@@ -21307,11 +21307,25 @@ if (typeof module !== 'undefined' && module.exports) {
   const scriptContextBox = $('companion-script-context');
   const scriptContextText = $('companion-script-context-text');
   const scriptReturnPairedBtn = $('companion-script-return-paired-btn');
+  const scriptBrandBar = $('companion-script-brand-bar');
   const scriptBrandDot = $('companion-script-brand-dot');
   const scriptBrandSelect = $('companion-script-brand-select');
   const scriptBrandPhone = $('companion-script-brand-phone');
   const scriptBrandCopyBtn = $('companion-script-brand-copy');
+  const brandPickerEl = $('companion-brand-picker');
+  const brandPickerBtn = $('companion-brand-picker-btn');
+  const brandPickerLogo = $('companion-brand-picker-logo');
+  const brandPickerName = $('companion-brand-picker-name');
+  const brandListboxEl = $('companion-brand-listbox');
+  const scriptPickerRow = $('companion-script-picker-row');
   const scriptSelect = $('companion-script-select');
+  const scriptPickerEl = $('companion-script-picker');
+  const scriptPickerBtn = $('companion-script-picker-btn');
+  const scriptPickerLabel = $('companion-script-picker-label');
+  const scriptPickerMeta = $('companion-script-picker-meta');
+  const scriptPopoverEl = $('companion-script-popover');
+  const scriptFilterInput = $('companion-script-filter');
+  const scriptListboxEl = $('companion-script-listbox');
   const scriptOpenFullBtn = $('companion-script-open-full-btn');
   const scriptBadgeEl = $('companion-script-badge');
   const scriptTitleEl = $('companion-script-title');
@@ -21345,9 +21359,18 @@ if (typeof module !== 'undefined' && module.exports) {
   let pairedNoteScript = null;
   let customQuery = '';
   let customCatFilter = 'all';
+  let companionBrandOpen = false;
+  let companionScriptOpen = false;
+  let companionScriptFilter = '';
+  let companionScriptHighlightIdx = -1;
+  let renderedScriptSelectSig = '';
+  let renderedBrandSelectSig = '';
+  let renderedBrandListboxSig = '';
+  let brandCopyResetTimer = null;
+  let scriptCopyResetTimer = null;
 
   const FALLBACK_COMPANION_SCRIPTS = [
-    { key: 'terms-conditions', title: 'Terms & Conditions', badge: 'Loan Terms' },
+    { key: 'terms-conditions', title: 'Terms and Conditions', badge: 'Loan Terms' },
     { key: 'top-up', title: 'Top Up Script', badge: 'Terms & Conditions' },
     { key: 'loan-transfer', title: 'Loan Transfer', badge: 'Loan Terms' },
     { key: 'decision-logic', title: 'Decision Logic', badge: 'Bank Verification' },
@@ -22000,17 +22023,48 @@ if (typeof module !== 'undefined' && module.exports) {
     }).join('');
   }
 
+  function decodeCompanionLabel(raw) {
+    return String(raw || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&rsquo;/g, '\u2019')
+      .replace(/&middot;/g, '\u00b7');
+  }
+
+  function compareNaturalAlpha(a, b) {
+    return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+  }
+
   function getCompanionScriptCatalog() {
     const dataMod = globalThis.JPPhoneScriptsData;
-    if (dataMod && typeof dataMod.getAllScripts === 'function') {
-      return dataMod.getAllScripts().map(s => ({
+    const list = (dataMod && typeof dataMod.getAllScripts === 'function')
+      ? dataMod.getAllScripts().map(s => ({
         key: s.id,
-        title: s.ariaLabel || s.title,
-        badge: s.badge || 'Script',
+        title: decodeCompanionLabel(s.ariaLabel || s.title),
+        badge: decodeCompanionLabel(s.badge || 'Script'),
         script: s,
+      }))
+      : FALLBACK_COMPANION_SCRIPTS.map(s => ({
+        ...s,
+        title: decodeCompanionLabel(s.title),
+        badge: decodeCompanionLabel(s.badge || 'Script'),
+        script: null,
       }));
-    }
-    return FALLBACK_COMPANION_SCRIPTS.map(s => ({ ...s, script: null }));
+    return list.sort((a, b) => compareNaturalAlpha(a.title, b.title));
+  }
+
+  function getSortedCompanionBrands() {
+    return JPBrands.getBrandNames().slice().sort(compareNaturalAlpha);
+  }
+
+  function getCompanionBrandMeta(brandName) {
+    const cfg = typeof JPBrands.getBrandConfig === 'function' ? JPBrands.getBrandConfig(brandName) : null;
+    const quick = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(brandName) : null;
+    return {
+      name: brandName,
+      phone: resolveBrandPhone(brandName),
+      logoPath: quick?.logoPath || cfg?.logoPath || '',
+      primaryColor: quick?.primaryColor || cfg?.primaryColor || quick?.color || 'var(--accent)',
+    };
   }
 
   function getActiveCompanionBrandInfo() {
@@ -22098,9 +22152,118 @@ if (typeof module !== 'undefined' && module.exports) {
     return entry ? `${entry.title} script ready.` : '';
   }
 
+  function setCompanionBrandPickerOpen(nextOpen, { restoreFocus = false } = {}) {
+    if (!brandListboxEl || !brandPickerBtn) {
+      companionBrandOpen = false;
+      return;
+    }
+    const open = Boolean(nextOpen);
+    if (open && companionScriptOpen) {
+      setCompanionScriptPickerOpen(false);
+    }
+    companionBrandOpen = open;
+    brandListboxEl.hidden = !open;
+    brandPickerBtn.setAttribute?.('aria-expanded', open ? 'true' : 'false');
+    brandPickerEl?.classList?.toggle?.('is-open', open);
+    if (open) {
+      const options = Array.from(brandListboxEl.querySelectorAll?.('.companion-brand-option') || []);
+      const activeOpt = options.find(opt => opt.getAttribute?.('aria-selected') === 'true') || options[0];
+      activeOpt?.focus?.();
+      activeOpt?.scrollIntoView?.({ block: 'nearest' });
+    } else if (restoreFocus) {
+      brandPickerBtn.focus?.();
+    }
+  }
+
+  function getFilteredCompanionScripts(catalogInput = null) {
+    const catalog = Array.isArray(catalogInput) ? catalogInput : getCompanionScriptCatalog();
+    const q = String(companionScriptFilter || '').trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(item =>
+      `${item.title} ${item.badge} ${item.key}`.toLowerCase().includes(q)
+    );
+  }
+
+  function renderCompanionScriptListbox(catalogInput = null) {
+    if (!scriptListboxEl) return;
+    const filtered = getFilteredCompanionScripts(catalogInput);
+    if (!filtered.length) {
+      companionScriptHighlightIdx = -1;
+      scriptListboxEl.innerHTML = '<div class="companion-picker-empty">No call scripts match your filter.</div>';
+      return;
+    }
+    if (companionScriptHighlightIdx < 0 || companionScriptHighlightIdx >= filtered.length) {
+      const selectedIdx = filtered.findIndex(item => item.key === activeCompanionScriptKey);
+      companionScriptHighlightIdx = selectedIdx >= 0 ? selectedIdx : 0;
+    }
+    scriptListboxEl.innerHTML = filtered.map((item, idx) => {
+      const isSelected = item.key === activeCompanionScriptKey;
+      const isHighlighted = idx === companionScriptHighlightIdx;
+      const cls = ['companion-script-option'];
+      if (isSelected) cls.push('is-selected');
+      if (isHighlighted) cls.push('is-highlighted');
+      return `<button type="button" class="${cls.join(' ')}" role="option" data-companion-script="${escapeHtml(item.key)}" data-script-idx="${idx}" aria-selected="${isSelected ? 'true' : 'false'}">
+        <span class="companion-script-option-main">
+          <span class="companion-script-option-title">${escapeHtml(item.title)}</span>
+          <span class="companion-script-option-badge">${escapeHtml(item.badge)}</span>
+        </span>
+        <span class="companion-script-option-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>
+      </button>`;
+    }).join('');
+  }
+
+  function setCompanionScriptPickerOpen(nextOpen, { restoreFocus = false } = {}) {
+    if (!scriptPopoverEl || !scriptPickerBtn) {
+      companionScriptOpen = false;
+      return;
+    }
+    const open = Boolean(nextOpen);
+    if (open && companionBrandOpen) {
+      setCompanionBrandPickerOpen(false);
+    }
+    companionScriptOpen = open;
+    scriptPopoverEl.hidden = !open;
+    scriptPickerBtn.setAttribute?.('aria-expanded', open ? 'true' : 'false');
+    scriptPickerEl?.classList?.toggle?.('is-open', open);
+    if (open) {
+      companionScriptFilter = '';
+      if (scriptFilterInput) scriptFilterInput.value = '';
+      companionScriptHighlightIdx = -1;
+      renderCompanionScriptListbox();
+      const highlighted = scriptListboxEl?.querySelector?.('.companion-script-option.is-selected')
+        || scriptListboxEl?.querySelector?.('.companion-script-option');
+      highlighted?.scrollIntoView?.({ block: 'nearest' });
+      if (scriptFilterInput && typeof scriptFilterInput.focus === 'function') {
+        scriptFilterInput.focus();
+      } else {
+        highlighted?.focus?.();
+      }
+    } else if (restoreFocus) {
+      scriptPickerBtn.focus?.();
+    }
+  }
+
+  function selectCompanionBrand(brandName, { closePicker = true, restoreFocus = false } = {}) {
+    const brands = JPBrands.getBrandNames();
+    const clean = String(brandName || '').trim();
+    if (!clean || !brands.includes(clean)) return false;
+    if (scriptBrandSelect) scriptBrandSelect.value = clean;
+    if (phoneBrandState.get() !== clean) {
+      phoneBrandState.set(clean);
+    } else {
+      renderCompanionBrandBar(clean, { fromSubscription: true });
+    }
+    renderCompanionScript();
+    if (closePicker) {
+      setCompanionBrandPickerOpen(false, { restoreFocus });
+    }
+    return true;
+  }
+
   function renderCompanionBrandBar(brandName, { fromSubscription = false } = {}) {
     const brands = JPBrands.getBrandNames();
     if (!brands.length) return;
+    const sortedBrands = getSortedCompanionBrands();
 
     const requested = brandName || phoneBrandState.get() || activeCompanionBrand || scriptBrandSelect?.value || brands[0];
     const chosen = brands.includes(requested) ? requested : brands[0];
@@ -22109,20 +22272,71 @@ if (typeof module !== 'undefined' && module.exports) {
       phoneBrandState.set(chosen);
       return;
     }
-    const phone = resolveBrandPhone(chosen);
-    const info = typeof getBrandQuickRef === 'function' ? getBrandQuickRef(chosen) : null;
+    const meta = getCompanionBrandMeta(chosen);
+    const phone = meta.phone;
 
     if (scriptBrandSelect) {
-      if (!scriptBrandSelect.options?.length && typeof scriptBrandSelect.innerHTML === 'string') {
-        scriptBrandSelect.innerHTML = brands
+      const nextBrandSig = sortedBrands.join('|');
+      if (renderedBrandSelectSig !== nextBrandSig && typeof scriptBrandSelect.innerHTML === 'string') {
+        renderedBrandSelectSig = nextBrandSig;
+        scriptBrandSelect.innerHTML = sortedBrands
           .map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`)
           .join('');
+        if (Array.isArray(scriptBrandSelect.options)) {
+          scriptBrandSelect.options = sortedBrands.map(b => ({ value: b, text: b, textContent: b }));
+        }
       }
       scriptBrandSelect.value = chosen;
     }
     if (scriptBrandPhone) scriptBrandPhone.textContent = phone;
     if (scriptBrandDot && scriptBrandDot.style) {
-      scriptBrandDot.style.background = info?.primaryColor || info?.color || 'var(--accent)';
+      scriptBrandDot.style.background = meta.primaryColor;
+    }
+    if (brandPickerEl && brandListboxEl) {
+      scriptBrandBar?.classList?.add?.('has-custom-brand-picker');
+      scriptBrandSelect?.setAttribute?.('aria-hidden', 'true');
+      if (scriptBrandSelect && 'tabIndex' in scriptBrandSelect) scriptBrandSelect.tabIndex = -1;
+
+      if (brandPickerLogo && meta.logoPath) {
+        brandPickerLogo.src = meta.logoPath;
+        brandPickerLogo.setAttribute?.('src', meta.logoPath);
+      }
+      if (brandPickerName) brandPickerName.textContent = chosen;
+      brandPickerBtn?.setAttribute?.('aria-label', `Active brand: ${chosen} (${phone})`);
+
+      const existingOpts = Array.from(brandListboxEl.querySelectorAll?.('.companion-brand-option') || []);
+      const baseListboxSig = sortedBrands
+        .map(b => {
+          const bMeta = getCompanionBrandMeta(b);
+          return `${b}:${bMeta.logoPath}:${bMeta.phone}`;
+        })
+        .join('|');
+      const effectiveSig = existingOpts.length === sortedBrands.length
+        ? baseListboxSig
+        : `${baseListboxSig}::${chosen}`;
+
+      if (renderedBrandListboxSig !== effectiveSig) {
+        renderedBrandListboxSig = effectiveSig;
+        brandListboxEl.innerHTML = sortedBrands.map(b => {
+          const bMeta = getCompanionBrandMeta(b);
+          const isSelected = b === chosen;
+          return `<button type="button" class="companion-brand-option${isSelected ? ' is-selected' : ''}" role="option" data-companion-brand="${escapeHtml(b)}" aria-selected="${isSelected ? 'true' : 'false'}">
+            <span class="brand-logo-badge companion-brand-logo-plate" aria-hidden="true">
+              <img class="companion-brand-logo-img" src="${escapeHtml(bMeta.logoPath)}" alt="" width="18" height="18" decoding="async">
+            </span>
+            <span class="companion-brand-option-name">${escapeHtml(b)}</span>
+            <span class="companion-brand-option-phone">${escapeHtml(bMeta.phone)}</span>
+            <span class="companion-brand-option-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>
+          </button>`;
+        }).join('');
+      } else {
+        existingOpts.forEach(opt => {
+          const optBrand = opt.dataset?.companionBrand || opt.getAttribute?.('data-companion-brand') || '';
+          const isSelected = optBrand === chosen;
+          opt.classList?.toggle?.('is-selected', isSelected);
+          opt.setAttribute?.('aria-selected', isSelected ? 'true' : 'false');
+        });
+      }
     }
     if (scriptAutofillToggle) {
       scriptAutofillToggle.checked = autoFillBrandInScript;
@@ -22141,12 +22355,28 @@ if (typeof module !== 'undefined' && module.exports) {
     activeCompanionScriptKey = entry.key;
 
     if (scriptSelect) {
-      if (!scriptSelect.options?.length && typeof scriptSelect.innerHTML === 'string') {
+      const nextScriptSig = catalog.map(item => `${item.key}:${item.title}`).join('|');
+      if (renderedScriptSelectSig !== nextScriptSig && typeof scriptSelect.innerHTML === 'string') {
+        renderedScriptSelectSig = nextScriptSig;
         scriptSelect.innerHTML = catalog
           .map(item => `<option value="${escapeHtml(item.key)}">${escapeHtml(item.title)}</option>`)
           .join('');
+        if (Array.isArray(scriptSelect.options)) {
+          scriptSelect.options = catalog.map(item => ({ value: item.key, text: item.title, textContent: item.title }));
+        }
       }
       scriptSelect.value = entry.key;
+    }
+
+    if (scriptPickerEl && scriptListboxEl) {
+      scriptPickerRow?.classList?.add?.('has-custom-script-picker');
+      scriptSelect?.setAttribute?.('aria-hidden', 'true');
+      if (scriptSelect && 'tabIndex' in scriptSelect) scriptSelect.tabIndex = -1;
+      if (scriptPickerLabel) scriptPickerLabel.textContent = entry.title || 'Call Script';
+      if (scriptPickerMeta) scriptPickerMeta.textContent = `A-Z \u00b7 ${catalog.length}`;
+      if (scriptFilterInput) scriptFilterInput.placeholder = `Filter ${catalog.length} scripts (A-Z)...`;
+      scriptPickerBtn?.setAttribute?.('aria-label', `Active call script: ${entry.title} (sorted A to Z)`);
+      renderCompanionScriptListbox(catalog);
     }
 
     if (scriptBadgeEl) scriptBadgeEl.textContent = entry.badge || 'Script';
@@ -22213,12 +22443,15 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!autoFillBrandInScript) {
         scriptAutofillStatus.textContent = 'Off';
         scriptAutofillStatus.classList?.remove?.('is-active');
+        scriptAutofillStatus.setAttribute?.('title', 'Auto-fill disabled: showing raw script placeholders');
       } else if (filledCount > 0) {
         scriptAutofillStatus.textContent = `Synced (${filledCount})`;
         scriptAutofillStatus.classList?.add?.('is-active');
+        scriptAutofillStatus.setAttribute?.('title', `${filledCount} live Brand & EPIC Note token${filledCount === 1 ? '' : 's'} filled in this script`);
       } else {
         scriptAutofillStatus.textContent = 'No synced fields';
         scriptAutofillStatus.classList?.remove?.('is-active');
+        scriptAutofillStatus.setAttribute?.('title', 'This script has no Brand DBA or EPIC Note dynamic tokens');
       }
     }
   }
@@ -22284,10 +22517,15 @@ if (typeof module !== 'undefined' && module.exports) {
     if (panelScripts) panelScripts.hidden = !isScripts;
     if (panelCustom) panelCustom.hidden = !isCustom;
 
+    if (!isScripts) {
+      setCompanionBrandPickerOpen(false);
+      setCompanionScriptPickerOpen(false);
+    }
+
     if (isScripts) {
       renderCompanionBrandBar();
       renderCompanionScript();
-      if (!skipFocus) scriptSelect?.focus?.();
+      if (!skipFocus) (scriptPickerBtn || scriptSelect)?.focus?.();
     } else if (isCustom) {
       renderScratchpadCustomScripts();
       if (!skipFocus) customSearchInput?.focus?.();
@@ -22381,6 +22619,10 @@ if (typeof module !== 'undefined' && module.exports) {
       triggerBtn.setAttribute?.('aria-expanded', drawerOpen ? 'true' : 'false');
       triggerBtn.classList?.toggle?.('active', drawerOpen);
     }
+    if (!drawerOpen) {
+      setCompanionBrandPickerOpen(false);
+      setCompanionScriptPickerOpen(false);
+    }
     if (drawerOpen) {
       renderTally();
       syncPadUI();
@@ -22389,7 +22631,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (activeTab === 'scripts') {
         renderCompanionBrandBar();
         renderCompanionScript();
-        scriptSelect?.focus?.();
+        (scriptPickerBtn || scriptSelect)?.focus?.();
       } else if (activeTab === 'custom') {
         customSearchInput?.focus?.();
       } else {
@@ -22591,6 +22833,75 @@ if (typeof module !== 'undefined' && module.exports) {
     renderCompanionScript(scriptSelect.value);
   });
 
+  scriptPickerBtn?.addEventListener('click', () => {
+    setCompanionScriptPickerOpen(!companionScriptOpen);
+  });
+
+  scriptPickerBtn?.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault?.();
+      setCompanionScriptPickerOpen(true);
+    } else if (e.key === 'Escape' && companionScriptOpen) {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      setCompanionScriptPickerOpen(false, { restoreFocus: true });
+    }
+  });
+
+  scriptFilterInput?.addEventListener('input', e => {
+    companionScriptFilter = String(e.target?.value || '');
+    companionScriptHighlightIdx = 0;
+    renderCompanionScriptListbox();
+  });
+
+  scriptFilterInput?.addEventListener('keydown', e => {
+    const filtered = getFilteredCompanionScripts();
+    if (e.key === 'ArrowDown') {
+      e.preventDefault?.();
+      if (filtered.length) {
+        companionScriptHighlightIdx = (companionScriptHighlightIdx + 1) % filtered.length;
+        renderCompanionScriptListbox(filtered);
+        scriptListboxEl?.querySelector?.('.companion-script-option.is-highlighted')?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault?.();
+      if (filtered.length) {
+        companionScriptHighlightIdx = (companionScriptHighlightIdx - 1 + filtered.length) % filtered.length;
+        renderCompanionScriptListbox(filtered);
+        scriptListboxEl?.querySelector?.('.companion-script-option.is-highlighted')?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault?.();
+      const target = filtered[companionScriptHighlightIdx] || filtered[0];
+      if (target) {
+        renderCompanionScript(target.key);
+        setCompanionScriptPickerOpen(false, { restoreFocus: true });
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      setCompanionScriptPickerOpen(false, { restoreFocus: true });
+    }
+  });
+
+  scriptListboxEl?.addEventListener('click', e => {
+    const opt = e.target?.closest?.('[data-companion-script]');
+    if (!opt) return;
+    const key = opt.dataset?.companionScript || opt.getAttribute?.('data-companion-script') || '';
+    if (key) {
+      renderCompanionScript(key);
+      setCompanionScriptPickerOpen(false, { restoreFocus: true });
+    }
+  });
+
+  scriptListboxEl?.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      setCompanionScriptPickerOpen(false, { restoreFocus: true });
+    }
+  });
+
   scriptReturnPairedBtn?.addEventListener('click', () => {
     if (pairedNoteScript?.scriptKey) {
       renderCompanionScript(pairedNoteScript.scriptKey);
@@ -22623,6 +22934,63 @@ if (typeof module !== 'undefined' && module.exports) {
     renderCompanionScript();
   });
 
+  brandPickerBtn?.addEventListener('click', () => {
+    setCompanionBrandPickerOpen(!companionBrandOpen);
+  });
+
+  brandPickerBtn?.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault?.();
+      setCompanionBrandPickerOpen(true);
+    } else if (e.key === 'Escape' && companionBrandOpen) {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      setCompanionBrandPickerOpen(false, { restoreFocus: true });
+    }
+  });
+
+  brandListboxEl?.addEventListener('click', e => {
+    const opt = e.target?.closest?.('[data-companion-brand]');
+    if (!opt) return;
+    const brandName = opt.dataset?.companionBrand || opt.getAttribute?.('data-companion-brand') || '';
+    if (brandName) {
+      selectCompanionBrand(brandName, { closePicker: true, restoreFocus: true });
+    }
+  });
+
+  brandListboxEl?.addEventListener('keydown', e => {
+    const opts = Array.from(brandListboxEl.querySelectorAll?.('.companion-brand-option') || []);
+    const activeOpt = e.target?.closest?.('.companion-brand-option') || null;
+    const curIdx = activeOpt ? opts.indexOf(activeOpt) : -1;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault?.();
+      if (opts.length) {
+        const next = opts[(curIdx + 1) % opts.length];
+        next?.focus?.();
+        next?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault?.();
+      if (opts.length) {
+        const prev = opts[(curIdx - 1 + opts.length) % opts.length];
+        prev?.focus?.();
+        prev?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (e.key === 'Home') {
+      e.preventDefault?.();
+      opts[0]?.focus?.();
+    } else if (e.key === 'End') {
+      e.preventDefault?.();
+      opts[opts.length - 1]?.focus?.();
+    } else if (e.key === 'Escape') {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      setCompanionBrandPickerOpen(false, { restoreFocus: true });
+    } else if (e.key === 'Tab') {
+      setCompanionBrandPickerOpen(false);
+    }
+  });
+
   phoneBrandState.subscribe(resolved => {
     renderCompanionBrandBar(resolved.name, { fromSubscription: true });
   });
@@ -22632,12 +23000,31 @@ if (typeof module !== 'undefined' && module.exports) {
     setAutoFillBrand(Boolean(scriptAutofillToggle.checked));
   });
 
-  scriptBrandCopyBtn?.addEventListener('click', async () => {
+  async function copyCompanionBrandPhone() {
     const phone = String(scriptBrandPhone?.textContent || '').trim();
     if (!phone) return;
     try { await navigator.clipboard.writeText(phone); } catch { }
-    scriptBrandCopyBtn.textContent = 'Copied!';
-    setTimeout(() => { if (scriptBrandCopyBtn) scriptBrandCopyBtn.textContent = 'Copy #'; }, 1300);
+    if (scriptBrandCopyBtn) {
+      scriptBrandCopyBtn.textContent = 'Copied!';
+      scriptBrandCopyBtn.classList?.add?.('is-copied');
+      clearTimeout(brandCopyResetTimer);
+      brandCopyResetTimer = setTimeout(() => {
+        if (scriptBrandCopyBtn) {
+          scriptBrandCopyBtn.textContent = 'Copy #';
+          scriptBrandCopyBtn.classList?.remove?.('is-copied');
+        }
+      }, 1300);
+    }
+  }
+
+  scriptBrandCopyBtn?.addEventListener('click', copyCompanionBrandPhone);
+
+  scriptBrandPhone?.addEventListener('click', copyCompanionBrandPhone);
+  scriptBrandPhone?.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault?.();
+      copyCompanionBrandPhone();
+    }
   });
 
   scriptCopyBtn?.addEventListener('click', async () => {
@@ -22646,7 +23033,14 @@ if (typeof module !== 'undefined' && module.exports) {
     try { await navigator.clipboard.writeText(text); } catch { }
     globalThis.JPUsage?.trackCopy?.('companion-script', text);
     scriptCopyBtn.textContent = 'Copied!';
-    setTimeout(() => { if (scriptCopyBtn) scriptCopyBtn.textContent = 'Copy Script'; }, 1300);
+    scriptCopyBtn.classList?.add?.('is-copied');
+    clearTimeout(scriptCopyResetTimer);
+    scriptCopyResetTimer = setTimeout(() => {
+      if (scriptCopyBtn) {
+        scriptCopyBtn.textContent = 'Copy Script';
+        scriptCopyBtn.classList?.remove?.('is-copied');
+      }
+    }, 1300);
   });
 
   scriptOpenFullBtn?.addEventListener('click', () => {
@@ -22850,6 +23244,18 @@ if (typeof module !== 'undefined' && module.exports) {
           setRemindersPopoverOpen(false);
         }
       }
+      if (companionBrandOpen) {
+        const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+        if (!isClickTargetInEl(brandPickerEl, e.target, path)) {
+          setCompanionBrandPickerOpen(false);
+        }
+      }
+      if (companionScriptOpen) {
+        const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+        if (!isClickTargetInEl(scriptPickerEl, e.target, path)) {
+          setCompanionScriptPickerOpen(false);
+        }
+      }
       if (drawerOpen) {
         const wasDragFromInside = pointerStartedInsideDrawer;
         pointerStartedInsideDrawer = false;
@@ -22868,6 +23274,16 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
+        if (companionBrandOpen) {
+          e.preventDefault?.();
+          setCompanionBrandPickerOpen(false, { restoreFocus: true });
+          return;
+        }
+        if (companionScriptOpen) {
+          e.preventDefault?.();
+          setCompanionScriptPickerOpen(false, { restoreFocus: true });
+          return;
+        }
         if (remindersPopoverOpen) setRemindersPopoverOpen(false);
         if (drawerOpen) setDrawerOpen(false);
       }
@@ -22914,6 +23330,11 @@ if (typeof module !== 'undefined' && module.exports) {
     openScript,
     setPairedNoteScript,
     syncBrand: renderCompanionBrandBar,
+    selectBrand: selectCompanionBrand,
+    getScriptCatalog: getCompanionScriptCatalog,
+    getSortedBrands: getSortedCompanionBrands,
+    setBrandPickerOpen: setCompanionBrandPickerOpen,
+    setScriptPickerOpen: setCompanionScriptPickerOpen,
     syncActiveNoteFields,
     setAutoFillBrand,
     getAutoFillBrand: () => autoFillBrandInScript,

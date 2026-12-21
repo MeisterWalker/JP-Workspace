@@ -1,0 +1,441 @@
+/* ==========================================================================
+   JP Workspace - Temporary Holiday Season Theme (Cozy Alpine Twilight)
+   100% scoped under html[data-season="holiday"] for 1-switch reversibility.
+   Zero external dependencies, zero inline styles (CSP style-src 'self').
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SEASONAL EDITION MICRO-LABELS (Hidden when Holiday Mode is OFF)
+   -------------------------------------------------------------------------- */
+.holiday-edition-badge,
+.holiday-footer-badge {
+  display: none;
+}
+
+html[data-season="holiday"] .holiday-edition-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 196, 105, 0.14);
+  border: 1px solid rgba(245, 196, 105, 0.34);
+  color: #f7d388;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mode) .holiday-edition-badge {
+  background: rgba(30, 91, 71, 0.1);
+  border-color: rgba(30, 91, 71, 0.28);
+  color: #164737;
+}
+
+html[data-season="holiday"] .holiday-footer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(186, 230, 253, 0.1);
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mode) .holiday-footer-badge {
+  background: rgba(30, 91, 71, 0.09);
+  border-color: rgba(30, 91, 71, 0.24);
+  color: #164737;
+}
+
+/* --------------------------------------------------------------------------
+   2. COLOR PALETTE & SURFACE POLISH (DARK & LIGHT MODES, WCAG AA >= 4.5:1)
+   -------------------------------------------------------------------------- */
+html[data-season="holiday"][data-theme="dark"] {
+  --holiday-frost-border: rgba(186, 230, 253, 0.14);
+  --holiday-frost-strong: rgba(186, 230, 253, 0.24);
+  --holiday-gold: #f5c469;
+  --holiday-ember: #ff8b4d;
+  --holiday-pine: #2d7a60;
+
+  --bg-app: #0a0f17;
+  --bg-surface: #111824;
+  --bg-subtle: #162030;
+  --bg-card: #111824;
+  --bg-card-hover: #182334;
+  --bg-input: #0d131d;
+  --border-subtle: rgba(186, 230, 253, 0.14);
+  --border-line: rgba(186, 230, 253, 0.22);
+}
+
+html[data-season="holiday"][data-theme="light"] {
+  --holiday-frost-border: rgba(125, 168, 204, 0.26);
+  --holiday-frost-strong: rgba(86, 134, 178, 0.34);
+  --holiday-gold: #b45309;
+  --holiday-ember: #d43d1d;
+  --holiday-pine: #1e5b47;
+
+  --bg-app: #f4f8fc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eaf2f9;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f3f8fd;
+  --border-subtle: #d4e3f0;
+  --border-line: #b9d0e4;
+}
+
+/* Subtle frosted glow on sidebar and auth card */
+html[data-season="holiday"][data-theme="dark"] #workspace-sidebar {
+  border-right-color: var(--holiday-frost-border);
+  box-shadow: inset -1px 0 0 rgba(186, 230, 253, 0.06);
+}
+
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar {
+  border-right-color: var(--border-subtle);
+  background-color: #f8fbfe;
+}
+
+html[data-season="holiday"][data-theme="dark"] #authview .auth-split-card {
+  border-color: var(--holiday-frost-strong);
+  box-shadow: 0 24px 64px rgba(2, 10, 22, 0.65), 0 0 0 1px rgba(186, 230, 253, 0.08);
+}
+
+html[data-season="holiday"][data-theme="light"] #authview .auth-split-card {
+  border-color: var(--border-line);
+  box-shadow: 0 18px 46px rgba(15, 36, 62, 0.1);
+}
+
+/* --------------------------------------------------------------------------
+   3. HEADER FROST SHEEN & QUIET WARM FAIRY-LIGHT DOTS
+   -------------------------------------------------------------------------- */
+@keyframes holidayFairyTwinkle {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.72; }
+}
+
+html[data-season="holiday"] .pub-header-inner {
+  position: relative;
+  border-color: rgba(186, 230, 253, 0.2);
+  box-shadow: 0 10px 34px rgba(4, 12, 24, 0.42), inset 0 1px 0 rgba(224, 242, 254, 0.16);
+}
+
+html[data-season="holiday"] .pub-header-inner::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  border-radius: 999px;
+  background-image:
+    radial-gradient(circle at 8% 50%, #fde68a 0 1.4px, transparent 1.8px),
+    radial-gradient(circle at 22% 50%, #bae6fd 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 38% 50%, #f5c469 0 1.5px, transparent 1.9px),
+    radial-gradient(circle at 54% 50%, #e0f2fe 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 70% 50%, #fde68a 0 1.4px, transparent 1.9px),
+    radial-gradient(circle at 86% 50%, #bae6fd 0 1.3px, transparent 1.8px);
+  opacity: 0.56;
+  animation: holidayFairyTwinkle 6s ease-in-out infinite;
+}
+
+html[data-season="holiday"] .topbar {
+  border-bottom-color: var(--holiday-frost-border);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.08);
+}
+
+html[data-season="holiday"] .topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 12% 50%, #f5c469 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 30% 50%, #bae6fd 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 50% 50%, #fde68a 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 72% 50%, #bae6fd 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 90% 50%, #f5c469 0 1.3px, transparent 1.8px);
+  opacity: 0.45;
+  animation: holidayFairyTwinkle 7s ease-in-out infinite;
+}
+
+html[data-season="holiday"][data-theme="light"] .topbar::after {
+  background-image:
+    radial-gradient(circle at 12% 50%, #1e5b47 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 30% 50%, #3b82f6 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 50% 50%, #d97706 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 72% 50%, #1e5b47 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 90% 50%, #d97706 0 1.3px, transparent 1.8px);
+  opacity: 0.38;
+}
+
+/* --------------------------------------------------------------------------
+   4. JP BRAND BADGE SNOW-CAP & HOLLY ACCENT (Zero edits to core JP SVG)
+   -------------------------------------------------------------------------- */
+html[data-season="holiday"] .brand-badge,
+html[data-season="holiday"] .pub-brand-mark {
+  position: relative;
+  overflow: visible;
+}
+
+html[data-season="holiday"] .brand-badge::after,
+html[data-season="holiday"] .pub-brand-mark::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0 38%, #e0f2fe 72%, #bae6fd 100%);
+  box-shadow:
+    0 1px 3px rgba(6, 18, 36, 0.42),
+    -4px 1px 0 -2px #2d7a60;
+}
+
+/* --------------------------------------------------------------------------
+   5. OVERVIEW HERO WINTER AURORA & ULTRA-SUBTLE AMBIENT SNOW DRIFT
+   -------------------------------------------------------------------------- */
+@keyframes holidayHeroSnowDrift {
+  0% { background-position: 0 0, 0 0, 0 0; }
+  100% { background-position: 36px 260px, -24px 190px, 18px 140px; }
+}
+
+html[data-season="holiday"] #home-hero-section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 18%, rgba(224, 242, 254, 0.72) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 42% 36%, rgba(255, 255, 255, 0.62) 50%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 78% 24%, rgba(245, 196, 105, 0.45) 50%, transparent 100%);
+  background-size: 280px 260px, 210px 190px, 320px 280px;
+  opacity: 0.34;
+  animation: holidayHeroSnowDrift 26s linear infinite;
+}
+
+html[data-season="holiday"] #home-hero-section::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(125, 211, 252, 0.1), transparent 72%),
+    radial-gradient(ellipse 46% 32% at 82% 16%, rgba(245, 196, 105, 0.08), transparent 70%);
+}
+
+/* Light-mode signed-in Overview tint */
+html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mode) #home-hero-section::before {
+  background-image:
+    radial-gradient(1.6px 1.6px at 18% 22%, rgba(59, 130, 246, 0.34) 50%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 56% 40%, rgba(30, 91, 71, 0.28) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 84% 28%, rgba(180, 83, 9, 0.24) 50%, transparent 100%);
+  opacity: 0.45;
+}
+
+/* --------------------------------------------------------------------------
+   6. STYLE POPOVER HOLIDAY CONTROLS (Always styled so user can re-enable!)
+   -------------------------------------------------------------------------- */
+.holiday-customize-section {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.holiday-controls-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.holiday-toggle-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-line);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.holiday-toggle-btn:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-focus);
+}
+
+.holiday-toggle-btn:focus-visible,
+.holiday-preview-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.holiday-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.holiday-toggle-btn[aria-checked="true"] .holiday-toggle-pill {
+  background: #1e5b47;
+  border-color: #2d7a60;
+  color: #ffffff;
+}
+
+.holiday-preview-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.holiday-preview-btn:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+
+.holiday-preview-btn:active {
+  transform: translateY(1px);
+}
+
+/* --------------------------------------------------------------------------
+   7. HOLIDAY AFK WINTER ICE <canvas> OVERLAY (pointer-events: none!)
+   -------------------------------------------------------------------------- */
+.holiday-afk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.holiday-afk-overlay.is-visible {
+  opacity: 1;
+}
+
+.holiday-afk-overlay.is-melting {
+  opacity: 0;
+  transition: opacity 380ms ease-out;
+}
+
+.holiday-afk-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.holiday-afk-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 19, 32, 0.84);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+:root[data-theme="light"] .holiday-afk-hint {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(30, 91, 71, 0.28);
+  color: #0f172a;
+  box-shadow: 0 10px 26px rgba(15, 36, 62, 0.14);
+}
+
+.holiday-afk-hint-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #f5c469;
+  box-shadow: 0 0 8px rgba(245, 196, 105, 0.75);
+}
+
+:root[data-theme="light"] .holiday-afk-hint-dot {
+  background: #1e5b47;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .holiday-afk-hint {
+    bottom: 14px;
+    padding: 6px 12px;
+    font-size: 11px;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   8. REDUCED MOTION ACCESSIBILITY
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="holiday"] .pub-header-inner::after,
+  html[data-season="holiday"] .topbar::after {
+    animation: none;
+    opacity: 0.35;
+  }
+
+  html[data-season="holiday"] #home-hero-section::before {
+    animation: none;
+    display: none;
+  }
+
+  .holiday-afk-overlay,
+  .holiday-afk-overlay.is-melting {
+    transition: none;
+  }
+}

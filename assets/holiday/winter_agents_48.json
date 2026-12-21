@@ -1,0 +1,171 @@
+{
+  "image": "winter_agents_48.png",
+  "width": 192,
+  "height": 192,
+  "cell_width": 48,
+  "cell_height": 48,
+  "row_indexing": "1-based",
+  "frame_indexing": "0-based",
+  "sprites": [
+    {
+      "name": "headset_penguin",
+      "row": 1,
+      "frame": 0,
+      "frame_count": 4,
+      "x": 0,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "headset_penguin",
+      "row": 1,
+      "frame": 1,
+      "frame_count": 4,
+      "x": 48,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "headset_penguin",
+      "row": 1,
+      "frame": 2,
+      "frame_count": 4,
+      "x": 96,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "headset_penguin",
+      "row": 1,
+      "frame": 3,
+      "frame_count": 4,
+      "x": 144,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_reindeer",
+      "row": 2,
+      "frame": 0,
+      "frame_count": 4,
+      "x": 0,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_reindeer",
+      "row": 2,
+      "frame": 1,
+      "frame_count": 4,
+      "x": 48,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_reindeer",
+      "row": 2,
+      "frame": 2,
+      "frame_count": 4,
+      "x": 96,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_reindeer",
+      "row": 2,
+      "frame": 3,
+      "frame_count": 4,
+      "x": 144,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "scarf_puppy",
+      "row": 3,
+      "frame": 0,
+      "frame_count": 4,
+      "x": 0,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "scarf_puppy",
+      "row": 3,
+      "frame": 1,
+      "frame_count": 4,
+      "x": 48,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "scarf_puppy",
+      "row": 3,
+      "frame": 2,
+      "frame_count": 4,
+      "x": 96,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "scarf_puppy",
+      "row": 3,
+      "frame": 3,
+      "frame_count": 4,
+      "x": 144,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "lantern_polar_bear",
+      "row": 4,
+      "frame": 0,
+      "frame_count": 4,
+      "x": 0,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "lantern_polar_bear",
+      "row": 4,
+      "frame": 1,
+      "frame_count": 4,
+      "x": 48,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "lantern_polar_bear",
+      "row": 4,
+      "frame": 2,
+      "frame_count": 4,
+      "x": 96,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "lantern_polar_bear",
+      "row": 4,
+      "frame": 3,
+      "frame_count": 4,
+      "x": 144,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    }
+  ]
+}

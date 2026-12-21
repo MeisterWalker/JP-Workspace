@@ -13427,7 +13427,7 @@ test('Single Payment Disclosure is registered as 19th script and live-syncs excl
   assert.match(html, /data-script-row="single-payment-disclosure"\s+data-script-cat="payments"\s+data-script-order="6"/);
   const takePaySit = sitFinder.SITUATIONS.find(s => s.id === 'take-payment');
   assert.ok(takePaySit);
-  assert.equal(takePaySit.phone.scriptId, 'single-payment-disclosure');
+  assert.equal(takePaySit.scriptId, 'single-payment-disclosure');
 
   // Verify live field sync from TAKE A PAYMENT into Call Companion Single Payment Disclosure
   const mkEl = (init = {}) => {
@@ -13684,14 +13684,17 @@ test('TAKE A PAYMENT Payment Processing Date defaults to next U.S. business day 
   assert.match(adjustNotice.textContent, /Monday, 07\/06\/2026\./);
 
   // 6) Complete remaining required fields and confirm generated notation outputs 07/06/26
+  const takePayNote = api.availableEpicNotes.find(n => n.id === 'note-take-a-payment');
+  const ynPlaceholders = Array.from(api.parseTemplatePlaceholders(takePayNote.body)).filter(p => p.type === 'yn');
   els['dyn-field-0'].value = '$125.00';
   els['dyn-field-0'].dispatch('input');
   els['dyn-field-1'].value = 'ACH';
   els['dyn-field-1'].dispatch('change');
-  api.setTemplateValue('note-take-a-payment', '(Y/N)__occ1', 'Y');
-  api.setTemplateValue('note-take-a-payment', '(Y/N)__occ2', 'Y');
+  for (const yn of ynPlaceholders) {
+    api.setTemplateValue('note-take-a-payment', yn.key || yn.raw, 'Y');
+  }
   api.selectEpicNote('note-take-a-payment');
-  assert.match(els['note-output'].value, /Payment Processing Date: 07\/06\/26/);
+  assert.match(els['note-output'].value, /via ACH for 07\/06\/26\./);
 
   // 7) Clicking Clear/Reset re-defaults Payment Processing Date back to next U.S. business day
   els['note-reset'].onclick();
@@ -13701,4 +13704,400 @@ test('TAKE A PAYMENT Payment Processing Date defaults to next U.S. business day 
   // 8) PAY IN FULL (#note-procdate) still defaults cleanly to next U.S. business day
   api.selectEpicNote('note-pay-in-full');
   assert.equal(els['note-procdate'].value, expectedNextBiz);
+});
+
+test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch prepaint, idle/preview/dismiss lifecycle, CSP & zero em dashes', () => {
+  const rootDir = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(rootDir, 'holiday-theme.css'), 'utf8');
+  const afkJs = fs.readFileSync(path.join(rootDir, 'holiday-afk.js'), 'utf8');
+  const prepaintJs = fs.readFileSync(path.join(rootDir, 'prepaint.js'), 'utf8');
+
+  // 1) All 3 cleaned sprite PNGs + JSON maps exist and every cell is strictly inside PNG IHDR bounds
+  const readPngDims = filePath => {
+    const buf = fs.readFileSync(filePath);
+    assert.equal(buf.toString('ascii', 1, 4), 'PNG', `${path.basename(filePath)} must be a valid PNG`);
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  };
+
+  for (const base of ['winter_holiday_sprites', 'winter_agents_48', 'winter_holiday_expansion_48']) {
+    const pngPath = path.join(rootDir, 'assets', 'holiday', `${base}.png`);
+    const jsonPath = path.join(rootDir, 'assets', 'holiday', `${base}.json`);
+    assert.ok(fs.existsSync(pngPath), `${base}.png must exist`);
+    assert.ok(fs.existsSync(jsonPath), `${base}.json must exist`);
+    const dims = readPngDims(pngPath);
+    const meta = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    assert.equal(dims.width, meta.width, `${base}.png width must match JSON`);
+    assert.equal(dims.height, meta.height, `${base}.png height must match JSON`);
+    const cells = Array.isArray(meta.sprites) ? meta.sprites : Object.values(meta.sprites);
+    assert.ok(cells.length > 0, `${base}.json must define sprites`);
+    for (const cell of cells) {
+      assert.ok(cell.x >= 0 && cell.y >= 0, `${base} cell coordinates must be >= 0`);
+      assert.ok(cell.x + cell.width <= dims.width, `${base} cell exceeds image width`);
+      assert.ok(cell.y + cell.height <= dims.height, `${base} cell exceeds image height`);
+    }
+  }
+
+  // 2) Stylesheet, script, CSP (zero inline style=), pointer-events: none, and zero em dashes
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="holiday-theme\.css">/);
+  assert.match(html, /<script\s+src="holiday-afk\.js"><\/script>/);
+  assert.match(css, /html\[data-season="holiday"\]/);
+  assert.match(css, /\.holiday-afk-overlay\s*\{[\s\S]*?pointer-events:\s*none;/);
+  assert.match(css, /\.holiday-afk-canvas\s*\{[\s\S]*?pointer-events:\s*none;/);
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'holiday-theme.css braces must be balanced');
+
+  for (const id of ['holiday-customize-section', 'holiday-theme-toggle', 'holiday-toggle-state', 'holiday-preview-btn']) {
+    const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
+    assert.ok(tagMatch, `#${id} must exist in index.html`);
+    assert.equal(/\bstyle\s*=/.test(tagMatch[0]), false, `#${id} must not use inline style attribute`);
+  }
+  for (const [label, src] of [['holiday-theme.css', css], ['holiday-afk.js', afkJs], ['prepaint.js', prepaintJs]]) {
+    assert.equal(src.includes('\u2014'), false, `${label} must contain zero U+2014 em dashes`);
+    assert.equal(src.includes('&mdash;'), false, `${label} must contain zero mdash entities`);
+  }
+  assert.equal(/\.style\./.test(afkJs), false, 'holiday-afk.js must never mutate inline .style properties (CSP style-src self)');
+  assert.equal(/setAttribute\(['"]style['"]/.test(afkJs), false, 'holiday-afk.js must never set style attributes');
+
+  // 3) Runtime test of prepaint.js + holiday-afk.js lifecycle (idle timeout, setEnabled(false), preview, dismiss)
+  const store = new Map();
+  const timers = [];
+  let nextTimerId = 1;
+  let rafCount = 0;
+  let cancelledRaf = 0;
+
+  const makeMockEl = (tag = 'div', id = '') => {
+    const attrs = {};
+    const listeners = {};
+    const classes = new Set();
+    return {
+      tagName: tag.toUpperCase(),
+      id,
+      hidden: false,
+      width: 0,
+      height: 0,
+      textContent: '',
+      children: [],
+      dataset: {},
+      classList: {
+        add(...t) { t.forEach(x => classes.add(x)); },
+        remove(...t) { t.forEach(x => classes.delete(x)); },
+        contains(x) { return classes.has(x); },
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] ?? null; },
+      appendChild(c) { this.children.push(c); return c; },
+      contains(target) { return target === this || this.children.some(c => c.contains?.(target)); },
+      querySelector() { return null; },
+      addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+      dispatch(ev, payload = {}) { (listeners[ev] || []).forEach(fn => fn(payload)); },
+      getContext() {
+        return {
+          imageSmoothingEnabled: true,
+          globalCompositeOperation: 'source-over',
+          globalAlpha: 1,
+          fillStyle: '',
+          strokeStyle: '',
+          lineWidth: 1,
+          lineCap: 'round',
+          save() {},
+          restore() {},
+          clearRect() {},
+          fillRect() {},
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          arc() {},
+          ellipse() {},
+          stroke() {},
+          fill() {},
+          translate() {},
+          scale() {},
+          drawImage() {},
+          createRadialGradient() { return { addColorStop() {} }; },
+          createLinearGradient() { return { addColorStop() {} }; },
+        };
+      },
+    };
+  };
+
+  const docEl = { dataset: {}, style: { colorScheme: 'dark' }, classList: { add() {}, remove() {} } };
+  const bodyEl = makeMockEl('body');
+  const toggleBtn = makeMockEl('button', 'holiday-theme-toggle');
+  const statePill = makeMockEl('span', 'holiday-toggle-state');
+  const previewBtn = makeMockEl('button', 'holiday-preview-btn');
+  const byId = {
+    'holiday-theme-toggle': toggleBtn,
+    'holiday-toggle-state': statePill,
+    'holiday-preview-btn': previewBtn,
+  };
+  const winListeners = {};
+
+  const ctx = {
+    URLSearchParams,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Array,
+    Set,
+    Map,
+    JSON,
+    console,
+    innerWidth: 1440,
+    innerHeight: 900,
+    performance: { now: () => 1000 },
+    matchMedia: () => ({ matches: false }),
+    location: { search: '', hash: '' },
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); },
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    Image: class MockImage { set src(v) { this._src = v; } },
+    setTimeout: (fn, ms) => { const id = nextTimerId++; timers.push({ id, fn, ms, cleared: false }); return id; },
+    clearTimeout: id => { const t = timers.find(x => x.id === id); if (t) t.cleared = true; },
+    requestAnimationFrame: () => ++rafCount,
+    cancelAnimationFrame: () => { cancelledRaf++; },
+    addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+    document: {
+      readyState: 'complete',
+      hidden: false,
+      documentElement: docEl,
+      body: bodyEl,
+      getElementById: id => byId[id] || bodyEl.children.find(c => c.id === id) || null,
+      createElement: tag => {
+        const node = makeMockEl(tag);
+        return node;
+      },
+      addEventListener() {},
+    },
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  vm.createContext(ctx);
+  vm.runInContext(prepaintJs, ctx);
+  assert.equal(docEl.dataset.season, 'holiday', 'prepaint.js must enable data-season=holiday by default');
+
+  vm.runInContext(afkJs, ctx);
+  const afk = ctx.JPHolidayAFK;
+  assert.ok(afk);
+  assert.equal(afk.IDLE_TIMEOUT_MS, 120000);
+  assert.equal(afk.isEnabled(), true);
+  assert.equal(afk.isActive(), false);
+
+  // Idle timer fires at 120000ms -> activates overlay
+  const idleTimer = timers.find(t => t.ms === 120000 && !t.cleared);
+  assert.ok(idleTimer, 'init() must schedule 120000ms idle timer');
+  idleTimer.fn();
+  assert.equal(afk.isActive(), true, 'Overlay must activate after 120s idle timeout');
+  assert.ok(rafCount >= 1, 'Animation loop must start on activation');
+
+  // User mousemove dismisses immediately and cancels RAF
+  (winListeners.mousemove || []).forEach(fn => fn());
+  assert.equal(afk.isActive(), false, 'User activity must immediately dismiss active AFK overlay');
+  assert.ok(cancelledRaf >= 1, 'Dismiss must cancel requestAnimationFrame immediately');
+
+  // setEnabled(false) removes data-season and prevents auto-activation
+  afk.setEnabled(false);
+  assert.equal(afk.isEnabled(), false);
+  assert.equal(docEl.dataset.season, undefined);
+  assert.equal(store.get('jp-workspace.holiday-mode.v1'), '0');
+  assert.equal(toggleBtn.getAttribute('aria-checked'), 'false');
+  assert.equal(statePill.textContent, 'Off');
+
+  // preview() still works on demand and dismiss() closes it cleanly
+  assert.equal(afk.preview(3), true, 'preview(3) must launch Zamboni act on demand');
+  assert.equal(afk.isActive(), true);
+  assert.equal(afk.getState().actIndex, 3);
+  afk.dismiss();
+  assert.equal(afk.isActive(), false);
+});
+
+test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand local SVG picker, searchable A-Z script filter, and zero inline styles', () => {
+  const rootDir = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const authCss = fs.readFileSync(path.join(rootDir, 'auth-admin.css'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(rootDir, 'style.css'), 'utf8');
+
+  // Verify #shift-pad-panel-scripts markup contains zero inline style attributes and zero em dashes
+  const panelStart = html.indexOf('<div id="shift-pad-panel-scripts"');
+  const panelEnd = html.indexOf('<div id="shift-pad-panel-custom"', panelStart);
+  assert.ok(panelStart > 0 && panelEnd > panelStart);
+  const panelHtml = html.slice(panelStart, panelEnd);
+  assert.doesNotMatch(panelHtml, /\sstyle="/i, '#shift-pad-panel-scripts must contain zero inline style attributes');
+  assert.doesNotMatch(panelHtml, /\u2014|&mdash;/, '#shift-pad-panel-scripts must contain zero em dashes');
+  assert.doesNotMatch(authCss, /\u2014|&mdash;/, 'auth-admin.css must contain zero em dashes');
+  assert.doesNotMatch(styleCss, /\u2014|&mdash;/, 'style.css must contain zero em dashes');
+
+  const mkEl = (init = {}) => {
+    const classes = new Set();
+    const listeners = {};
+    const attrs = {};
+    const el = {
+      hidden: Boolean(init.hidden),
+      disabled: false,
+      checked: init.checked ?? true,
+      value: init.value ?? '',
+      src: init.src ?? '',
+      textContent: init.textContent ?? '',
+      innerHTML: init.innerHTML ?? '',
+      placeholder: '',
+      tabIndex: 0,
+      dataset: {},
+      style: {},
+      options: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? (classes.add(c), true) : (classes.delete(c), false)),
+      },
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      dispatch: (ev, extra = {}) => { (listeners[ev] || []).forEach(fn => fn({ target: el, ...extra })); },
+      setAttribute: (k, v) => {
+        attrs[k] = String(v);
+        if (k === 'src') el.src = String(v);
+      },
+      getAttribute: k => (k in attrs ? attrs[k] : null),
+      focus: () => {},
+      scrollTo: () => {},
+      scrollIntoView: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      closest: () => null,
+      ...init,
+    };
+    return el;
+  };
+
+  let copiedText = '';
+  const els = {
+    'shift-scratchpad-drawer': mkEl({ hidden: true }),
+    'shift-pad-tab-pad': mkEl(),
+    'shift-pad-tab-scripts': mkEl(),
+    'shift-pad-tab-custom': mkEl(),
+    'shift-pad-panel-pad': mkEl({ hidden: false }),
+    'shift-pad-panel-scripts': mkEl({ hidden: true }),
+    'shift-pad-panel-custom': mkEl({ hidden: true }),
+    'companion-script-picker-row': mkEl(),
+    'companion-script-select': mkEl(),
+    'companion-script-picker': mkEl(),
+    'companion-script-picker-btn': mkEl(),
+    'companion-script-picker-label': mkEl(),
+    'companion-script-picker-meta': mkEl(),
+    'companion-script-popover': mkEl({ hidden: true }),
+    'companion-script-filter': mkEl(),
+    'companion-script-listbox': mkEl(),
+    'companion-script-open-full-btn': mkEl(),
+    'companion-script-brand-bar': mkEl(),
+    'companion-script-brand-dot': mkEl(),
+    'companion-script-brand-select': mkEl({ value: 'Minto Money' }),
+    'companion-brand-picker': mkEl(),
+    'companion-brand-picker-btn': mkEl(),
+    'companion-brand-picker-logo': mkEl({ src: 'assets/brands/minto-money.svg' }),
+    'companion-brand-picker-name': mkEl({ textContent: 'Minto Money' }),
+    'companion-brand-listbox': mkEl({ hidden: true }),
+    'companion-script-brand-phone': mkEl(),
+    'companion-script-brand-copy': mkEl(),
+    'companion-script-autofill-toggle': mkEl({ checked: true }),
+    'companion-script-autofill-status': mkEl(),
+    'companion-script-context': mkEl({ hidden: true }),
+    'companion-script-context-text': mkEl(),
+    'companion-script-return-paired-btn': mkEl({ hidden: true }),
+    'companion-script-badge': mkEl(),
+    'companion-script-title': mkEl(),
+    'companion-script-jump-btn': mkEl({ hidden: true }),
+    'companion-script-copy-btn': mkEl(),
+    'companion-script-body': mkEl(),
+  };
+
+  const { context } = loadApp(els);
+  context.navigator = {
+    clipboard: {
+      writeText: text => {
+        copiedText = text;
+        return Promise.resolve();
+      },
+    },
+  };
+
+  const pad = context.JPShiftScratchpad;
+  pad.openScript('pay-in-full-disclosure');
+
+  // 1) Natural A-Z sorting on getScriptCatalog() and #companion-script-select options
+  const catalog = Array.from(pad.getScriptCatalog());
+  assert.equal(catalog.length, 19);
+  const actualTitles = catalog.map(s => String(s.title));
+  const expectedSortedTitles = [...actualTitles].sort((a, b) =>
+    String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
+  );
+  assert.deepEqual(actualTitles, expectedSortedTitles, 'Companion script catalog must be strictly sorted naturally A-Z');
+  assert.equal(actualTitles[0], '3 Way Bank Call');
+  assert.equal(actualTitles[1], 'ACH Revoke');
+  assert.equal(actualTitles[actualTitles.length - 3], 'Terms and Conditions');
+  assert.equal(actualTitles[actualTitles.length - 2], 'Top Up Denial Script');
+  assert.equal(actualTitles[actualTitles.length - 1], 'Top Up Script');
+  assert.deepEqual(
+    Array.from(els['companion-script-select'].options).map(o => String(o.text)),
+    expectedSortedTitles,
+    '#companion-script-select options must match strict A-Z catalog order'
+  );
+
+  // 2) All 8 brands render in #companion-brand-listbox alphabetically using valid local assets/brands/*.svg paths
+  const sortedBrands = Array.from(pad.getSortedBrands());
+  assert.equal(sortedBrands.length, 8);
+  assert.equal(sortedBrands[0], 'Birch Lending');
+  assert.equal(sortedBrands[7], 'Willow Lake Lending');
+
+  const brandListboxHtml = els['companion-brand-listbox'].innerHTML;
+  const svgMatches = [...brandListboxHtml.matchAll(/src="(assets\/brands\/[a-z0-9-]+\.svg)"/g)].map(m => m[1]);
+  assert.equal(svgMatches.length, 8, 'All 8 brands in Call Companion brand picker must render an assets/brands/*.svg logo');
+  assert.equal(new Set(svgMatches).size, 8, 'Each of the 8 brands must render its own distinct SVG logo file');
+  for (const relSvg of svgMatches) {
+    assert.ok(fs.existsSync(path.join(rootDir, relSvg)), `Referenced brand logo ${relSvg} must exist on disk`);
+  }
+  assert.doesNotMatch(brandListboxHtml, /\sstyle="/i, 'Rendered brand listbox must contain zero inline style attributes');
+
+  // 3) Selecting a brand via the Call Companion brand picker updates active brand, logo, CS phone, and live script auto-fill
+  els['companion-brand-picker-btn'].dispatch('click');
+  assert.equal(els['companion-brand-listbox'].hidden, false);
+  assert.equal(els['companion-brand-picker-btn'].getAttribute('aria-expanded'), 'true');
+
+  // Simulate clicking the Three Sticks Lending option in #companion-brand-listbox
+  const threeSticksOpt = {
+    dataset: { companionBrand: 'Three Sticks Lending' },
+    getAttribute: k => (k === 'data-companion-brand' ? 'Three Sticks Lending' : null),
+  };
+  els['companion-brand-listbox'].dispatch('click', {
+    target: { closest: sel => (sel === '[data-companion-brand]' ? threeSticksOpt : null) },
+  });
+
+  assert.equal(els['companion-brand-listbox'].hidden, true);
+  assert.equal(els['companion-script-brand-select'].value, 'Three Sticks Lending');
+  assert.equal(els['companion-brand-picker-name'].textContent, 'Three Sticks Lending');
+  assert.equal(els['companion-brand-picker-logo'].src, 'assets/brands/three-sticks.svg');
+  assert.equal(els['companion-script-brand-phone'].textContent, '(844) 328-1024');
+  assert.match(els['companion-script-body'].innerHTML, />Three Sticks Lending</);
+  assert.match(els['companion-script-body'].innerHTML, />\(844\) 328-1024</);
+
+  els['companion-script-copy-btn'].dispatch('click');
+  assert.match(copiedText, /make a payment to Three Sticks Lending/);
+  assert.match(copiedText, /\(844\) 328-1024/);
+
+  // 4) Searchable A-Z script filter narrows options and Enter selects the filtered script
+  els['companion-script-picker-btn'].dispatch('click');
+  assert.equal(els['companion-script-popover'].hidden, false);
+  els['companion-script-filter'].value = 'freeze';
+  els['companion-script-filter'].dispatch('input');
+  assert.match(els['companion-script-listbox'].innerHTML, /Credit Freeze Denial/);
+  assert.doesNotMatch(els['companion-script-listbox'].innerHTML, /Ghost Script/);
+  els['companion-script-filter'].dispatch('keydown', { key: 'Enter', preventDefault() {} });
+  assert.equal(els['companion-script-popover'].hidden, true);
+  assert.equal(pad.getActiveScriptKey(), 'credit-freeze-denial');
+  assert.equal(els['companion-script-select'].value, 'credit-freeze-denial');
+  assert.equal(els['companion-script-picker-label'].textContent, 'Credit Freeze Denial');
 });

@@ -7805,10 +7805,13 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .brand-logo-wrap svg,
-.brand-logo-badge svg {
+.brand-logo-badge svg,
+.brand-logo-wrap img,
+.brand-logo-badge img {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: contain;
 }
 
 /* Manual Brand Field Override Hint */

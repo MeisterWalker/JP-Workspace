@@ -1,0 +1,121 @@
+{
+  "image": "winter_holiday_expansion_48.png",
+  "width": 192,
+  "height": 192,
+  "cell_width": 48,
+  "cell_height": 48,
+  "row_indexing": "1-based",
+  "frame_indexing": "0-based",
+  "sprites": [
+    {
+      "name": "elf_zamboni",
+      "row": 1,
+      "frame": 0,
+      "frame_count": 2,
+      "x": 0,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "elf_zamboni",
+      "row": 1,
+      "frame": 1,
+      "frame_count": 2,
+      "x": 48,
+      "y": 0,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_booth",
+      "row": 2,
+      "frame": 0,
+      "frame_count": 2,
+      "x": 0,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "cocoa_booth",
+      "row": 2,
+      "frame": 1,
+      "frame_count": 2,
+      "x": 48,
+      "y": 48,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "snowman_snowball",
+      "row": 3,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 0,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "snowman_medium",
+      "row": 3,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 48,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "snowman_finished",
+      "row": 3,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 96,
+      "y": 96,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "decorated_pine_tree",
+      "row": 4,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 0,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "ice_lantern",
+      "row": 4,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 48,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "stacked_gifts",
+      "row": 4,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 96,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "sleepy_beanie_cat",
+      "row": 4,
+      "frame": 0,
+      "frame_count": 1,
+      "x": 144,
+      "y": 144,
+      "width": 48,
+      "height": 48
+    }
+  ]
+}

@@ -1,4 +1,25 @@
 (function () {
+  var HOLIDAY_SEASON_DEFAULT = true;
+  var HOLIDAY_STORAGE_KEY = 'jp-workspace.holiday-mode.v1';
+
+  function isHolidayModeEnabled(localStore, searchStr) {
+    try {
+      var params = new URLSearchParams(searchStr !== undefined ? searchStr : (typeof window !== 'undefined' ? (window.location.search || '') : ''));
+      var urlHoliday = params.get('holiday');
+      if (urlHoliday === '1' || urlHoliday === 'true') return true;
+      if (urlHoliday === '0' || urlHoliday === 'false') return false;
+    } catch (e) { }
+    try {
+      var ls = localStore || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (ls && typeof ls.getItem === 'function') {
+        var saved = ls.getItem(HOLIDAY_STORAGE_KEY);
+        if (saved === '1') return true;
+        if (saved === '0') return false;
+      }
+    } catch (e) { }
+    return HOLIDAY_SEASON_DEFAULT;
+  }
+
   function hasValidAuthHint(localStore, sessionStore) {
     try {
       var ls = localStore || (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -18,7 +39,12 @@
     }
   }
 
-  var prepaintApi = { hasValidAuthHint: hasValidAuthHint };
+  var prepaintApi = {
+    hasValidAuthHint: hasValidAuthHint,
+    HOLIDAY_SEASON_DEFAULT: HOLIDAY_SEASON_DEFAULT,
+    HOLIDAY_STORAGE_KEY: HOLIDAY_STORAGE_KEY,
+    isHolidayModeEnabled: isHolidayModeEnabled
+  };
   try {
     if (typeof window !== 'undefined' && window) {
       window.JPPrepaint = prepaintApi;
@@ -55,6 +81,12 @@
 
     var density = (localStorage.getItem('jp-workspace.density.v1') || '').trim().toLowerCase();
     root.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
+
+    if (isHolidayModeEnabled()) {
+      root.dataset.season = 'holiday';
+    } else {
+      delete root.dataset.season;
+    }
 
     var rawHash = (window.location.hash || '').split('?')[0].toLowerCase();
     var isHomeHash = !rawHash || rawHash === '#home' || rawHash === '#overview' || rawHash.indexOf('#home-') === 0 || rawHash === '#workspace-destinations';
