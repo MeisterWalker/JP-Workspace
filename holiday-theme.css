@@ -515,6 +515,45 @@ html[data-season="holiday"][data-theme="dark"] #workspace-sidebar {
   background: linear-gradient(170deg, #19352a, #0c1c17 60%);
   border-color: rgba(222, 188, 119, 0.22);
 }
+/* Replace the complete blue glass treatment, including its sheen layers. */
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar {
+  background: linear-gradient(165deg, #f3f5e8 0%, #e3eddf 38%, #d3e3d5 100%);
+  border-color: #b5c6ac;
+  box-shadow: 0 12px 32px rgba(34, 68, 46, 0.12), inset 0 1px 0 #fffdf0;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar::before {
+  background: radial-gradient(240px circle at var(--glass-x, 50%) var(--glass-y, 20%), rgba(255, 249, 219, 0.7), rgba(174, 197, 150, 0.18) 45%, transparent 76%);
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar::after {
+  background: linear-gradient(132deg, rgba(255, 253, 232, 0.38), transparent 48%, rgba(44, 85, 52, 0.04));
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar :is(.sidebar-head, .sidebar-foot) {
+  background: rgba(255, 248, 219, 0.36);
+  border-color: #c4c9a9;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar :is(.desk-btn, .brand-name) {
+  color: #284b36;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar :is(.sidebar-group-toggle, .brand-sub, .sidebar-version-tag) {
+  color: #50634c;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar .sidebar-group-separated {
+  border-color: #bbcdb6;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar :is(.desk-btn:hover, .sidebar-group-toggle:hover) {
+  background: #d5e4ce;
+  border-color: #afc1a3;
+  color: #203f2a;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar .desk-btn.active {
+  background: linear-gradient(110deg, #efd9d9, #f6e8df);
+  border-color: #ae6b71;
+  color: #702d3c;
+  box-shadow: inset 3px 0 0 #a13546, inset 0 1px 0 #fff9ee;
+}
+html[data-season="holiday"][data-theme="light"] #workspace-sidebar .desk-btn.active svg {
+  color: #873d4c;
+}
 html[data-season="holiday"][data-theme="dark"] .notes-browse-card {
   background: #142b23;
   border-color: #2c4538;
