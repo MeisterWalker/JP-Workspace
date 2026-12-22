@@ -87,7 +87,7 @@
 
   const options = [
     { id: '01', file: 'option-1-clean-playbook.html', title: 'Clean Playbook', description: 'Choose a concern and copy each reply in order. Keep your place as you switch between chats.' },
-    { id: '02', file: 'option-2-hybrid-bridge.html', title: 'Hybrid Bridge', description: 'Work through the conversation with an authorization disclosure and an EpicLoan note preview beside it.' },
+    { id: '02', file: 'option-2-hybrid-bridge.html', title: 'Hybrid Bridge', description: 'Work through the conversation beside an EPIC Required Notes dock. Fill and copy a note for each chat.' },
     { id: '03', file: 'option-3-branching-universal.html', title: 'Branching & Quick Replies', description: 'Match a Five9 title, adapt a step with branch choices, and copy common replies at any point.' }
   ];
 

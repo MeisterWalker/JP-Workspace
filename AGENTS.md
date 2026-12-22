@@ -7,6 +7,7 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 - **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
 - **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `exchange-rates.mjs`, `usage.mjs`).
 - **Topbar Currency Converter**: `currency-converter.js` / `currency-converter.css` use public `GET /api/exchange-rates` for cached Frankfurter reference rates. Amounts and currency selections remain in memory, amounts never leave the browser, and `JPCurrencyConverter.clear()` resets on logout. Preserve same-origin fetching and the existing CSP; reference rates must not be labeled as live market quotes.
+- **Chat Playbooks Tester Access**: The standalone hub and three prototypes under `/prototypes/chat-playbooks/` check `GET /api/chat-playbook-access`. Use the existing verified workspace session. Admin sessions always have access, and active agents require a grant tied to their profile ID. Listing accounts and granting or revoking access require admin authorization on the server. Keep the grant table restricted to the service role. Keep the localhost preview opt-in and never accept it on a production host. All playbook inputs and progress remain in memory.
 - **Monthly QA Calculator**: `qa-calculator.js` / `qa-calculator.css`, signed-in shared route `#qa-calculator` under sidebar Tools. Choose 1 to 10 equally weighted reviews (0 to 100, up to 3 decimals). Display plain numeric averages without percent signs; divide the active entered scores' sum by their actual count. Exclude blank slots, count zero, and mark incomplete until all selected reviews are entered. Final passing requires an unrounded average of at least 95. Forecasts use the selected expected count. Reducing the count excludes hidden slots while preserving their scores for restoring within the tab. Scores and count remain in memory only, never in storage, telemetry, AI, or APIs. Keep `JPQACalculator.clear()` wired to logout and `JPWorkspaceWipeSession`; both restore 10 empty slots. Manual Clear All preserves the selected count.
 
 ## 2. Mandatory Guardrails
@@ -30,5 +31,6 @@ node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.con
 node --check JP-Workspace/currency-converter.js; node --check JP-Workspace/api/exchange-rates.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs JP-Workspace/test/currency-converter.test.cjs
 node --check JP-Workspace/qa-calculator.js
+node --check JP-Workspace/api/chat-playbook-access.mjs
 node --test JP-Workspace/test/qa-calculator.test.cjs
 ```

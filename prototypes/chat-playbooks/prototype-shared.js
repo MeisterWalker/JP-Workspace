@@ -18,32 +18,38 @@
     return node;
   }
 
-  async function verifyAdminAccess() {
+  async function verifyAccess() {
     const local = ['localhost', '127.0.0.1'].includes(location.hostname)
       && new URLSearchParams(location.search).get('localPreview') === '1';
     const fallback = local ? { name: 'Alex Example', preview: true } : null;
     let response;
     try {
-      response = await fetch('/api/auth', { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
+      response = await fetch('/api/chat-playbook-access', { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
     } catch {
-      return fallback;
+      return fallback || { unavailable: true };
     }
-    if (response.status === 404) return fallback;
-    if (!response.ok) return null;
+    if (response.status === 404 && fallback) return fallback;
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) return { unavailable: true };
     try {
       const session = await response.json();
-      if (session?.authenticated !== true || session?.user?.role !== 'admin') return null;
-      return { name: session.user.displayName || session.user.nickname || '', preview: false };
+      if (session?.allowed !== true) return null;
+      return { name: session.name || '', canManage: session.canManage === true, preview: false };
     } catch {
-      return null;
+      return { unavailable: true };
     }
   }
 
   async function start(initialize) {
-    const access = await verifyAdminAccess();
+    const access = await verifyAccess();
     byId('access-pending').hidden = true;
-    if (!access) {
-      byId('access-denied').hidden = false;
+    if (!access || access.unavailable) {
+      const panel = byId('access-denied');
+      if (access?.unavailable) {
+        panel.querySelector('h1').textContent = 'Can’t verify access';
+        panel.querySelector('p').textContent = 'Try refreshing this page in a moment.';
+      }
+      panel.hidden = false;
       return;
     }
     byId('preview-badge').hidden = !access.preview;
@@ -136,7 +142,7 @@
     const newSlot = () => ({
       playbook: data.workflows[0].id, brand: brands[0].id, agentName: access.name,
       customerName: '', amount: '', debitDate: '', authDate: today(), last4: '',
-      concern: '', copied: new Map(), variants: new Map(), handoff: false
+      concern: '', copied: new Map(), variants: new Map()
     });
     const slots = Array.from({ length: 4 }, newSlot);
     let activeIndex = 0;
@@ -329,7 +335,6 @@
 
     function chooseWorkflow(id, clearMatch = true) {
       active().playbook = id;
-      active().handoff = false;
       if (clearMatch && concernInput) active().concern = concernInput.value = '';
       renderWorkflow();
       updateMatchStatus();
@@ -380,7 +385,7 @@
         list.append(card);
         return { entry, card, text, copy, badge, branches };
       });
-      updateDock = dock ? options.renderDock(dock, { active, workflow, tokens, interpolate, copyReply, keyFor, renderText }) : () => {};
+      updateDock = dock ? options.renderDock(dock, { active, workflow, tokens, formatAmount, copyReply }) : () => {};
       refresh();
     }
 
@@ -429,5 +434,5 @@
     loadSlot();
   }
 
-  root.JPChatPlaybooksPrototype = Object.freeze({ start, verifyAdminAccess, element, button, copyText, mountPlaybook });
+  root.JPChatPlaybooksPrototype = Object.freeze({ start, element, button, copyText, mountPlaybook });
 })(globalThis);

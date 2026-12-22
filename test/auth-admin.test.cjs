@@ -72,6 +72,82 @@ const BASE_ENV = {
   VERCEL_ENV: 'production',
 };
 
+test('Chat Playbooks tester access is account-specific and only admins can change it', async () => {
+  const { createChatPlaybookAccessHandler } = await import('../api/chat-playbook-access.mjs');
+  const ids = {
+    admin: 'a1111111-1111-4111-8111-111111111111',
+    tester: 'b2222222-2222-4222-8222-222222222222',
+    other: 'c3333333-3333-4333-8333-333333333333',
+  };
+  const profiles = Object.entries(ids).map(([name, id]) => ({
+    id, display_name: name, email: `${name}@example.test`, role: name === 'admin' ? 'admin' : 'agent', status: 'active',
+  }));
+  const grants = new Map();
+  let databaseFails = false;
+  const handler = createChatPlaybookAccessHandler({ env: BASE_ENV, fetchImpl: async (url, init) => {
+    const { pathname, searchParams: p } = new URL(url);
+    if (pathname === '/auth/v1/user') {
+      const id = ids[String(init.headers.Authorization).replace('Bearer ', '')];
+      return makeResponse(id ? 200 : 401, id ? { id } : {});
+    }
+    if (pathname === '/rest/v1/profiles') {
+      const names = ['id', 'role', 'email', 'status'];
+      return makeResponse(200, profiles.filter(profile => names.every(key => !p.has(key) || `eq.${profile[key]}` === p.get(key))));
+    }
+    assert.equal(pathname, '/rest/v1/chat_playbook_testers');
+    assert.equal(init.headers.apikey, BASE_ENV.SUPABASE_SECRET_KEY);
+    if (databaseFails) return makeResponse(503, {});
+    if (init.method === 'POST') {
+      const grant = JSON.parse(init.body);
+      if (!grants.has(grant.user_id)) grants.set(grant.user_id, grant);
+      return makeResponse(201, null);
+    }
+    if (init.method === 'DELETE') {
+      grants.delete(p.get('user_id').slice(3));
+      return makeResponse(204, null);
+    }
+    const filter = p.get('user_id');
+    const matching = [...grants.values()].filter(row => filter.startsWith('eq.')
+      ? filter === 'eq.' + row.user_id : filter.slice(4, -1).split(',').includes(row.user_id));
+    return makeResponse(200, matching);
+  } });
+  async function call(account, { query = '', body, origin = 'https://jp-workspace.vercel.app' } = {}) {
+    const res = makeMockRes();
+    await handler(makeReq({
+      method: body ? 'POST' : 'GET', url: '/api/chat-playbook-access' + query,
+      headers: { origin, cookie: account ? 'jpw_at=' + account : '' }, body,
+    }), res);
+    assert.equal(res.getHeader('Cache-Control'), 'no-store');
+    return { status: res.statusCode, data: res.json() };
+  }
+
+  const grant = { action: 'grant', userId: ids.tester };
+  assert.equal((await call()).status, 401);
+  assert.equal((await call('tester')).status, 403);
+  assert.equal((await call('tester', { query: '?view=accounts' })).status, 403);
+  assert.equal((await call('other', { body: grant })).status, 403);
+  assert.equal((await call('admin', { body: grant, origin: 'https://untrusted.example' })).status, 403);
+  assert.equal(grants.size, 0);
+  assert.deepEqual((await call('admin')).data, { allowed: true, canManage: true, name: 'admin' });
+  assert.equal((await call('admin', { body: { ...grant, userId: ids.admin } })).status, 404);
+  assert.equal((await call('admin', { body: grant })).data.granted, true);
+  assert.equal((await call('admin', { body: grant })).data.granted, true);
+  assert.deepEqual([...grants.values()], [{ user_id: ids.tester, granted_by: ids.admin }]);
+  assert.deepEqual((await call('tester')).data, { allowed: true, canManage: false, name: 'tester' });
+  assert.equal((await call('other', { query: '?userId=' + ids.tester })).status, 403);
+  assert.equal((await call('tester', { query: '?view=accounts' })).status, 403);
+  const found = await call('admin', { query: '?view=accounts&email=tester%40example.test' });
+  assert.deepEqual(found.data.accounts, [{ id: ids.tester, name: 'tester', email: 'tester@example.test', active: true, granted: true }]);
+  profiles.find(row => row.id === ids.tester).status = 'suspended';
+  assert.equal((await call('tester')).status, 401);
+  assert.equal((await call('admin', { body: grant })).status, 404);
+  profiles.find(row => row.id === ids.tester).status = 'active';
+  assert.equal((await call('admin', { body: { ...grant, action: 'revoke' } })).data.granted, false);
+  assert.equal((await call('tester')).status, 403);
+  databaseFails = true;
+  assert.equal((await call('tester')).status, 503);
+});
+
 test('Supabase header helper respects opaque sb_ keys and Same-Origin / cookie rules', async () => {
   const mod = await import('../api/_supabase.mjs');
 
