@@ -17,6 +17,8 @@
     const rows = element('ul', 'tester-accounts');
     const status = element('p', 'tester-status');
     status.setAttribute('role', 'status');
+    const copyStatus = element('p', 'tester-status');
+    copyStatus.setAttribute('role', 'status');
     let query = '';
     let offset = 0;
     let nextOffset = null;
@@ -27,13 +29,13 @@
     const next = button('Next', () => loadAccounts(nextOffset));
     const copy = button('Copy hub link', async () => {
       const success = await copyText(new URL('./', location.href).href);
-      status.textContent = success ? 'Hub link copied.' : 'Copy unavailable. Use the link in the address bar.';
+      copyStatus.textContent = success ? 'Hub link copied.' : 'Copy unavailable. Use the link in the address bar.';
     });
     const controls = element('div', 'tester-controls');
     controls.append(search, searchButton, copy);
     const pagination = element('div', 'hub-actions');
     pagination.append(previous, next);
-    content.append(element('p', '', 'Grant access to selected workspace accounts, then share the hub link. Testers sign in with the account you select.'), controls, status, rows, pagination);
+    content.append(element('p', '', 'Grant access to selected workspace accounts, then share the hub link. Testers sign in with the account you select.'), controls, copyStatus, status, rows, pagination);
     panel.append(content);
     container.append(panel);
     panel.addEventListener('toggle', () => { if (panel.open && !loaded) loadAccounts(0); });
