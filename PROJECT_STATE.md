@@ -7,7 +7,7 @@ Last verified: `2026-12-22` on `main` (**280/280** automated tests passing acros
 ## 1. Current Git & Deployment State
 
 - **Single Source of Truth**: `main` is the unified source of truth and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM serverless functions in `api/*.mjs`).
-- **Chat Desk Skip Payment confirmation wording**: Stage 1 now ends with the confirmation requirement after the final-payment amount. Stage 2 repeats the requirement before the next scheduled payment date and amount and customer service number. Both copy actions use the live form values. The combined script retains a single confirmation sentence. Updated `app.js` and the staged copy regressions.
+- **Chat Desk Skip Payment confirmation wording**: Stage 1 ends with the confirmation requirement after the final-payment amount. Stage 2 repeats the requirement before the next scheduled payment date and amount and customer service number. Stage 2 ends with a period after the phone number in both the preview and copied script. Both copy actions use the live form values. The combined script retains a single confirmation sentence. Updated `app.js` and the staged copy regressions.
 - **Git Snapshot (`2026-12-21`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:

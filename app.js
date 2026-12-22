@@ -4456,7 +4456,7 @@ function makeSkipPaymentScriptStages({
 
   return {
     stage1: `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. ${SKIP_PAYMENT_CONFIRMATION}`,
-    stage2: `${SKIP_PAYMENT_CONFIRMATION}. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone}`
+    stage2: `${SKIP_PAYMENT_CONFIRMATION}. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone.replace(/\.+$/, '')}.`
   };
 }
 

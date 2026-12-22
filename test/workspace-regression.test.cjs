@@ -3272,7 +3272,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   assert.equal(api.makeSkipPaymentScript({ origDate: '2026-11-09' }), '');
   assert.equal(api.makeSkipPaymentNotation({ origDate: '2026-11-02' }), '');
 
-  const expectedScript = 'As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of 11/09/26, this payment will be added to the last payment on your payment schedule for 12/15/26. Making the final payment $1,235.00. Your confirmation is required in order to process this request. Please note that your next scheduled payment is 11/16/26 for $89.66. If you need further assistance, please contact us at (844) 446-4686';
+  const expectedScript = 'As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of 11/09/26, this payment will be added to the last payment on your payment schedule for 12/15/26. Making the final payment $1,235.00. Your confirmation is required in order to process this request. Please note that your next scheduled payment is 11/16/26 for $89.66. If you need further assistance, please contact us at (844) 446-4686.';
   assert.equal(api.makeSkipPaymentScript({
     origDate: '2026-11-09',
     finalDate: '2026-12-15',
@@ -6643,7 +6643,7 @@ test('Chat Desk Skip and Take Payment split closing messages into independently 
   api.updateSkipPayment();
   api.updateTakePayment();
   assert.match(els['sp-script-text'].textContent, /Making the final payment \$200\.00\. Your confirmation is required in order to process this request$/);
-  assert.equal(els['sp-stage2-text'].textContent, 'Your confirmation is required in order to process this request. Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686');
+  assert.equal(els['sp-stage2-text'].textContent, 'Your confirmation is required in order to process this request. Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686.');
   assert.match(els['tp-script-text'].textContent, /Do you agree to this payment\? \(Say yes\.\)$/);
   assert.equal(els['tp-stage2-text'].textContent, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
   for (const prefix of ['sp', 'tp']) {
