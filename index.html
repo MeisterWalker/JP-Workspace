@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="auth-admin.css">
   <link rel="stylesheet" href="home-showcase.css">
   <link rel="stylesheet" href="holiday-theme.css">
+  <link rel="stylesheet" href="currency-converter.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
@@ -354,6 +355,27 @@
 
     <!-- Topbar Right Controls -->
     <div class="topbar-right">
+      <div id="fx-menu" class="fx-menu">
+        <button id="fx-trigger" class="customize-toggle-btn fx-trigger" type="button" aria-expanded="false" aria-controls="fx-popover" aria-haspopup="dialog" aria-label="Open currency converter">
+          <svg class="fx-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg>
+          <span id="fx-pair" class="fx-wide">USD → PHP</span><span id="fx-pill-rate" class="fx-wide"></span><span class="fx-compact">FX</span>
+        </button>
+        <section id="fx-popover" class="fx-popover" role="dialog" aria-labelledby="fx-title" hidden>
+          <div class="fx-heading"><h2 id="fx-title">Currency converter</h2><button id="fx-close" class="btn btn-sm btn-ghost" type="button" aria-label="Close currency converter">×</button></div>
+          <label class="fx-label fx-amount-label" for="fx-amount">Amount<input id="fx-amount" type="text" inputmode="decimal" autocomplete="off" maxlength="13" value="1" aria-describedby="fx-status"></label>
+          <div class="fx-currencies">
+            <label class="fx-label" for="fx-from">From<select id="fx-from"></select></label>
+            <button id="fx-swap" class="btn btn-sm btn-ghost fx-swap" type="button" aria-label="Swap currencies">⇄</button>
+            <label class="fx-label" for="fx-to">To<select id="fx-to"></select></label>
+          </div>
+          <output id="fx-result" class="fx-result" for="fx-amount fx-from fx-to" aria-live="polite">Waiting for rates</output>
+          <p id="fx-rate-line" class="fx-rate-line">Fetching latest reference rates...</p>
+          <div class="fx-actions"><button id="fx-copy" class="btn btn-sm btn-primary" type="button" disabled>Copy result</button><button id="fx-refresh" class="btn btn-sm btn-ghost" type="button">Refresh</button></div>
+          <div class="fx-dates"><span id="fx-rate-date"></span><span id="fx-checked"></span></div>
+          <p id="fx-status" class="fx-status" role="status">Loading reference rates...</p>
+          <a class="fx-source" href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Rate source: Frankfurter</a>
+        </section>
+      </div>
       <button id="topbar-scratchpad-btn" class="customize-toggle-btn scratchpad-topbar-btn" type="button" aria-expanded="false" aria-controls="shift-scratchpad-drawer" title="Open Call Companion: Pad, Call Scripts &amp; Custom Scripts (Alt+S)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
         <span class="customize-toggle-label">Companion</span>
@@ -9064,5 +9086,6 @@
   <script src="home-showcase.js"></script>
   <script src="bank-lookup-ui.js"></script>
   <script src="holiday-afk.js"></script>
+  <script src="currency-converter.js"></script>
 </body>
 </html>

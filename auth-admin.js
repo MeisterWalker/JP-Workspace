@@ -1796,6 +1796,7 @@
     closeUpdatePopup({ markSeen: false, force: true });
     updatePopupShownForId = null;
     globalThis.JPShiftScratchpad?.clearAll?.();
+    globalThis.JPCurrencyConverter?.clear?.();
     globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
     removeSessionValue(DESK_CHOICE_SESSION_KEY);
     try {

@@ -3,9 +3,10 @@
 Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 
 ## 1. Core Stack & Zero-Build Rule
-- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`, `home-showcase.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `states.config.js`, `scripts.config.js`, `situation-finder.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `home-showcase.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`).
+- **Frontend**: Pure vanilla HTML5 (`index.html`), CSS3 (`style.css`, `auth-admin.css`, `bank-lookup.css`, `home-showcase.css`, `currency-converter.css`), and JavaScript (`prepaint.js`, `brands.config.js`, `states.config.js`, `scripts.config.js`, `situation-finder.js`, `paymentUtils.js`, `api-client.js`, `app.js`, `home-showcase.js`, `auth-admin.js`, `bank-lookup-service.js`, `bank-lookup-ui.js`, `currency-converter.js`).
 - **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
-- **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `usage.mjs`).
+- **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `exchange-rates.mjs`, `usage.mjs`).
+- **Topbar Currency Converter**: `currency-converter.js` / `currency-converter.css` use public `GET /api/exchange-rates` for cached Frankfurter reference rates. Amounts and currency selections remain in memory, amounts never leave the browser, and `JPCurrencyConverter.clear()` resets on logout. Preserve same-origin fetching and the existing CSP; reference rates must not be labeled as live market quotes.
 
 ## 2. Mandatory Guardrails
 - **Deployment Gate**: Never run `git add`, `git commit`, `git push`, or trigger Vercel deployments without explicit user approval.
@@ -24,5 +25,6 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 ## 4. Verification Before Finishing Any Task
 ```powershell
 node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
-node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs
+node --check JP-Workspace/currency-converter.js; node --check JP-Workspace/api/exchange-rates.mjs
+node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs JP-Workspace/test/currency-converter.test.cjs
 ```
