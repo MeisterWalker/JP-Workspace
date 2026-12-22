@@ -9849,20 +9849,29 @@ function filterEpicNotes() {
 
   if (q) {
     filtered = rankEpicNotes(q, filtered);
+    const seen = new Set(filtered.map(note => note.id));
+    for (const situation of getNotesSituationMatches(q)) {
+      for (const noteId of [situation.noteId, ...(situation.branches || []).map(branch => branch.noteId)]) {
+        const note = availableEpicNotes.find(item => item.id === noteId);
+        if (note && !seen.has(noteId) && (activeNotesCategory === 'all' || note.category === activeNotesCategory)) {
+          filtered.push(note);
+          seen.add(noteId);
+        }
+      }
+    }
   }
 
   populateNotesTemplateSelect(filtered);
   renderNotesBrowseGrid(filtered);
+  renderNotesSituationMatches(q);
 
   if ($('notes-search-clear')) {
     $('notes-search-clear').hidden = !q;
   }
 
-  // When searching, if current active template does not match search or if in browse view, show browse results explicitly
+  // Searching always opens discovery while keeping each template's draft in memory.
   if (q) {
-    if (!currentEpicNoteId || !filtered.some(n => n.id === currentEpicNoteId)) {
-      showNotesBrowseView(filtered);
-    }
+    showNotesBrowseView(filtered);
   }
 }
 
@@ -16823,89 +16832,60 @@ function launchSituationBundle(situationId, branchId = '', opts = {}) {
   return false;
 }
 globalThis.JPLaunchSituation = launchSituationBundle;
+function getNotesSituationMatches(query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const matches = globalThis.JPSituationFinder?.searchSituations?.(q, { limit: 16 }) || [];
+  return matches.filter(situation => activeNotesCategory === 'all' ||
+    [situation.noteId, ...(situation.branches || []).map(branch => branch.noteId)]
+      .some(id => availableEpicNotes.some(note => note.id === id && note.category === activeNotesCategory)))
+    .slice(0, 3);
+}
+
+function renderNotesSituationMatches(query) {
+  const q = String(query || '').trim();
+  const hero = $('notes-browse-hero');
+  hero?.setAttribute?.('data-searching', q ? 'true' : 'false');
+  if ($('notes-browse-heading')) $('notes-browse-heading').textContent = q ? 'Search results' : 'Browse EPIC notes';
+  if ($('notes-browse-search-hint')) $('notes-browse-search-hint').textContent = q
+    ? 'Matching notes and guided workflows for your search.'
+    : 'Find a note by name or describe what the customer needs.';
+  const results = $('notes-situation-results');
+  const bar = $('notes-situation-bar');
+  if (!results) return;
+  const matches = getNotesSituationMatches(q);
+  results.hidden = !matches.length;
+  if (bar) bar.hidden = !matches.length;
+  if (!matches.length) { results.innerHTML = ''; return; }
+  const workflows = matches.map(sit => {
+    const hasBranches = Array.isArray(sit.branches) && sit.branches.length > 0;
+    const decisionHtml = sit.decisionPrompt
+      ? '<div class="situation-decision-prompt">' + escapeHtml(sit.decisionPrompt) + '</div>' : '';
+    const buttons = hasBranches ? sit.branches.map(branch =>
+      '<button type="button" class="btn btn-sm btn-secondary situation-launch-btn" data-sit-id="' + escapeHtml(sit.id) + '" data-branch-id="' + escapeHtml(branch.id) + '">' + escapeHtml(branch.label) + '</button>'
+    ).join('') : '<button type="button" class="btn btn-sm btn-primary situation-launch-btn" data-sit-id="' + escapeHtml(sit.id) + '" data-branch-id="">Launch Note' + (sit.scriptId ? ' + Script' : '') + '</button>';
+    return '<article class="situation-match-card"><div class="situation-match-content"><div class="situation-match-head"><strong class="situation-match-title">' + escapeHtml(sit.title) + '</strong><span class="situation-match-cat">' + escapeHtml(sit.category) + '</span></div><p class="situation-match-summary">' + escapeHtml(sit.summary) + '</p>' + decisionHtml + '</div><div class="situation-branch-actions">' + buttons + '</div></article>';
+  }).join('');
+  results.innerHTML = '<h3 class="situation-results-heading">Suggested workflows</h3>' + workflows;
+}
+
 (() => {
-  const sitInput = $('notes-situation-input');
-  const sitClear = $('notes-situation-clear');
-  const sitResults = $('notes-situation-results');
-  if (!sitInput || !sitResults) return;
-
-  function renderSituationMatches(query) {
-    const q = String(query || '').trim();
-    if (sitClear) sitClear.hidden = !q;
-    if (!q) {
-      sitResults.hidden = true;
-      sitResults.innerHTML = '';
-      return;
+  const results = $('notes-situation-results');
+  const search = $('notes-search-input');
+  if (!results || !search) return;
+  search.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && search.value) {
+      e.preventDefault();
+      clearNotesSearch();
     }
-    const notes = rankEpicNotes(q).slice(0, 3);
-    const matches = globalThis.JPSituationFinder?.searchSituations?.(q, { limit: 3 }) || [];
-    sitResults.hidden = false;
-    if (!notes.length && !matches.length) {
-      sitResults.innerHTML = '<div class="situation-empty">No matching notes or workflows. Try a note title or a phrase like “bank verification.”</div>';
-      return;
-    }
-
-    const noteResults = notes.length ? `
-      <h3 class="situation-results-heading">Matching notes</h3>
-      ${notes.map(note => `
-        <button type="button" class="situation-match-card situation-note-result" data-situation-note-id="${escapeHtml(note.id)}">
-          <strong class="situation-match-title">${escapeHtml(note.title)}</strong>
-          <span class="situation-match-cat">${escapeHtml(note.category)}</span>
-        </button>
-      `).join('')}
-    ` : '';
-    const workflowResults = matches.map(sit => {
-      const hasBranches = Array.isArray(sit.branches) && sit.branches.length > 0;
-      const decisionHtml = sit.decisionPrompt
-        ? `<div class="situation-decision-prompt">${escapeHtml(sit.decisionPrompt)}</div>`
-        : '';
-      const actionsHtml = hasBranches
-        ? `<div class="situation-branch-actions">${sit.branches.map(br =>
-            `<button type="button" class="btn btn-sm btn-secondary situation-launch-btn" data-sit-id="${escapeHtml(sit.id)}" data-branch-id="${escapeHtml(br.id)}">${escapeHtml(br.label)}</button>`
-          ).join('')}</div>`
-        : `<div class="situation-branch-actions"><button type="button" class="btn btn-sm btn-primary situation-launch-btn" data-sit-id="${escapeHtml(sit.id)}" data-branch-id="">Launch Note${sit.scriptId ? ' + Script' : ''}</button></div>`;
-      return `
-        <article class="situation-match-card">
-          <div class="situation-match-content">
-            <div class="situation-match-head">
-              <strong class="situation-match-title">${escapeHtml(sit.title)}</strong>
-              <span class="situation-match-cat">${escapeHtml(sit.category)}</span>
-            </div>
-            <p class="situation-match-summary">${escapeHtml(sit.summary)}</p>
-            ${decisionHtml}
-          </div>
-          ${actionsHtml}
-        </article>
-      `;
-    }).join('');
-    sitResults.innerHTML = noteResults +
-      (workflowResults ? `<h3 class="situation-results-heading">Suggested workflows</h3>${workflowResults}` : '');
-  }
-
-  sitInput.addEventListener('input', e => renderSituationMatches(e.target?.value || ''));
-  sitClear?.addEventListener('click', () => {
-    sitInput.value = '';
-    renderSituationMatches('');
-    sitInput.focus?.();
   });
-  sitResults.addEventListener('click', e => {
-    const noteButton = e.target?.closest?.('[data-situation-note-id]');
-    if (noteButton) {
-      selectEpicNote(noteButton.dataset.situationNoteId);
-      sitInput.value = '';
-      renderSituationMatches('');
-      $('notes-template-select')?.focus();
-      return;
-    }
-    const btn = e.target?.closest?.('.situation-launch-btn');
-    if (!btn) return;
-    const sitId = btn.dataset?.sitId || '';
-    const brId = btn.dataset?.branchId || '';
-    if (sitId) {
-      launchSituationBundle(sitId, brId, { forcePhone: true });
-      sitInput.value = '';
-      renderSituationMatches('');
-    }
+  results.addEventListener('click', e => {
+    const button = e.target?.closest?.('.situation-launch-btn');
+    if (!button?.dataset?.sitId) return;
+    notesSearchTerm = '';
+    search.value = '';
+    filterEpicNotes();
+    launchSituationBundle(button.dataset.sitId, button.dataset.branchId || '', { forcePhone: true });
   });
 })();
 
@@ -17231,7 +17211,7 @@ function updateCategoryChipCounts() {
 
   const searchInput = $('notes-search-input');
   if (searchInput) {
-    searchInput.placeholder = `Search ${total} EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)...`;
+    searchInput.placeholder = 'Search notes or describe a situation...';
   }
 }
 updateCategoryChipCounts();

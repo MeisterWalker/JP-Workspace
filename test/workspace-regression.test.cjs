@@ -149,6 +149,43 @@ test('EPIC search prioritizes titles and isolates saved template values', () => 
   assert.equal(api.getTemplateValue('one', 'followup'), '8 PM');
   assert.equal(api.getTemplateValue('two', 'followup'), '9 PM');
 });
+test('One EPIC search filters notes, suggests workflows, respects categories, and clears without losing drafts', () => {
+  const makeNode = () => {
+    const listeners = {}, attributes = {};
+    return { value: '', hidden: false, innerHTML: '', textContent: '', dataset: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      addEventListener(event, fn) { (listeners[event] ||= []).push(fn); },
+      dispatch(event, extra = {}) { (listeners[event] || []).forEach(fn => fn({ target: this, ...extra })); },
+      setAttribute(name, value) { attributes[name] = String(value); },
+      getAttribute(name) { return attributes[name]; },
+      querySelectorAll() { return []; }, querySelector() { return null; }, focus() {},
+    };
+  };
+  const ids = ['notes-search-input', 'notes-search-clear', 'notes-situation-results', 'notes-situation-bar', 'notes-browse-hero', 'notes-browse-heading', 'notes-browse-search-hint', 'notes-browse-count'];
+  const els = Object.fromEntries(ids.map(id => [id, makeNode()]));
+  const { context, api } = loadApp(els);
+  api.setTemplateValue('note-rescind-pending', 'saved-example', 'Keep this draft');
+  const search = query => { els['notes-search-input'].value = query; els['notes-search-input'].dispatch('input'); };
+  search('verification complete');
+  assert.equal(vm.runInContext('lastRenderedBrowseNotes[0].id', context), 'note-verification-questions-complete');
+  assert.equal(els['notes-browse-hero'].getAttribute('data-searching'), 'true');
+  search('cx wants to cancel payment from yesterday');
+  assert.match(els['notes-situation-results'].innerHTML, /data-branch-id="pending"/);
+  assert.match(els['notes-situation-results'].innerHTML, /data-branch-id="processed"/);
+  assert.doesNotMatch(els['notes-situation-results'].innerHTML, /Matching notes|data-situation-note-id/);
+  assert.ok(vm.runInContext('lastRenderedBrowseNotes.some(note => note.id === "note-rescind-pending")', context));
+  vm.runInContext('activeNotesCategory = "Verification & Underwriting"; filterEpicNotes();', context);
+  assert.equal(els['notes-situation-results'].hidden, true);
+  els['notes-search-clear'].onclick();
+  assert.equal(els['notes-search-input'].value, '');
+  assert.equal(els['notes-situation-bar'].hidden, true);
+  assert.equal(els['notes-browse-hero'].getAttribute('data-searching'), 'false');
+  assert.equal(vm.runInContext('lastRenderedBrowseNotes.length', context), 51);
+  assert.equal(api.getTemplateValue('note-rescind-pending', 'saved-example'), 'Keep this draft');
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.doesNotMatch(html, /id="notes-situation-input"|id="notes-situation-clear"/);
+});
+
 test('FAQ search returns relevant results and supports category filtering', () => {
   const { api } = loadApp();
   const military = api.searchFaqs('military');
@@ -10670,7 +10707,7 @@ test('Features 4, 5, 6: Situation Finder intent routing, Reply Co-Pilot UI hooks
 
   // Verify HTML hooks for Features 4, 5, 6
   for (const id of [
-    'notes-situation-bar', 'notes-situation-input', 'notes-situation-results',
+    'notes-situation-bar', 'notes-search-input', 'notes-situation-results',
     'grammar-mode-copilot-btn', 'grammar-copilot-intents', 'grammar-copilot-results',
     'fmt-draft-note-btn', 'fmt-draft-note-box', 'fmt-draft-scenario-badge',
     'fmt-draft-fields-row', 'fmt-draft-note-output', 'fmt-draft-copy-btn', 'fmt-draft-open-script-btn'
@@ -11136,7 +11173,7 @@ test('Audit Batch 3: Dead code removed, template counts standardized to 51, .for
     assert.doesNotMatch(src, /\b49\s+EPIC/i, `${label} must not contain stale 49 EPIC template count`);
     assert.doesNotMatch(src, /\b50\s+templates\b/i, `${label} must not contain stale 50 templates count`);
   }
-  assert.match(html, /Search 51 EPIC note templates/);
+  assert.match(html, /Search notes or describe a situation/);
   assert.match(html, />All \(51\)</);
   assert.match(html, />51 templates</);
   assert.match(authAdminSrc, /51 required templates/);

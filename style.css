@@ -5312,8 +5312,11 @@ mark.search-highlight {
 }
 
 #notesview .notes-search-input {
+  min-width: 0;
   font-size: 14px;
 }
+
+#notes-search-clear { flex-shrink: 0; }
 
 #notesview .notes-search-input::placeholder {
   color: var(--text-muted);
@@ -7255,6 +7258,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   padding-bottom: 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
+
+/* One search drives the note grid and contextual workflow suggestions. */
+#notes-situation-bar { margin-top: 0; }
+#notes-situation-bar[hidden] { display: none; }
+.notes-browse-hero[data-searching="true"] .notes-shelf-tabs,
+.notes-browse-hero[data-searching="true"] .notes-shelf-panels { display: none; }
 
 .notes-browse-hero-top {
   display: flex;

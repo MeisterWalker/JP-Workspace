@@ -2089,16 +2089,15 @@
               </button>
 
               <div class="notes-template-picker-row">
-                <label for="notes-template-select" class="notes-picker-label">Active Template:</label>
+                <label for="notes-template-select" class="notes-picker-label">Template</label>
                 <select id="notes-template-select" class="config-select notes-picker-select" aria-label="Select EPIC Note Template"></select>
-                <span class="notes-doc-date" title="Source: epic-required-note-templates(1).html">Last Edited: 10.21.26</span>
               </div>
 
               <div class="notes-search-controls">
                 <div class="notes-search-box">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input type="text" id="notes-search-input" class="notes-search-input" aria-label="Search EPIC note templates" placeholder="Search 51 EPIC note templates (e.g. ACH revoke, 3-way, bankruptcy, settlement, lite verify)..." autocomplete="off" spellcheck="false">
-                  <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" hidden>
+                  <input type="text" id="notes-search-input" class="notes-search-input" aria-label="Search EPIC notes or describe a customer situation" aria-controls="notes-browse-grid notes-situation-results" placeholder="Search notes or describe a situation..." autocomplete="off" spellcheck="false">
+                  <button id="notes-search-clear" class="btn btn-sm btn-ghost faq-clear-btn" type="button" title="Clear search" aria-label="Clear note search" hidden>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
                 </div>
@@ -2150,18 +2149,13 @@
             <div class="notes-browse-hero" id="notes-browse-hero" data-shelf="quick">
               <div class="notes-browse-hero-top">
                 <div class="notes-browse-hero-title-group">
-                  <h2>Select a notation template</h2>
-                  <span class="notes-browse-sub">Search above, describe the situation below, or open one from a shelf.</span>
+                  <h2 id="notes-browse-heading">Browse EPIC notes</h2>
+                  <span class="notes-browse-sub" id="notes-browse-search-hint">Find a note by name or describe what the customer needs.</span>
                 </div>
                 <span class="notes-browse-count" id="notes-browse-count">51 templates</span>
               </div>
-              <div class="situation-finder-bar" id="notes-situation-bar">
-                <div class="situation-finder-input-wrap">
-                  <svg class="situation-finder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
-                  <input id="notes-situation-input" class="situation-finder-input" type="search" autocomplete="off" spellcheck="false" aria-label="Find EPIC notes and suggested workflows" placeholder="Situation Finder: search notes or describe a situation (e.g. bank verification)">
-                  <button id="notes-situation-clear" class="btn btn-sm btn-ghost situation-finder-clear" type="button" hidden>Clear</button>
-                </div>
-                <div id="notes-situation-results" class="situation-finder-results" role="region" aria-live="polite" aria-label="Note and workflow results" hidden></div>
+              <div class="situation-finder-bar" id="notes-situation-bar" hidden>
+                <div id="notes-situation-results" class="situation-finder-results" role="region" aria-live="polite" aria-label="Suggested workflows" hidden></div>
               </div>
               <div class="notes-shelf-tabs" id="notes-shelf-tabs" role="tablist" aria-label="Template shelves">
                 <button class="notes-shelf-tab active" id="notes-shelf-tab-quick" type="button" role="tab" data-shelf="quick" aria-selected="true" aria-controls="notes-quick-picks">

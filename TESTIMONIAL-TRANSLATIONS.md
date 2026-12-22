@@ -10,6 +10,10 @@ The existing `20261211000001_testimonial_translations.sql` migration provides th
 
 ## Database repair
 
+Production repair was applied through the connected Supabase service on December 22, 2026, recorded as migration `20261222164619_testimonial_translations`. The production table was confirmed to contain only its six original columns before the repair. All seven rows now have version metadata, and the claim function and feedback-edit trigger are installed. Only `service_role` can execute the claim RPC; anonymous and authenticated clients cannot.
+
+An aggregate checksum of the original review bodies was identical before and after the schema repair and initial translation batches. The deployed frontend was also verified to match the local status/retry implementation. The instructions below remain useful for another environment or a partial installation.
+
 Use the Supabase project connected to this production deployment. Review and run the complete contents of:
 
 `supabase/migrations/20261211000001_testimonial_translations.sql`
@@ -38,7 +42,7 @@ select exists (
 
 Expected: `missing_versions = 0`, and both installed flags are true. `processed_versions` can initially be zero, since translation runs when the Testimonials page opens. Do not manually mark untranslated rows as processed.
 
-If this migration was installed through SQL Editor, reconcile the migration history before a later CLI migration push rather than blindly rerunning unrelated migrations.
+The production MCP migration timestamp differs from this repository's earlier migration filename. Reconcile migration history before a later CLI migration push rather than blindly rerunning unrelated migrations.
 
 ## Provider setup
 
@@ -54,6 +58,10 @@ With the local UI fix deployed, Admin cards distinguish missing database setup f
 
 Applying the schema repair enables the translator already present in production, provided its provider configuration is valid. The local diagnostic and retry improvements need a separately approved application deployment.
 
-## Access and verification limits
+## Access and verification
 
-This session had no connected Supabase tool, local database credentials, or database CLI connection at diagnosis. Production schema changes and live translation backfill have not been performed. Local API/browser tests use synthetic reviews; they do not establish provider success in the live deployment.
+At initial diagnosis, no database connection was available. The user then connected Supabase and explicitly approved sending the seven public reviews through the application's existing PII masking to its configured AI provider and saving the translations. Production schema repair and bounded backfill followed through the existing server endpoint. The first successful batches processed one Korean review and five already-English reviews; a remaining provider failure entered the normal five-minute cooldown before retry.
+
+All 17 prescribed/additional syntax checks and all 270 automated tests passed after the live schema change. Local API/browser tests use synthetic reviews. Live endpoint and clean-browser checks separately verify the deployed behavior; no application deployment was triggered in this session.
+
+Final live verification: all seven reviews are ready, with one Korean-to-English translation and six already-English detections. The remaining provider failure succeeded after its five-minute cooldown. No rows remain failed, and the original-text checksum is unchanged. A clean production browser verified the real English/original toggle and all seven ready statuses with zero JavaScript errors.
