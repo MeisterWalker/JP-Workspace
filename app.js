@@ -1085,25 +1085,15 @@ function resolvePaymentInstrumentClause(paymentMethod = '', lastFour = '', { str
   return { isDebitCard, digits, hasValidLast4, viaClause };
 }
 
-// Stage 1 question. Uses the same strict 4-digit rule as Stage 2; until the Account Last 4
-// is a valid 4-digit value the preview shows a visible placeholder (never fake digits) unless Debit Card is selected.
-function payoffQuestion(lastFour, paymentMethod = '') {
-  const { isDebitCard, digits, hasValidLast4 } = resolvePaymentInstrumentClause(paymentMethod, lastFour, { strictLast4: true });
-  if (isDebitCard) {
-    return hasValidLast4
-      ? `Alright, will you be using your debit card ending in ${digits} to make the payment?`
-      : 'Alright, will you be using your debit card to make the payment?';
-  }
-  const displayDigits = hasValidLast4 ? digits : '[Account Last 4]';
-  return `Alright, will you be using your checking account information on file ending in ${displayDigits} to make the payment?`;
-}
 function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '', today = localDateValue() }) {
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
   const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(paymentMethod, lastFour, { strictLast4: true });
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
-  const question = payoffQuestion(lastFour, paymentMethod);
-  const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
-  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
+  const payoffSummary = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
+  const authorizationScript = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment?`;
+  const disclosure = [payoffSummary, authorizationScript].join('\n\n');
+  const consent = 'Please say yes.';
+  const followup = `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
   const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
     customer,
@@ -1114,7 +1104,7 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
     paymentTypeLabel: payTypeLabel,
     phone,
   });
-  return { question, consent, followup, full: [question, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
+  return { disclosure, consent, followup, full: [disclosure, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
 }
 
 // --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER (delegated to JPPayrollEngine) ---
@@ -1591,7 +1581,7 @@ function updateResponses() {
   const payMethodValue = $('pay-method')?.value || '';
   const isPayDebit = String(payMethodValue).toLowerCase().includes('debit');
   if ($('pay-lastfour')) $('pay-lastfour').placeholder = isPayDebit ? 'Not required for Debit Card' : '0000';
-  if ($('question-prompt-text')) $('question-prompt-text').textContent = generatedPayoff?.question || payoffQuestion($('pay-lastfour')?.value, payMethodValue);
+  if ($('pay-v1-stage1-text')) $('pay-v1-stage1-text').textContent = generatedPayoff?.disclosure || 'Complete details on the left to generate the payoff and authorization script.';
   if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
   if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
   if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 Stage 1.';
@@ -1599,7 +1589,7 @@ function updateResponses() {
   if ($('pay-v2-followup-text')) $('pay-v2-followup-text').textContent = generatedPayoff?.v2Followup || 'Complete details on the left to generate the Customer Care contact line.';
 
   for (const [id, text] of [
-    ['copy-question', 'Copy Question'],
+    ['copy-pay-v1-stage1', 'Copy Stage 1'],
     ['copy-consent', 'Copy Consent'],
     ['copy-followup', 'Copy Follow-up'],
     ['copy-pay-v2-disclosure', 'Copy Stage 1'],
@@ -3484,7 +3474,7 @@ function updatePayoffNotation() {
     noteReady: Boolean(notation),
     stageBtnIds: payScriptVersion === 'v2'
       ? ['copy-pay-v2-disclosure', 'copy-pay-v2-stage2', 'copy-pay-v2-followup']
-      : ['copy-question', 'copy-consent', 'copy-followup']
+      : ['copy-pay-v1-stage1', 'copy-consent', 'copy-followup']
   });
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
@@ -6754,7 +6744,7 @@ async function copyResponse(id, section) {
 }
 for (const [id, section] of [
   ['copy-quote', 'full'],
-  ['copy-question', 'question'],
+  ['copy-pay-v1-stage1', 'disclosure'],
   ['copy-consent', 'consent'],
   ['copy-followup', 'followup'],
   ['copy-pay-v2-disclosure', 'v2Disclosure'],
@@ -18952,7 +18942,6 @@ if (typeof module !== 'undefined' && module.exports) {
     updatePendingPif,
     updatePendingPifFeeCalculator,
     updatePendingPifNotation,
-    payoffQuestion,
     makePayoff,
     calculateInterestAdjustment,
     formatCurrency,
