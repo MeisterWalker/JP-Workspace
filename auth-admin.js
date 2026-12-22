@@ -2286,13 +2286,21 @@
 
   function renderTestimonialText(item) {
     const language = testimonialLanguageName(item.sourceLanguage);
+    const setupMissing = item.translationUnavailableReason === 'setup_required';
+    const providerMissing = item.translationUnavailableReason === 'provider_unconfigured';
+    const retryWaiting = Date.parse(item.translationRetryAt) > Date.now();
+    const unavailableMessage = setupMissing || providerMissing
+      ? (isAdmin() ? (setupMissing ? 'English translation needs database setup.' : 'English translation provider is not configured.') : 'English translation is not available yet.')
+      : `${language ? `Original in ${language}. ` : ''}English translation is temporarily unavailable.${retryWaiting ? ` Next retry after ${new Date(item.translationRetryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : ''}`;
+    const retryButton = !setupMissing && !providerMissing && ['failed', 'unavailable'].includes(item.translationStatus)
+      ? `<button type="button" data-testimonial-action="retry-translation">${retryWaiting ? 'Check translation status' : 'Retry English translation'}</button>` : '';
     return `
       <p class="testimonial-quote"${item.feedbackEnglish ? ' lang="en"' : item.sourceLanguage ? ` lang="${escapeHtml(item.sourceLanguage)}"` : ''}>${escapeHtml(item.feedbackEnglish || item.feedback)}</p>
       ${item.feedbackEnglish ? `<div class="testimonial-language">
         <span>Translated from ${escapeHtml(language || 'the original')}</span>
         <button type="button" data-testimonial-action="toggle-original" aria-pressed="false">Show original</button>
       </div>` : item.translationStatus === 'pending' ? '<p class="testimonial-language">Preparing English translation…</p>'
-        : ['failed', 'unavailable'].includes(item.translationStatus) ? `<p class="testimonial-language">${escapeHtml(language ? `Original in ${language}` : 'Original language unconfirmed')} · English unavailable</p>` : ''}
+        : ['failed', 'unavailable'].includes(item.translationStatus) ? `<div class="testimonial-language"><span>${escapeHtml(unavailableMessage)}</span>${retryButton}</div>` : ''}
     `;
   }
 
@@ -2444,6 +2452,17 @@
     if (!listEl) return;
 
     listEl.addEventListener('click', e => {
+      const retryBtn = e.target?.closest?.('[data-testimonial-action="retry-translation"]');
+      if (retryBtn) {
+        const card = retryBtn.closest('.testimonial-card');
+        const item = state.testimonials.find(review => String(review.id) === card?.dataset.testimonialId);
+        if (!item || item.translationStatus === 'pending') return;
+        item.translationStatus = 'pending';
+        const content = card?.querySelector('.testimonial-text');
+        if (content) content.innerHTML = renderTestimonialText(item);
+        void refreshTestimonialTranslations(testimonialLoadVersion);
+        return;
+      }
       const originalBtn = e.target?.closest?.('[data-testimonial-action="toggle-original"]');
       if (originalBtn) {
         const card = originalBtn.closest('.testimonial-card');
@@ -2528,39 +2547,46 @@
   }
 
   let testimonialLoadVersion = 0;
+  let testimonialTranslationRefreshVersion = null;
 
   async function refreshTestimonialTranslations(version) {
-    for (let attempt = 0; attempt <= 6; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 400 : 1500));
-      if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
-      if (!state.testimonials.some(item => item.translationStatus === 'pending')) return;
-      const updates = new Map();
-      if (attempt < 6) {
-        try {
-          const res = await requestJson('/api/testimonials?view=translations', { method: 'GET' });
-          if (res.ok && Array.isArray(res.data?.translations)) {
-            for (const update of res.data.translations) updates.set(String(update.id), update);
+    if (testimonialTranslationRefreshVersion === version) return;
+    testimonialTranslationRefreshVersion = version;
+    try {
+      for (let attempt = 0; attempt <= 6; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 400 : 1500));
+        if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
+        if (!state.testimonials.some(item => item.translationStatus === 'pending')) return;
+        const updates = new Map();
+        if (attempt < 6) {
+          try {
+            const res = await requestJson('/api/testimonials?view=translations', { method: 'GET' });
+            if (res.ok && Array.isArray(res.data?.translations)) {
+              for (const update of res.data.translations) updates.set(String(update.id), update);
+            }
+          } catch {
+            // Leave the original visible and try again within the polling limit.
           }
-        } catch {
-          // Leave the original visible and try again within the polling limit.
+        }
+        if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
+        const cards = el('testimonials-list')?.querySelectorAll('.testimonial-card') || [];
+        for (const item of state.testimonials) {
+          if (item.translationStatus !== 'pending') continue;
+          const update = updates.get(String(item.id));
+          if (update && update.feedbackVersion === item.feedbackVersion && update.translationStatus !== 'pending') {
+            Object.assign(item, update);
+          } else if (attempt === 6) {
+            item.translationStatus = 'unavailable';
+          } else {
+            continue;
+          }
+          const card = Array.from(cards).find(node => node.dataset.testimonialId === String(item.id));
+          const content = card?.querySelector('.testimonial-text');
+          if (content) content.innerHTML = renderTestimonialText(item);
         }
       }
-      if (version !== testimonialLoadVersion || el('testimonialsview')?.hidden !== false) return;
-      const cards = el('testimonials-list')?.querySelectorAll('.testimonial-card') || [];
-      for (const item of state.testimonials) {
-        if (item.translationStatus !== 'pending') continue;
-        const update = updates.get(String(item.id));
-        if (update && update.feedbackVersion === item.feedbackVersion && update.translationStatus !== 'pending') {
-          Object.assign(item, update);
-        } else if (attempt === 6) {
-          item.translationStatus = 'unavailable';
-        } else {
-          continue;
-        }
-        const card = Array.from(cards).find(node => node.dataset.testimonialId === String(item.id));
-        const content = card?.querySelector('.testimonial-text');
-        if (content) content.innerHTML = renderTestimonialText(item);
-      }
+    } finally {
+      if (testimonialTranslationRefreshVersion === version) testimonialTranslationRefreshVersion = null;
     }
   }
 

@@ -7,10 +7,13 @@ const supportedLanguage = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 export function getTestimonialTranslation(row, enabled) {
   const current = row.feedback_version != null && row.translation_version === row.feedback_version;
   const waiting = Date.parse(row.translation_retry_at) > Date.now();
+  const unavailableReason = row.feedback_version == null ? 'setup_required' : !enabled ? 'provider_unconfigured' : null;
   return {
     feedbackVersion: row.feedback_version ?? null,
     feedbackEnglish: current ? row.feedback_en || null : null,
     sourceLanguage: current ? row.source_language || null : null,
+    translationUnavailableReason: current ? null : unavailableReason,
+    translationRetryAt: !current && waiting ? row.translation_retry_at : null,
     translationStatus: current ? 'ready' : !enabled || row.feedback_version == null
       ? 'unavailable' : row.translation_failed && waiting ? 'failed' : 'pending',
   };

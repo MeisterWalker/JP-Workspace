@@ -178,8 +178,11 @@ export function createTestimonialsHandler({ env = process.env, fetchImpl = globa
     if (req.method === 'GET') {
       if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'translations') {
         try {
-          await translate?.(config);
-          const result = await supabaseRequest(config, recentTestimonialsPath, {}, fetchImpl);
+          let result = await supabaseRequest(config, recentTestimonialsPath, {}, fetchImpl);
+          if (result.ok && Array.isArray(result.data) && translate && result.data.every(row => row.feedback_version != null)) {
+            await translate(config);
+            result = await supabaseRequest(config, recentTestimonialsPath, {}, fetchImpl);
+          }
           if (result.ok && Array.isArray(result.data)) {
             return sendJson(res, 200, {
               translations: result.data.map(row => ({ id: row.id, ...getTestimonialTranslation(row, Boolean(translate)) })),

@@ -1883,6 +1883,47 @@ test('POST /api/auth save-workspace-prefs persists customNotes, customFolders, c
   assert.deepEqual(patchedPrefs.pinnedNoteIds, ['note-pay-in-full', 'note-ghost-call']);
 });
 
+test('Testimonial translation metadata distinguishes missing setup, missing provider, and retry cooldown', async () => {
+  const { getTestimonialTranslation } = await import('../api/_testimonial-translations.mjs');
+  const original = { feedback: 'A useful original review.' };
+  const missing = getTestimonialTranslation(original, true);
+  assert.equal(missing.feedbackVersion, null);
+  assert.equal(missing.translationStatus, 'unavailable');
+  assert.equal(missing.translationUnavailableReason, 'setup_required');
+  assert.equal(missing.feedbackEnglish, null);
+  const unconfigured = getTestimonialTranslation({ ...original, feedback_version: 1 }, false);
+  assert.equal(unconfigured.translationUnavailableReason, 'provider_unconfigured');
+  const retryAt = new Date(Date.now() + 300000).toISOString();
+  const failed = getTestimonialTranslation({ ...original, feedback_version: 1, translation_failed: true, translation_retry_at: retryAt }, true);
+  assert.equal(failed.translationStatus, 'failed');
+  assert.equal(failed.translationRetryAt, retryAt);
+  assert.equal(failed.translationUnavailableReason, null);
+  const english = getTestimonialTranslation({ ...original, feedback_version: 1, translation_version: 1, source_language: 'en' }, false);
+  assert.equal(english.translationStatus, 'ready');
+  assert.equal(english.sourceLanguage, 'en');
+  assert.equal(english.translationUnavailableReason, null);
+});
+
+test('Testimonial translation polling reports a missing migration without claiming reviews or calling AI', async () => {
+  const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
+  const requests = [];
+  const handler = createTestimonialsHandler({
+    env: { ...BASE_ENV, SEVENAPI_API_KEY: 'fixture-key' },
+    fetchImpl: async (url, init) => {
+      requests.push({ url, method: init.method });
+      const pathname = new URL(url).pathname;
+      if (pathname.endsWith('/testimonials')) return makeResponse(200, [{ id: 1, feedback: '번역이 필요한 후기입니다.' }]);
+      throw new Error('Missing setup must not claim work or call AI');
+    },
+  });
+  const res = makeMockRes();
+  await handler(makeReq({ url: '/api/testimonials?view=translations' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().translations[0].translationUnavailableReason, 'setup_required');
+  assert.equal(res.json().translations[0].translationStatus, 'unavailable');
+  assert.equal(requests.length, 1);
+});
+
 test('Testimonial translations claim existing and new reviews once, preserve original feedback, and reject stale writes', async () => {
   const { createTestimonialsHandler } = await import('../api/testimonials.mjs');
   const korean = '이 도구 덕분에 일을 더 쉽게 할 수 있어요.';

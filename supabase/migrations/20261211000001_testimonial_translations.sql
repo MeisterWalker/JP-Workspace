@@ -1,13 +1,24 @@
-alter table public.testimonials
-  add column feedback_version bigint not null default 1,
-  add column translation_version bigint,
-  add column feedback_en text,
-  add column source_language text,
-  add column translation_claim uuid,
-  add column translation_retry_at timestamptz,
-  add column translation_failed boolean not null default false;
+-- Safe to run in SQL Editor for a missing or partially installed translation setup.
+begin;
 
-create function public.reset_testimonial_translation()
+alter table public.testimonials
+  add column if not exists feedback_version bigint not null default 1,
+  add column if not exists translation_version bigint,
+  add column if not exists feedback_en text,
+  add column if not exists source_language text,
+  add column if not exists translation_claim uuid,
+  add column if not exists translation_retry_at timestamptz,
+  add column if not exists translation_failed boolean not null default false;
+
+update public.testimonials set feedback_version = 1 where feedback_version is null;
+update public.testimonials set translation_failed = false where translation_failed is null;
+alter table public.testimonials
+  alter column feedback_version set default 1,
+  alter column feedback_version set not null,
+  alter column translation_failed set default false,
+  alter column translation_failed set not null;
+
+create or replace function public.reset_testimonial_translation()
 returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.feedback is distinct from old.feedback then
@@ -23,11 +34,12 @@ begin
 end;
 $$;
 
+drop trigger if exists testimonials_feedback_changed on public.testimonials;
 create trigger testimonials_feedback_changed
 before update of feedback on public.testimonials
 for each row execute function public.reset_testimonial_translation();
 
-create function public.claim_testimonial_translations(claim_token uuid, review_id bigint default null)
+create or replace function public.claim_testimonial_translations(claim_token uuid, review_id bigint default null)
 returns table (id bigint, feedback text, feedback_version bigint)
 language plpgsql set search_path = '' as $$
 declare
@@ -67,3 +79,7 @@ $$;
 
 revoke all on function public.claim_testimonial_translations(uuid, bigint) from public, anon, authenticated;
 grant execute on function public.claim_testimonial_translations(uuid, bigint) to service_role;
+
+-- Make the new RPC visible to PostgREST after this transaction commits.
+notify pgrst, 'reload schema';
+commit;
