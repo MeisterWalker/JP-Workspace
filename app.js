@@ -4432,8 +4432,6 @@ function formatSkipPaymentDate(dateStr) {
   return JPPaymentUtils.formatUsDate(dateStr, { shortYear: true });
 }
 
-const SKIP_PAYMENT_CONFIRMATION = 'Your confirmation is required in order to process this request.';
-
 function makeSkipPaymentScriptStages({
   origDate,
   finalDate,
@@ -4455,15 +4453,14 @@ function makeSkipPaymentScriptStages({
   }
 
   return {
-    stage1: `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. ${SKIP_PAYMENT_CONFIRMATION}`,
-    stage2: `${SKIP_PAYMENT_CONFIRMATION} Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`
+    stage1: `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. Your confirmation is required in order to process this request.`,
+    stage2: `Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`
   };
 }
 
 function makeSkipPaymentScript(fields) {
   const stages = makeSkipPaymentScriptStages(fields);
-  // The separate stages each ask for confirmation. The combined script asks once.
-  return stages ? stages.stage1 + stages.stage2.slice(SKIP_PAYMENT_CONFIRMATION.length) : '';
+  return stages ? `${stages.stage1} ${stages.stage2}` : '';
 }
 
 function makeSkipPaymentNotation({

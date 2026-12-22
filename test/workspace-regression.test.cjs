@@ -3317,7 +3317,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   assert.equal(els['copy-sp-script'].disabled, false);
   assert.equal(els['copy-sp-notation'].disabled, false);
   assert.equal(els['sp-script-text'].textContent, expectedScript.split(' Please note')[0]);
-  assert.equal(els['sp-stage2-text'].textContent, expectedScript.slice(expectedScript.indexOf('Your confirmation')));
+  assert.equal(els['sp-stage2-text'].textContent, expectedScript.slice(expectedScript.indexOf('Please note')));
   assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/26\./);
 
   // Brand quick-ref sync populates #sp-phone automatically
@@ -6643,7 +6643,7 @@ test('Chat Desk Skip and Take Payment split closing messages into independently 
   api.updateSkipPayment();
   api.updateTakePayment();
   assert.match(els['sp-script-text'].textContent, /Making the final payment \$200\.00\. Your confirmation is required in order to process this request\.$/);
-  assert.equal(els['sp-stage2-text'].textContent, 'Your confirmation is required in order to process this request. Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686.');
+  assert.equal(els['sp-stage2-text'].textContent, 'Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686.');
   assert.match(els['tp-script-text'].textContent, /Do you agree to this payment\? \(Say yes\.\)$/);
   assert.equal(els['tp-stage2-text'].textContent, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
   for (const prefix of ['sp', 'tp']) {
