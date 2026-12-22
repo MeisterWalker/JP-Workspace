@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Chat Playbooks Comparison | JP Workspace</title>
+  <link rel="stylesheet" href="./prototype-shared.css">
+  <script src="./prototype-playbooks.config.js" defer></script>
+  <script src="./prototype-shared.js" defer></script>
+  <script src="./prototype-hub.js" defer></script>
+</head>
+<body class="hub">
+  <main class="access" id="access-pending" aria-live="polite">
+    <p>Verifying admin access...</p>
+  </main>
+  <main class="access" id="access-denied" hidden>
+    <h1>Admin Access Required</h1>
+    <p>Sign in with a JP Workspace administrator account to open this prototype.</p>
+    <div class="hub-actions">
+      <a class="copy" href="/#login">Sign in</a>
+      <a href="/#home">Workspace home</a>
+    </div>
+  </main>
+  <div id="prototype-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="wordmark" href="./index.html" aria-current="page">JP Workspace <span>/ Prototype Lab</span></a>
+        <div class="topbar-actions">
+          <span class="preview-badge" id="preview-badge" hidden>Local Preview Mode</span>
+          <button id="theme-toggle" type="button">Light mode</button>
+        </div>
+      </div>
+    </header>
+    <main class="surface">
+      <header class="page-heading">
+        <h1>Chat Playbooks Comparison</h1>
+        <p>Choose a prototype to compare how agents find, adapt, and copy chat replies.</p>
+        <p class="synthetic-note">Use synthetic data for testing.</p>
+      </header>
+      <div id="prototype-content"></div>
+    </main>
+  </div>
+</body>
+</html>

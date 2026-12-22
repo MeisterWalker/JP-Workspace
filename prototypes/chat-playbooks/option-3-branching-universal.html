@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Branching &amp; Quick Replies | JP Workspace</title>
+  <link rel="stylesheet" href="./prototype-shared.css">
+  <script src="../../brands.config.js" defer></script>
+  <script src="./prototype-playbooks.config.js" defer></script>
+  <script src="./prototype-shared.js" defer></script>
+  <script src="./prototype-option-3.js" defer></script>
+</head>
+<body class="option-3">
+  <main class="access" id="access-pending" aria-live="polite">
+    <p>Verifying admin access...</p>
+  </main>
+  <main class="access" id="access-denied" hidden>
+    <h1>Admin Access Required</h1>
+    <p>Sign in with a JP Workspace administrator account to open this prototype.</p>
+    <div class="hub-actions">
+      <a class="copy" href="/#login">Sign in</a>
+      <a href="/#home">Workspace home</a>
+    </div>
+  </main>
+  <div id="prototype-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="wordmark" href="./">JP Workspace <span>/ Comparison Hub</span></a>
+        <div class="topbar-actions">
+          <span class="preview-badge" id="preview-badge" hidden>Local Preview Mode</span>
+          <button id="theme-toggle" type="button">Light mode</button>
+        </div>
+      </div>
+    </header>
+    <main class="surface">
+      <header class="page-heading">
+        <h1>Branching &amp; Quick Replies</h1>
+        <p>Match a Five9 title, adapt replies with inline choices, and copy common messages when needed.</p>
+        <p class="synthetic-note">Use synthetic data for testing.</p>
+      </header>
+      <div id="prototype-content"></div>
+    </main>
+  </div>
+</body>
+</html>
