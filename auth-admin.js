@@ -8,7 +8,7 @@
   const PUBLIC_SECTIONS = new Set(['home', 'about', 'testimonials', 'bank', 'bank-directory', 'phonetics', 'address-guide', 'drill', 'grammar', 'formatter', 'payroll', 'login']);
   const PRIVATE_SECTIONS = new Set([
     'notes', 'faqs', 'scripts', 'custom-notes', 'payoff', 'quote',
-    'brands', 'worksheet', 'usage', 'updates', 'profile', 'member-profile',
+    'brands', 'worksheet', 'usage', 'updates', 'profile', 'member-profile', 'qa-calculator',
   ]);
   const ADMIN_SECTIONS = new Set(['admin']);
   const PENDING_ROUTE_STORAGE_KEY = 'jp_auth_pending_route';
@@ -1797,6 +1797,7 @@
     updatePopupShownForId = null;
     globalThis.JPShiftScratchpad?.clearAll?.();
     globalThis.JPCurrencyConverter?.clear?.();
+    globalThis.JPQACalculator?.clear?.();
     globalThis.JPWorkspaceWipeSession?.({ resetDrillLocal: true });
     removeSessionValue(DESK_CHOICE_SESSION_KEY);
     try {

@@ -13002,6 +13002,7 @@ function showSection(section) {
   const isStateLookup = section === 'state-lookup';
   const isDrill = section === 'drill';
   const isGrammar = section === 'grammar';
+  const isQA = section === 'qa-calculator';
   const isWorksheet = section === 'worksheet';
   const isUsage = section === 'usage';
 
@@ -13056,11 +13057,12 @@ function showSection(section) {
   if ($('statelookupview')) $('statelookupview').hidden = !isStateLookup;
   if ($('drillview')) $('drillview').hidden = !isDrill;
   if ($('grammarview')) $('grammarview').hidden = !isGrammar;
+  if ($('qa-calculator-view')) $('qa-calculator-view').hidden = !isQA;
   if ($('worksheetview')) $('worksheetview').hidden = !isWorksheet;
   if ($('usage-panel')) $('usage-panel').hidden = !isUsage;
 
   // Toggle Sub-Navigation based on active desk and view
-  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isAddressGuide || isStateLookup || isDrill || isGrammar || isLogin || isProfile || isMemberProfile || isUpdates || isTestimonials || isAdmin) {
+  if (isHome || isAbout || isBank || isBankDir || isBrands || isPayroll || isPhonetics || isAddressGuide || isStateLookup || isDrill || isGrammar || isQA || isLogin || isProfile || isMemberProfile || isUpdates || isTestimonials || isAdmin) {
     if ($('subnav-phone')) $('subnav-phone').hidden = true;
     if ($('subnav-chat')) $('subnav-chat').hidden = true;
     if ($('chat-session-bar')) $('chat-session-bar').hidden = true;
@@ -13136,6 +13138,7 @@ function showSection(section) {
     payroll: 'Payroll Deposit Finder',
     phonetics: 'Military Phonetics',
     grammar: 'Grammar Checker',
+    'qa-calculator': 'QA Calculator',
     worksheet: 'Five9 Worksheet',
     usage: 'Workspace Activity'
   };
@@ -13161,6 +13164,7 @@ function showSection(section) {
     payroll: 'Payroll Deposit Finder',
     phonetics: 'Military Phonetics',
     grammar: 'Grammar Checker',
+    'qa-calculator': 'QA Calculator',
     worksheet: 'Phone Desk',
     formatter: 'Chat Desk',
     payoff: 'Chat Desk',
@@ -13410,6 +13414,10 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-grammar-btn').classList.toggle('active', section === 'grammar');
     $('desk-grammar-btn').setAttribute('aria-pressed', section === 'grammar' ? 'true' : 'false');
   }
+  if ($('desk-qa-btn')) {
+    $('desk-qa-btn').classList.toggle('active', section === 'qa-calculator');
+    $('desk-qa-btn').setAttribute('aria-pressed', section === 'qa-calculator' ? 'true' : 'false');
+  }
   if ($('desk-about-btn')) {
     $('desk-about-btn').classList.toggle('active', section === 'about');
     $('desk-about-btn').setAttribute('aria-pressed', section === 'about' ? 'true' : 'false');
@@ -13430,7 +13438,7 @@ function routeTo(desk, section, pushHash = true) {
     $('desk-admin-btn').classList.toggle('active', section === 'admin');
     $('desk-admin-btn').setAttribute('aria-pressed', section === 'admin' ? 'true' : 'false');
   }
-  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'address-guide' || section === 'state-lookup' || section === 'drill' || section === 'grammar' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
+  if (section === 'home' || section === 'about' || section === 'bank' || section === 'bank-directory' || section === 'brands' || section === 'payroll' || section === 'phonetics' || section === 'address-guide' || section === 'state-lookup' || section === 'drill' || section === 'grammar' || section === 'qa-calculator' || section === 'login' || section === 'profile' || section === 'member-profile' || section === 'updates' || section === 'testimonials' || section === 'admin') {
     const isHome = section === 'home';
     const isAbout = section === 'about';
     const isBankDir = section === 'bank-directory';
@@ -13441,6 +13449,7 @@ function routeTo(desk, section, pushHash = true) {
     const isStateLookup = section === 'state-lookup';
     const isDrill = section === 'drill';
     const isGrammar = section === 'grammar';
+    const isQA = section === 'qa-calculator';
     const isLogin = section === 'login';
     const isProfile = section === 'profile';
     const isMemberProfile = section === 'member-profile';
@@ -13484,6 +13493,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Agent Warmup \u2022 Zero-PII Shift Scenario Drill'
                 : isGrammar
                   ? 'Grammar Checker \u2022 AI Grammar & Tone Polish'
+                : isQA
+                  ? 'QA Calculator \u2022 Monthly Average & Target'
                 : pendingRestore
                   ? 'Workspace \u2022 Restoring session...'
                 : isLogin
@@ -13509,7 +13520,7 @@ function routeTo(desk, section, pushHash = true) {
             ? 'Bank Directory'
             : isBrands
               ? 'Reference'
-              : isPayroll || isDrill
+              : isPayroll || isDrill || isQA
                 ? 'Tools'
                 : isPhonetics || isAddressGuide || isStateLookup || isGrammar
                   ? 'Reference'
@@ -13549,6 +13560,8 @@ function routeTo(desk, section, pushHash = true) {
                   ? 'Agent Warmup Drill'
                 : isGrammar
                   ? 'Grammar Checker'
+                : isQA
+                  ? 'QA Calculator'
                 : pendingRestoreTool
                   ? 'Restoring session...'
                 : isLogin
@@ -13604,6 +13617,8 @@ function routeTo(desk, section, pushHash = true) {
                 ? '#agent-drill'
               : isGrammar
                 ? '#grammar-checker'
+              : isQA
+                ? '#qa-calculator'
               : isLogin
                 ? '#login'
                 : isProfile
@@ -13672,6 +13687,8 @@ function restoreRoute() {
     routeTo(currentDesk, 'drill', false);
   } else if (hash === '#grammar-checker' || hash === '#grammar') {
     routeTo(currentDesk, 'grammar', false);
+  } else if (hash === '#qa-calculator') {
+    routeTo(currentDesk, 'qa-calculator', false);
   } else if (hash === '#login' || hash === '#register' || hash === '#signin') {
     routeTo(currentDesk, 'login', false);
   } else if (hash === '#profile' || hash === '#my-profile') {
@@ -13756,6 +13773,7 @@ if ($('desk-address-guide-btn')) $('desk-address-guide-btn').onclick = () => rou
 if ($('desk-state-lookup-btn')) $('desk-state-lookup-btn').onclick = () => routeTo(currentDesk, 'state-lookup');
 if ($('desk-drill-btn')) $('desk-drill-btn').onclick = () => routeTo(currentDesk, 'drill');
 if ($('desk-grammar-btn')) $('desk-grammar-btn').onclick = () => routeTo(currentDesk, 'grammar');
+if ($('desk-qa-btn')) $('desk-qa-btn').onclick = () => routeTo(currentDesk, 'qa-calculator');
 if ($('desk-about-btn')) $('desk-about-btn').onclick = () => routeTo(currentDesk, 'about');
 if ($('desk-testimonials-btn')) $('desk-testimonials-btn').onclick = () => routeTo(currentDesk, 'testimonials');
 if ($('desk-profile-btn')) $('desk-profile-btn').onclick = () => routeTo(currentDesk, 'profile');
@@ -16428,6 +16446,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
 
   // Centralized Shared-Workstation Zero-PII Wipe Hook (called on logout, force-logout, and session eviction)
   function wipeWorkspaceSessionPii({ resetDrillLocal = true } = {}) {
+    globalThis.JPQACalculator?.clear?.();
     // 1) Wipe 4-slot Chat Desk sessions, Quick-Fill, Formatter & AI Summary
     try {
       if (Array.isArray(chatSessionSlots) && typeof createEmptyChatSlot === 'function') {
@@ -16947,6 +16966,7 @@ function executeCommand(action) {
     case 'open-address-guide': routeTo(currentDesk, 'address-guide'); $('address-guide-input')?.focus?.(); break;
     case 'open-state-lookup': routeTo(currentDesk, 'state-lookup'); $('state-lookup-input')?.focus?.(); break;
     case 'open-drill': routeTo(currentDesk, 'drill'); break;
+    case 'open-qa-calculator': routeTo(currentDesk, 'qa-calculator'); break;
     case 'toggle-theme': $('theme-toggle')?.click(); break;
     case 'toggle-activity': $('activity-pill-btn')?.click(); break;
   }

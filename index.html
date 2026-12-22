@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="home-showcase.css">
   <link rel="stylesheet" href="holiday-theme.css">
   <link rel="stylesheet" href="currency-converter.css">
+  <link rel="stylesheet" href="qa-calculator.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to workspace content</a>
@@ -241,6 +242,10 @@
               <button id="desk-bank-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Banks" title="Banks: Routing # Lookup &amp; Customer Service Directory">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
                 <span>Banks</span>
+              </button>
+              <button id="desk-qa-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="QA Calculator" title="Monthly QA Calculator: 10 reviews, 95% passing target">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/></svg>
+                <span>QA Calculator</span>
               </button>
               <button id="desk-drill-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="Agent Warmup Drill" title="Zero-PII 60-Second Shift Warmup &amp; Hard Scenario Drill">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -6034,6 +6039,37 @@
     <!-- ====================================================================
          VIEW 3B4: Zero-PII Agent Warmup / New-Hire Drill Mode (Tools)
          ==================================================================== -->
+    <section id="qa-calculator-view" class="workspace-panel" hidden aria-labelledby="qa-title">
+      <div class="qa-calculator">
+        <header class="qa-heading">
+          <div><h1 id="qa-title">Monthly QA calculator</h1><p>Ten reviews. One monthly average. See where you stand and what you need to reach your target.</p></div>
+          <span class="qa-target">Passing average: 95%+</span>
+        </header>
+        <div class="qa-layout">
+          <div class="qa-entry">
+            <div class="qa-entry-head"><h2>Your review scores</h2><span id="qa-completed">0 of 10 entered</span></div>
+            <p id="qa-score-help" class="qa-help">Enter the <strong>Average</strong> column from your QA portal, from 0 to 100. Keep any decimal places shown. Leave pending reviews blank.</p>
+            <div id="qa-score-grid" class="qa-score-grid"></div>
+            <div class="qa-actions"><button id="qa-copy" class="btn btn-primary" type="button" disabled>Copy summary</button><button id="qa-reset" class="btn btn-secondary" type="button">Clear all scores</button></div>
+            <p id="qa-copy-status" class="qa-copy-status" role="status"></p>
+          </div>
+          <aside class="qa-summary" aria-label="QA results" aria-live="polite" aria-atomic="true">
+            <div class="qa-summary-top"><h2>Monthly result</h2><span id="qa-status" class="qa-status">Awaiting scores</span></div>
+            <output id="qa-monthly-score">--</output>
+            <p id="qa-formula" class="qa-formula">Sum of 10 review scores ÷ 10</p>
+            <p class="qa-incomplete-note">Pending reviews have not earned points yet. This is not your final monthly average until all 10 scores are entered.</p>
+            <dl class="qa-metrics">
+              <div><dt>Total points</dt><dd id="qa-total">--</dd></div>
+              <div><dt>Average of entered reviews</dt><dd id="qa-current-average">--</dd></div>
+              <div><dt>Best possible final average</dt><dd id="qa-best">--</dd></div>
+            </dl>
+            <p id="qa-forecast" class="qa-forecast">Enter the Average score from each QA review. Your target is 950 points across 10 reviews.</p>
+          </aside>
+        </div>
+        <p class="qa-session-note">Scores stay in this tab only. Refreshing or signing out clears them. Use one month's reviews at a time.</p>
+      </div>
+    </section>
+
     <section id="drillview" class="workspace-panel" hidden aria-label="Agent Warmup and Scenario Drill">
       <div class="workbench-card drill-workbench">
         <header class="brand-dir-header">
@@ -8185,6 +8221,14 @@
           <span style="font-size: 10px; color: var(--text-muted);">Tools</span>
         </button>
 
+        <button class="command-item" data-action="open-qa-calculator" role="option">
+          <div class="command-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/></svg>
+            <span>QA Calculator (Monthly average / 10 reviews / 95% target)</span>
+          </div>
+          <span>Tools</span>
+        </button>
+
         <div class="command-group-title">Preferences</div>
         <button class="command-item" data-action="toggle-theme" role="option">
           <div class="command-item-left">
@@ -9081,5 +9125,6 @@
   <script src="bank-lookup-ui.js"></script>
   <script src="holiday-afk.js"></script>
   <script src="currency-converter.js"></script>
+  <script src="qa-calculator.js"></script>
 </body>
 </html>

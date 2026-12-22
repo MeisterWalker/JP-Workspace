@@ -79,6 +79,32 @@ test('complete application initializes and retains EPIC/FAQ catalogs', () => {
   assert.equal(api.customerFaqsData.length, 23);
   assert.equal(api.DENIAL_REASONS.length, 26);
 });
+test('QA calculator is a shared sidebar tool with deep links and isolated desk navigation', () => {
+  const makeNode = () => ({ hidden: false, textContent: '', dataset: {}, setAttribute() {}, addEventListener() {},
+    classList: { toggle() {}, remove() {}, add() {} } });
+  const nodes = Object.fromEntries(['qa-calculator-view', 'desk-qa-btn', 'grammarview', 'subnav-phone', 'subnav-chat',
+    'chat-session-bar', 'status-current-desk', 'status-current-tool', 'topbar-section-title'].map(id => [id, makeNode()]));
+  const { context } = loadApp(nodes);
+  for (const desk of ['phone', 'chat']) {
+    context.JPWorkspaceRouter.routeTo(desk, desk === 'phone' ? 'notes' : 'payoff', false);
+    const selectedDesk = context.JPWorkspaceRouter.getCurrentDesk();
+    context.JPWorkspaceRouter.routeTo(selectedDesk, 'qa-calculator', false);
+    assert.equal(nodes['qa-calculator-view'].hidden, false);
+    assert.equal(nodes.grammarview.hidden, true);
+    assert.equal(nodes['subnav-phone'].hidden, true);
+    assert.equal(nodes['subnav-chat'].hidden, true);
+    assert.equal(nodes['chat-session-bar'].hidden, true);
+    assert.equal(nodes['status-current-desk'].textContent, 'Tools');
+    assert.equal(nodes['status-current-tool'].textContent, 'QA Calculator');
+    assert.equal(nodes['topbar-section-title'].textContent, 'QA Calculator');
+    assert.equal(context.JPWorkspaceRouter.getCurrentDesk(), selectedDesk);
+    context.JPWorkspaceRouter.routeTo(selectedDesk, 'grammar', false);
+    assert.equal(nodes['qa-calculator-view'].hidden, true);
+  }
+  context.location.hash = '#qa-calculator';
+  context.JPWorkspaceRouter.restoreRoute();
+  assert.equal(nodes['qa-calculator-view'].hidden, false);
+});
 test('theme controller toggles and persists both themes', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   assert.match(html, /^<!doctype html>\s*<html lang="en" data-theme="dark">/i, 'initial HTML defaults to Night Mode');
@@ -12333,7 +12359,7 @@ test('Public Freemium Batch 7C: #formatview has hidden attribute (all 23 non-hom
   // 1) Verify #formatview has hidden and ALL non-home workspace-panel sections have hidden
   assert.match(html, /<section id="formatview" class="workspace-panel" hidden\b/);
   const panelTags = [...html.matchAll(/<section\s+id="([^"]+)"\s+class="workspace-panel[^"]*"[^>]*>/g)];
-  assert.equal(panelTags.length, 24, 'Expected 24 workspace-panel sections in index.html');
+  assert.equal(panelTags.length, 25, 'Expected 25 workspace-panel sections in index.html');
   const nonHomeMissingHidden = panelTags
     .filter(([, id]) => id !== 'homeview')
     .filter(([tag]) => !/\bhidden\b/.test(tag))

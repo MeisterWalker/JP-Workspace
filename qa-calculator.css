@@ -1,0 +1,50 @@
+#qa-calculator-view { --qa-good: #067647; --qa-bad: #b42318; padding: 28px; }
+:root[data-theme="dark"] #qa-calculator-view { --qa-good: #6ee7b7; --qa-bad: #fda29b; }
+.qa-calculator { max-width: 1060px; margin: 0 auto; color: var(--text-primary); }
+.qa-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+.qa-heading h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -.6px; }
+.qa-heading p { margin: 0; color: var(--text-secondary); line-height: 1.6; max-width: 60ch; font-size: 13px; }
+.qa-target { flex-shrink: 0; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; font-size: 12px; font-weight: 600; }
+.qa-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); border: 1px solid var(--border-subtle); border-radius: 12px; overflow: hidden; background: var(--bg-surface); }
+.qa-entry { padding: 24px; }
+.qa-entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.qa-entry h2, .qa-summary h2 { font-size: 15px; margin: 0; }
+#qa-completed { color: var(--text-secondary); font-size: 12px; }
+.qa-help { color: var(--text-secondary); font-size: 12px; line-height: 1.6; margin: 0 0 22px; }
+.qa-score-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; }
+.qa-score-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 12px; font-weight: 600; }
+.qa-score-field input { width: 100%; min-width: 0; box-sizing: border-box; height: 44px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--bg-input); color: var(--text-primary); font-size: 16px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.qa-score-field input::placeholder { color: var(--text-muted); font-family: var(--font-sans); font-size: 12px; }
+.qa-score-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qa-score-field input[aria-invalid="true"] { border-color: var(--qa-bad); }
+.qa-score-error { color: var(--qa-bad); font-size: 11px; line-height: 1.5; font-weight: 400; }
+.qa-score-error[hidden] { display: none; }
+.qa-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.qa-copy-status { min-height: 18px; color: var(--text-secondary); font-size: 12px; margin: 10px 0 0; }
+.qa-summary { padding: 24px; border-left: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--accent) 3%, var(--bg-surface)); }
+.qa-summary-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.qa-status { font-size: 11px; padding: 5px 8px; border-radius: 5px; background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+#qa-monthly-score { display: block; font-size: clamp(32px, 3.5vw, 48px); line-height: 1.2; letter-spacing: -1.5px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 24px 0 8px; overflow-wrap: anywhere; }
+.qa-formula { color: var(--text-secondary); font-size: 12px; margin: 0; }
+.qa-incomplete-note { font-size: 12px; color: var(--text-secondary); line-height: 1.6; margin: 12px 0 0; }
+#qa-calculator-view[data-state="pass"] .qa-status { color: var(--qa-good); border-color: currentColor; }
+#qa-calculator-view[data-state="below"] .qa-status, #qa-calculator-view[data-state="invalid"] .qa-status { color: var(--qa-bad); border-color: currentColor; }
+#qa-calculator-view[data-state="pass"] .qa-incomplete-note, #qa-calculator-view[data-state="below"] .qa-incomplete-note { display: none; }
+.qa-metrics { margin: 26px 0 0; }
+.qa-metrics div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; border-top: 1px solid var(--border-subtle); padding: 14px 0; font-size: 12px; }
+.qa-metrics dt { color: var(--text-secondary); }
+.qa-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qa-forecast { margin: 16px 0 0; padding-top: 18px; border-top: 1px solid var(--border-subtle); line-height: 1.7; font-size: 13px; }
+.qa-session-note { color: var(--text-muted); font-size: 11px; line-height: 1.6; margin: 14px 0 0; }
+@media (max-width: 850px) {
+  #qa-calculator-view { padding: 18px; }
+  .qa-layout { grid-template-columns: minmax(0, 1fr); }
+  .qa-summary { border-left: 0; border-top: 1px solid var(--border-subtle); }
+  .qa-heading { gap: 12px; flex-wrap: wrap; }
+  .qa-entry, .qa-summary { padding: 20px; }
+}
+@media (max-width: 420px) {
+  #qa-calculator-view { padding: 12px; }
+  .qa-score-grid { gap: 16px 12px; }
+  .qa-entry, .qa-summary { padding: 16px; }
+}

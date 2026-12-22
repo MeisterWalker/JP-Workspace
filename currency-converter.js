@@ -54,7 +54,7 @@
     const dates = usable ? [data.dates[from], data.dates[to]].filter(Boolean).sort() : [];
     el('fx-rate-date').textContent = dates.length ? 'Rate date: ' + dates[0] : '';
     el('fx-checked').textContent = checkedAt ? 'Checked ' + new Date(checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    el('fx-status').textContent = busy ? 'Refreshing rates...' : (!usable ? 'Could not load exchange rates. Select Refresh to retry.' : (stale ? 'Cached reference rate. Refresh is temporarily unavailable.' : 'Reference rates update periodically. Bank and transfer fees may differ.'));
+    el('fx-status').textContent = busy ? 'Refreshing rates...' : (!usable ? 'Could not load exchange rates. Select Refresh to retry.' : (stale ? 'Cached reference rate. Refresh is temporarily unavailable.' : ''));
   }
 
   async function refresh() {

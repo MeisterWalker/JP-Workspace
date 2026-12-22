@@ -7,6 +7,7 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 - **No Frameworks or Bundlers**: Never add React, Vue, Svelte, Tailwind, Vite, Webpack, GSAP, or Framer Motion. Static files are served directly by Vercel (`Output: .`).
 - **Backend**: Vercel Node.js ESM serverless handlers in `api/` (`_supabase.mjs`, `auth.mjs`, `admin.mjs`, `ai-assist.mjs`, `testimonials.mjs`, `updates.mjs`, `shared-notes.mjs`, `routing-lookup.mjs`, `exchange-rates.mjs`, `usage.mjs`).
 - **Topbar Currency Converter**: `currency-converter.js` / `currency-converter.css` use public `GET /api/exchange-rates` for cached Frankfurter reference rates. Amounts and currency selections remain in memory, amounts never leave the browser, and `JPCurrencyConverter.clear()` resets on logout. Preserve same-origin fetching and the existing CSP; reference rates must not be labeled as live market quotes.
+- **Monthly QA Calculator**: `qa-calculator.js` / `qa-calculator.css`, signed-in shared route `#qa-calculator` under sidebar Tools. Exactly 10 equally weighted scores (0 to 100, up to 3 decimals); monthly score is sum divided by 10, passing at an unrounded 95 or higher. Keep pending blanks distinct from zero and incomplete results distinct from final pass/fail. Scores remain in memory only, never in storage, telemetry, AI, or APIs. Keep `JPQACalculator.clear()` wired to logout and `JPWorkspaceWipeSession`.
 
 ## 2. Mandatory Guardrails
 - **Deployment Gate**: Never run `git add`, `git commit`, `git push`, or trigger Vercel deployments without explicit user approval.
@@ -20,6 +21,7 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 
 ## 3. Key Routes & Environment Variables
 - **Hash Routes**: `#home`, `#about-jp`, `#bank-lookup`, `#bank-directory`, `#military-phonetics`, `#us-addresses`, `#state-lookup`, `#agent-drill`, `#grammar-checker`, `#testimonials`, `#login`, `#register`, `#updates`, `#profile`, `#member/<userId>`, `#admin`, `#pay-off`, `#pif-quote`, `#chat-formatter`, `#custom-notes`, `#notes`, `#customer-faqs`, `#phone-scripts`, `#five9-worksheet`, `#brand-directory`, `#payroll-deposits`.
+  - Shared signed-in calculator: `#qa-calculator`.
 - **AI Gateway (`api/ai-assist.mjs`)**: Defaults to `https://7api.st/v1` via `SEVENAPI_API_KEY` / `SEVENAPI_BASE_URL` (falls back to `RAUNAI_API_KEY` / `RAUNAI_BASE_URL`). Per-tool model routing is locked server-side (`MODE_MODEL_MAP`) with automatic retry fallback and `stripAiDashes()` filtering.
 
 ## 4. Verification Before Finishing Any Task
@@ -27,4 +29,6 @@ Read `PROJECT_STATE.md` and `GEMINI.md` before modifying code.
 node --check JP-Workspace/brands.config.js; node --check JP-Workspace/states.config.js; node --check JP-Workspace/scripts.config.js; node --check JP-Workspace/paymentUtils.js; node --check JP-Workspace/api-client.js; node --check JP-Workspace/prepaint.js; node --check JP-Workspace/app.js; node --check JP-Workspace/auth-admin.js; node --check JP-Workspace/bank-lookup-service.js; node --check JP-Workspace/bank-lookup-ui.js; node --check JP-Workspace/api/ai-assist.mjs; node --check JP-Workspace/api/routing-lookup.mjs
 node --check JP-Workspace/currency-converter.js; node --check JP-Workspace/api/exchange-rates.mjs
 node --test JP-Workspace/test/workspace-regression.test.cjs JP-Workspace/test/bank-lookup.test.cjs JP-Workspace/test/auth-admin.test.cjs JP-Workspace/test/currency-converter.test.cjs
+node --check JP-Workspace/qa-calculator.js
+node --test JP-Workspace/test/qa-calculator.test.cjs
 ```
