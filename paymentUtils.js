@@ -262,6 +262,11 @@
     };
   }
 
+  function formatScriptPhoneEnding(phone) {
+    const number = String(phone ?? '').trim().replace(/\.+$/, '').trimEnd();
+    return number ? `${number}.` : '';
+  }
+
   function buildPifV2Scripts({
     customer,
     dba,
@@ -276,13 +281,13 @@
     const money = responseAmount(amount);
     const payDateStr = formatUsDate(paymentDate, { shortYear: true });
     const authDateStr = formatUsDate(authorizationDate, { shortYear: true });
-    const cleanPhone = String(phone || '').trim();
+    const phoneEnding = formatScriptPhoneEnding(phone);
     const v2Stage2 = 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.';
     const v2Disclosure = (cleanCustomer && cleanDba && money && payDateStr && authDateStr)
       ? `Today I am scheduling your request to pay this loan in full. You ${cleanCustomer} have agreed to make a payment to ${cleanDba} in the amount of ${money} on ${payDateStr} via your ${paymentTypeLabel}. You are authorizing this transaction on ${authDateStr}. Please say (Yes) if you agree to this payment.`
       : '';
-    const v2Followup = cleanPhone
-      ? `If you have any additional questions, please contact our Customer Care Team at ${cleanPhone}.`
+    const v2Followup = phoneEnding
+      ? `If you have any additional questions, please contact our Customer Care Team at ${phoneEnding}`
       : '';
     const v2Full = (v2Disclosure && v2Followup)
       ? `${v2Disclosure}\n\n${v2Stage2}\n\n${v2Followup}`
@@ -843,6 +848,7 @@
     generatePifQuoteNote,
     generatePifNote,
     calculateInterestAdjustment,
+    formatScriptPhoneEnding,
     buildPifV2Scripts,
     copyTextToClipboard,
     createPifFeeCalculatorController,

@@ -1589,7 +1589,7 @@ test('Stage 1 APR highlight pill and Rescind Payment Disclosure workflow work wi
   await els['copy-rescind-stage1'].onclick();
   assert.deepEqual(clipboard, [els['rescind-stage1-text'].textContent]);
   assert.match(clipboard[0], /closed\.\n\nYou Jane Doe/);
-  assert.match(clipboard[0], /\(say yes\)$/);
+  assert.match(clipboard[0], /Do you agree to this payment\? \(Say yes\.\)$/);
   assert.doesNotMatch(clipboard[0], /ACH Payment Disclosure:/);
   assert.equal(els['chat-wf-step-2-meta'].textContent, '1/2 copied');
 
@@ -3316,7 +3316,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
 
   assert.equal(els['copy-sp-script'].disabled, false);
   assert.equal(els['copy-sp-notation'].disabled, false);
-  assert.equal(els['sp-script-text'].textContent, expectedScript.split('. Please note')[0]);
+  assert.equal(els['sp-script-text'].textContent, expectedScript.split(' Please note')[0]);
   assert.equal(els['sp-stage2-text'].textContent, expectedScript.slice(expectedScript.indexOf('Your confirmation')));
   assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/26\./);
 
@@ -4615,13 +4615,13 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   );
   assert.equal(
     els['pp-stage2-text'].textContent,
-    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment?(say yes)'
+    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment? (Say yes.)'
   );
   assert.equal(
     els['pp-stage3-text'].textContent,
-    'If you have any additional questions, please contact our customer care team at (844) 456-4686'
+    'If you have any additional questions, please contact our customer care team at (844) 456-4686.'
   );
-  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment[\s\S]*Do you agree to this payment\?\(say yes\)\n\nIf you have any additional questions, please contact our customer care team at \(844\) 456-4686$/);
+  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment[\s\S]*Do you agree to this payment\? \(Say yes\.\)\n\nIf you have any additional questions, please contact our customer care team at \(844\) 456-4686\.$/);
   assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure|ACH\/Debit Payment Disclosure:/);
 
   // Brand sync updates DBA and phone across Stage 2 and Stage 3
@@ -6642,7 +6642,7 @@ test('Chat Desk Skip and Take Payment split closing messages into independently 
   for (const [id, value] of Object.entries(values)) els[id].value = value;
   api.updateSkipPayment();
   api.updateTakePayment();
-  assert.match(els['sp-script-text'].textContent, /Making the final payment \$200\.00\. Your confirmation is required in order to process this request$/);
+  assert.match(els['sp-script-text'].textContent, /Making the final payment \$200\.00\. Your confirmation is required in order to process this request\.$/);
   assert.equal(els['sp-stage2-text'].textContent, 'Your confirmation is required in order to process this request. Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686.');
   assert.match(els['tp-script-text'].textContent, /Do you agree to this payment\? \(Say yes\.\)$/);
   assert.equal(els['tp-stage2-text'].textContent, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
@@ -6671,6 +6671,32 @@ test('Chat Desk Skip and Take Payment split closing messages into independently 
     assert.equal(els['copy-' + prefix + '-stage2'].disabled, true);
     assert.equal(els[prefix + '-stage2-text'].textContent, '');
   }
+});
+
+test('Chat Desk support closings use one terminal period even when the phone input includes punctuation', () => {
+  const { api, context } = loadApp();
+  const phone = ' (844) 456-4686. ';
+  const fields = {
+    brand: 'Minto Money', dbaName: 'Minto Money', customerName: 'Alex Example', name: 'Alex Example',
+    lastFour: '1234', amount: '100', pifAmount: '100', pendingAmount: '50', paymentAmount: '100',
+    origDate: '2026-12-23', paymentDate: '2026-12-28', debitDate: '2026-12-28', newDate: '2026-12-28',
+    authDate: '2026-12-22', authorizationDate: '2026-12-22', finalDate: '2027-02-15', finalAmount: '200',
+    nextDate: '2027-01-12', nextAmount: '100', phone, dbaPhone: phone,
+  };
+  const payoff = api.makePayoff(fields);
+  const reschedule = api.makeReschedulePaymentScript(fields);
+  assert.match(payoff.question, /make the payment\?$/);
+  assert.match(reschedule.stage1, /Do you agree to this payment\?$/);
+  for (const [name, text] of Object.entries({
+    payoff: payoff.followup,
+    payoffV2: payoff.v2Full,
+    pending: api.makePendingPifFull(fields),
+    pendingV2: context.makePendingPifV2Stage3(fields),
+    rescind: api.makeRescindScript(fields).stage2,
+    skip: api.makeSkipPaymentScriptStages(fields).stage2,
+    take: api.makeTakePaymentScriptStages(fields).stage2,
+    reschedule: reschedule.stage2,
+  })) assert.match(text, /\(844\) 456-4686\.$/, name);
 });
 
 test('Chat Desk Take a Payment generates exact authorization script and TAKE A PAYMENT notation', () => {
@@ -7576,7 +7602,7 @@ test('Chat Desk ACH Reinstatement Disclosure and updated Rescind Payment Disclos
     rescindScript.stage1,
     [
       'Mrs. Jane Doe, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.',
-      'You Mrs. Jane Doe have agreed to make a payment to Minto Money in the amount of $400.00 on 11/04/2026 via ACH using the bank account on file. You are authorizing this transaction on 10/30/2026. Do you agree to this payment? (say yes)'
+      'You Mrs. Jane Doe have agreed to make a payment to Minto Money in the amount of $400.00 on 11/04/2026 via ACH using the bank account on file. You are authorizing this transaction on 10/30/2026. Do you agree to this payment? (Say yes.)'
     ].join('\n\n')
   );
   assert.equal(rescindScript.stage2, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');

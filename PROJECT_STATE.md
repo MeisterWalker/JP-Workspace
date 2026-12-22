@@ -1,6 +1,6 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-22` on `main` (**280/280** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, `test/auth-admin.test.cjs`, `test/currency-converter.test.cjs`, and `test/qa-calculator.test.cjs`).
+Last verified: `2026-12-22` on `main` (**281/281** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, `test/auth-admin.test.cjs`, `test/currency-converter.test.cjs`, and `test/qa-calculator.test.cjs`).
 
 ---
 
@@ -8,6 +8,7 @@ Last verified: `2026-12-22` on `main` (**280/280** automated tests passing acros
 
 - **Single Source of Truth**: `main` is the unified source of truth and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM serverless functions in `api/*.mjs`).
 - **Chat Desk Skip Payment confirmation wording**: Stage 1 ends with the confirmation requirement after the final-payment amount. Stage 2 repeats the requirement before the next scheduled payment date and amount and customer service number. Stage 2 ends with a period after the phone number in both the preview and copied script. Both copy actions use the live form values. The combined script retains a single confirmation sentence. Updated `app.js` and the staged copy regressions.
+- **Chat Desk script punctuation**: Reviewed the built-in customer scripts, including staged and combined output. Added the final period to Skip Payment Stage 1 and the Pending + Pay in Full Version 1 support line, and punctuated the parenthetical consent cues in Pending + Pay in Full and Rescind. All built-in support lines use the same formatter, which adds a single period even when the phone input already ends in one. Existing questions keep their question marks. Changes apply to generated previews and clipboard text. Imported conversations, user-authored scripts, EpicLoan notations, and Phone Desk scripts are unchanged.
 - **Git Snapshot (`2026-12-21`)**:
   - Branch: `main` tracking `origin/main` (`c1f017b`).
   - **Uncommitted local work (awaiting review, not committed or deployed)**:

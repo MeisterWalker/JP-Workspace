@@ -1103,7 +1103,7 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
   const question = payoffQuestion(lastFour, paymentMethod);
   const consent = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
-  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${String(phone).trim()}.`;
+  const followup = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
   const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
     customer,
@@ -3954,9 +3954,9 @@ function makeRescindScript({
   return {
     stage1: [
       `${fullCustomer}, you are within the cancellation period of your loan, no interest will be applied. We will request to have the principal loan amount withdrawn within the next 3-business days. Please leave the funds available in your account. Upon receiving the retrieved funds, this account will be closed.`,
-      `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (say yes)`
+      `You ${fullCustomer} have agreed to make a payment to ${dba} in the amount of ${money} on ${debitFormatted} via ACH using the bank account on file. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (Say yes.)`
     ].join('\n\n'),
-    stage2: `If you have any additional questions, please contact our customer care team at ${phone}.`
+    stage2: `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`
   };
 }
 
@@ -4432,7 +4432,7 @@ function formatSkipPaymentDate(dateStr) {
   return JPPaymentUtils.formatUsDate(dateStr, { shortYear: true });
 }
 
-const SKIP_PAYMENT_CONFIRMATION = 'Your confirmation is required in order to process this request';
+const SKIP_PAYMENT_CONFIRMATION = 'Your confirmation is required in order to process this request.';
 
 function makeSkipPaymentScriptStages({
   origDate,
@@ -4456,7 +4456,7 @@ function makeSkipPaymentScriptStages({
 
   return {
     stage1: `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. ${SKIP_PAYMENT_CONFIRMATION}`,
-    stage2: `${SKIP_PAYMENT_CONFIRMATION}. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone.replace(/\.+$/, '')}.`
+    stage2: `${SKIP_PAYMENT_CONFIRMATION} Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`
   };
 }
 
@@ -4699,7 +4699,7 @@ function makeTakePaymentScriptStages({
 
   return {
     stage1: `You, ${cleanName}, have agreed to make a payment to ${activeBrand} in the amount of ${money} on ${payDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? (Say yes.)`,
-    stage2: `If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`
+    stage2: `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`
   };
 }
 
@@ -4870,7 +4870,7 @@ function makeReschedulePaymentScript({
 
   return {
     stage1: `You, ${cleanName}, have rescheduled your original payment due on ${origDateFormatted} to ${newDateFormatted}. You agree to make a payment to ${activeBrand} in the amount of ${money} on ${newDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment?`,
-    stage2: `Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`
+    stage2: `Please be advised the next regularly scheduled payment due date is on ${nextDateFormatted} in the amount of ${nextMoney}. If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`
   };
 }
 
@@ -5122,14 +5122,14 @@ function makePendingPifStage2({
     return '';
   }
 
-  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${viaClause}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment?(say yes)`;
+  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${viaClause}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (Say yes.)`;
 }
 
 function makePendingPifStage3({ dbaName, phone } = {}) {
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
   const resolvedPhone = resolveBrandPhone(dba, phone);
   if (!resolvedPhone) return '';
-  return `If you have any additional questions, please contact our customer care team at ${resolvedPhone}`;
+  return `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`;
 }
 
 function makePendingPifV2Stage1({
