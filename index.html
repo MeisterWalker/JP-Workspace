@@ -243,7 +243,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-6 9 6H3Z"/><path d="M5 10v9m7-9v9m7-9v9M3 21h18"/></svg>
                 <span>Banks</span>
               </button>
-              <button id="desk-qa-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="QA Calculator" title="Monthly QA Calculator: 10 reviews, 95% passing target">
+              <button id="desk-qa-btn" class="desk-btn" type="button" aria-pressed="false" aria-label="QA Calculator" title="Monthly QA Calculator: flexible review count, passing average 95">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/></svg>
                 <span>QA Calculator</span>
               </button>
@@ -4991,11 +4991,25 @@
                 </div>
                 <div class="chat-stage-actions">
                   <span class="stage-copied-badge" hidden>Copied</span>
-                  <button id="copy-sp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Script</button>
+                  <button id="copy-sp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
                 </div>
               </div>
               <div id="sp-script-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <p class="stage-text" id="sp-script-text" aria-live="polite">Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.</p>
+            </div>
+
+            <div class="stage-card" data-stage-key="copy-sp-stage2">
+              <div class="stage-head">
+                <div class="chat-stage-label">
+                  <span class="chat-stage-num">2</span>
+                  <span class="chat-stage-title">Confirmation &amp; Next Payment</span>
+                </div>
+                <div class="chat-stage-actions">
+                  <span class="stage-copied-badge" hidden>Copied</span>
+                  <button id="copy-sp-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
+                </div>
+              </div>
+              <p class="stage-text" id="sp-stage2-text" aria-live="polite"></p>
             </div>
 
             <div class="chat-script-next-bar">
@@ -5150,11 +5164,25 @@
                 </div>
                 <div class="chat-stage-actions">
                   <span class="stage-copied-badge" hidden>Copied</span>
-                  <button id="copy-tp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Script</button>
+                  <button id="copy-tp-script" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 1</button>
                 </div>
               </div>
               <div id="tp-script-blocker-banner" class="output-blocker-banner" role="status" hidden></div>
               <p class="stage-text" id="tp-script-text" aria-live="polite">Complete the payment fields on the left to generate the authorization script.</p>
+            </div>
+
+            <div class="stage-card" data-stage-key="copy-tp-stage2">
+              <div class="stage-head">
+                <div class="chat-stage-label">
+                  <span class="chat-stage-num">2</span>
+                  <span class="chat-stage-title">Customer Care Follow-Up</span>
+                </div>
+                <div class="chat-stage-actions">
+                  <span class="stage-copied-badge" hidden>Copied</span>
+                  <button id="copy-tp-stage2" class="btn btn-sm btn-ghost" disabled type="button">Copy Stage 2</button>
+                </div>
+              </div>
+              <p class="stage-text" id="tp-stage2-text" aria-live="polite"></p>
             </div>
 
             <div class="chat-script-next-bar">
@@ -6042,28 +6070,34 @@
     <section id="qa-calculator-view" class="workspace-panel" hidden aria-labelledby="qa-title">
       <div class="qa-calculator">
         <header class="qa-heading">
-          <div><h1 id="qa-title">Monthly QA calculator</h1><p>Ten reviews. One monthly average. See where you stand and what you need to reach your target.</p></div>
-          <span class="qa-target">Passing average: 95%+</span>
+          <div><h1 id="qa-title">Monthly QA calculator</h1><p>A monthly average based on the reviews you receive. See where you stand and what you need to reach your target.</p></div>
+          <span class="qa-target">Passing average: 95+</span>
         </header>
         <div class="qa-layout">
           <div class="qa-entry">
             <div class="qa-entry-head"><h2>Your review scores</h2><span id="qa-completed">0 of 10 entered</span></div>
+            <label class="qa-count-label" for="qa-review-count">Expected reviews this month
+              <select id="qa-review-count" aria-describedby="qa-count-help">
+                <option value="1">1 review</option><option value="2">2 reviews</option><option value="3">3 reviews</option><option value="4">4 reviews</option><option value="5">5 reviews</option><option value="6">6 reviews</option><option value="7">7 reviews</option><option value="8">8 reviews</option><option value="9">9 reviews</option><option value="10" selected>10 reviews</option>
+              </select>
+            </label>
+            <p id="qa-count-help" class="qa-help">Choose this month's total. Hidden scores return if you increase the count again.</p>
             <p id="qa-score-help" class="qa-help">Enter the <strong>Average</strong> column from your QA portal, from 0 to 100. Keep any decimal places shown. Leave pending reviews blank.</p>
             <div id="qa-score-grid" class="qa-score-grid"></div>
             <div class="qa-actions"><button id="qa-copy" class="btn btn-primary" type="button" disabled>Copy summary</button><button id="qa-reset" class="btn btn-secondary" type="button">Clear all scores</button></div>
             <p id="qa-copy-status" class="qa-copy-status" role="status"></p>
           </div>
           <aside class="qa-summary" aria-label="QA results" aria-live="polite" aria-atomic="true">
-            <div class="qa-summary-top"><h2>Monthly result</h2><span id="qa-status" class="qa-status">Awaiting scores</span></div>
+            <div class="qa-summary-top"><h2 id="qa-result-title">Current average</h2><span id="qa-status" class="qa-status">Awaiting scores</span></div>
             <output id="qa-monthly-score">--</output>
-            <p id="qa-formula" class="qa-formula">Sum of 10 review scores ÷ 10</p>
-            <p class="qa-incomplete-note">Pending reviews have not earned points yet. This is not your final monthly average until all 10 scores are entered.</p>
+            <p id="qa-formula" class="qa-formula">Sum of entered scores ÷ reviews entered</p>
+            <p class="qa-incomplete-note">Only entered reviews count toward this average. Blank scores are excluded. Set this month's review total to know when your result is final.</p>
             <dl class="qa-metrics">
               <div><dt>Total points</dt><dd id="qa-total">--</dd></div>
-              <div><dt>Average of entered reviews</dt><dd id="qa-current-average">--</dd></div>
+              <div><dt>Reviews remaining</dt><dd id="qa-remaining">10</dd></div>
               <div><dt>Best possible final average</dt><dd id="qa-best">--</dd></div>
             </dl>
-            <p id="qa-forecast" class="qa-forecast">Enter the Average score from each QA review. Your target is 950 points across 10 reviews.</p>
+            <p id="qa-forecast" class="qa-forecast">Enter the Average score from each QA review. Your target is an average of 95.</p>
           </aside>
         </div>
         <p class="qa-session-note">Scores stay in this tab only. Refreshing or signing out clears them. Use one month's reviews at a time.</p>
@@ -8224,7 +8258,7 @@
         <button class="command-item" data-action="open-qa-calculator" role="option">
           <div class="command-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/></svg>
-            <span>QA Calculator (Monthly average / 10 reviews / 95% target)</span>
+            <span>QA Calculator (Monthly average / Review count / 95 target)</span>
           </div>
           <span>Tools</span>
         </button>

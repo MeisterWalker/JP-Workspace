@@ -3,18 +3,19 @@ const assert = require('node:assert/strict');
 const { calculate, parseScore } = require('../qa-calculator.js');
 const slots = (...values) => [...values, ...Array(10 - values.length).fill('')];
 
-test('QA distinguishes pending slots from zero and always divides monthly points by ten', () => {
+test('QA averages only entered reviews and distinguishes pending slots from zero', () => {
   assert.equal(calculate(slots()).status, 'empty');
   const pending = calculate(slots('100', '90'));
   assert.equal(pending.entered, 2);
   assert.equal(pending.remaining, 8);
-  assert.equal(pending.monthly, 19);
+  assert.equal(pending.monthly, 95);
   assert.equal(pending.current, 95);
   assert.equal(pending.status, 'incomplete');
   const zero = calculate(slots('0'));
   assert.equal(zero.entered, 1);
   assert.equal(zero.current, 0);
   assert.equal(zero.status, 'incomplete');
+  assert.equal(calculate(slots()).monthly, null);
 });
 
 test('QA passing uses exact totals, including the unrounded 95 percent boundary', () => {
@@ -66,6 +67,27 @@ test('QA rejects malformed, out-of-range, and excessive-precision scores without
   assert.equal(parseScore(' 95.500 ').units, 95500);
   assert.equal(parseScore('95.').units, 95000);
   assert.equal(parseScore('   ').empty, true);
-  assert.throws(() => calculate(['95']), /exactly ten/);
-  assert.throws(() => calculate(Array(11).fill('95')), /exactly ten/);
+  assert.throws(() => calculate([]), /one and ten/);
+  assert.throws(() => calculate(Array(11).fill('95')), /one and ten/);
+});
+
+test('QA supports shorter months, dynamic forecasts, and exact thresholds for every count', () => {
+  for (let count = 1; count <= 10; count++) {
+    const passing = calculate(Array(count).fill('95'));
+    assert.equal(passing.expected, count);
+    assert.equal(passing.monthly, 95);
+    assert.equal(passing.status, 'pass');
+    const below = calculate([...Array(count - 1).fill('95'), '94.999']);
+    assert.ok(below.monthly < 95);
+    assert.equal(below.status, 'below');
+  }
+  const shorter = calculate(['100', '90', '', '', '', '']);
+  assert.equal(shorter.monthly, 95);
+  assert.equal(shorter.remaining, 4);
+  assert.equal(shorter.required, 95);
+  assert.equal(shorter.best, 590 / 6);
+  assert.equal(shorter.status, 'incomplete');
+  const zero = calculate(['100', '0']);
+  assert.equal(zero.monthly, 50);
+  assert.equal(zero.status, 'below');
 });

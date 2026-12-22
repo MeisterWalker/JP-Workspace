@@ -3900,17 +3900,17 @@ function formatRescindCustomerName(salutation, name) {
   return cleanSal ? `${cleanSal} ${cleanName}` : cleanName;
 }
 
-function renderPaymentDisclosureStages(prefix, script, incompleteHint) {
-  for (const stage of ['stage1', 'stage2']) {
+function renderPaymentDisclosureStages(prefix, script, incompleteHint, stageNames = ['stage1', 'stage2']) {
+  for (const [index, stage] of stageNames.entries()) {
     const text = $(`${prefix}-${stage}-text`);
     const button = $(`copy-${prefix}-${stage}`);
-    if (text) text.textContent = script?.[stage] || (stage === 'stage1' ? incompleteHint : '');
+    if (text) text.textContent = script?.[index === 0 ? 'stage1' : 'stage2'] || (index === 0 ? incompleteHint : '');
     if (button) button.disabled = !script;
   }
 }
 
-function wirePaymentDisclosureStages(prefix, viewId, onCopy) {
-  for (const [index, stage] of ['stage1', 'stage2'].entries()) {
+function wirePaymentDisclosureStages(prefix, viewId, onCopy, stageNames = ['stage1', 'stage2']) {
+  for (const [index, stage] of stageNames.entries()) {
     const button = $(`copy-${prefix}-${stage}`);
     if (!button) continue;
     button.onclick = async () => {
@@ -4432,7 +4432,7 @@ function formatSkipPaymentDate(dateStr) {
   return JPPaymentUtils.formatUsDate(dateStr, { shortYear: true });
 }
 
-function makeSkipPaymentScript({
+function makeSkipPaymentScriptStages({
   origDate,
   finalDate,
   finalAmount,
@@ -4449,10 +4449,18 @@ function makeSkipPaymentScript({
   const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
   if (!origFormatted || !finalFormatted || !finalMoney || !nextFormatted || !nextMoney || !resolvedPhone) {
-    return '';
+    return null;
   }
 
-  return `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}. Your confirmation is required in order to process this request. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone}`;
+  return {
+    stage1: `As a one-time customer courtesy, I can offer to Skip this payment for you. By skipping the original payment date of ${origFormatted}, this payment will be added to the last payment on your payment schedule for ${finalFormatted}. Making the final payment ${finalMoney}.`,
+    stage2: `Your confirmation is required in order to process this request. Please note that your next scheduled payment is ${nextFormatted} for ${nextMoney}. If you need further assistance, please contact us at ${resolvedPhone}`
+  };
+}
+
+function makeSkipPaymentScript(fields) {
+  const stages = makeSkipPaymentScriptStages(fields);
+  return stages ? stages.stage1 + ' ' + stages.stage2 : '';
 }
 
 function makeSkipPaymentNotation({
@@ -4548,7 +4556,7 @@ function updateSkipPayment() {
   const advisedNext = $('sp-advised-next')?.value || 'Y';
   const emailSent = $('sp-email-sent')?.value || 'Y';
 
-  const script = makeSkipPaymentScript({
+  const script = makeSkipPaymentScriptStages({
     origDate,
     finalDate,
     finalAmount,
@@ -4566,10 +4574,8 @@ function updateSkipPayment() {
     emailSent
   });
 
-  if ($('sp-script-text')) {
-    $('sp-script-text').textContent = script || 'Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.';
-  }
-  if ($('copy-sp-script')) $('copy-sp-script').disabled = !script;
+  renderPaymentDisclosureStages('sp', script,
+    'Complete the payment schedule fields on the left to generate the Skip Payment courtesy script.', ['script', 'stage2']);
 
   if ($('sp-notation-output')) $('sp-notation-output').value = notation;
   if ($('copy-sp-notation')) $('copy-sp-notation').disabled = !notation;
@@ -4608,7 +4614,7 @@ function updateSkipPayment() {
     detailsMissing: missing.length,
     scriptReady: Boolean(script),
     noteReady: Boolean(notation),
-    stageBtnIds: ['copy-sp-script']
+    stageBtnIds: ['copy-sp-script', 'copy-sp-stage2']
   });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
@@ -4653,17 +4659,10 @@ for (const id of [
   }
 }
 
-if ($('copy-sp-script')) {
-  $('copy-sp-script').onclick = async () => {
-    const text = $('sp-script-text')?.textContent?.trim();
-    if (!text || $('copy-sp-script').disabled) return;
-    try { await navigator.clipboard.writeText(text); } catch { }
-    globalThis.JPUsage?.trackCopy('skip-payment');
-    markChatStageCopied('copy-sp-script');
-    $('copy-sp-script').textContent = 'Copied!';
-    setTimeout(() => { if ($('copy-sp-script')) $('copy-sp-script').textContent = 'Copy Script'; }, 1600);
-  };
-}
+wirePaymentDisclosureStages('sp', 'skip-payment-view', (text, stage) => {
+  globalThis.JPUsage?.trackCopy?.('skip-payment');
+  globalThis.JPWorkspaceCopyHistory?.record?.(`Skip Payment Stage ${stage}`, text);
+}, ['script', 'stage2']);
 if ($('copy-sp-notation')) {
   $('copy-sp-notation').onclick = () => copyNotationOutput('sp-notation-output', 'copy-sp-notation', 'Copy Notation', 'skip-payment');
 }
@@ -4673,7 +4672,7 @@ function formatTakePaymentDate(value) {
   return JPPaymentUtils.formatUsDate(value, { shortYear: false });
 }
 
-function makeTakePaymentScript({
+function makeTakePaymentScriptStages({
   customerName,
   brand,
   amount,
@@ -4692,10 +4691,18 @@ function makeTakePaymentScript({
   const resolvedPhone = resolveBrandPhone(activeBrand, phone);
 
   if (!cleanName || !money || !payDateFormatted || (!isDebitCard && !cleanLast4) || !authDateFormatted || !resolvedPhone) {
-    return '';
+    return null;
   }
 
-  return `You, ${cleanName}, have agreed to make a payment to ${activeBrand} in the amount of ${money} on ${payDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? (Say yes.) If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`;
+  return {
+    stage1: `You, ${cleanName}, have agreed to make a payment to ${activeBrand} in the amount of ${money} on ${payDateFormatted} via your ${viaClause}. You are authorizing this transaction on ${authDateFormatted}. Do you agree to this payment? (Say yes.)`,
+    stage2: `If you have any additional questions, please contact our customer care team at ${resolvedPhone}.`
+  };
+}
+
+function makeTakePaymentScript(fields) {
+  const stages = makeTakePaymentScriptStages(fields);
+  return stages ? stages.stage1 + ' ' + stages.stage2 : '';
 }
 
 function makeTakePaymentNotation({
@@ -4742,7 +4749,7 @@ function updateTakePayment() {
   const disclosureRead = $('tp-disclosure-read')?.value || 'Y';
   const activeBrand = $('pay-brand')?.value || payoffBrands[0];
 
-  const script = makeTakePaymentScript({
+  const script = makeTakePaymentScriptStages({
     customerName,
     brand: activeBrand,
     amount,
@@ -4761,10 +4768,8 @@ function updateTakePayment() {
     disclosureRead
   });
 
-  if ($('tp-script-text')) {
-    $('tp-script-text').textContent = script || 'Complete the payment fields on the left to generate the authorization script.';
-  }
-  if ($('copy-tp-script')) $('copy-tp-script').disabled = !script;
+  renderPaymentDisclosureStages('tp', script,
+    'Complete the payment fields on the left to generate the authorization script.', ['script', 'stage2']);
 
   if ($('tp-notation-output')) $('tp-notation-output').value = notation;
   if ($('copy-tp-notation')) $('copy-tp-notation').disabled = !notation;
@@ -4803,7 +4808,7 @@ function updateTakePayment() {
     detailsMissing: missing.length,
     scriptReady: Boolean(script),
     noteReady: Boolean(notation),
-    stageBtnIds: ['copy-tp-script']
+    stageBtnIds: ['copy-tp-script', 'copy-tp-stage2']
   });
 
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
@@ -4819,18 +4824,10 @@ for (const id of [
   }
 }
 
-if ($('copy-tp-script')) {
-  $('copy-tp-script').onclick = async () => {
-    const text = $('tp-script-text')?.textContent?.trim();
-    if (!text || $('copy-tp-script').disabled) return;
-    try { await navigator.clipboard.writeText(text); } catch { }
-    globalThis.JPUsage?.trackCopy('take-payment');
-    globalThis.JPWorkspaceCopyHistory?.record?.('Take a Payment Script', text);
-    markChatStageCopied('copy-tp-script');
-    $('copy-tp-script').textContent = 'Copied!';
-    setTimeout(() => { if ($('copy-tp-script')) $('copy-tp-script').textContent = 'Copy Script'; }, 1600);
-  };
-}
+wirePaymentDisclosureStages('tp', 'take-payment-view', (text, stage) => {
+  globalThis.JPUsage?.trackCopy?.('take-payment');
+  globalThis.JPWorkspaceCopyHistory?.record?.(`Take a Payment Stage ${stage}`, text);
+}, ['script', 'stage2']);
 if ($('copy-tp-notation')) {
   $('copy-tp-notation').onclick = () => copyNotationOutput('tp-notation-output', 'copy-tp-notation', 'Copy Notation', 'take-payment');
 }
@@ -19067,9 +19064,11 @@ if (typeof module !== 'undefined' && module.exports) {
     calculateSkipFinalPayment,
     syncSkipPaymentFinalAmount,
     makeSkipPaymentScript,
+    makeSkipPaymentScriptStages,
     makeSkipPaymentNotation,
     updateSkipPayment,
     makeTakePaymentScript,
+    makeTakePaymentScriptStages,
     makeTakePaymentNotation,
     makeReschedulePaymentScript,
     makeReschedulePaymentNotation,

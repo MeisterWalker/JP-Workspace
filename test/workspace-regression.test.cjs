@@ -3204,7 +3204,7 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
     'skip-payment-view', 'sp-orig-date', 'sp-final-date', 'sp-final-amount',
     'sp-next-date', 'sp-next-amount', 'sp-phone', 'sp-courtesy', 'sp-added-final',
     'sp-advised-next', 'sp-email-sent', 'copy-sp-script', 'sp-script-blocker-banner',
-    'sp-script-text', 'copy-sp-notation', 'sp-notation-blocker-banner',
+    'sp-script-text', 'sp-stage2-text', 'copy-sp-stage2', 'copy-sp-notation', 'sp-notation-blocker-banner',
     'sp-notation-output', 'sp-notation-status'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
@@ -3259,6 +3259,8 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
   makeNode('copy-sp-script', '', 'BUTTON');
   makeNode('sp-script-blocker-banner', '', 'DIV');
   makeNode('sp-script-text', '', 'P');
+  makeNode('sp-stage2-text', '', 'P');
+  makeNode('copy-sp-stage2', '', 'BUTTON');
   makeNode('copy-sp-notation', '', 'BUTTON');
   makeNode('sp-notation-blocker-banner', '', 'DIV');
   makeNode('sp-notation-output', '', 'TEXTAREA');
@@ -3314,13 +3316,15 @@ test('Chat Desk Skip Payment courtesy script and SKIP PAYMENT notation gate, for
 
   assert.equal(els['copy-sp-script'].disabled, false);
   assert.equal(els['copy-sp-notation'].disabled, false);
-  assert.equal(els['sp-script-text'].textContent, expectedScript);
+  assert.equal(els['sp-script-text'].textContent + ' ' + els['sp-stage2-text'].textContent, expectedScript);
+  assert.doesNotMatch(els['sp-script-text'].textContent, /Your confirmation/);
+  assert.match(els['sp-stage2-text'].textContent, /^Your confirmation/);
   assert.match(els['sp-notation-output'].value, /Customer Requested to Skip Payment Date of: 11\/09\/26\./);
 
   // Brand quick-ref sync populates #sp-phone automatically
   api.syncBrandQuickRefStrips('Birch Lending');
   assert.equal(els['sp-phone'].value, '(833) 742-4724');
-  assert.match(els['sp-script-text'].textContent, /\(833\) 742-4724/);
+  assert.match(els['sp-stage2-text'].textContent, /\(833\) 742-4724/);
 
   // 4-slot isolation: Chat 2 starts fresh while Chat 1 keeps Skip Payment values
   api.switchChatSlot(1);
@@ -6615,6 +6619,59 @@ test('Phone Desk exposes Next Call Reset button and Call Companion hosts session
   histApi.clear();
   assert.equal(histApi.getItems().length, 0);
   assert.equal(recentCount.textContent, '0');
+});
+
+test('Chat Desk Skip and Take Payment split closing messages into independently copied Stage 2', async () => {
+  const els = {};
+  const makeNode = id => (els[id] = { id, value: '', textContent: '', hidden: false, disabled: false,
+    dataset: {}, tagName: 'INPUT', addEventListener() {}, setAttribute() {}, add() {},
+    classList: { add() {}, remove() {}, toggle() {} } });
+  for (const prefix of ['sp', 'tp']) {
+    for (const suffix of ['script-text', 'stage2-text']) makeNode(prefix + '-' + suffix);
+    for (const suffix of ['script', 'stage2']) makeNode('copy-' + prefix + '-' + suffix);
+  }
+  const values = {
+    'pay-brand': 'Minto Money', 'sp-orig-date': '2026-12-31', 'sp-final-date': '2027-12-18',
+    'sp-final-amount': '$200', 'sp-next-date': '2026-12-23', 'sp-next-amount': '$100', 'sp-phone': '(844) 456-4686',
+    'tp-customer-name': 'Alex Example', 'tp-amount': '$50', 'tp-payment-date': '2026-12-23',
+    'tp-auth-date': '2026-12-22', 'tp-method': 'ACH', 'tp-last4': '1234', 'tp-phone': '(844) 456-4686'
+  };
+  Object.keys(values).forEach(makeNode);
+  const { context, api } = loadApp(els);
+  context.navigator = { clipboard: { writeText: async text => copied.push(text) } };
+  const copied = [];
+  for (const [id, value] of Object.entries(values)) els[id].value = value;
+  api.updateSkipPayment();
+  api.updateTakePayment();
+  assert.match(els['sp-script-text'].textContent, /Making the final payment \$200\.00\.$/);
+  assert.equal(els['sp-stage2-text'].textContent, 'Your confirmation is required in order to process this request. Please note that your next scheduled payment is 12/23/26 for $100.00. If you need further assistance, please contact us at (844) 456-4686');
+  assert.match(els['tp-script-text'].textContent, /Do you agree to this payment\? \(Say yes\.\)$/);
+  assert.equal(els['tp-stage2-text'].textContent, 'If you have any additional questions, please contact our customer care team at (844) 456-4686.');
+  for (const prefix of ['sp', 'tp']) {
+    assert.equal(els['copy-' + prefix + '-script'].disabled, false);
+    assert.equal(els['copy-' + prefix + '-stage2'].disabled, false);
+    await els['copy-' + prefix + '-script'].onclick();
+    await els['copy-' + prefix + '-stage2'].onclick();
+  }
+  assert.deepEqual(copied, ['sp-script-text', 'sp-stage2-text', 'tp-script-text', 'tp-stage2-text'].map(id => els[id].textContent));
+  for (const [id, view] of [['sp', 'skip-payment-view'], ['tp', 'take-payment-view']]) {
+    assert.equal(vm.runInContext(`chatViewProgress['${view}'].stageBtnIds.join(',')`, context), `copy-${id}-script,copy-${id}-stage2`);
+    assert.equal(vm.runInContext(`chatCopiedStages['copy-${id}-stage2']`, context), true);
+  }
+  els['sp-next-date'].value = '2027-01-02';
+  els['sp-next-amount'].value = '$75.25';
+  els['sp-phone'].value = '(833) 742-4724';
+  els['tp-phone'].value = '(833) 742-4724';
+  api.updateSkipPayment(); api.updateTakePayment();
+  assert.match(els['sp-stage2-text'].textContent, /01\/02\/27 for \$75\.25/);
+  assert.match(els['tp-stage2-text'].textContent, /\(833\) 742-4724/);
+  els['sp-next-date'].value = ''; els['tp-customer-name'].value = '';
+  api.updateSkipPayment(); api.updateTakePayment();
+  for (const prefix of ['sp', 'tp']) {
+    assert.equal(els['copy-' + prefix + '-script'].disabled, true);
+    assert.equal(els['copy-' + prefix + '-stage2'].disabled, true);
+    assert.equal(els[prefix + '-stage2-text'].textContent, '');
+  }
 });
 
 test('Chat Desk Take a Payment generates exact authorization script and TAKE A PAYMENT notation', () => {
