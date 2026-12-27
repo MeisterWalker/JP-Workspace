@@ -582,9 +582,6 @@
                 <span class="holiday-toggle-title">Holiday Theme</span>
                 <span class="holiday-toggle-pill" id="holiday-toggle-state">On</span>
               </button>
-              <button id="holiday-preview-btn" class="holiday-preview-btn" type="button" title="Preview the Holiday AFK winter ice animation">
-                <span>Preview Ice Scene</span>
-              </button>
             </div>
           </div>
         </div>
@@ -1982,7 +1979,6 @@
                 <span>Step 1: Paste Raw Five9 Chat</span>
               </div>
               <div class="pane-actions">
-                <button id="formatter-ice-preview" class="btn btn-sm btn-ghost" type="button" aria-pressed="false" hidden title="Preview ice in the raw chat area. Press Escape to stop.">Preview ice</button>
                 <button id="paste" class="btn btn-sm btn-primary" type="button">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/></svg>
                   <span>Paste (Ctrl+V)</span>
@@ -1993,7 +1989,7 @@
                 </button>
               </div>
             </div>
-            <div class="pane-editor" id="formatter-ice-host">
+            <div class="pane-editor">
               <textarea id="raw" aria-label="Original Five9 conversation" spellcheck="false" placeholder="Paste the Five9 conversation here.&#10;&#10;Customer Name 8:22 am&#10;Customer message&#10;Agent Name 8:23 am&#10;Agent reply"></textarea>
               <div class="input-hint" id="hint" hidden>
                 <span>Names and times may be on the same line or separate lines.</span>
@@ -7753,22 +7749,6 @@
               <button id="admin-banner-submit-btn" class="btn btn-primary admin-btn-tall" type="submit">Push Live Banner</button>
             </form>
           </article>
-
-          <article id="admin-holiday-qa-card" class="admin-card admin-holiday-qa-card">
-            <div class="admin-card-head">
-              <div>
-                <h2>Holiday Animation QA (Admin Only)</h2>
-                <span class="admin-card-sub">Inspection lock stays open until you press Esc or click Stop.</span>
-              </div>
-            </div>
-            <div id="admin-holiday-qa-actions" class="admin-holiday-qa-actions" role="group" aria-label="Holiday AFK animation acts">
-              <button id="admin-holiday-act-0" class="btn btn-sm btn-ghost" type="button" data-holiday-qa-act="0">Act 1: Skating</button>
-              <button id="admin-holiday-act-1" class="btn btn-sm btn-ghost" type="button" data-holiday-qa-act="1">Act 2: Cocoa &amp; Pup</button>
-              <button id="admin-holiday-act-2" class="btn btn-sm btn-ghost" type="button" data-holiday-qa-act="2">Act 3: Snowman</button>
-              <button id="admin-holiday-act-3" class="btn btn-sm btn-ghost" type="button" data-holiday-qa-act="3">Act 4: Zamboni</button>
-              <button id="admin-holiday-qa-stop" class="btn btn-sm btn-primary" type="button" data-holiday-qa-stop="1">Stop Preview (Esc)</button>
-            </div>
-          </article>
         </div>
       </div>
 
@@ -9157,7 +9137,6 @@
   <script src="app.js"></script>
   <script src="home-showcase.js"></script>
   <script src="bank-lookup-ui.js"></script>
-  <script src="holiday-afk.js"></script>
   <script src="currency-converter.js"></script>
   <script src="qa-calculator.js"></script>
 </body>

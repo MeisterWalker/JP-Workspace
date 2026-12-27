@@ -389,6 +389,101 @@ function getWorkspaceDensity() {
   }
 })();
 
+// --- 1E. STATIC HOLIDAY THEME CONTROLLER ---
+const HOLIDAY_STORAGE_KEY = (typeof globalThis !== 'undefined' && globalThis.JPPrepaint?.HOLIDAY_STORAGE_KEY)
+  || 'jp-workspace.holiday-mode.v1';
+const HOLIDAY_SEASON_DEFAULT = (typeof globalThis !== 'undefined' && typeof globalThis.JPPrepaint?.HOLIDAY_SEASON_DEFAULT === 'boolean')
+  ? globalThis.JPPrepaint.HOLIDAY_SEASON_DEFAULT
+  : true;
+
+function readHolidayModeEnabled() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.JPPrepaint?.isHolidayModeEnabled === 'function') {
+    return Boolean(globalThis.JPPrepaint.isHolidayModeEnabled(
+      typeof localStorage !== 'undefined' ? localStorage : null,
+      typeof window !== 'undefined' ? (window.location?.search || '') : ''
+    ));
+  }
+  try {
+    const urlHoliday = new URLSearchParams(typeof window !== 'undefined' ? (window.location?.search || '') : '').get('holiday');
+    if (urlHoliday === '1' || urlHoliday === 'true') return true;
+    if (urlHoliday === '0' || urlHoliday === 'false') return false;
+  } catch { }
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const saved = localStorage.getItem(HOLIDAY_STORAGE_KEY);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    }
+  } catch { }
+  return HOLIDAY_SEASON_DEFAULT;
+}
+
+function applyHolidayMode(isEnabled) {
+  const enabled = Boolean(isEnabled);
+  const root = document.documentElement;
+  if (root) {
+    if (enabled) {
+      if (typeof root.setAttribute === 'function') {
+        root.setAttribute('data-season', 'holiday');
+      }
+      if (root.dataset) {
+        root.dataset.season = 'holiday';
+      }
+    } else {
+      if (typeof root.removeAttribute === 'function') {
+        root.removeAttribute('data-season');
+      }
+      if (root.dataset) {
+        delete root.dataset.season;
+      }
+    }
+  }
+  const toggleBtn = document.getElementById('holiday-theme-toggle');
+  const statePill = document.getElementById('holiday-toggle-state');
+  if (toggleBtn) {
+    toggleBtn.setAttribute?.('aria-checked', enabled ? 'true' : 'false');
+  }
+  if (statePill) {
+    statePill.textContent = enabled ? 'On' : 'Off';
+  }
+  return enabled;
+}
+
+function getHolidayModeEnabled() {
+  const root = document.documentElement;
+  if (typeof root?.getAttribute === 'function') {
+    const attr = root.getAttribute('data-season');
+    if (attr !== null) return attr === 'holiday';
+  }
+  return root?.dataset?.season === 'holiday';
+}
+
+function setHolidayModeEnabled(nextEnabled) {
+  const applied = applyHolidayMode(nextEnabled);
+  try {
+    localStorage.setItem(HOLIDAY_STORAGE_KEY, applied ? '1' : '0');
+  } catch { }
+  return applied;
+}
+
+(() => {
+  applyHolidayMode(readHolidayModeEnabled());
+
+  const toggleBtn = document.getElementById('holiday-theme-toggle');
+  if (toggleBtn && typeof toggleBtn.addEventListener === 'function') {
+    toggleBtn.addEventListener('click', () => {
+      setHolidayModeEnabled(!getHolidayModeEnabled());
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event && event.key === HOLIDAY_STORAGE_KEY) {
+        applyHolidayMode(readHolidayModeEnabled());
+      }
+    });
+  }
+})();
+
 // --- 2. FIVE9 CHAT TRANSCRIPT PARSER & FORMATTER ---
 function parseTranscript(raw) {
   const entries = [], names = [];

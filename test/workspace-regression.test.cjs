@@ -13846,269 +13846,158 @@ test('TAKE A PAYMENT Payment Processing Date defaults to next U.S. business day 
   assert.equal(els['note-procdate'].value, expectedNextBiz);
 });
 
-test('Holiday Season Theme & AFK Winter Ice Overlay: sprite bounds, 1-switch prepaint, idle/preview/dismiss lifecycle, CSP & zero em dashes', () => {
+test('Static Holiday Theme toggle & AFK removal: static assets, prepaint + app.js persistence, zero AFK references, CSP & zero em dashes', () => {
   const rootDir = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(rootDir, 'holiday-theme.css'), 'utf8');
-  const afkJs = fs.readFileSync(path.join(rootDir, 'holiday-afk.js'), 'utf8');
   const prepaintJs = fs.readFileSync(path.join(rootDir, 'prepaint.js'), 'utf8');
+  const authAdminJs = fs.readFileSync(path.join(rootDir, 'auth-admin.js'), 'utf8');
 
-  // 1) All 3 cleaned sprite PNGs + JSON maps exist and every cell is strictly inside PNG IHDR bounds
-  const readPngDims = filePath => {
-    const buf = fs.readFileSync(filePath);
-    assert.equal(buf.toString('ascii', 1, 4), 'PNG', `${path.basename(filePath)} must be a valid PNG`);
-    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
-  };
-
-  for (const base of ['winter_holiday_sprites', 'winter_agents_48', 'winter_holiday_expansion_48']) {
-    const pngPath = path.join(rootDir, 'assets', 'holiday', `${base}.png`);
-    const jsonPath = path.join(rootDir, 'assets', 'holiday', `${base}.json`);
-    assert.ok(fs.existsSync(pngPath), `${base}.png must exist`);
-    assert.ok(fs.existsSync(jsonPath), `${base}.json must exist`);
-    const dims = readPngDims(pngPath);
-    const meta = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-    assert.equal(dims.width, meta.width, `${base}.png width must match JSON`);
-    assert.equal(dims.height, meta.height, `${base}.png height must match JSON`);
-    const cells = Array.isArray(meta.sprites) ? meta.sprites : Object.values(meta.sprites);
-    assert.ok(cells.length > 0, `${base}.json must define sprites`);
-    for (const cell of cells) {
-      assert.ok(cell.x >= 0 && cell.y >= 0, `${base} cell coordinates must be >= 0`);
-      assert.ok(cell.x + cell.width <= dims.width, `${base} cell exceeds image width`);
-      assert.ok(cell.y + cell.height <= dims.height, `${base} cell exceeds image height`);
-    }
+  // 1) Deleted AFK script and AFK-only sprite files must not exist; static assets must remain intact
+  for (const removedRel of [
+    'holiday-afk.js',
+    'assets/holiday/winter_holiday_sprites.png',
+    'assets/holiday/winter_holiday_sprites.json',
+    'assets/holiday/winter_agents_48.png',
+    'assets/holiday/winter_agents_48.json',
+  ]) {
+    assert.equal(fs.existsSync(path.join(rootDir, removedRel)), false, `${removedRel} must be deleted`);
   }
 
-  // 2) Stylesheet, script, CSP (zero inline style=), pointer-events: none, and zero em dashes
+  for (const keptRel of [
+    'assets/holiday/christmas-garland.svg',
+    'assets/holiday/santa-hat.svg',
+    'assets/holiday/winter_holiday_expansion_48.png',
+  ]) {
+    assert.equal(fs.existsSync(path.join(rootDir, keptRel)), true, `${keptRel} must remain on disk`);
+  }
+  const expansionBuf = fs.readFileSync(path.join(rootDir, 'assets/holiday/winter_holiday_expansion_48.png'));
+  assert.equal(expansionBuf.toString('ascii', 1, 4), 'PNG', 'winter_holiday_expansion_48.png must be a valid PNG');
+
+  // 2) Stylesheet, zero AFK references, CSP (zero inline style=), and zero em dashes
   assert.match(html, /<link\s+rel="stylesheet"\s+href="holiday-theme\.css">/);
-  assert.match(html, /<script\s+src="holiday-afk\.js"><\/script>/);
   assert.match(css, /html\[data-season="holiday"\]/);
-  assert.match(css, /\.holiday-afk-overlay\s*\{[\s\S]*?pointer-events:\s*none;/);
-  assert.match(css, /\.holiday-afk-canvas\s*\{[\s\S]*?pointer-events:\s*none;/);
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'holiday-theme.css braces must be balanced');
 
-  for (const id of ['holiday-customize-section', 'holiday-theme-toggle', 'holiday-toggle-state', 'holiday-preview-btn']) {
+  const afkPattern = /holiday-afk|JPHolidayAFK|holiday-preview-btn|formatter-ice|admin-holiday-qa/;
+  for (const [label, src] of [
+    ['index.html', html],
+    ['app.js', source],
+    ['auth-admin.js', authAdminJs],
+    ['holiday-theme.css', css],
+  ]) {
+    assert.equal(afkPattern.test(src), false, `${label} must not contain leftover Holiday AFK references`);
+  }
+
+  for (const id of ['holiday-customize-section', 'holiday-theme-toggle', 'holiday-toggle-state']) {
     const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
     assert.ok(tagMatch, `#${id} must exist in index.html`);
     assert.equal(/\bstyle\s*=/.test(tagMatch[0]), false, `#${id} must not use inline style attribute`);
   }
-  for (const [label, src] of [['holiday-theme.css', css], ['holiday-afk.js', afkJs], ['prepaint.js', prepaintJs]]) {
+  for (const [label, src] of [
+    ['holiday-theme.css', css],
+    ['prepaint.js', prepaintJs],
+    ['app.js', source],
+    ['auth-admin.js', authAdminJs],
+  ]) {
     assert.equal(src.includes('\u2014'), false, `${label} must contain zero U+2014 em dashes`);
     assert.equal(src.includes('&mdash;'), false, `${label} must contain zero mdash entities`);
   }
-  assert.equal(/\.style\./.test(afkJs), false, 'holiday-afk.js must never mutate inline .style properties (CSP style-src self)');
-  assert.equal(/setAttribute\(['"]style['"]/.test(afkJs), false, 'holiday-afk.js must never set style attributes');
 
-  // 3) Runtime test of prepaint.js + holiday-afk.js lifecycle (idle timeout, setEnabled(false), preview, dismiss)
-  const store = new Map();
-  const timers = [];
-  let nextTimerId = 1;
-  let rafCount = 0;
-  let cancelledRaf = 0;
-  let idleNowMs = 1000;
-
-  const makeMockEl = (tag = 'div', id = '') => {
+  // 3) Runtime verification of prepaint.js + app.js static Holiday Theme toggle persistence
+  const createHolidayRuntime = (initialStore = {}) => {
+    const store = new Map(Object.entries(initialStore));
     const attrs = {};
-    const listeners = {};
-    const classes = new Set();
-    return {
-      tagName: tag.toUpperCase(),
-      id,
-      hidden: false,
-      width: 0,
-      height: 0,
-      textContent: '',
-      children: [],
+    const docEl = {
       dataset: {},
-      classList: {
-        add(...t) { t.forEach(x => classes.add(x)); },
-        remove(...t) { t.forEach(x => classes.delete(x)); },
-        contains(x) { return classes.has(x); },
-      },
+      style: { colorScheme: 'dark' },
+      classList: { add() {}, remove() {} },
       setAttribute(k, v) { attrs[k] = String(v); },
-      getAttribute(k) { return attrs[k] ?? null; },
-      appendChild(c) { this.children.push(c); return c; },
-      contains(target) { return target === this || this.children.some(c => c.contains?.(target)); },
-      querySelector() { return null; },
-      addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
-      dispatch(ev, payload = {}) { (listeners[ev] || []).forEach(fn => fn(payload)); },
-      getContext() {
-        return {
-          imageSmoothingEnabled: true,
-          globalCompositeOperation: 'source-over',
-          globalAlpha: 1,
-          fillStyle: '',
-          strokeStyle: '',
-          lineWidth: 1,
-          lineCap: 'round',
-          save() {},
-          restore() {},
-          clearRect() {},
-          fillRect() {},
-          beginPath() {},
-          moveTo() {},
-          lineTo() {},
-          arc() {},
-          ellipse() {},
-          stroke() {},
-          fill() {},
-          translate() {},
-          scale() {},
-          drawImage() {},
-          createRadialGradient() { return { addColorStop() {} }; },
-          createLinearGradient() { return { addColorStop() {} }; },
-        };
-      },
+      removeAttribute(k) { delete attrs[k]; },
+      getAttribute(k) { return k in attrs ? attrs[k] : null; },
     };
-  };
-
-  const docEl = { dataset: {}, style: { colorScheme: 'dark' }, classList: { add() {}, remove() {} } };
-  const bodyEl = makeMockEl('body');
-  const toggleBtn = makeMockEl('button', 'holiday-theme-toggle');
-  const statePill = makeMockEl('span', 'holiday-toggle-state');
-  const previewBtn = makeMockEl('button', 'holiday-preview-btn');
-  const visibilityListeners = [];
-  const byId = {
-    'holiday-theme-toggle': toggleBtn,
-    'holiday-toggle-state': statePill,
-    'holiday-preview-btn': previewBtn,
-  };
-  const winListeners = {};
-
-  const ctx = {
-    URLSearchParams,
-    Date: class extends Date { static now() { return idleNowMs; } },
-    Math,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Array,
-    Set,
-    Map,
-    JSON,
-    console,
-    innerWidth: 1440,
-    innerHeight: 900,
-    performance: { now: () => 1000 },
-    matchMedia: () => ({ matches: false }),
-    location: { search: '', hash: '' },
-    localStorage: {
-      getItem: k => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => { store.set(k, String(v)); },
-      removeItem: k => { store.delete(k); },
-    },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    Image: class MockImage { set src(v) { this._src = v; } },
-    setTimeout: (fn, ms) => { const id = nextTimerId++; timers.push({ id, fn, ms, cleared: false }); return id; },
-    clearTimeout: id => { const t = timers.find(x => x.id === id); if (t) t.cleared = true; },
-    requestAnimationFrame: () => ++rafCount,
-    cancelAnimationFrame: () => { cancelledRaf++; },
-    addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn); },
-    document: {
-      readyState: 'complete',
-      hidden: false,
-      documentElement: docEl,
-      body: bodyEl,
-      getElementById: id => byId[id] || bodyEl.children.find(c => c.id === id) || null,
-      createElement: tag => {
-        const node = makeMockEl(tag);
-        return node;
+    const makeToggleEl = () => {
+      const elAttrs = {};
+      const listeners = {};
+      return {
+        textContent: '',
+        setAttribute(k, v) { elAttrs[k] = String(v); },
+        getAttribute(k) { return k in elAttrs ? elAttrs[k] : null; },
+        addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+        click() { (listeners.click || []).forEach(fn => fn()); },
+      };
+    };
+    const toggleBtn = makeToggleEl();
+    const statePill = makeToggleEl();
+    const customEls = {
+      'holiday-theme-toggle': toggleBtn,
+      'holiday-toggle-state': statePill,
+    };
+    const ctx = {
+      document: {
+        documentElement: docEl,
+        getElementById: id => customEls[id] || null,
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        addEventListener() {},
       },
-      addEventListener(ev, fn) { if (ev === 'visibilitychange') visibilityListeners.push(fn); },
-    },
+      window: { addEventListener() {}, scrollTo() {} },
+      location: { protocol: 'file:', hash: '', search: '' },
+      localStorage: {
+        getItem: key => (store.has(key) ? store.get(key) : null),
+        setItem: (key, value) => { store.set(key, String(value)); },
+        removeItem: key => { store.delete(key); },
+      },
+      URLSearchParams,
+      URL,
+      Intl,
+      Date,
+      Option: function Option(text = '', value = text) { return { text, value }; },
+      setInterval: () => 0,
+      clearInterval() {},
+      setTimeout: () => 0,
+      clearTimeout() {},
+      fetch() { throw Error('Regression harness must not make network requests'); },
+      module: { exports: {} },
+    };
+    ctx.window.location = ctx.location;
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(prepaintJs, ctx);
+    runAppBundle(ctx);
+    return { ctx, docEl, toggleBtn, statePill, store };
   };
-  ctx.window = ctx;
-  ctx.globalThis = ctx;
 
-  vm.createContext(ctx);
-  vm.runInContext(prepaintJs, ctx);
-  assert.equal(docEl.dataset.season, 'holiday', 'prepaint.js must enable data-season=holiday by default');
+  // Default state: Holiday Theme enabled, JPHolidayAFK absent
+  const firstRun = createHolidayRuntime();
+  assert.equal(firstRun.docEl.dataset.season, 'holiday');
+  assert.equal(firstRun.docEl.getAttribute('data-season'), 'holiday');
+  assert.equal(firstRun.toggleBtn.getAttribute('aria-checked'), 'true');
+  assert.equal(firstRun.statePill.textContent, 'On');
+  assert.equal(firstRun.ctx.JPHolidayAFK, undefined);
 
-  vm.runInContext(afkJs, ctx);
-  const afk = ctx.JPHolidayAFK;
-  assert.ok(afk);
-  assert.equal(afk.IDLE_TIMEOUT_MS, 20000);
-  assert.equal(afk.isEnabled(), true);
-  assert.equal(afk.isActive(), false);
+  // Clicking toggles Off and persists '0'
+  firstRun.toggleBtn.click();
+  assert.equal(firstRun.docEl.dataset.season, undefined);
+  assert.equal(firstRun.docEl.getAttribute('data-season'), null);
+  assert.equal(firstRun.toggleBtn.getAttribute('aria-checked'), 'false');
+  assert.equal(firstRun.statePill.textContent, 'Off');
+  assert.equal(firstRun.store.get('jp-workspace.holiday-mode.v1'), '0');
 
-  // Idle timer fires at 20000ms -> activates overlay
-  const idleTimer = timers.find(t => t.ms === 20000 && !t.cleared);
-  assert.ok(idleTimer, 'init() must schedule 20000ms idle timer');
-  idleTimer.fn();
-  assert.equal(afk.isActive(), true, 'Overlay must activate after 20s idle timeout');
-  assert.ok(rafCount >= 1, 'Animation loop must start on activation');
+  // Reload with '0' persisted -> stays Off
+  const secondRun = createHolidayRuntime({ 'jp-workspace.holiday-mode.v1': '0' });
+  assert.equal(secondRun.docEl.dataset.season, undefined);
+  assert.equal(secondRun.docEl.getAttribute('data-season'), null);
+  assert.equal(secondRun.toggleBtn.getAttribute('aria-checked'), 'false');
+  assert.equal(secondRun.statePill.textContent, 'Off');
 
-  // Pointer movement keeps the scene open; a click dismisses and cancels RAF.
-  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
-  assert.equal(afk.isActive(), true, 'Mouse movement must leave the AFK scene open');
-  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
-  assert.equal(afk.isActive(), false, 'Click must dismiss active AFK overlay');
-  assert.ok(cancelledRaf >= 1, 'Dismiss must cancel requestAnimationFrame immediately');
-
-  // setEnabled(false) removes data-season and prevents auto-activation
-  afk.setEnabled(false);
-  assert.equal(afk.isEnabled(), false);
-  assert.equal(docEl.dataset.season, undefined);
-  assert.equal(store.get('jp-workspace.holiday-mode.v1'), '0');
-  assert.equal(toggleBtn.getAttribute('aria-checked'), 'false');
-  assert.equal(statePill.textContent, 'Off');
-
-  // preview() still works on demand and dismiss() closes it cleanly
-  assert.equal(afk.preview(3), true, 'preview(3) must launch Zamboni act on demand');
-  assert.equal(afk.isActive(), true);
-  assert.equal(afk.getState().actIndex, 3);
-  afk.dismiss();
-  assert.equal(afk.isActive(), false);
-
-  // Five9 uses a smaller rink and a 5s timer, preserving the global 20s default.
-  const formatterView = makeMockEl('section', 'formatview');
-  const formatterHost = makeMockEl('div', 'formatter-ice-host');
-  formatterHost.clientWidth = 560;
-  formatterHost.clientHeight = 430;
-  formatterHost.getClientRects = () => [{}];
-  byId.formatview = formatterView;
-  byId['formatter-ice-host'] = formatterHost;
-  bodyEl.appendChild(formatterHost);
-  afk.setEnabled(true);
-  assert.equal(afk.FORMATTER_IDLE_TIMEOUT_MS, 5000);
-  const formatterTimer = timers.findLast(t => t.ms === 5000 && !t.cleared);
-  assert.ok(formatterTimer);
-  formatterTimer.fn();
-  assert.equal(afk.getState().scope, 'formatter');
-  const overlay = bodyEl.children.find(c => c.id === 'holiday-afk-overlay');
-  assert.ok(formatterHost.children.includes(overlay));
-  assert.ok(overlay.classList.contains('is-formatter'));
-  assert.equal(overlay.children[0].width, 560);
-  assert.equal(overlay.children[0].height, 430);
-  (winListeners.input || []).forEach(fn => fn({ type: 'input' }));
-  assert.equal(afk.isActive(), true, 'Input alone must not dismiss the local rink');
-  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
-  assert.equal(afk.isActive(), false, 'Click must dismiss the local rink');
-  assert.equal(afk.preview(0, { scope: 'formatter', lockUntilEsc: true }), true);
-  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
-  assert.equal(afk.isActive(), true);
-  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'Escape' }));
-  assert.equal(afk.isActive(), false);
-  formatterView.hidden = true;
-  (winListeners.hashchange || []).forEach(fn => fn());
-  assert.equal(afk.getState().idleTimeoutMs, 20000);
-  assert.equal(afk.preview(0, { scope: 'formatter' }), false, 'Hidden Five9 must not start a local preview');
-  ctx.document.hidden = true;
-  visibilityListeners.forEach(fn => fn());
-  (winListeners.mousemove || []).forEach(fn => fn());
-  assert.equal(timers.filter(t => !t.cleared && (t.ms === 5000 || t.ms === 20000) && t !== formatterTimer && t !== idleTimer).length, 0);
-  idleNowMs += 21000;
-  ctx.document.hidden = false;
-  visibilityListeners.forEach(fn => fn());
-  assert.equal(afk.isActive(), true, 'Returning from a background tab must honor elapsed idle time');
-  assert.equal(afk.getState().scope, 'global');
-  ctx.document.hidden = true;
-  visibilityListeners.forEach(fn => fn());
-  assert.equal(afk.isActive(), true, 'Switching tabs must retain an active scene');
-  ctx.document.hidden = false;
-  visibilityListeners.forEach(fn => fn());
-  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
-  assert.equal(afk.isActive(), false);
+  // Clicking toggles back On and persists '1'
+  secondRun.toggleBtn.click();
+  assert.equal(secondRun.docEl.dataset.season, 'holiday');
+  assert.equal(secondRun.docEl.getAttribute('data-season'), 'holiday');
+  assert.equal(secondRun.toggleBtn.getAttribute('aria-checked'), 'true');
+  assert.equal(secondRun.statePill.textContent, 'On');
+  assert.equal(secondRun.store.get('jp-workspace.holiday-mode.v1'), '1');
 });
 
 test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand local SVG picker, searchable A-Z script filter, and zero inline styles', () => {
@@ -14294,177 +14183,4 @@ test('Call Companion Scripts UI polish: natural A-Z script sorting, 8-brand loca
   assert.equal(pad.getActiveScriptKey(), 'credit-freeze-denial');
   assert.equal(els['companion-script-select'].value, 'credit-freeze-denial');
   assert.equal(els['companion-script-picker-label'].textContent, 'Credit Freeze Denial');
-});
-
-test('Admin Holiday Animation QA Controls & lockUntilEsc Inspection Mode: mousemove/scroll ignored while locked, Escape & dismiss exit cleanly, standard preview wakes after grace', () => {
-  const rootDir = path.resolve(__dirname, '..');
-  const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-  const css = fs.readFileSync(path.join(rootDir, 'holiday-theme.css'), 'utf8');
-  const afkJs = fs.readFileSync(path.join(rootDir, 'holiday-afk.js'), 'utf8');
-  const authAdminJs = fs.readFileSync(path.join(rootDir, 'auth-admin.js'), 'utf8');
-
-  // 1) Admin-only placement strictly inside #adminview + zero inline styles + zero em dashes
-  const adminStart = html.indexOf('id="adminview"');
-  const adminEnd = html.indexOf('</section>', adminStart);
-  assert.ok(adminStart > 0 && adminEnd > adminStart, '#adminview must exist');
-  const adminSlice = html.slice(adminStart, adminEnd);
-
-  for (const id of [
-    'admin-holiday-qa-card', 'admin-holiday-qa-actions',
-    'admin-holiday-act-0', 'admin-holiday-act-1', 'admin-holiday-act-2', 'admin-holiday-act-3',
-    'admin-holiday-qa-stop',
-  ]) {
-    assert.ok(adminSlice.includes(`id="${id}"`), `#${id} must live inside #adminview`);
-    const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
-    assert.ok(tagMatch, `#${id} tag must exist`);
-    assert.equal(/\bstyle\s*=/.test(tagMatch[0]), false, `#${id} must have zero inline style attributes`);
-  }
-  assert.match(adminSlice, /Inspection lock stays open until you press Esc or click Stop\./);
-  assert.match(authAdminJs, /el\('admin-holiday-qa-actions'\)\?\.addEventListener\('click'[\s\S]*?state\.user\?\.role\s*!==\s*'admin'/);
-  assert.match(authAdminJs, /preview\?\.\(actIdx,\s*\{\s*lockUntilEsc:\s*true\s*\}\)/);
-
-  for (const [label, src] of [['holiday-theme.css', css], ['holiday-afk.js', afkJs], ['auth-admin.js', authAdminJs]]) {
-    assert.equal(src.includes('\u2014'), false, `${label} must contain zero U+2014 em dashes`);
-    assert.equal(src.includes('&mdash;'), false, `${label} must contain zero mdash entities`);
-  }
-
-  // 2) Runtime verification of lockUntilEsc vs normal preview wake
-  let nowMs = 10000;
-  const FakeDate = function () { return new Date(nowMs); };
-  FakeDate.now = () => nowMs;
-
-  const makeMockEl = (tag = 'div', id = '') => {
-    const attrs = {};
-    const classes = new Set();
-    return {
-      tagName: tag.toUpperCase(),
-      id,
-      hidden: false,
-      width: 0,
-      height: 0,
-      textContent: '',
-      children: [],
-      dataset: {},
-      classList: {
-        add(...t) { t.forEach(x => classes.add(x)); },
-        remove(...t) { t.forEach(x => classes.delete(x)); },
-        contains(x) { return classes.has(x); },
-      },
-      setAttribute(k, v) { attrs[k] = String(v); },
-      getAttribute(k) { return attrs[k] ?? null; },
-      appendChild(c) { this.children.push(c); return c; },
-      contains(target) { return target === this || this.children.some(c => c.contains?.(target)); },
-      querySelector() { return null; },
-      addEventListener() {},
-      getContext() {
-        return {
-          imageSmoothingEnabled: true,
-          globalCompositeOperation: 'source-over',
-          globalAlpha: 1,
-          fillStyle: '',
-          strokeStyle: '',
-          lineWidth: 1,
-          lineCap: 'round',
-          save() {},
-          restore() {},
-          clearRect() {},
-          fillRect() {},
-          beginPath() {},
-          moveTo() {},
-          lineTo() {},
-          arc() {},
-          ellipse() {},
-          stroke() {},
-          fill() {},
-          translate() {},
-          scale() {},
-          drawImage() {},
-          createRadialGradient() { return { addColorStop() {} }; },
-          createLinearGradient() { return { addColorStop() {} }; },
-        };
-      },
-    };
-  };
-
-  const bodyEl = makeMockEl('body');
-  const winListeners = {};
-  const ctx = {
-    Date: FakeDate,
-    Math,
-    Number,
-    String,
-    Boolean,
-    Object,
-    Array,
-    Set,
-    Map,
-    JSON,
-    console,
-    innerWidth: 1440,
-    innerHeight: 900,
-    performance: { now: () => nowMs },
-    matchMedia: () => ({ matches: false }),
-    location: { search: '', hash: '' },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    Image: class MockImage { set src(v) { this._src = v; } },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    requestAnimationFrame: () => 1,
-    cancelAnimationFrame() {},
-    addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn); },
-    document: {
-      readyState: 'complete',
-      hidden: false,
-      documentElement: { dataset: {} },
-      body: bodyEl,
-      getElementById: id => bodyEl.children.find(c => c.id === id) || null,
-      createElement: tag => makeMockEl(tag),
-      addEventListener() {},
-    },
-  };
-  ctx.window = ctx;
-  ctx.globalThis = ctx;
-
-  vm.createContext(ctx);
-  vm.runInContext(afkJs, ctx);
-  const afk = ctx.JPHolidayAFK;
-
-  // Launch Act 4 (Zamboni) pinned open with lockUntilEsc: true
-  assert.equal(afk.preview(3, { lockUntilEsc: true }), true);
-  assert.equal(afk.isActive(), true);
-  assert.equal(afk.getState().actIndex, 3);
-  assert.equal(afk.getState().lockedUntilEsc, true);
-
-  // Advance well past the 650ms grace period and fire mousemove, wheel, scroll, mousedown, and non-Esc keydown
-  nowMs += 5000;
-  for (const ev of ['mousemove', 'wheel', 'scroll', 'mousedown']) {
-    (winListeners[ev] || []).forEach(fn => fn({ type: ev }));
-  }
-  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'a' }));
-  assert.equal(afk.isActive(), true, 'Inspection lock must stay open on mousemove, wheel, scroll, and non-Esc keys');
-
-  // Pressing Escape exits cleanly
-  (winListeners.keydown || []).forEach(fn => fn({ type: 'keydown', key: 'Escape' }));
-  assert.equal(afk.isActive(), false, 'Pressing Escape must exit lockUntilEsc inspection mode');
-  assert.equal(afk.getState().lockedUntilEsc, false);
-
-  // Re-launch locked Act 2 and exit via explicit dismiss()
-  assert.equal(afk.preview(1, { lockUntilEsc: true }), true);
-  assert.equal(afk.isActive(), true);
-  assert.equal(afk.dismiss(), true);
-  assert.equal(afk.isActive(), false);
-
-  // Standard preview ignores mouse movement and dismisses on click after grace.
-  assert.equal(afk.preview(0), true);
-  assert.equal(afk.isActive(), true);
-  assert.equal(afk.getState().lockedUntilEsc, false);
-  // Within grace period -> stays open
-  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
-  assert.equal(afk.isActive(), true, 'Standard preview must ignore activity inside 650ms grace window');
-  // Past grace period -> dismisses cleanly
-  nowMs += 1000;
-  (winListeners.mousemove || []).forEach(fn => fn({ type: 'mousemove' }));
-  assert.equal(afk.isActive(), true, 'Standard preview must remain on mousemove after grace window');
-  (winListeners.mousedown || []).forEach(fn => fn({ type: 'mousedown' }));
-  assert.equal(afk.isActive(), false, 'Standard preview must dismiss on click after grace window');
 });

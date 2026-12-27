@@ -852,11 +852,6 @@
     const enforced = isAuthEnforced();
     const authed = isAuthenticated();
     const admin = isAdmin();
-    const icePreview = el('formatter-ice-preview');
-    if (icePreview) icePreview.hidden = !admin;
-    if (!admin && globalThis.JPHolidayAFK?.getState?.().lockedUntilEsc) {
-      globalThis.JPHolidayAFK.dismiss();
-    }
     if (!admin) {
       delete state.memberProfileStats?.adminIdentity;
       renderMemberProfileIdentity();
@@ -5182,29 +5177,6 @@
 
     el('admin-manage-user-close')?.addEventListener('click', closeAdminManageUserModal);
     el('admin-manage-user-backdrop')?.addEventListener('click', closeAdminManageUserModal);
-
-    el('formatter-ice-preview')?.addEventListener('click', () => {
-      if (!isAdmin()) return;
-      const afk = globalThis.JPHolidayAFK;
-      const current = afk?.getState?.();
-      if (current?.active && current.scope === 'formatter' && current.lockedUntilEsc) afk.dismiss();
-      else afk?.preview?.(0, { scope: 'formatter', lockUntilEsc: true });
-    });
-
-    el('admin-holiday-qa-actions')?.addEventListener('click', e => {
-      if (state.user?.role !== 'admin') return;
-      const stopBtn = e.target?.closest?.('[data-holiday-qa-stop]');
-      if (stopBtn) {
-        globalThis.JPHolidayAFK?.dismiss?.();
-        return;
-      }
-      const actBtn = e.target?.closest?.('[data-holiday-qa-act]');
-      if (!actBtn) return;
-      const actIdx = Number(actBtn.dataset?.holidayQaAct ?? actBtn.getAttribute?.('data-holiday-qa-act'));
-      if (Number.isInteger(actIdx) && actIdx >= 0 && actIdx <= 3) {
-        globalThis.JPHolidayAFK?.preview?.(actIdx, { lockUntilEsc: true });
-      }
-    });
 
     el('admin-ustats-close')?.addEventListener('click', closeAdminUserStatsModal);
     el('admin-ustats-backdrop')?.addEventListener('click', closeAdminUserStatsModal);
