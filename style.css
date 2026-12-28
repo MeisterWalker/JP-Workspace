@@ -2110,16 +2110,6 @@ svg {
   line-height: 1.65;
 }
 
-.notes-right-adj-wrap {
-  padding: 12px 16px 14px;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-}
-
-.notes-right-adj-wrap[hidden] {
-  display: none;
-}
-
 .interest-adj-collapsible {
   margin-top: 0;
   padding: 0;

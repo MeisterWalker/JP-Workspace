@@ -489,63 +489,15 @@ test('Chat Desk fee calculator computes difference, applies to note, and resets 
   assert.equal(els['pay-adj-interest-badge'].textContent, 'Optional • $0.00');
   assert.equal(els['pay-calc-fee-jump'].hidden, true);
 });
-test('Phone Desk Managed Fee card sits in right column and auto-expands on non-zero difference', () => {
+test('Phone Desk keeps PAY IN FULL controls and removes the redundant bottom fee card', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  const leftCol = html.slice(html.indexOf('id="notes-pif-form"'), html.indexOf('id="notes-dynamic-form"'));
-  const rightCol = html.slice(html.indexOf('id="notes-output-pane"'), html.indexOf('id="faqview"'));
-  assert.doesNotMatch(leftCol, /id="interest-adj-box"/, 'Managed Fee card moved out of left column');
-  assert.match(rightCol, /<details[^>]*id="interest-adj-box"/, 'Managed Fee card is a collapsible <details> in right column');
-  assert.match(rightCol, /id="notes-right-adj-wrap"/);
-  for (const id of [
-    'notes-right-adj-wrap', 'interest-adj-box', 'note-originterest', 'adj-proc-diff',
-    'adj-interest-val', 'adj-interest-badge', 'copy-adj-fee-btn', 'copy-adj-fee-direct-btn',
-    'adj-red-guidance-box', 'adj-notation-code', 'adj-notation-status', 'adj-apply-btn',
-    'copy-fee-notation', 'adj-clear-btn'
-  ]) {
-    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
+  const phone = html.slice(html.indexOf('id="notesview"'), html.indexOf('id="faqview"'));
+  assert.doesNotMatch(phone, /id="interest-adj-box"|id="notes-right-adj-wrap"/);
+  for (const id of ['note-pifamount', 'note-epicamount', 'note-managedfees', 'note-manage-fee-btn', 'diff-calc-box', 'diff-badge', 'diff-calc-formula', 'diff-calc-note']) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must remain exactly once`);
   }
-
-  const els = {};
-  const makeEl = (id, value = '') => {
-    const classes = new Set();
-    els[id] = {
-      id, value, textContent: '', disabled: false, hidden: false, open: false, dataset: {},
-      classList: {
-        add: (...cs) => cs.forEach(c => classes.add(c)),
-        remove: (...cs) => cs.forEach(c => classes.delete(c)),
-        contains: c => classes.has(c),
-        toggle: (c, force) => ((force === undefined ? !classes.has(c) : force) ? (classes.add(c), true) : (classes.delete(c), false))
-      },
-      addEventListener() { }, focus() { }
-    };
-    return els[id];
-  };
-  for (const [id, val] of [
-    ['note-reqdate', '2026-11-03'], ['note-procdate', '2026-11-04'],
-    ['note-pifamount', '752.30'], ['note-epicamount', '752.30'], ['note-originterest', ''],
-    ['note-paymethod', 'ACH'], ['note-disclosure', 'Y'], ['note-managedfees', ''],
-    ['note-pendingnotify', 'NA'], ['note-authemail', 'Y']
-  ]) makeEl(id, val);
-  for (const id of [
-    'interest-adj-box', 'diff-badge', 'diff-calc-formula', 'diff-calc-note',
-    'adj-proc-diff', 'adj-interest-val', 'adj-interest-badge', 'adj-notation-code',
-    'adj-red-guidance-box', 'adj-guidance-amount-val', 'adj-red-fee', 'adj-red-diff',
-    'copy-adj-fee-btn', 'copy-adj-fee-direct-btn', 'adj-notation-status',
-    'adj-apply-btn', 'adj-apply-label', 'copy-fee-notation', 'note-output',
-    'note-output-subject', 'note-line-count', 'note-procdate-warning', 'note-procdate-hint'
-  ]) makeEl(id, '');
-
-  const { context } = loadApp(els);
-  context.selectEpicNote('note-pay-in-full');
-  assert.equal(els['interest-adj-box'].open, false, 'Collapsed when amounts match ($0.00)');
-
-  els['note-epicamount'].value = '761.04';
-  context.updateNotes();
-  assert.equal(els['interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
-
-  els['note-epicamount'].value = '752.30';
-  context.updateNotes();
-  assert.equal(els['interest-adj-box'].open, false, 'Collapses again when difference returns to $0.00 with no fee entered');
+  assert.doesNotMatch(html, /id="interest-adj-box"/);
+  assert.match(html, /id="shift-pad-panel-fee"/);
 });
 test('business dates skip weekends, federal holidays, and handle leap day', () => {
   const { api } = loadApp();
@@ -732,7 +684,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
 });
 test('All amount inputs default to $ and normalize/parse currency cleanly without double $$', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+  for (const id of ['note-pifamount', 'note-epicamount', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
     assert.match(html, new RegExp(`id="${id}"[^>]*value="\\$"`), `${id} must default to value="$"`);
   }
 

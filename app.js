@@ -8593,7 +8593,6 @@ function selectEpicNote(noteId, preserveSearch = false) {
   if ($('notes-pif-form')) $('notes-pif-form').hidden = !isPif;
   if ($('notes-dynamic-form')) $('notes-dynamic-form').hidden = isPif;
   if ($('note-example')) $('note-example').hidden = !isPif;
-  if ($('notes-right-adj-wrap')) $('notes-right-adj-wrap').hidden = !isPif;
   if ($('notes-output-pane')) $('notes-output-pane').classList.toggle('pif-mode', isPif);
 
   if (isPif) {
@@ -10106,25 +10105,6 @@ const noteFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
     diffFormula: 'diff-calc-formula',
     diffNote: 'diff-calc-note',
     manageFeeBtn: 'note-manage-fee-btn',
-    adjBox: 'interest-adj-box',
-    procDiff: 'adj-proc-diff',
-    adjInterestVal: 'adj-interest-val',
-    adjInterestBadge: 'adj-interest-badge',
-    redGuidanceBox: 'adj-red-guidance-box',
-    guidanceAmountVal: 'adj-guidance-amount-val',
-    redFee: 'adj-red-fee',
-    redDiff: 'adj-red-diff',
-    notationCode: 'adj-notation-code',
-    notationStatus: 'adj-notation-status',
-    applyBtn: 'adj-apply-btn',
-    applyLabel: 'adj-apply-label',
-    copyFeeBtn: 'copy-fee-notation',
-    copyFeeLabel: 'copy-fee-label',
-    copyAdjFeeBtn: 'copy-adj-fee-btn',
-    copyAdjFeeLabel: 'copy-adj-fee-label',
-    copyAdjFeeDirectBtn: 'copy-adj-fee-direct-btn',
-    copyAdjDirectLabel: 'copy-adj-direct-label',
-    clearBtn: 'adj-clear-btn',
     managedFeesInput: 'note-managedfees',
   },
   diffBadgeSign: 'plus-prefix',
