@@ -1220,7 +1220,7 @@ function formatPayrollSummary(rows, includeAverage = true) { return getPayrollEn
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
-for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'companion-fee-orig-input']) {
+for (const currencyId of ['note-pifamount', 'note-epicamount', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'companion-fee-orig-input']) {
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
@@ -10100,7 +10100,6 @@ const noteFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   ids: {
     pifInput: 'note-pifamount',
     epicInput: 'note-epicamount',
-    origInterestInput: 'note-originterest',
     diffBadge: 'diff-badge',
     diffFormula: 'diff-calc-formula',
     diffNote: 'diff-calc-note',
@@ -10212,7 +10211,7 @@ function updateNotes() {
 // Event Listeners for PIF inputs
 for (const id of [
   'note-reqdate', 'note-procdate',
-  'note-pifamount', 'note-epicamount', 'note-originterest',
+  'note-pifamount', 'note-epicamount',
   'note-paymethod', 'note-dc-dispute', 'note-ach-policy', 'note-disclosure',
   'note-managedfees', 'note-pendingnotify',
   'note-authemail'
@@ -10264,8 +10263,7 @@ if ($('note-example')) {
     if ($('note-procdate')) $('note-procdate').value = localDateValue();
     if ($('note-pifamount')) $('note-pifamount').value = '$752.30';
     if ($('note-epicamount')) $('note-epicamount').value = '$761.04';
-    if ($('note-originterest')) $('note-originterest').value = '$104.91';
-    noteFeeCalc.setState({ confirmed: true, appliedNotation: '$104.91 - $96.17= Y $8.74' });
+    noteFeeCalc.setState({ originalInterest: '$104.91', confirmed: true, appliedNotation: '$104.91 - $96.17= Y $8.74' });
     if ($('note-managedfees')) {
       $('note-managedfees').value = '$104.91 - $96.17= Y $8.74';
       $('note-managedfees').dataset.autoPopulated = 'true';
@@ -10360,8 +10358,8 @@ if ($('note-example')) {
     if (currentEpicNoteId === 'note-pay-in-full') {
       if ($('note-pifamount')) $('note-pifamount').value = '$';
       if ($('note-epicamount')) $('note-epicamount').value = '$';
-      if ($('note-originterest')) $('note-originterest').value = '$';
       noteFeeCalc.setState({
+        originalInterest: '$',
         confirmed: false,
         currentNotation: '',
         appliedNotation: '',
@@ -16571,9 +16569,10 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
       for (const k of Object.keys(templateFormStores)) delete templateFormStores[k];
       for (const k of Object.keys(dynamicFormState)) delete dynamicFormState[k];
       noteQaCheckedState?.clear?.();
-      for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest']) {
+      for (const id of ['note-pifamount', 'note-epicamount']) {
         if ($(id)) $(id).value = '$';
       }
+      noteFeeCalc.clear({ focus: false });
       for (const id of ['note-managedfees', 'note-output', 'ws-first-name', 'ws-bank-name']) {
         if ($(id)) $(id).value = '';
       }
@@ -22632,7 +22631,6 @@ if (typeof module !== 'undefined' && module.exports) {
         controller: noteFeeCalc,
         pifInputId: 'note-pifamount',
         epicInputId: 'note-epicamount',
-        origInputId: 'note-originterest',
       };
     }
 
@@ -23157,6 +23155,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resetTally();
     hideReminderToast();
     setRemindersPopoverOpen(false);
+    noteFeeCalc.clear({ focus: false });
     clearFeeContext();
     setDrawerOpen(false, { userInitiated: false });
   }
@@ -23826,7 +23825,7 @@ if (typeof module !== 'undefined' && module.exports) {
             activeFeeCtx && (
               isClickTargetInEl($(activeFeeCtx.pifInputId), e.target, path)
               || isClickTargetInEl($(activeFeeCtx.epicInputId), e.target, path)
-              || isClickTargetInEl($(activeFeeCtx.origInputId), e.target, path)
+              || (activeFeeCtx.origInputId && isClickTargetInEl($(activeFeeCtx.origInputId), e.target, path))
             )
           );
           const detachedInside = Boolean(e.target && e.target.isConnected === false && !path);

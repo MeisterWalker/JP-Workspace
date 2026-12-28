@@ -14190,6 +14190,7 @@ test('PIF fee controller getSnapshot reports needsFeeManagement only for a posit
 
 test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-directional sync, reset, and zero storage leakage', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /id="note-originterest"/);
   for (const id of ['shift-pad-tab-fee', 'shift-fee-diff-pill', 'shift-pad-panel-fee', 'companion-fee-orig-input',
     'companion-fee-adjusted-val', 'companion-fee-copy-adj-btn', 'companion-fee-guidance-box', 'companion-fee-notation-code',
     'companion-fee-status', 'companion-fee-apply-btn', 'companion-fee-copy-note-btn', 'companion-fee-clear-btn',
@@ -14226,7 +14227,7 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
     return el;
   };
   const ids = [
-    'note-pifamount', 'note-epicamount', 'note-originterest', 'note-managedfees', 'note-manage-fee-btn',
+    'note-pifamount', 'note-epicamount', 'note-managedfees', 'note-manage-fee-btn',
     'companion-fee-orig-input', 'companion-fee-adjusted-val', 'companion-fee-copy-adj-btn', 'companion-fee-copy-adj-label',
     'companion-fee-guidance-box', 'companion-fee-red-fee', 'companion-fee-red-diff', 'companion-fee-notation-code',
     'companion-fee-status', 'companion-fee-apply-btn', 'companion-fee-apply-label', 'companion-fee-copy-note-btn',
@@ -14245,7 +14246,7 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
     'notes-output-pane': mkEl(), 'copy-note': mkEl(),
   };
   for (const id of ids) els[id] = mkEl();
-  for (const id of ['note-pifamount', 'note-epicamount', 'note-originterest', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'pp-pif-amount', 'pp-epicamount', 'pp-originterest', 'companion-fee-orig-input']) {
+  for (const id of ['note-pifamount', 'note-epicamount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'pp-pif-amount', 'pp-epicamount', 'pp-originterest', 'companion-fee-orig-input']) {
     els[id].value = '$';
   }
   els['shift-pad-tab-fee'].hidden = true;
@@ -14320,29 +14321,23 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
   assert.equal(pad.getActiveTab(), 'fee');
   assert.equal(els['companion-fee-orig-input']._focused, true);
 
-  // Companion drives the same controller as the form card
-  els['companion-fee-orig-input'].value = '$260.00';
+  // Phone Desk has only the Companion fee input.
+  els['companion-fee-orig-input'].value = '$250';
   els['companion-fee-orig-input'].dispatch('input');
-  assert.equal(els['note-originterest'].value, '$260.00');
-  assert.equal(els['companion-fee-adjusted-val'].textContent, '$160.00');
-  assert.equal(els['companion-fee-notation-code'].textContent, '$260.00 - $160.00= Y $100.00');
+  assert.equal(els['companion-fee-adjusted-val'].textContent, '$150.00');
+  assert.equal(els['companion-fee-notation-code'].textContent, '$250.00 - $150.00= Y $100.00');
   assert.equal(els['companion-fee-guidance-box'].hidden, false);
   assert.equal(els['companion-fee-copy-adj-btn'].disabled, false);
   assert.equal(els['companion-fee-apply-btn'].disabled, false);
   els['companion-fee-apply-btn'].dispatch('click');
-  assert.equal(els['note-managedfees'].value, '$260.00 - $160.00= Y $100.00');
+  assert.equal(els['note-managedfees'].value, '$250.00 - $150.00= Y $100.00');
   assert.equal(els['companion-fee-apply-label'].textContent, 'Confirmed (Applied)');
   assert.equal(els['shift-fee-diff-pill'].textContent, 'Applied');
   assert.equal(drawer.hidden, false, 'panel stays open after applying');
   assert.equal(els['companion-fee-applied-pill'].hidden, false);
 
-  // Form card edits flow back to the Companion
-  els['note-originterest'].value = '$300.00';
-  els['note-originterest'].dispatch('input');
-  assert.equal(els['companion-fee-orig-input'].value, '$300.00');
-
   els['companion-fee-clear-btn'].dispatch('click');
-  assert.equal(els['note-originterest'].value, '$');
+  assert.equal(els['companion-fee-orig-input'].value, '$');
   assert.equal(els['note-managedfees'].value, '');
   assert.equal(els['companion-fee-adjusted-val'].textContent, '$0.00');
 
@@ -14361,9 +14356,16 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
   const slot1 = pad.getActiveFeeContext();
   assert.equal(slot1.contextKey, 'chat:0:pay-off');
   assert.equal(slot1.snapshot.diffCents, 5000);
+  els['companion-fee-orig-input'].value = '$125.00';
+  els['companion-fee-orig-input'].dispatch('input');
+  assert.equal(els['pay-originterest'].value, '$125.00');
+  els['pay-originterest'].value = '$200.00';
+  pad.syncFeeContext();
+  assert.equal(els['companion-fee-orig-input'].value, '$200.00');
   vm.runInContext('activeChatSlotIndex = 1;', context);
   els['pay-amount'].value = '$';
   els['pay-epicamount'].value = '$';
+  els['pay-originterest'].value = '$';
   const slot2 = pad.getActiveFeeContext();
   assert.equal(slot2.contextKey, 'chat:1:pay-off');
   assert.equal(slot2.snapshot.needsFeeManagement, false);
@@ -14375,10 +14377,12 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
   els['note-pifamount'].value = '$2,500.00';
   els['note-epicamount'].value = '$2,600.00';
   els['companion-fee-orig-input'].value = '$260.00';
+  els['companion-fee-orig-input'].dispatch('input');
   pad.clearAll();
   assert.equal(els['shift-pad-tab-fee'].hidden, true);
   assert.equal(els['companion-fee-orig-input'].value, '$');
   assert.equal(drawer.hidden, true);
+  assert.equal(pad.getActiveFeeContext().snapshot.origInterestRaw, '$');
   assert.equal(JSON.stringify(stored).includes('260.00'), false, 'fee values must never reach storage');
   assert.equal(JSON.stringify(stored).includes('2,600'), false);
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');

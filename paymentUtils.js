@@ -351,11 +351,21 @@
     let feeCopyTimer = null;
     let adjFeeCopyTimer = null;
     let updateSeq = 0;
+    // A Companion-only calculator has no desk input to hold this value.
+    let originalInterest = '$';
+    const readOriginalInterest = () => el('origInterestInput')?.value ?? originalInterest;
+
+    function writeOriginalInterest(value) {
+      const next = String(value ?? '') || '$';
+      const input = el('origInterestInput');
+      if (input) input.value = next;
+      else originalInterest = next;
+    }
 
     function getSnapshot() {
       const pifAmount = el('pifInput')?.value;
       const epicAmount = el('epicInput')?.value;
-      const origInterest = el('origInterestInput')?.value;
+      const origInterest = readOriginalInterest();
       const hasPif = hasCurrencyDigits(pifAmount);
       const hasEpic = hasCurrencyDigits(epicAmount);
       const hasBothInputs = Boolean(hasPif && hasEpic);
@@ -396,7 +406,7 @@
       updateSeq += 1;
       const pifAmount = el('pifInput')?.value;
       const epicAmount = el('epicInput')?.value;
-      const origInterest = el('origInterestInput')?.value;
+      const origInterest = readOriginalInterest();
 
       const pifCents = parseCents(pifAmount);
       const epicCents = parseCents(epicAmount);
@@ -590,11 +600,7 @@
     }
 
     function setOriginalInterest(value) {
-      const origEl = el('origInterestInput');
-      if (origEl) {
-        const raw = value === null || value === undefined ? '' : String(value);
-        origEl.value = raw === '' ? '$' : raw;
-      }
+      writeOriginalInterest(value);
       runStateSync();
       return getSnapshot();
     }
@@ -603,7 +609,7 @@
       const adjResult = calculateInterestAdjustment(
         el('pifInput')?.value,
         el('epicInput')?.value,
-        el('origInterestInput')?.value
+        readOriginalInterest()
       );
       if (!adjResult.valid) return false;
       confirmed = !confirmed;
@@ -627,7 +633,7 @@
 
     function clear({ focus = true } = {}) {
       const origEl = el('origInterestInput');
-      if (origEl) origEl.value = '$';
+      writeOriginalInterest('$');
       confirmed = false;
       currentNotation = '';
       appliedNotation = '';
@@ -648,7 +654,7 @@
       const adjResult = calculateInterestAdjustment(
         el('pifInput')?.value,
         el('epicInput')?.value,
-        el('origInterestInput')?.value
+        readOriginalInterest()
       );
       if (!adjResult.valid) return false;
       const feeStr = (adjResult.adjCents / 100).toFixed(2);
@@ -732,6 +738,7 @@
     }
 
     function setState(partial = {}) {
+      if ('originalInterest' in partial) writeOriginalInterest(partial.originalInterest);
       if ('confirmed' in partial) confirmed = Boolean(partial.confirmed);
       if ('currentNotation' in partial) currentNotation = String(partial.currentNotation || '');
       if ('appliedNotation' in partial) appliedNotation = String(partial.appliedNotation || '');
