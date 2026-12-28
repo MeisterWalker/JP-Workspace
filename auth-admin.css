@@ -6572,6 +6572,342 @@
   flex-shrink: 0;
 }
 
+.shift-pad-tabs.has-fee-tab,
+.shift-pad-tabs:has(#shift-pad-tab-fee:not([hidden])) {
+  grid-template-columns: 0.65fr 0.85fr 0.85fr 1.45fr;
+}
+
+@media (max-width: 410px) {
+  .shift-pad-tabs.has-fee-tab,
+  .shift-pad-tabs:has(#shift-pad-tab-fee:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.shift-pad-tab[hidden] {
+  display: none;
+}
+
+.shift-pad-tab-fee {
+  padding: 0 7px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.shift-fee-diff-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.shift-fee-diff-pill.is-action-needed {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+
+[data-theme="light"] .shift-fee-diff-pill.is-action-needed {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(180, 83, 9, 0.36);
+  color: #92400e;
+}
+
+.shift-fee-diff-pill.is-applied {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.38);
+  color: #4ade80;
+}
+
+[data-theme="light"] .shift-fee-diff-pill.is-applied {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(22, 163, 74, 0.34);
+  color: #166534;
+}
+
+/* Companion Contextual Manage Fee Panel */
+.shift-fee-panel {
+  gap: 9px;
+}
+
+.companion-fee-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.companion-fee-context-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.companion-fee-context-title strong {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-fee-context-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.companion-fee-applied-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid rgba(34, 197, 94, 0.38);
+  color: #4ade80;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.companion-fee-applied-pill[hidden] {
+  display: none;
+}
+
+[data-theme="light"] .companion-fee-applied-pill {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.34);
+  color: #166534;
+}
+
+.companion-fee-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.companion-fee-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  min-width: 0;
+}
+
+.companion-fee-chip-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.companion-fee-chip-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.companion-fee-chip-diff.is-positive {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.companion-fee-chip-diff.is-positive .companion-fee-chip-val {
+  color: #fbbf24;
+}
+
+[data-theme="light"] .companion-fee-chip-diff.is-positive {
+  border-color: rgba(180, 83, 9, 0.32);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+[data-theme="light"] .companion-fee-chip-diff.is-positive .companion-fee-chip-val {
+  color: #b45309;
+}
+
+.companion-fee-none-state {
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-line);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.companion-fee-none-state[hidden],
+.companion-fee-active-body[hidden] {
+  display: none;
+}
+
+.companion-fee-none-state p {
+  margin: 0;
+}
+
+.companion-fee-active-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.companion-fee-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.companion-fee-input-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.companion-fee-input-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.companion-fee-orig-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-fee-orig-input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.companion-fee-result-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-card);
+}
+
+.companion-fee-result-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.companion-fee-result-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.companion-fee-adjusted-val {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.companion-fee-adjusted-val.status-insufficient {
+  font-size: 13px;
+  color: #ef4444;
+}
+
+.companion-fee-copy-adj-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.companion-fee-guidance-box {
+  margin-top: 0;
+  padding: 9px 11px;
+  gap: 6px;
+}
+
+.companion-fee-guidance-box[hidden] {
+  display: none;
+}
+
+.companion-fee-guidance-box .adj-red-guidance-msg {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.companion-fee-notation-box {
+  padding: 8px 10px;
+}
+
+.companion-fee-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.companion-fee-apply-btn {
+  width: 100%;
+  justify-content: center;
+  height: 34px;
+  font-weight: 700;
+}
+
+.companion-fee-secondary-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.companion-fee-secondary-actions .btn {
+  justify-content: center;
+}
+
 .shift-tab-match-dot {
   width: 6px;
   height: 6px;

@@ -1220,7 +1220,7 @@ function formatPayrollSummary(rows, includeAverage = true) { return getPayrollEn
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
-for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+for (const currencyId of ['note-pifamount', 'note-epicamount', 'note-originterest', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'companion-fee-orig-input']) {
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
@@ -1757,6 +1757,7 @@ function responseMode(mode) {
   if (typeof updateResponses === 'function') updateResponses();
   if (typeof syncChatOutputTabsDom === 'function') syncChatOutputTabsDom();
   if (typeof updateChatWorkflowStrip === 'function') updateChatWorkflowStrip();
+  if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 if ($('quote-tab')) $('quote-tab').onclick = () => responseMode('quote');
@@ -2587,6 +2588,7 @@ function setChatActiveScript(scriptId) {
   updateChatWorkflowStrip();
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
   if (typeof syncChatScriptDockActive === 'function') syncChatScriptDockActive();
+  if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 function getDefaultChatScriptSlotHotkey(orderIdx) {
@@ -3440,6 +3442,7 @@ const payFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
     diffFormula: 'pay-diff-calc-formula',
     diffNote: 'pay-diff-calc-note',
     calcFeeJump: 'pay-calc-fee-jump',
+    manageFeeBtn: 'pay-manage-fee-btn',
     adjBox: 'pay-interest-adj-box',
     procDiff: 'pay-adj-proc-diff',
     adjInterestVal: 'pay-adj-interest-val',
@@ -3462,7 +3465,7 @@ const payFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   },
   diffBadgeSign: 'plus-prefix',
   formatAdjBadge: (_adjResult, diffCents, diffNonZero) =>
-    (diffNonZero ? `Action Needed • ${formatCurrency(Math.abs(diffCents))}` : 'Optional • $0.00'),
+    (diffNonZero ? `Action Needed \u2022 ${formatCurrency(Math.abs(diffCents))}` : 'Optional \u2022 $0.00'),
   invalidNotationDisplay: 'dash',
   appliedLabel: 'Confirmed (Applied)',
   appliedBtnClass: 'adj-applied',
@@ -3470,6 +3473,9 @@ const payFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   autoOpenCondition: 'nonzero',
   isRestoring: () => isRestoringChatSlot,
   onStateChange: () => updatePayoffNotation(),
+  onSnapshotChange: () => {
+    if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
+  },
 });
 
 function updatePayoffFeeCalculator() {
@@ -5456,6 +5462,7 @@ const ppFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
     diffFormula: 'pp-diff-calc-formula',
     diffNote: 'pp-diff-calc-note',
     calcFeeJump: 'pp-calc-fee-jump',
+    manageFeeBtn: 'pp-manage-fee-btn',
     adjBox: 'pp-interest-adj-box',
     procDiff: 'pp-adj-proc-diff',
     adjInterestVal: 'pp-adj-interest-val',
@@ -5492,6 +5499,9 @@ const ppFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   autoOpenCondition: 'positive',
   isRestoring: () => isRestoringChatSlot,
   onStateChange: () => updatePendingPifNotation(),
+  onSnapshotChange: () => {
+    if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
+  },
 });
 
 function updatePendingPifFeeCalculator() {
@@ -6664,6 +6674,7 @@ function switchChatSlot(index) {
   loadChatSlotIntoDom(chatSessionSlots[activeChatSlotIndex], { switchSection: true });
   persistChatSlots();
   renderChatSessionTabs();
+  globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 function resetChatSlot(index, { keepCurrentView = false } = {}) {
@@ -6674,11 +6685,13 @@ function resetChatSlot(index, { keepCurrentView = false } = {}) {
     fresh.payoffMode = $('pay-tab') ? $('pay-tab').classList?.contains('active') : (currentSection !== 'quote');
   }
   chatSessionSlots[index] = fresh;
+  globalThis.JPShiftScratchpad?.clearFeeContext?.({ contextPrefix: `chat:${index}:` });
   if (index === activeChatSlotIndex) {
     loadChatSlotIntoDom(fresh, { switchSection: !keepCurrentView });
   }
   persistChatSlots();
   renderChatSessionTabs();
+  globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 function restoreChatSlots() {
@@ -8592,6 +8605,7 @@ function selectEpicNote(noteId, preserveSearch = false) {
     renderDynamicForm(note);
   }
   syncProceedButtonState(note);
+  globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 let pifToastTimer = null;
@@ -9854,6 +9868,7 @@ function returnToNotesBrowse() {
   });
   filterEpicNotes();
   showNotesBrowseView(availableEpicNotes);
+  globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 function clearNotesSearch() {
@@ -10090,6 +10105,7 @@ const noteFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
     diffBadge: 'diff-badge',
     diffFormula: 'diff-calc-formula',
     diffNote: 'diff-calc-note',
+    manageFeeBtn: 'note-manage-fee-btn',
     adjBox: 'interest-adj-box',
     procDiff: 'adj-proc-diff',
     adjInterestVal: 'adj-interest-val',
@@ -10120,6 +10136,7 @@ const noteFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   autoOpenCondition: 'nonzero',
   syncManagedFeesInput: true,
   onStateChange: () => updateNotes(),
+  onSnapshotChange: () => globalThis.JPShiftScratchpad?.syncFeeContext?.(),
 });
 
 function updateNotes() {
@@ -10371,6 +10388,7 @@ if ($('note-example')) {
         manualState: null,
         prevDiffTrigger: false,
       });
+      globalThis.JPShiftScratchpad?.clearFeeContext?.({ contextPrefix: 'phone:pif' });
       if ($('note-paymethod')) $('note-paymethod').value = 'ACH';
       if ($('note-dc-dispute')) $('note-dc-dispute').value = 'N';
       if ($('note-ach-policy')) $('note-ach-policy').value = 'N';
@@ -10384,6 +10402,7 @@ if ($('note-example')) {
       manualProcDateSelected = false;
       initPifDates(true);
       updateNotes();
+      globalThis.JPShiftScratchpad?.syncFeeContext?.();
       $('note-pifamount')?.focus();
     } else if (currentEpicNoteId) {
       clearTemplateValues(currentEpicNoteId);
@@ -13011,6 +13030,7 @@ function setDesk(desk) {
 
   if ($('subnav-phone')) $('subnav-phone').hidden = !isPhone;
   if ($('subnav-chat')) $('subnav-chat').hidden = isPhone;
+  if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 function hasValidStoredAuthHint() {
@@ -13273,6 +13293,7 @@ function showSection(section) {
   // Sync Presence
   const presenceKey = isFormatter ? 'chat-formatter' : isPayroll ? 'payroll-deposits' : isPayoff ? ($('pay-view')?.hidden ? 'pif-quote' : 'pay-off') : null;
   globalThis.JPUsage?.setTool(presenceKey);
+  if (typeof isRestoringChatSlot === 'undefined' || !isRestoringChatSlot) globalThis.JPShiftScratchpad?.syncFeeContext?.();
 }
 
 const SIDEBAR_STORAGE_KEY = 'jp-workspace.sidebar.v1';
@@ -21384,9 +21405,35 @@ if (typeof module !== 'undefined' && module.exports) {
   const scriptsMatchDot = $('shift-scripts-matched-dot');
   const tabCustomBtn = $('shift-pad-tab-custom');
   const customCountPill = $('shift-custom-count-pill');
+  const tabsWrapEl = $('shift-pad-tabs') || tabPadBtn?.parentElement || null;
+  const tabFeeBtn = $('shift-pad-tab-fee');
+  const feeDiffPill = $('shift-fee-diff-pill');
   const panelPad = $('shift-pad-panel-pad');
   const panelScripts = $('shift-pad-panel-scripts');
   const panelCustom = $('shift-pad-panel-custom');
+  const panelFee = $('shift-pad-panel-fee');
+  const companionFeeContextLabel = $('companion-fee-context-label');
+  const companionFeeAppliedPill = $('companion-fee-applied-pill');
+  const companionFeePifVal = $('companion-fee-pif-val');
+  const companionFeeEpicVal = $('companion-fee-epic-val');
+  const companionFeeDiffVal = $('companion-fee-diff-val');
+  const companionFeeDiffChip = companionFeeDiffVal?.closest?.('.companion-fee-chip-diff') || null;
+  const companionFeeNoneState = $('companion-fee-none-state');
+  const companionFeeActiveBody = $('companion-fee-active-body');
+  const companionFeeOrigInput = $('companion-fee-orig-input');
+  const companionFeeAdjustedVal = $('companion-fee-adjusted-val');
+  const companionFeeCopyAdjBtn = $('companion-fee-copy-adj-btn');
+  const companionFeeCopyAdjLabel = $('companion-fee-copy-adj-label');
+  const companionFeeGuidanceBox = $('companion-fee-guidance-box');
+  const companionFeeRedFee = $('companion-fee-red-fee');
+  const companionFeeRedDiff = $('companion-fee-red-diff');
+  const companionFeeNotationCode = $('companion-fee-notation-code');
+  const companionFeeStatus = $('companion-fee-status');
+  const companionFeeApplyBtn = $('companion-fee-apply-btn');
+  const companionFeeApplyLabel = $('companion-fee-apply-label');
+  const companionFeeCopyNoteBtn = $('companion-fee-copy-note-btn');
+  const companionFeeCopyNoteLabel = $('companion-fee-copy-note-label');
+  const companionFeeClearBtn = $('companion-fee-clear-btn');
   const scriptContextBox = $('companion-script-context');
   const scriptContextText = $('companion-script-context-text');
   const scriptReturnPairedBtn = $('companion-script-return-paired-btn');
@@ -22578,11 +22625,322 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
-  function setDrawerTab(nextTab, { skipFocus = false } = {}) {
-    activeTab = nextTab === 'custom' ? 'custom' : (nextTab === 'scripts' ? 'scripts' : 'pad');
+  const FEE_AUTO_OPEN_DEBOUNCE_MS = 550;
+  let feeAutoOpenTimer = null;
+  let feeCopyAdjTimer = null;
+  let feeCopyNoteTimer = null;
+  let openedAutomaticallyForFee = false;
+  const dismissedFeeSignatures = new Set();
+  const lastContextAmountKey = new Map();
+
+  function cancelFeeAutoOpenTimer() {
+    if (feeAutoOpenTimer !== null) {
+      clearTimeout(feeAutoOpenTimer);
+      feeAutoOpenTimer = null;
+    }
+  }
+
+  function resolveActivePifFeeContext() {
+    const isPhonePif = currentSection === 'notes'
+      && currentEpicNoteId === 'note-pay-in-full'
+      && (!$('notesview') || !$('notesview').hidden)
+      && (!$('notes-pif-form') || !$('notes-pif-form').hidden);
+    if (isPhonePif) {
+      return {
+        contextKey: 'phone:pif',
+        contextLabel: 'Phone Desk \u00b7 PAY IN FULL',
+        controller: noteFeeCalc,
+        pifInputId: 'note-pifamount',
+        epicInputId: 'note-epicamount',
+        origInputId: 'note-originterest',
+      };
+    }
+
+    const inChatPayoffSection = currentDesk === 'chat'
+      && (currentSection === 'payoff' || currentSection === 'quote')
+      && (!$('payoffview') || !$('payoffview').hidden);
+    if (inChatPayoffSection) {
+      if (activeChatScriptId === 'payoff-pif' && activePayoffSubMode === 'pay' && (!$('pay-view') || !$('pay-view').hidden)) {
+        return {
+          contextKey: `chat:${activeChatSlotIndex}:pay-off`,
+          contextLabel: `Chat Desk Slot ${activeChatSlotIndex + 1} \u00b7 Pay Off`,
+          controller: payFeeCalc,
+          pifInputId: 'pay-amount',
+          epicInputId: 'pay-epicamount',
+          origInputId: 'pay-originterest',
+        };
+      }
+      if (activeChatScriptId === 'pending-pif' && (!$('pending-pif-view') || !$('pending-pif-view').hidden)) {
+        return {
+          contextKey: `chat:${activeChatSlotIndex}:pending-pif`,
+          contextLabel: `Chat Desk Slot ${activeChatSlotIndex + 1} \u00b7 Pending + PIF`,
+          controller: ppFeeCalc,
+          pifInputId: 'pp-pif-amount',
+          epicInputId: 'pp-epicamount',
+          origInputId: 'pp-originterest',
+        };
+      }
+    }
+    return null;
+  }
+
+  function buildFeeSignature(ctx, snapshot) {
+    return `${ctx.contextKey}|${snapshot.pifCents}|${snapshot.epicCents}`;
+  }
+
+  function purgeStaleDismissalsForContext(ctx, snapshot) {
+    const amountPair = `${snapshot.pifCents}|${snapshot.epicCents}`;
+    const prevPair = lastContextAmountKey.get(ctx.contextKey);
+    if (prevPair !== undefined && prevPair !== amountPair) {
+      const prefix = `${ctx.contextKey}|`;
+      for (const sig of Array.from(dismissedFeeSignatures)) {
+        if (sig.startsWith(prefix)) dismissedFeeSignatures.delete(sig);
+      }
+    }
+    lastContextAmountKey.set(ctx.contextKey, amountPair);
+  }
+
+  function markCurrentFeeDismissed() {
+    cancelFeeAutoOpenTimer();
+    const ctx = resolveActivePifFeeContext();
+    if (ctx) {
+      const snap = ctx.controller.getSnapshot();
+      if (snap.needsFeeManagement) {
+        dismissedFeeSignatures.add(buildFeeSignature(ctx, snap));
+      }
+    }
+    openedAutomaticallyForFee = false;
+  }
+
+  function resetCompanionFeeDom() {
+    if (feeDiffPill) {
+      feeDiffPill.textContent = '$0.00';
+      feeDiffPill.classList?.remove?.('is-action-needed', 'is-applied');
+    }
+    if (companionFeeAppliedPill) companionFeeAppliedPill.hidden = true;
+    if (companionFeePifVal) companionFeePifVal.textContent = '$0.00';
+    if (companionFeeEpicVal) companionFeeEpicVal.textContent = '$0.00';
+    if (companionFeeDiffVal) companionFeeDiffVal.textContent = '$0.00';
+    companionFeeDiffChip?.classList?.remove?.('is-positive');
+    if (companionFeeOrigInput) companionFeeOrigInput.value = '$';
+    if (companionFeeAdjustedVal) {
+      companionFeeAdjustedVal.textContent = '$0.00';
+      companionFeeAdjustedVal.classList?.remove?.('status-insufficient');
+    }
+    if (companionFeeCopyAdjBtn) companionFeeCopyAdjBtn.disabled = true;
+    if (companionFeeGuidanceBox) companionFeeGuidanceBox.hidden = true;
+    if (companionFeeRedFee) companionFeeRedFee.textContent = '$0.00';
+    if (companionFeeRedDiff) companionFeeRedDiff.textContent = '$0.00';
+    if (companionFeeNotationCode) companionFeeNotationCode.textContent = '-';
+    if (companionFeeStatus) {
+      companionFeeStatus.textContent = 'Enter original EpicLoan interest fee to calculate adjustment.';
+      companionFeeStatus.className = 'adj-notation-status companion-fee-status';
+    }
+    if (companionFeeApplyBtn) {
+      companionFeeApplyBtn.disabled = true;
+      companionFeeApplyBtn.classList?.remove?.('adj-applied');
+    }
+    if (companionFeeApplyLabel) companionFeeApplyLabel.textContent = 'Confirm & Apply to Note';
+    if (companionFeeCopyNoteBtn) companionFeeCopyNoteBtn.disabled = true;
+    if (companionFeeNoneState) companionFeeNoneState.hidden = false;
+    if (companionFeeActiveBody) companionFeeActiveBody.hidden = true;
+  }
+
+  function syncFeeContext() {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) {
+      cancelFeeAutoOpenTimer();
+      if (tabFeeBtn) tabFeeBtn.hidden = true;
+      tabsWrapEl?.classList?.remove?.('has-fee-tab');
+      resetCompanionFeeDom();
+      if (drawerOpen && activeTab === 'fee') {
+        if (openedAutomaticallyForFee) {
+          openedAutomaticallyForFee = false;
+          setDrawerTab('pad', { skipFocus: true, userInitiated: false });
+          setDrawerOpen(false, { skipFocus: true, userInitiated: false });
+        } else {
+          setDrawerTab('pad', { skipFocus: true, userInitiated: false });
+        }
+      } else if (activeTab === 'fee') {
+        setDrawerTab('pad', { skipFocus: true, userInitiated: false });
+      }
+      return null;
+    }
+
+    const snap = ctx.controller.getSnapshot();
+    purgeStaleDismissalsForContext(ctx, snap);
+
+    if (tabFeeBtn) tabFeeBtn.hidden = false;
+    tabsWrapEl?.classList?.add?.('has-fee-tab');
+
+    if (feeDiffPill) {
+      feeDiffPill.classList?.remove?.('is-action-needed', 'is-applied');
+      if (snap.confirmed) {
+        feeDiffPill.textContent = 'Applied';
+        feeDiffPill.classList?.add?.('is-applied');
+      } else if (snap.needsFeeManagement) {
+        feeDiffPill.textContent = snap.diffDisplay;
+        feeDiffPill.classList?.add?.('is-action-needed');
+      } else {
+        feeDiffPill.textContent = '$0.00';
+      }
+    }
+
+    if (companionFeeContextLabel) companionFeeContextLabel.textContent = ctx.contextLabel;
+    if (companionFeeAppliedPill) companionFeeAppliedPill.hidden = !snap.confirmed;
+    if (companionFeePifVal) companionFeePifVal.textContent = snap.pifDisplay;
+    if (companionFeeEpicVal) companionFeeEpicVal.textContent = snap.epicDisplay;
+    if (companionFeeDiffVal) companionFeeDiffVal.textContent = snap.diffDisplay;
+    companionFeeDiffChip?.classList?.toggle?.('is-positive', snap.diffCents > 0);
+
+    if (companionFeeNoneState) companionFeeNoneState.hidden = snap.needsFeeManagement;
+    if (companionFeeActiveBody) companionFeeActiveBody.hidden = !snap.needsFeeManagement;
+
+    if (companionFeeOrigInput) {
+      const isFocusedHere = typeof document !== 'undefined' && document.activeElement === companionFeeOrigInput;
+      if (!isFocusedHere) {
+        const syncedVal = normalizeCurrencyInput(snap.origInterestRaw || '$');
+        if (companionFeeOrigInput.value !== syncedVal) {
+          companionFeeOrigInput.value = syncedVal;
+        }
+      }
+    }
+
+    const adj = snap.adjResult;
+    if (companionFeeAdjustedVal) {
+      if (adj.valid) {
+        companionFeeAdjustedVal.textContent = formatCurrency(adj.adjCents);
+        companionFeeAdjustedVal.classList?.remove?.('status-insufficient');
+      } else if (adj.hasInput && adj.diffCents > parseCents(snap.origInterestRaw)) {
+        companionFeeAdjustedVal.textContent = 'Insufficient fee';
+        companionFeeAdjustedVal.classList?.add?.('status-insufficient');
+      } else {
+        companionFeeAdjustedVal.textContent = '$0.00';
+        companionFeeAdjustedVal.classList?.remove?.('status-insufficient');
+      }
+    }
+
+    if (companionFeeCopyAdjBtn) companionFeeCopyAdjBtn.disabled = !adj.valid;
+    if (companionFeeGuidanceBox) companionFeeGuidanceBox.hidden = !adj.valid;
+    if (adj.valid) {
+      if (companionFeeRedFee) companionFeeRedFee.textContent = formatCurrency(adj.adjCents);
+      if (companionFeeRedDiff) companionFeeRedDiff.textContent = formatCurrency(adj.diffCents);
+    }
+
+    if (companionFeeNotationCode) {
+      companionFeeNotationCode.textContent = adj.valid ? adj.notation : '-';
+    }
+    if (companionFeeStatus) {
+      companionFeeStatus.textContent = adj.message;
+      companionFeeStatus.className = 'adj-notation-status companion-fee-status' + (adj.statusClass ? ' ' + adj.statusClass : '');
+    }
+
+    if (companionFeeApplyBtn) {
+      companionFeeApplyBtn.disabled = !adj.valid;
+      companionFeeApplyBtn.classList?.toggle?.('adj-applied', snap.confirmed);
+    }
+    if (companionFeeApplyLabel) {
+      companionFeeApplyLabel.textContent = snap.confirmed ? 'Confirmed (Applied)' : 'Confirm & Apply to Note';
+    }
+    if (companionFeeCopyNoteBtn) {
+      companionFeeCopyNoteBtn.disabled = !adj.valid;
+    }
+
+    return {
+      contextKey: ctx.contextKey,
+      contextLabel: ctx.contextLabel,
+      snapshot: snap,
+    };
+  }
+
+  function attemptAutoOpenFeePanel() {
+    cancelFeeAutoOpenTimer();
+    if (typeof isRestoringChatSlot !== 'undefined' && isRestoringChatSlot) return false;
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return false;
+    const snap = ctx.controller.getSnapshot();
+    purgeStaleDismissalsForContext(ctx, snap);
+    syncFeeContext();
+    if (!snap.needsFeeManagement || snap.confirmed) return false;
+    const sig = buildFeeSignature(ctx, snap);
+    if (dismissedFeeSignatures.has(sig)) return false;
+    if (drawerOpen && activeTab === 'fee') return false;
+    if (!drawerOpen) {
+      openedAutomaticallyForFee = true;
+    }
+    setDrawerTab('fee', { skipFocus: true, userInitiated: false });
+    if (!drawerOpen) {
+      setDrawerOpen(true, { skipFocus: true, userInitiated: false });
+    }
+    return true;
+  }
+
+  function scheduleFeeAutoOpen() {
+    cancelFeeAutoOpenTimer();
+    if (typeof isRestoringChatSlot !== 'undefined' && isRestoringChatSlot) return;
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    feeAutoOpenTimer = setTimeout(() => {
+      feeAutoOpenTimer = null;
+      attemptAutoOpenFeePanel();
+    }, FEE_AUTO_OPEN_DEBOUNCE_MS);
+  }
+
+  function openFeePanel() {
+    cancelFeeAutoOpenTimer();
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return false;
+    const snap = ctx.controller.getSnapshot();
+    dismissedFeeSignatures.delete(buildFeeSignature(ctx, snap));
+    openedAutomaticallyForFee = false;
+    syncFeeContext();
+    setDrawerTab('fee', { skipFocus: true, userInitiated: false });
+    setDrawerOpen(true, { skipFocus: true, userInitiated: false });
+    if (companionFeeOrigInput && (!companionFeeActiveBody || !companionFeeActiveBody.hidden)) {
+      companionFeeOrigInput.focus?.();
+    } else {
+      tabFeeBtn?.focus?.();
+    }
+    return true;
+  }
+
+  function clearFeeContext({ contextPrefix = '' } = {}) {
+    cancelFeeAutoOpenTimer();
+    if (!contextPrefix) {
+      dismissedFeeSignatures.clear();
+      lastContextAmountKey.clear();
+      openedAutomaticallyForFee = false;
+      resetCompanionFeeDom();
+      if (tabFeeBtn) tabFeeBtn.hidden = true;
+      tabsWrapEl?.classList?.remove?.('has-fee-tab');
+      if (activeTab === 'fee') {
+        setDrawerTab('pad', { skipFocus: true, userInitiated: false });
+      }
+      return;
+    }
+    for (const sig of Array.from(dismissedFeeSignatures)) {
+      if (sig.startsWith(contextPrefix)) dismissedFeeSignatures.delete(sig);
+    }
+    for (const key of Array.from(lastContextAmountKey.keys())) {
+      if (key.startsWith(contextPrefix)) lastContextAmountKey.delete(key);
+    }
+  }
+
+  function setDrawerTab(nextTab, { skipFocus = false, userInitiated = true } = {}) {
+    const canUseFeeTab = nextTab === 'fee' && Boolean(resolveActivePifFeeContext());
+    const resolvedTab = canUseFeeTab
+      ? 'fee'
+      : (nextTab === 'custom' ? 'custom' : (nextTab === 'scripts' ? 'scripts' : 'pad'));
+    if (userInitiated && resolvedTab !== 'fee') {
+      markCurrentFeeDismissed();
+    } else if (userInitiated && resolvedTab === 'fee') {
+      openedAutomaticallyForFee = false;
+    }
+    activeTab = resolvedTab;
     const isPad = activeTab === 'pad';
     const isScripts = activeTab === 'scripts';
     const isCustom = activeTab === 'custom';
+    const isFee = activeTab === 'fee';
 
     if (tabPadBtn) {
       tabPadBtn.classList?.toggle?.('active', isPad);
@@ -22596,9 +22954,14 @@ if (typeof module !== 'undefined' && module.exports) {
       tabCustomBtn.classList?.toggle?.('active', isCustom);
       tabCustomBtn.setAttribute?.('aria-selected', isCustom ? 'true' : 'false');
     }
+    if (tabFeeBtn) {
+      tabFeeBtn.classList?.toggle?.('active', isFee);
+      tabFeeBtn.setAttribute?.('aria-selected', isFee ? 'true' : 'false');
+    }
     if (panelPad) panelPad.hidden = !isPad;
     if (panelScripts) panelScripts.hidden = !isScripts;
     if (panelCustom) panelCustom.hidden = !isCustom;
+    if (panelFee) panelFee.hidden = !isFee;
 
     if (!isScripts) {
       setCompanionBrandPickerOpen(false);
@@ -22612,6 +22975,15 @@ if (typeof module !== 'undefined' && module.exports) {
     } else if (isCustom) {
       renderScratchpadCustomScripts();
       if (!skipFocus) customSearchInput?.focus?.();
+    } else if (isFee) {
+      syncFeeContext();
+      if (!skipFocus) {
+        if (companionFeeOrigInput && (!companionFeeActiveBody || !companionFeeActiveBody.hidden)) {
+          companionFeeOrigInput.focus?.();
+        } else {
+          tabFeeBtn?.focus?.();
+        }
+      }
     } else if (!skipFocus) {
       padInput?.focus?.();
     }
@@ -22695,8 +23067,15 @@ if (typeof module !== 'undefined' && module.exports) {
     return created;
   }
 
-  function setDrawerOpen(open) {
-    drawerOpen = Boolean(open);
+  function setDrawerOpen(open, { skipFocus = false, userInitiated = true } = {}) {
+    const nextOpen = Boolean(open);
+    if (!nextOpen && drawerOpen && userInitiated) {
+      markCurrentFeeDismissed();
+    }
+    if (!nextOpen) {
+      openedAutomaticallyForFee = false;
+    }
+    drawerOpen = nextOpen;
     if (drawerEl) drawerEl.hidden = !drawerOpen;
     if (triggerBtn) {
       triggerBtn.setAttribute?.('aria-expanded', drawerOpen ? 'true' : 'false');
@@ -22711,13 +23090,22 @@ if (typeof module !== 'undefined' && module.exports) {
       syncPadUI();
       syncReminderUI();
       renderScratchpadCustomScripts();
+      syncFeeContext();
       if (activeTab === 'scripts') {
         renderCompanionBrandBar();
         renderCompanionScript();
-        (scriptPickerBtn || scriptSelect)?.focus?.();
+        if (!skipFocus) (scriptPickerBtn || scriptSelect)?.focus?.();
       } else if (activeTab === 'custom') {
-        customSearchInput?.focus?.();
-      } else {
+        if (!skipFocus) customSearchInput?.focus?.();
+      } else if (activeTab === 'fee') {
+        if (!skipFocus) {
+          if (companionFeeOrigInput && (!companionFeeActiveBody || !companionFeeActiveBody.hidden)) {
+            companionFeeOrigInput.focus?.();
+          } else {
+            tabFeeBtn?.focus?.();
+          }
+        }
+      } else if (!skipFocus) {
         padInput?.focus?.();
       }
     }
@@ -22789,7 +23177,8 @@ if (typeof module !== 'undefined' && module.exports) {
     resetTally();
     hideReminderToast();
     setRemindersPopoverOpen(false);
-    setDrawerOpen(false);
+    clearFeeContext();
+    setDrawerOpen(false, { userInitiated: false });
   }
 
   async function polishScratchpadIntoNote() {
@@ -22911,6 +23300,100 @@ if (typeof module !== 'undefined' && module.exports) {
   tabPadBtn?.addEventListener('click', () => setDrawerTab('pad'));
   tabScriptsBtn?.addEventListener('click', () => setDrawerTab('scripts'));
   tabCustomBtn?.addEventListener('click', () => setDrawerTab('custom'));
+  tabFeeBtn?.addEventListener('click', () => setDrawerTab('fee'));
+
+  for (const manageBtnId of ['note-manage-fee-btn', 'pay-manage-fee-btn', 'pp-manage-fee-btn']) {
+    $(manageBtnId)?.addEventListener('click', () => {
+      openFeePanel();
+    });
+  }
+
+  for (const pifCompareId of ['note-pifamount', 'note-epicamount', 'pay-amount', 'pay-epicamount', 'pp-pif-amount', 'pp-epicamount']) {
+    const compareEl = $(pifCompareId);
+    if (!compareEl) continue;
+    compareEl.addEventListener('input', () => {
+      scheduleFeeAutoOpen();
+    });
+    compareEl.addEventListener('blur', () => {
+      attemptAutoOpenFeePanel();
+    });
+    compareEl.addEventListener('keydown', e => {
+      if (e?.key === 'Enter') {
+        attemptAutoOpenFeePanel();
+      }
+    });
+  }
+
+  companionFeeOrigInput?.addEventListener('input', () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    const next = normalizeCurrencyInput(companionFeeOrigInput.value);
+    if (companionFeeOrigInput.value !== next) {
+      companionFeeOrigInput.value = next;
+    }
+    ctx.controller.setOriginalInterest(next);
+  });
+
+  companionFeeOrigInput?.addEventListener('change', () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    const next = normalizeCurrencyInput(companionFeeOrigInput.value);
+    if (companionFeeOrigInput.value !== next) {
+      companionFeeOrigInput.value = next;
+    }
+    ctx.controller.setOriginalInterest(next);
+  });
+
+  companionFeeOrigInput?.addEventListener('blur', () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    const formatted = formatCurrencyOnBlur(companionFeeOrigInput.value);
+    if (companionFeeOrigInput.value !== formatted) {
+      companionFeeOrigInput.value = formatted;
+    }
+    ctx.controller.setOriginalInterest(formatted);
+  });
+
+  companionFeeApplyBtn?.addEventListener('click', () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    ctx.controller.apply();
+    syncFeeContext();
+  });
+
+  companionFeeCopyAdjBtn?.addEventListener('click', async () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    const ok = await ctx.controller.copyAdjustedFee();
+    if (ok && companionFeeCopyAdjLabel) {
+      companionFeeCopyAdjLabel.textContent = 'Copied!';
+      clearTimeout(feeCopyAdjTimer);
+      feeCopyAdjTimer = setTimeout(() => {
+        if (companionFeeCopyAdjLabel) companionFeeCopyAdjLabel.textContent = 'Copy Adjusted Fee';
+      }, 1600);
+    }
+  });
+
+  companionFeeCopyNoteBtn?.addEventListener('click', async () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    const ok = await ctx.controller.copyFeeNotation();
+    if (ok && companionFeeCopyNoteLabel) {
+      companionFeeCopyNoteLabel.textContent = 'Copied!';
+      clearTimeout(feeCopyNoteTimer);
+      feeCopyNoteTimer = setTimeout(() => {
+        if (companionFeeCopyNoteLabel) companionFeeCopyNoteLabel.textContent = 'Copy Fee Notation';
+      }, 1600);
+    }
+  });
+
+  companionFeeClearBtn?.addEventListener('click', () => {
+    const ctx = resolveActivePifFeeContext();
+    if (!ctx) return;
+    ctx.controller.clear({ focus: false });
+    syncFeeContext();
+    companionFeeOrigInput?.focus?.();
+  });
 
   scriptSelect?.addEventListener('change', () => {
     renderCompanionScript(scriptSelect.value);
@@ -23311,9 +23794,11 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   let pointerStartedInsideDrawer = false;
+  let drawerWasOpenOnMousedown = null;
 
   if (typeof document !== 'undefined') {
     document.addEventListener('mousedown', e => {
+      drawerWasOpenOnMousedown = drawerOpen;
       if (!drawerOpen) {
         pointerStartedInsideDrawer = false;
         return;
@@ -23340,19 +23825,37 @@ if (typeof module !== 'undefined' && module.exports) {
         }
       }
       if (drawerOpen) {
+        const wasOpenAtMousedown = drawerWasOpenOnMousedown !== false;
+        drawerWasOpenOnMousedown = null;
         const wasDragFromInside = pointerStartedInsideDrawer;
         pointerStartedInsideDrawer = false;
-        if (!wasDragFromInside) {
+        if (wasOpenAtMousedown && !wasDragFromInside) {
           const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
           const noteScriptBtn = $('note-open-script-btn');
           const insideDrawer = isClickTargetInEl(drawerEl, e.target, path);
           const onTrigger = isClickTargetInEl(triggerBtn, e.target, path);
           const onNoteScriptBtn = isClickTargetInEl(noteScriptBtn, e.target, path);
+          const onManageFeeBtn = Boolean(
+            e.target?.closest?.('[data-open-manage-fee]')
+            || isClickTargetInEl($('note-manage-fee-btn'), e.target, path)
+            || isClickTargetInEl($('pay-manage-fee-btn'), e.target, path)
+            || isClickTargetInEl($('pp-manage-fee-btn'), e.target, path)
+          );
+          const activeFeeCtx = activeTab === 'fee' ? resolveActivePifFeeContext() : null;
+          const onActiveFeeFormInput = Boolean(
+            activeFeeCtx && (
+              isClickTargetInEl($(activeFeeCtx.pifInputId), e.target, path)
+              || isClickTargetInEl($(activeFeeCtx.epicInputId), e.target, path)
+              || isClickTargetInEl($(activeFeeCtx.origInputId), e.target, path)
+            )
+          );
           const detachedInside = Boolean(e.target && e.target.isConnected === false && !path);
-          if (!insideDrawer && !onTrigger && !onNoteScriptBtn && !detachedInside) {
+          if (!insideDrawer && !onTrigger && !onNoteScriptBtn && !onManageFeeBtn && !onActiveFeeFormInput && !detachedInside) {
             setDrawerOpen(false);
           }
         }
+      } else {
+        drawerWasOpenOnMousedown = null;
       }
     });
     document.addEventListener('keydown', e => {
@@ -23378,6 +23881,7 @@ if (typeof module !== 'undefined' && module.exports) {
   syncPadUI();
   syncReminderUI();
   renderScratchpadCustomScripts();
+  syncFeeContext();
 
   if (typeof setInterval === 'function' && (remNextPill || remToastEl)) {
     const remTimer = setInterval(() => {
@@ -23411,6 +23915,10 @@ if (typeof module !== 'undefined' && module.exports) {
     clearAll,
     setTab: setDrawerTab,
     openScript,
+    syncFeeContext,
+    openFeePanel,
+    clearFeeContext,
+    getActiveFeeContext: () => syncFeeContext(),
     setPairedNoteScript,
     syncBrand: renderCompanionBrandBar,
     selectBrand: selectCompanionBrand,

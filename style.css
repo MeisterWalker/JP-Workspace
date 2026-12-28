@@ -1813,6 +1813,60 @@ svg {
   gap: 10px;
 }
 
+.diff-calc-header-actions,
+.epic-ach-badge-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.diff-manage-fee-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(210, 153, 34, 0.45);
+  background: rgba(210, 153, 34, 0.14);
+  color: #f59e0b;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.diff-manage-fee-btn[hidden] {
+  display: none;
+}
+
+.diff-manage-fee-btn:hover {
+  background: rgba(210, 153, 34, 0.26);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.diff-manage-fee-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+[data-theme="light"] .diff-manage-fee-btn {
+  border-color: rgba(180, 83, 9, 0.36);
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+
+[data-theme="light"] .diff-manage-fee-btn:hover {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #b45309;
+  color: #78350f;
+}
+
 .diff-calc-title {
   display: flex;
   align-items: center;

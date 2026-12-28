@@ -338,6 +338,7 @@
       syncManagedFeesInput = false,
       isRestoring = () => false,
       onStateChange = null,
+      onSnapshotChange = null,
     } = config;
 
     const el = key => (ids[key] && typeof getEl === 'function' ? getEl(ids[key]) : null);
@@ -349,8 +350,50 @@
     let prevDiffTrigger = false;
     let feeCopyTimer = null;
     let adjFeeCopyTimer = null;
+    let updateSeq = 0;
+
+    function getSnapshot() {
+      const pifAmount = el('pifInput')?.value;
+      const epicAmount = el('epicInput')?.value;
+      const origInterest = el('origInterestInput')?.value;
+      const hasPif = hasCurrencyDigits(pifAmount);
+      const hasEpic = hasCurrencyDigits(epicAmount);
+      const hasBothInputs = Boolean(hasPif && hasEpic);
+      const pifCents = parseCents(pifAmount);
+      const epicCents = parseCents(epicAmount);
+      const diffCents = epicCents - pifCents;
+      const needsFeeManagement = Boolean(hasBothInputs && diffCents > 0);
+      const adjResult = calculateInterestAdjustment(pifAmount, epicAmount, origInterest);
+      const isConfirmed = Boolean(confirmed && adjResult.valid);
+      return {
+        hasBothInputs,
+        pifCents,
+        epicCents,
+        diffCents,
+        needsFeeManagement,
+        origInterestRaw: String(origInterest ?? ''),
+        adjResult,
+        confirmed: isConfirmed,
+        currentNotation: adjResult.valid ? adjResult.notation : '',
+        appliedNotation: isConfirmed ? adjResult.notation : '',
+        pifDisplay: hasPif ? formatCurrency(pifCents) : '$0.00',
+        epicDisplay: hasEpic ? formatCurrency(epicCents) : '$0.00',
+        diffDisplay: diffCents > 0
+          ? `+${formatCurrency(diffCents)}`
+          : (diffCents < 0 ? formatCurrency(diffCents) : '$0.00'),
+      };
+    }
+
+    function runStateSync() {
+      const seq = updateSeq;
+      onStateChange?.();
+      if (updateSeq === seq) {
+        update();
+      }
+    }
 
     function update() {
+      updateSeq += 1;
       const pifAmount = el('pifInput')?.value;
       const epicAmount = el('epicInput')?.value;
       const origInterest = el('origInterestInput')?.value;
@@ -361,12 +404,17 @@
       const hasEpic = hasCurrencyDigits(epicAmount);
       const diffCents = epicCents - pifCents;
       const diffNonZero = diffCents !== 0;
+      const needsFeeManagement = Boolean(hasPif && hasEpic && diffCents > 0);
 
       const diffBadge = el('diffBadge');
       const diffFormula = el('diffFormula');
       const diffNote = el('diffNote');
       const jumpBtn = el('calcFeeJump');
+      const manageFeeBtn = el('manageFeeBtn');
       const adjBox = el('adjBox');
+      if (manageFeeBtn) {
+        manageFeeBtn.hidden = !needsFeeManagement;
+      }
 
       if (diffBadge) {
         diffBadge.classList?.remove?.('diff-positive', 'diff-negative');
@@ -537,7 +585,18 @@
         }
       }
 
+      onSnapshotChange?.(getSnapshot());
       return adjResult;
+    }
+
+    function setOriginalInterest(value) {
+      const origEl = el('origInterestInput');
+      if (origEl) {
+        const raw = value === null || value === undefined ? '' : String(value);
+        origEl.value = raw === '' ? '$' : raw;
+      }
+      runStateSync();
+      return getSnapshot();
     }
 
     function apply() {
@@ -562,7 +621,7 @@
           }
         }
       }
-      onStateChange?.();
+      runStateSync();
       return true;
     }
 
@@ -581,7 +640,7 @@
           delete mfEl.dataset.autoPopulated;
         }
       }
-      onStateChange?.();
+      runStateSync();
       if (focus) origEl?.focus?.();
     }
 
@@ -693,6 +752,8 @@
       bindEvents,
       getState,
       setState,
+      getSnapshot,
+      setOriginalInterest,
     };
   }
 
