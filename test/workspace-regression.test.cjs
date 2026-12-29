@@ -1062,7 +1062,7 @@ test('All 8 brands define exact hex color tokens, SVG logo files, and update act
     'Deer Creek Lending': ['#F2545B', '#F78852', '#111318'],
     'Desert Ridge Lending': ['#C61D4B', '#29172B', '#FFFFFF'],
     'Rise Up Lending': ['#0E3D46', '#BE6223', '#FFFFFF'],
-    'River Valley': ['#2C3947', '#687786', '#FFFFFF']
+    'River Valley Loans': ['#2C3947', '#687786', '#FFFFFF']
   };
 
   for (const [brand, [primary, secondary, textOnPrimary]] of Object.entries(expectedColors)) {
@@ -1777,7 +1777,7 @@ test('Phone Desk Brand Directory exposes Customer Service, Fraud Dept, and Colle
     'Deer Creek Lending': ['(877) 522-3337', '(877) 604-3337', '(877) 655-3337'],
     'Desert Ridge Lending': ['(877) 380-3778', '(866) 701-3778', '(844) 618-3778'],
     'Rise Up Lending': ['(855) 609-7473', '(800) 916-9345', '(855) 680-7473'],
-    'River Valley': ['(833) 987-4837', '(800) 485-8941', '(833) 907-4837']
+    'River Valley Loans': ['(833) 987-4837', '(800) 485-8941', '(833) 907-4837']
   };
 
   for (const [brand, [cs, fraud, col]] of Object.entries(expected)) {
@@ -9943,7 +9943,7 @@ test('JPBrands registry, custom phone override, and JPAgentDrill brand question 
   const names = JPBrands.getBrandNames();
   assert.equal(names.length, 8);
   assert.equal(names.includes('Rise Up Lending'), true);
-  assert.equal(names.includes('River Valley'), true);
+  assert.equal(names.includes('River Valley Loans'), true);
   assert.equal(JPBrands.getBrandPhone('Minto Money', { 'Minto Money': '(800) 111-2222' }), '(800) 111-2222');
   assert.equal(JPBrands.getBrandPhone('River Valley'), '(833) 987-4837');
 
@@ -9951,11 +9951,58 @@ test('JPBrands registry, custom phone override, and JPAgentDrill brand question 
   const fraudQuestions = brandDeck.filter(q => String(q.key || '').startsWith('brand-fraud-'));
   assert.equal(fraudQuestions.length, 8);
   assert.ok(fraudQuestions.some(q => q.prompt.includes('Rise Up Lending')));
-  assert.ok(fraudQuestions.some(q => q.prompt.includes('River Valley')));
+  assert.ok(fraudQuestions.some(q => q.prompt.includes('River Valley Loans')));
   const csQuestions = brandDeck.filter(q => String(q.key || '').startsWith('brand-cs-'));
   assert.equal(csQuestions.length, 8);
   assert.ok(csQuestions.some(q => q.prompt.includes('Rise Up Lending')));
-  assert.ok(csQuestions.some(q => q.prompt.includes('River Valley')));
+  assert.ok(csQuestions.some(q => q.prompt.includes('River Valley Loans')));
+});
+
+test('River Valley legacy names resolve to one selectable lender and copy its full Pay Off authorization', async () => {
+  const fullName = 'River Valley Loans';
+  const phone = '(800) 555-0164';
+  const els = {};
+  for (const [id, value] of Object.entries({
+    'pay-brand': fullName, 'pay-name': 'River Vally Example', 'pay-phone': '', 'pay-amount': '100',
+    'pay-lastfour': '2311', 'pay-date': '2026-12-07', 'pay-authdate': '2026-12-06', 'copy-consent': '',
+    'pp-dba': '', 'ar-dba': '', 'rescind-dba': ''
+  })) els[id] = { value, textContent: '', addEventListener() {} };
+  const options = [];
+  els['pay-brand'].add = option => options.push(option);
+  const { api, context, stored } = loadApp(els, {
+    'jp-workspace.active-phone-brand.v1': ' River Vally ',
+    'jp-workspace.brand-phones.v2': JSON.stringify({ ' rIvEr VaLlEy ': phone })
+  });
+  const brands = context.JPBrands;
+  assert.equal(options.length, 8);
+  assert.deepEqual(options.filter(o => o.text.startsWith('River')).map(o => [o.text, o.value]), [[fullName, fullName]]);
+  for (const alias of [' River Valley ', 'rIvEr VaLlY']) {
+    assert.equal(brands.getBrandConfig(alias).id, 'river-valley');
+    assert.equal(brands.getBrandPhone(alias), '(833) 987-4837');
+    assert.equal(brands.getBrandPhone(alias, { 'River Vally': phone }), phone);
+    assert.equal(brands.getBrandPhone(alias, { 'River Vally': phone, [fullName]: '8339874837' }), '8339874837');
+    assert.equal(brands.createBrandState({ defaultBrand: alias }).getResolved().dba, fullName);
+    const select = { add() {} };
+    brands.populateBrandSelect(select, alias);
+    assert.equal(select.value, fullName);
+    assert.equal(api.getBrandQuickRef(alias).brand, fullName);
+  }
+  assert.equal(brands.getBrandConfig('River Valley Loan Services').name, 'Minto Money');
+  assert.equal(brands.getBrandPhone('River Valley Loan Services'), '');
+  assert.equal(stored['jp-workspace.active-phone-brand.v1'], fullName);
+  assert.equal(context.JPBrandState.getResolved().phone, phone);
+  assert.equal(els['pay-phone'].value, phone);
+  for (const id of ['pp-dba', 'rescind-dba', 'ar-dba']) assert.equal(els[id].value, fullName);
+  let copied;
+  context.navigator = { clipboard: { writeText: async text => { copied = text; } } };
+  await els['copy-consent'].onclick();
+  assert.match(copied, /You, River Vally Example, have agreed to make a payment to River Valley Loans in the amount of/);
+  api.syncBrandQuickRefStrips('Birch Lending');
+  assert.equal(els['pay-phone'].value, '(833) 742-4724');
+  assert.equal(els['pp-dba'].value, 'Birch Lending');
+  api.syncBrandQuickRefStrips('River Vally');
+  assert.equal(els['pay-brand'].value, fullName);
+  assert.equal(els['pay-phone'].value, phone);
 });
 
 test('JPPaymentUtils formatting, #note-paymethod options, and Pending + PIF Fee Calculator fixes', async () => {
@@ -11142,6 +11189,18 @@ test('Audit Batch 1: Chat Desk sessionStorage persists only allowlisted non-PII 
   assert.equal(restored.slots[0].payLastFour, '');
   assert.equal(restored.slots[0].raw, '');
   assert.equal(restored.slots[0].quickFill, null);
+
+  // Restore both pre-rename spellings from the existing metadata schema.
+  parsedMeta.slots[1].brand = ' River Vally ';
+  parsedMeta.slots[2].brand = 'RIVER VALLEY';
+  sessionMap[api.CHAT_SLOTS_META_STORAGE_KEY] = JSON.stringify(parsedMeta);
+  api.restoreChatSlots();
+  assert.equal(els['pay-brand'].value, 'River Valley Loans');
+  for (const slot of api.getChatSessionState().slots.slice(1, 3)) {
+    assert.equal(slot.brand, 'River Valley Loans');
+    assert.equal(slot.ppDba, 'River Valley Loans');
+    assert.equal(slot.payPhone, '(833) 987-4837');
+  }
 
   // 4) app.js hasValidStoredAuthHint() respects browserSessionBound against sessionStorage
   assert.equal(api.hasValidStoredAuthHint(), false, 'Stale browserSessionBound hint without active sessionStorage must be false');

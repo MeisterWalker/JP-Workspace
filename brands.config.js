@@ -145,8 +145,9 @@
     }),
     Object.freeze({
       id: 'river-valley',
-      name: 'River Valley',
-      shortName: 'River Valley',
+      name: 'River Valley Loans',
+      shortName: 'River Valley Loans',
+      aliases: Object.freeze(['River Valley', 'River Vally']),
       customerServicePhone: '(833) 987-4837',
       primaryColor: '#2C3947',
       secondaryColor: '#687786',
@@ -197,20 +198,38 @@
     )
   );
 
+  const namesByLookup = new Map();
+  for (const brand of BRAND_REGISTRY) {
+    for (const label of [brand.name, ...(brand.aliases || [])]) {
+      namesByLookup.set(label.toLowerCase(), brand.name);
+    }
+  }
+
+  function resolveBrandName(value) {
+    return namesByLookup.get(String(value ?? '').trim().toLowerCase()) || '';
+  }
+
   function getBrandNames() {
     return BRAND_NAMES.slice();
   }
 
   function getBrandConfig(brandName) {
-    return BRAND_MAP[brandName] || BRAND_REGISTRY[0];
+    return BRAND_MAP[resolveBrandName(brandName)] || BRAND_REGISTRY[0];
   }
 
   function getBrandPhone(brandName, customOverrides = null) {
     const clean = String(brandName || '').trim();
-    if (customOverrides && typeof customOverrides === 'object' && typeof customOverrides[clean] === 'string' && customOverrides[clean].trim()) {
-      return customOverrides[clean].trim();
+    const name = resolveBrandName(clean);
+    if (customOverrides && typeof customOverrides === 'object') {
+      const direct = customOverrides[name || clean];
+      if (typeof direct === 'string' && direct.trim()) return direct.trim();
+      if (name) {
+        for (const [key, phone] of Object.entries(customOverrides)) {
+          if (resolveBrandName(key) === name && typeof phone === 'string' && phone.trim()) return phone.trim();
+        }
+      }
     }
-    return BRAND_MAP[clean]?.customerServicePhone || '';
+    return BRAND_MAP[name]?.customerServicePhone || '';
   }
 
   function populateBrandSelect(selectEl, selectedBrand = '') {
@@ -230,9 +249,8 @@
         selectEl.appendChild(opt);
       });
     }
-    if (selectedBrand && BRAND_MAP[selectedBrand]) {
-      selectEl.value = selectedBrand;
-    }
+    const selected = resolveBrandName(selectedBrand);
+    if (selected) selectEl.value = selected;
   }
 
   function createBrandState({
@@ -241,22 +259,25 @@
     phoneResolver = null,
     defaultBrand = BRAND_NAMES[0],
   } = {}) {
-    let activeBrand = BRAND_MAP[defaultBrand] ? defaultBrand : BRAND_NAMES[0];
+    let activeBrand = getBrandConfig(defaultBrand).name;
     const listeners = new Set();
 
     if (storageKey) {
       try {
         const ls = globalThis.localStorage;
         if (ls && typeof ls.getItem === 'function') {
-          let stored = ls.getItem(storageKey);
-          if (!stored || !BRAND_MAP[stored]) {
+          const stored = ls.getItem(storageKey);
+          let chosen = resolveBrandName(stored);
+          if (!chosen) {
             for (const oldKey of (legacyKeys || [])) {
-              const legacyVal = ls.getItem(oldKey);
-              if (legacyVal && BRAND_MAP[legacyVal]) {
-                stored = legacyVal;
-                try { ls.setItem(storageKey, legacyVal); } catch { }
-                break;
-              }
+              chosen = resolveBrandName(ls.getItem(oldKey));
+              if (chosen) break;
+            }
+          }
+          if (chosen) {
+            activeBrand = chosen;
+            if (chosen !== stored) {
+              try { ls.setItem(storageKey, chosen); } catch { }
             }
           }
           for (const oldKey of (legacyKeys || [])) {
@@ -264,16 +285,13 @@
               try { ls.removeItem?.(oldKey); } catch { }
             }
           }
-          if (stored && BRAND_MAP[stored]) {
-            activeBrand = stored;
-          }
         }
       } catch { }
     }
 
     function getResolved(nameOverride = activeBrand) {
-      const name = BRAND_MAP[nameOverride] ? nameOverride : BRAND_NAMES[0];
-      const config = BRAND_MAP[name] || BRAND_REGISTRY[0];
+      const config = getBrandConfig(nameOverride);
+      const name = config.name;
       const phone = typeof phoneResolver === 'function'
         ? (phoneResolver(name) || config.customerServicePhone)
         : config.customerServicePhone;
@@ -281,7 +299,7 @@
     }
 
     function set(brandName, { silent = false } = {}) {
-      const next = BRAND_MAP[brandName] ? brandName : BRAND_NAMES[0];
+      const next = getBrandConfig(brandName).name;
       const changed = next !== activeBrand;
       activeBrand = next;
       if (storageKey) {
@@ -317,6 +335,7 @@
     DEFAULT_BRAND_PHONES,
     BRAND_QUICK_REF_DATA,
     getBrandNames,
+    resolveBrandName,
     getBrandConfig,
     getBrandPhone,
     populateBrandSelect,

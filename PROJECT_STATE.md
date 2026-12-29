@@ -1,12 +1,14 @@
 # JP Workspace - Project State & Architecture Handover
 
-Last verified: `2026-12-29` on `main` (**282/282** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, `test/auth-admin.test.cjs`, `test/currency-converter.test.cjs`, and `test/qa-calculator.test.cjs`).
+Last verified: `2026-12-29` on `main` (**283/283** automated tests passing across `test/workspace-regression.test.cjs`, `test/bank-lookup.test.cjs`, `test/auth-admin.test.cjs`, `test/currency-converter.test.cjs`, and `test/qa-calculator.test.cjs`).
 
 ---
 
 ## 1. Current Git & Deployment State
 
 - **Single Source of Truth**: `main` is the unified source of truth and deploys directly to Vercel Production (`https://jp-workspace.vercel.app`) via `vercel.json` (zero-build static root `.` + Node.js ESM serverless functions in `api/*.mjs`).
+- **River Valley Loans autofill.** The `river-valley` registry entry previously displayed "River Valley" in Active Brand and autofilled DBA fields. "River Vally" could not be reproduced through built-in autofill. Both legacy spellings now resolve to River Valley Loans on lookup and restore. Saved chat-slot metadata, shared brand preferences, and valid custom phones use the existing storage schemas. The default customer care phone is (833) 987-4837.
+- **River Valley verification.** All 16 required syntax checks and all 283 tests passed, including 162 workspace regressions. Local Chrome verified the lender name in Pay Off V1/V2, Pending + PIF V1/V2, Rescind, ACH Reinstatement, Take a Payment, Reschedule Payment, and Call Companion previews and clipboard text. Browser checks covered individual and full copies where available, two slots, manual DBA edits, restored aliases and a custom phone after reload, and the shared Phone Desk and Five9 brand controls.
 - **Chat Desk Pay Off customer script.** Version 1 opens with the payment account confirmation. Stage 2 tells the customer their request "will be processed today", gives the 1-2 business day processing window and email notification, then starts a new paragraph with their authorization. It uses the debit and authorization dates in `MM/DD/YYYY` format and ends with "Do you agree to this payment? (say yes)". The preview emphasizes the supplied values. Clipboard text preserves the paragraph break. Stage 3, Customer Care Contact, contains only the customer care closing.
 - **Pay Off phone defaults.** Minto Money defaults to (844) 446-4686 in Pay Off Version 1 and (844) 456-4686 in Version 2. A manually entered Version 1 Minto number follows the current chat slot across version switches. The scoped default and that edit stay out of the shared brand phone preference. Existing saved overrides and other brand defaults are honored.
 - **Pay Off Version 2.** The four stages are Confirm Payment Account, Payoff & Payment Authorization, Payment Processing, and Customer Care Contact. The confirmation uses the current instrument and account suffix. Each copy action has its own Recent Copies label. Full Script joins the four stages with blank lines. Pending + PIF continues to use its existing three-stage scripts and the shared Version 2 builder.
@@ -350,7 +352,7 @@ Desk routing is governed by `currentDesk` (`'phone'` | `'chat'`), `setDesk()`, a
 | `Deer Creek Lending` | `(877) 522-3337` | `(877) 604-3337` | `(877) 655-3337` | `Deer Creek Lending, 21977 Hwy 79 - 657, Santa Ysabel, CA 92070` |
 | `Desert Ridge Lending` | `(877) 380-3778` | `(866) 701-3778` | `(844) 618-3778` | `Desert Ridge Lending, 21977 Hwy 79 #717, Santa Ysabel, CA 92070` |
 | `Rise Up Lending` | `(855) 609-7473` | `(800) 916-9345` | `(855) 680-7473` | `Inazin Lending dba Rise Up Lending, PO Box 636, Ft. Thompson, SD 57339` |
-| `River Valley` | `(833) 987-4837` | `(800) 485-8941` | `(833) 907-4837` | `Wahido Lending DBA River Valley Loans, P.O. Box 222, Ft. Thompson, SD 57339` |
+| `River Valley Loans` | `(833) 987-4837` | `(800) 485-8941` | `(833) 907-4837` | `Wahido Lending DBA River Valley Loans, P.O. Box 222, Ft. Thompson, SD 57339` |
 
 ### Key Tools & Bindings
 

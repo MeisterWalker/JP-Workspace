@@ -1225,12 +1225,13 @@ function resolvePifV1InstrumentClauses(paymentMethod = '', lastFour = '', { stri
 }
 
 function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '' }) {
+  brand = JPBrands.resolveBrandName(brand);
   const money = responseAmount(amount);
   const payment = JPPaymentUtils.formatUsDate(paymentDate, { shortYear: false });
   const authorization = JPPaymentUtils.formatUsDate(authorizationDate, { shortYear: false });
   const customer = String(name || '').trim().replace(/\s+/g, ' ');
   const { isDebitCard, hasValidLast4, digits, stage1Clause, stage2ViaClause } = resolvePifV1InstrumentClauses(paymentMethod, lastFour, { strictLast4: true });
-  if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
+  if (!brand || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
   const stage1 = `Alright, will you be using your ${stage1Clause} to make the payment?`;
   const instrument = !paymentMethod || paymentMethod === 'ACH' ? `bank account ending in ${digits}` : stage2ViaClause;
   const instrumentParts = hasValidLast4 ? [instrument.slice(0, -digits.length), { strong: digits }] : [instrument];
@@ -1583,9 +1584,10 @@ const payoffV2Stages = [
 let phoneStorageAvailable = true, generatedPayoff = null;
 try {
   const stored = JSON.parse(localStorage.getItem(phoneStoreKey) || '{}');
-  for (const brand of payoffBrands) {
-    if (typeof stored?.[brand] === 'string' && responsePhone(stored[brand])) brandPhones[brand] = stored[brand];
-  }
+  const overrides = Object.fromEntries(Object.entries(stored || {}).filter(([, phone]) =>
+    typeof phone === 'string' && responsePhone(phone)
+  ));
+  for (const brand of payoffBrands) brandPhones[brand] = JPBrands.getBrandPhone(brand, overrides);
 } catch {
   phoneStorageAvailable = false;
 }
@@ -4847,7 +4849,7 @@ function makeTakePaymentScriptStages({
   phone
 } = {}) {
   const cleanName = String(customerName || '').trim();
-  const activeBrand = String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
+  const activeBrand = JPBrands.resolveBrandName(brand) || String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
   const money = responseAmount(amount);
   const payDateFormatted = formatTakePaymentDate(paymentDate);
   const authDateFormatted = formatTakePaymentDate(authDate);
@@ -5013,7 +5015,7 @@ function makeReschedulePaymentScript({
   const cleanName = String(customerName || '').trim();
   const origDateFormatted = formatTakePaymentDate(origDate);
   const newDateFormatted = formatTakePaymentDate(newDate);
-  const activeBrand = String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
+  const activeBrand = JPBrands.resolveBrandName(brand) || String(brand || '').trim() || $('pay-brand')?.value || payoffBrands[0];
   const money = responseAmount(amount);
   const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(method, lastFour);
   const authDateFormatted = formatTakePaymentDate(authDate);
@@ -5691,7 +5693,7 @@ if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
     brandPhones[$('pay-brand').value] = phone;
     try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { phoneStorageAvailable = false; }
     renderBrandCards();
-    syncBrandQuickRefStrips($('pay-brand').value);
+    syncBrandQuickRefStrips($('pay-brand').value, { preserveDba: true });
   }
   phoneNote();
   updateResponses();
@@ -5717,7 +5719,7 @@ const CHAT_BRAND_OVERRIDE_FIELDS = [
 ];
 
 function getActiveChatBrandDefaults() {
-  const brand = payoffBrands.includes($('pay-brand')?.value) ? $('pay-brand').value : payoffBrands[0];
+  const brand = JPBrands.getBrandConfig($('pay-brand')?.value).name;
   return { name: brand, dba: brand, phone: JPBrands.getBrandPhone(brand) || resolveBrandPhone(brand) };
 }
 
@@ -5784,7 +5786,7 @@ CHAT_BRAND_OVERRIDE_FIELDS.forEach(spec => {
 const brandQuickRefData = JPBrands.BRAND_QUICK_REF_DATA;
 
 function getBrandQuickRef(brand) {
-  const activeBrand = payoffBrands.includes(brand) ? brand : payoffBrands[0];
+  const activeBrand = JPBrands.getBrandConfig(brand).name;
   const meta = brandQuickRefData[activeBrand] || brandQuickRefData[payoffBrands[0]];
   const phone = resolveBrandPhone(activeBrand);
   return {
@@ -5827,7 +5829,7 @@ function createBrandLogoNode(info, size = 16) {
 
 function syncBrandQuickRefStrips(brand, opts = {}) {
   const silent = Boolean(opts && opts.silent);
-  const activeBrand = payoffBrands.includes(brand) ? brand : ($('pay-brand')?.value || payoffBrands[0]);
+  const activeBrand = JPBrands.resolveBrandName(brand) || JPBrands.getBrandConfig($('pay-brand')?.value).name;
   const info = getBrandQuickRef(activeBrand);
   const activeBrandPhone = resolveBrandPhone(activeBrand);
   if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
@@ -5839,13 +5841,16 @@ function syncBrandQuickRefStrips(brand, opts = {}) {
       if (typeof updateResponses === 'function') updateResponses();
     }
   }
-  if ($('rescind-dba')) $('rescind-dba').value = activeBrand;
+  if (!opts?.preserveDba) {
+    for (const id of ['rescind-dba', 'ar-dba', 'pp-dba']) {
+      const field = $(id);
+      if (field) field.value = activeBrand;
+    }
+  }
   if ($('rescind-phone')) $('rescind-phone').value = activeBrandPhone;
-  if ($('ar-dba')) $('ar-dba').value = activeBrand;
   if ($('sp-phone')) $('sp-phone').value = activeBrandPhone;
   if ($('tp-phone')) $('tp-phone').value = activeBrandPhone;
   if ($('rp-phone')) $('rp-phone').value = activeBrandPhone;
-  if ($('pp-dba')) $('pp-dba').value = activeBrand;
   if ($('pp-phone')) $('pp-phone').value = activeBrandPhone;
   syncAllChatBrandOverrideHints();
   if (!silent) {
@@ -6200,8 +6205,7 @@ function serializeChatSlotMeta(slot) {
   const section = (rawSection === 'payoff' || rawSection === 'quote' || rawSection === 'formatter')
     ? rawSection
     : 'payoff';
-  const rawBrand = String(slot?.brand || '').trim();
-  const brand = payoffBrands.includes(rawBrand) ? rawBrand : payoffBrands[0];
+  const brand = JPBrands.getBrandConfig(slot?.brand).name;
   const payScriptVersion = slot?.payScriptVersion === 'v2' ? 'v2' : 'v1';
   const activeScript = (typeof slot?.activeScript === 'string' && slot.activeScript.trim())
     ? slot.activeScript.trim()
@@ -6418,7 +6422,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
   chatCopiedStages = (slot.copiedStages && typeof slot.copiedStages === 'object') ? slot.copiedStages : {};
   isRestoringChatSlot = true;
   try {
-    const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
+    const activeBrand = JPBrands.getBrandConfig(slot.brand).name;
     if ($('pay-brand')) $('pay-brand').value = activeBrand;
     payPhoneEdited = Boolean(slot.payPhoneEdited);
     if ($('pay-phone')) {
@@ -6621,7 +6625,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
       responseMode(slot.quotePendingMode ? 'quote-pending' : (slot.payoffMode ? 'pay' : 'quote'));
     }
 
-    syncBrandQuickRefStrips(activeBrand);
+    syncBrandQuickRefStrips(activeBrand, { preserveDba: true });
     if (typeof update === 'function') update(false);
     if (typeof updatePayoffFeeCalculator === 'function') updatePayoffFeeCalculator();
     if (typeof updatePayDateWarning === 'function') updatePayDateWarning();
@@ -14568,7 +14572,7 @@ if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'fun
   let activeScriptsBrand = phoneBrandState.get();
 
   function renderPhoneScriptsBrandBar(brandName, { fromSubscription = false } = {}) {
-    const chosen = defaultBrandPhones[brandName] ? brandName : phoneBrandState.get();
+    const chosen = JPBrands.resolveBrandName(brandName) || phoneBrandState.get();
     activeScriptsBrand = chosen;
     if (!fromSubscription && phoneBrandState.get() !== chosen) {
       phoneBrandState.set(chosen);
@@ -22265,7 +22269,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const brands = JPBrands.getBrandNames();
     const fromMain = globalThis.JPPhoneScripts?.getActiveBrand?.()?.brand || '';
     const candidate = activeCompanionBrand || fromMain || brands[0];
-    const brand = brands.includes(candidate) ? candidate : brands[0];
+    const brand = JPBrands.getBrandConfig(candidate).name;
     const phone = resolveBrandPhone(brand);
     return { brand, phone };
   }
@@ -22438,9 +22442,8 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function selectCompanionBrand(brandName, { closePicker = true, restoreFocus = false } = {}) {
-    const brands = JPBrands.getBrandNames();
-    const clean = String(brandName || '').trim();
-    if (!clean || !brands.includes(clean)) return false;
+    const clean = JPBrands.resolveBrandName(brandName);
+    if (!clean) return false;
     if (scriptBrandSelect) scriptBrandSelect.value = clean;
     if (phoneBrandState.get() !== clean) {
       phoneBrandState.set(clean);
@@ -22460,7 +22463,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const sortedBrands = getSortedCompanionBrands();
 
     const requested = brandName || phoneBrandState.get() || activeCompanionBrand || scriptBrandSelect?.value || brands[0];
-    const chosen = brands.includes(requested) ? requested : brands[0];
+    const chosen = JPBrands.getBrandConfig(requested).name;
     activeCompanionBrand = chosen;
     if (!fromSubscription && phoneBrandState.get() !== chosen) {
       phoneBrandState.set(chosen);
