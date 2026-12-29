@@ -319,24 +319,27 @@ async function main() {
       assert.equal(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')), pitfNote);
       // Stage 1 follows Account Last 4 after other required details are entered.
       const stage1 = () => page.$eval('#pay-v1-stage1-text', el => el.textContent);
-      const ph = 'Complete details on the left to generate the payoff and authorization script.';
+      const ph = 'Complete details on the left to generate the payment account confirmation script.';
       await setSelect('#pay-brand', 'Minto Money');
       await setInput('#pay-name', 'Jane Doe');
       assert.equal(await stage1(), ph);
       await setInput('#pay-lastfour', '42');
       await page.waitForFunction(expected => document.querySelector('#pay-v1-stage1-text').textContent === expected, {}, ph);
       await setInput('#pay-lastfour', '4242');
-      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending in 4242.'));
+      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending 4242 to make the payment?'));
       await setInput('#pay-lastfour', '1357');
-      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending in 1357.'));
+      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending 1357 to make the payment?'));
       await setInput('#pay-lastfour', '4242');
-      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending in 4242.'));
-      const disclosure = await stage1();
-      assert.match(disclosure, /^Jane Doe, your request to pay this loan in full/);
-      assert.match(disclosure, /email notification\.\n\nYou, Jane Doe, have agreed to make a payment to Minto Money in the amount of \$752\.30 on 11\/04\/26 via your bank account ending in 4242\. You are authorizing this transaction on 11\/03\/26\. Do you agree to this payment\?$/);
+      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending 4242 to make the payment?'));
+      const confirmation = await stage1();
+      assert.equal(confirmation, 'Alright, will you be using your checking account information on file ending 4242 to make the payment?');
+      const authorization = await text('#consent-prompt-text');
+      assert.match(authorization, /^Jane Doe, your request to pay this loan in full will be processed today/);
+      assert.match(authorization, /email notification\.\n\nYou, Jane Doe, have agreed to make a payment to Minto Money in the amount of \$752\.30 on 11\/04\/2026 via your bank account ending in 4242\. You are authorizing this transaction on 11\/03\/2026\. Do you agree to this payment\? \(say yes\)$/);
       const phone = await page.$eval('#pay-phone', el => el.value);
+      assert.equal(phone, '(844) 446-4686');
       const contact = 'If you have any additional questions, please contact our customer care team at ' + phone + '.';
-      for (const [selector, expected] of [['#copy-pay-v1-stage1', disclosure], ['#copy-consent', 'Please say yes.'], ['#copy-followup', contact]]) {
+      for (const [selector, expected] of [['#copy-pay-v1-stage1', confirmation], ['#copy-consent', authorization], ['#copy-followup', contact]]) {
         await page.$eval(selector, el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.click(selector);
         await page.waitForFunction(id => document.querySelector(id).textContent === 'Copied!', {}, selector);
@@ -345,7 +348,7 @@ async function main() {
       assert.equal(await page.$eval('#payoff-notation-output', el => el.value), pitfNote);
       // Editing Account Last 4 updates Stage 1 immediately, and Clear Details resets it.
       await setInput('#pay-lastfour', '9876');
-      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending in 9876.'));
+      await page.waitForFunction(() => document.querySelector('#pay-v1-stage1-text').textContent.includes('ending 9876 to make the payment?'));
       await page.click('#response-clear');
       await page.waitForFunction(expected => document.querySelector('#pay-v1-stage1-text').textContent === expected, {}, ph);
       assert.equal(await page.$eval('#pay-lastfour', el => el.value), '');

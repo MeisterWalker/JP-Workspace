@@ -1224,13 +1224,25 @@ function resolvePifV1InstrumentClauses(paymentMethod = '', lastFour = '', { stri
   };
 }
 
-function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '', today = localDateValue() }) {
-  const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
-  const { isDebitCard, hasValidLast4, stage1Clause, stage2ViaClause } = resolvePifV1InstrumentClauses(paymentMethod, lastFour, { strictLast4: true });
+function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '' }) {
+  const money = responseAmount(amount);
+  const payment = JPPaymentUtils.formatUsDate(paymentDate, { shortYear: false });
+  const authorization = JPPaymentUtils.formatUsDate(authorizationDate, { shortYear: false });
+  const customer = String(name || '').trim().replace(/\s+/g, ' ');
+  const { isDebitCard, hasValidLast4, digits, stage1Clause, stage2ViaClause } = resolvePifV1InstrumentClauses(paymentMethod, lastFour, { strictLast4: true });
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
   const stage1 = `Alright, will you be using your ${stage1Clause} to make the payment?`;
-  const stage2 = `Today I am scheduling your request to pay this loan in full. You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${stage2ViaClause}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment.`;
-  const stage3 = `Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
+  const instrument = !paymentMethod || paymentMethod === 'ACH' ? `bank account ending in ${digits}` : stage2ViaClause;
+  const instrumentParts = hasValidLast4 ? [instrument.slice(0, -digits.length), { strong: digits }] : [instrument];
+  const consentParts = [
+    { strong: customer }, ', your request to pay this loan in full will be processed today in the amount of ', { strong: money },
+    '. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.\n\nYou, ',
+    { strong: customer }, `, have agreed to make a payment to ${brand} in the amount of $`, { strong: money.slice(1) },
+    ' on ', { strong: payment }, ' via your ', ...instrumentParts,
+    '. You are authorizing this transaction on ', { strong: authorization }, '. Do you agree to this payment? (say yes)'
+  ];
+  const stage2 = consentParts.map(part => part.strong ?? part).join('');
+  const stage3 = `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
   const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
     customer,
@@ -1244,6 +1256,7 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
   return {
     stage1,
     stage2,
+    consentParts,
     stage3,
     disclosure: stage1,
     consent: stage2,
@@ -1252,7 +1265,7 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
     v2Disclosure,
     v2Stage2,
     v2Followup,
-    v2Full,
+    v2Full: [stage1, v2Full].join('\n\n'),
   };
 }
 
@@ -1550,6 +1563,23 @@ if ($('copy')) $('copy').onclick = async () => {
 // --- 6. PAYOFF & PIF QUOTE VIEW CONTROLLER ---
 const phoneStoreKey = 'jp-workspace.brand-phones.v2';
 const brandPhones = { ...defaultBrandPhones };
+let payScriptVersion = 'v1';
+let payPhoneEdited = false;
+
+function usesMintoPayoffPhone(brand, version) {
+  return brand === 'Minto Money' && version === 'v1';
+}
+
+function payoffPhoneDefault(brand, version = payScriptVersion, phone = resolveBrandPhone(brand)) {
+  return usesMintoPayoffPhone(brand, version) && phone === defaultBrandPhones[brand] ? '(844) 446-4686' : phone;
+}
+
+const payoffV2Stages = [
+  { id: 'confirmation', section: 'disclosure', title: 'Confirm Payment Account' },
+  { id: 'disclosure', section: 'v2Disclosure', title: 'Payoff & Payment Authorization' },
+  { id: 'processing', section: 'v2Stage2', title: 'Payment Processing' },
+  { id: 'followup', section: 'v2Followup', title: 'Customer Care Contact' }
+];
 let phoneStorageAvailable = true, generatedPayoff = null;
 try {
   const stored = JSON.parse(localStorage.getItem(phoneStoreKey) || '{}');
@@ -1574,7 +1604,7 @@ function initPayoffDates() {
 }
 initPayoffDates();
 if ($('pay-phone') && $('pay-brand')) {
-  $('pay-phone').value = brandPhones[$('pay-brand').value] || '';
+  $('pay-phone').value = payoffPhoneDefault($('pay-brand').value);
 }
 
 function updatePayDateWarning() {
@@ -1731,19 +1761,28 @@ function updateResponses() {
   const isPayDebit = String(payMethodValue).toLowerCase().includes('debit');
   if ($('pay-lastfour')) $('pay-lastfour').placeholder = isPayDebit ? 'Not required for Debit Card' : '0000';
   if ($('pay-v1-stage1-text')) $('pay-v1-stage1-text').textContent = generatedPayoff?.disclosure || 'Complete details on the left to generate the payment account confirmation script.';
-  if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the payoff and authorization script.';
-  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the processing and customer care script.';
-  if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 Stage 1.';
-  if ($('pay-v2-stage2-text')) $('pay-v2-stage2-text').textContent = generatedPayoff?.v2Stage2 || 'Complete details on the left to generate Version 2 Stage 2.';
-  if ($('pay-v2-followup-text')) $('pay-v2-followup-text').textContent = generatedPayoff?.v2Followup || 'Complete details on the left to generate the Customer Care contact line.';
+  const consentPreview = $('consent-prompt-text');
+  if (consentPreview && generatedPayoff) {
+    consentPreview.replaceChildren(...generatedPayoff.consentParts.map(part => {
+      if (typeof part === 'string') return document.createTextNode(part);
+      const strong = document.createElement('strong');
+      strong.textContent = part.strong;
+      return strong;
+    }));
+  } else if (consentPreview) {
+    consentPreview.textContent = 'Complete details on the left to generate the payoff and authorization script.';
+  }
+  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the customer care contact line.';
+  payoffV2Stages.forEach(({ id, section }, index) => {
+    const preview = $(`pay-v2-${id}-text`);
+    if (preview) preview.textContent = generatedPayoff?.[section] || `Complete details on the left to generate Version 2 Stage ${index + 1}.`;
+  });
 
   for (const [id, text] of [
     ['copy-pay-v1-stage1', 'Copy Stage 1'],
     ['copy-consent', 'Copy Stage 2'],
     ['copy-followup', 'Copy Stage 3'],
-    ['copy-pay-v2-disclosure', 'Copy Stage 1'],
-    ['copy-pay-v2-stage2', 'Copy Stage 2'],
-    ['copy-pay-v2-followup', 'Copy Stage 3'],
+    ...payoffV2Stages.map(({ id }, index) => [`copy-pay-v2-${id}`, `Copy Stage ${index + 1}`]),
     ['copy-pay-v2-full', 'Copy Full Script']
   ]) {
     if ($(id)) {
@@ -2324,22 +2363,21 @@ function syncChatStageCards() {
   });
 }
 
-function markChatStageCopied(btnId) {
+function markChatStageCopied(btnId, copiedStages = chatCopiedStages) {
   if (!btnId) return;
-  chatCopiedStages[btnId] = true;
+  copiedStages[btnId] = true;
   if (btnId === 'copy-pay-v2-full') {
-    chatCopiedStages['copy-pay-v2-disclosure'] = true;
-    chatCopiedStages['copy-pay-v2-stage2'] = true;
-    chatCopiedStages['copy-pay-v2-followup'] = true;
+    for (const { id } of payoffV2Stages) copiedStages[`copy-pay-v2-${id}`] = true;
   } else if (btnId === 'copy-pp-full') {
-    chatCopiedStages['copy-pp-stage1'] = true;
-    chatCopiedStages['copy-pp-stage2'] = true;
-    chatCopiedStages['copy-pp-stage3'] = true;
+    copiedStages['copy-pp-stage1'] = true;
+    copiedStages['copy-pp-stage2'] = true;
+    copiedStages['copy-pp-stage3'] = true;
   } else if (btnId === 'copy-pp-v2-full') {
-    chatCopiedStages['copy-pp-v2-stage1'] = true;
-    chatCopiedStages['copy-pp-v2-stage2'] = true;
-    chatCopiedStages['copy-pp-v2-stage3'] = true;
+    copiedStages['copy-pp-v2-stage1'] = true;
+    copiedStages['copy-pp-v2-stage2'] = true;
+    copiedStages['copy-pp-v2-stage3'] = true;
   }
+  if (copiedStages !== chatCopiedStages) return;
   syncChatStageCards();
   updateChatWorkflowStrip();
   if (!isRestoringChatSlot && typeof syncActiveChatSlotSummary === 'function') {
@@ -3609,7 +3647,7 @@ function updatePayoffNotation() {
     scriptReady: Boolean(generatedPayoff),
     noteReady: Boolean(notation),
     stageBtnIds: payScriptVersion === 'v2'
-      ? ['copy-pay-v2-disclosure', 'copy-pay-v2-stage2', 'copy-pay-v2-followup']
+      ? payoffV2Stages.map(({ id }) => `copy-pay-v2-${id}`)
       : ['copy-pay-v1-stage1', 'copy-consent', 'copy-followup']
   });
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
@@ -5636,7 +5674,8 @@ if ($('pay-date')) {
   });
 }
 if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
-  if ($('pay-phone')) $('pay-phone').value = resolveBrandPhone($('pay-brand').value);
+  payPhoneEdited = false;
+  if ($('pay-phone')) $('pay-phone').value = payoffPhoneDefault($('pay-brand').value);
   if (!isRestoringChatSlot && chatSlotsInitialized && chatSessionSlots[activeChatSlotIndex]) {
     chatSessionSlots[activeChatSlotIndex].brandTouched = true;
   }
@@ -5647,7 +5686,8 @@ if ($('pay-brand')) $('pay-brand').addEventListener('change', () => {
 });
 if ($('pay-phone')) $('pay-phone').addEventListener('input', () => {
   const phone = $('pay-phone').value.trim();
-  if (responsePhone(phone)) {
+  payPhoneEdited = true;
+  if (responsePhone(phone) && !usesMintoPayoffPhone($('pay-brand').value, payScriptVersion)) {
     brandPhones[$('pay-brand').value] = phone;
     try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { phoneStorageAvailable = false; }
     renderBrandCards();
@@ -5681,11 +5721,16 @@ function getActiveChatBrandDefaults() {
   return { name: brand, dba: brand, phone: JPBrands.getBrandPhone(brand) || resolveBrandPhone(brand) };
 }
 
+function chatFieldDefault(fieldSpec, defaults) {
+  if (fieldSpec.id === 'pay-phone') return payoffPhoneDefault(defaults.name, payScriptVersion, defaults.phone);
+  return fieldSpec.kind === 'dba' ? defaults.dba : defaults.phone;
+}
+
 function syncBrandFieldOverrideHint(fieldSpec) {
   const input = $(fieldSpec.id);
   if (!input) return;
   const defaults = getActiveChatBrandDefaults();
-  const expected = fieldSpec.kind === 'dba' ? defaults.dba : defaults.phone;
+  const expected = chatFieldDefault(fieldSpec, defaults);
   const current = String(input.value || '').trim();
   const isCustom = Boolean(current && expected && current !== expected);
   if (input.dataset) input.dataset.brandCustom = isCustom ? 'true' : 'false';
@@ -5704,11 +5749,12 @@ function syncBrandFieldOverrideHint(fieldSpec) {
     resetBtn.textContent = 'Reset to brand';
     resetBtn.addEventListener('click', () => {
       const fresh = getActiveChatBrandDefaults();
-      if (fieldSpec.id === 'pay-phone' && fresh.name && fresh.phone) {
+      if (fieldSpec.id === 'pay-phone') payPhoneEdited = false;
+      if (fieldSpec.id === 'pay-phone' && !usesMintoPayoffPhone(fresh.name, payScriptVersion) && fresh.name && fresh.phone) {
         brandPhones[fresh.name] = fresh.phone;
         try { localStorage.setItem(phoneStoreKey, JSON.stringify(brandPhones)); } catch { }
       }
-      input.value = fieldSpec.kind === 'dba' ? fresh.dba : fresh.phone;
+      input.value = chatFieldDefault(fieldSpec, fresh);
       syncBrandFieldOverrideHint(fieldSpec);
       fieldSpec.onReset?.();
       if (typeof saveActiveChatSlot === 'function') saveActiveChatSlot();
@@ -5786,7 +5832,8 @@ function syncBrandQuickRefStrips(brand, opts = {}) {
   const activeBrandPhone = resolveBrandPhone(activeBrand);
   if ($('pay-brand') && $('pay-brand').value !== activeBrand) {
     $('pay-brand').value = activeBrand;
-    if ($('pay-phone')) $('pay-phone').value = activeBrandPhone;
+    payPhoneEdited = false;
+    if ($('pay-phone')) $('pay-phone').value = payoffPhoneDefault(activeBrand);
     if (!silent) {
       if (typeof phoneNote === 'function') phoneNote();
       if (typeof updateResponses === 'function') updateResponses();
@@ -5845,7 +5892,8 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     payDate: getNextBusinessDay(today),
     manualPayDateSelected: false,
     payLastFour: '',
-    payPhone: resolveBrandPhone(defaultBrand),
+    payPhone: payoffPhoneDefault(defaultBrand, 'v1'),
+    payPhoneEdited: false,
     payMethod: '',
     payScriptVersion: 'v1',
     payDcDispute: 'N',
@@ -6202,6 +6250,7 @@ function snapshotActiveChatSlot() {
     payDate: $('pay-date') ? $('pay-date').value : prev.payDate,
     manualPayDateSelected: Boolean(manualPayDateSelected),
     payLastFour: $('pay-lastfour') ? $('pay-lastfour').value : prev.payLastFour,
+    payPhoneEdited,
     payPhone: $('pay-phone') ? $('pay-phone').value : prev.payPhone,
     payMethod: $('pay-method') ? $('pay-method').value : prev.payMethod,
     payScriptVersion: payScriptVersion || 'v1',
@@ -6371,8 +6420,9 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
   try {
     const activeBrand = payoffBrands.includes(slot.brand) ? slot.brand : payoffBrands[0];
     if ($('pay-brand')) $('pay-brand').value = activeBrand;
+    payPhoneEdited = Boolean(slot.payPhoneEdited);
     if ($('pay-phone')) {
-      $('pay-phone').value = slot.payPhone || resolveBrandPhone(activeBrand);
+      $('pay-phone').value = payPhoneEdited ? slot.payPhone : payoffPhoneDefault(activeBrand, slot.payScriptVersion || 'v1');
     }
     if ($('pay-name')) $('pay-name').value = slot.payName ?? '';
     if ($('pay-amount')) $('pay-amount').value = slot.payAmount || '$';
@@ -6734,7 +6784,7 @@ function restoreChatSlots() {
             return {
               ...createEmptyChatSlot(),
               ...meta,
-              payPhone: brandPhone,
+              payPhone: payoffPhoneDefault(meta.brand, meta.payScriptVersion),
               rescindDba: meta.brand,
               rescindPhone: brandPhone,
               spPhone: brandPhone,
@@ -6835,12 +6885,13 @@ if ($('response-clear')) $('response-clear').onclick = () => {
   resetChatSlot(activeChatSlotIndex, { keepCurrentView: true });
 };
 
-async function copyResponse(id, section) {
+async function copyResponse(id, section, historyLabel) {
   const output = id === 'copy-quote' ? $('quote-output') : null;
   const text = id === 'copy-quote' ? output?.value : generatedPayoff?.[section];
   if (!text) return;
   const usageText = id === 'copy-quote' ? text : generatedPayoff.full;
-  globalThis.JPWorkspaceCopyHistory?.record?.(id === 'copy-quote' ? 'PIF QUOTE' : `PAY OFF (${String(section || 'SCRIPT').toUpperCase()})`, text);
+  const copiedStages = chatCopiedStages;
+  globalThis.JPWorkspaceCopyHistory?.record?.(historyLabel || (id === 'copy-quote' ? 'PIF QUOTE' : `PAY OFF (${section.toUpperCase()})`), text);
   const label = $(id).textContent;
   try {
     await navigator.clipboard.writeText(text);
@@ -6870,24 +6921,25 @@ async function copyResponse(id, section) {
     }
   }
   globalThis.JPUsage?.trackCopy(id === 'copy-quote' ? 'pif-quote' : 'pay-off', usageText);
-  if (typeof markChatStageCopied === 'function') markChatStageCopied(id);
+  if (typeof markChatStageCopied === 'function') markChatStageCopied(id, copiedStages);
+  if (copiedStages !== chatCopiedStages || label === 'Copied!') return;
   $(id).textContent = 'Copied!';
-  setTimeout(() => { if ($(id)) $(id).textContent = label; }, 1800);
+  setTimeout(() => {
+    if (copiedStages === chatCopiedStages && $(id)?.textContent === 'Copied!') $(id).textContent = label;
+  }, 1800);
 }
-for (const [id, section] of [
+for (const [id, section, historyLabel] of [
   ['copy-quote', 'full'],
   ['copy-pay-v1-stage1', 'disclosure'],
   ['copy-consent', 'consent'],
   ['copy-followup', 'followup'],
-  ['copy-pay-v2-disclosure', 'v2Disclosure'],
-  ['copy-pay-v2-stage2', 'v2Stage2'],
-  ['copy-pay-v2-followup', 'v2Followup'],
-  ['copy-pay-v2-full', 'v2Full']
+  ...payoffV2Stages.map(({ id, section, title }, index) => [
+    `copy-pay-v2-${id}`, section, `Pay Off V2 Stage ${index + 1} - ${title}`
+  ]),
+  ['copy-pay-v2-full', 'v2Full', 'Pay Off V2 Full Script']
 ]) {
-  if ($(id)) $(id).onclick = () => copyResponse(id, section);
+  if ($(id)) $(id).onclick = () => copyResponse(id, section, historyLabel);
 }
-
-let payScriptVersion = 'v1';
 
 function setPayScriptVersion(version = 'v1') {
   payScriptVersion = version === 'v2' ? 'v2' : 'v1';
@@ -6903,7 +6955,11 @@ function setPayScriptVersion(version = 'v1') {
   if ($('pay-v1-stages')) $('pay-v1-stages').hidden = isV2;
   if ($('pay-v2-stage-card')) $('pay-v2-stage-card').hidden = !isV2;
   if (typeof syncChatStageCards === 'function') syncChatStageCards();
-  if (!isRestoringChatSlot && typeof updatePayoffNotation === 'function') updatePayoffNotation();
+  if (!isRestoringChatSlot) {
+    if (!payPhoneEdited && $('pay-phone')) $('pay-phone').value = payoffPhoneDefault($('pay-brand')?.value);
+    syncAllChatBrandOverrideHints();
+    updateResponses();
+  }
   if (typeof syncActiveChatSlotSummary === 'function') syncActiveChatSlotSummary();
 }
 

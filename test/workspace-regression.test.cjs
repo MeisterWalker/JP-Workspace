@@ -344,7 +344,7 @@ test('Pay Off Stage 1 and Stage 2 require a valid account ending for ACH', () =>
   const generated = context.makePayoff({ ...base, lastFour: '4242' });
   assert.equal(generated.stage1, 'Alright, will you be using your checking account information on file ending 4242 to make the payment?');
   assert.equal(generated.disclosure, generated.stage1);
-  assert.match(generated.consent, /via your Checking account ending in 4242\./);
+  assert.match(generated.consent, /via your bank account ending in 4242\./);
   for (const lastFour of ['', undefined, '42', '42a4', ' 4242']) {
     assert.equal(context.makePayoff({ ...base, lastFour }), null);
   }
@@ -370,7 +370,7 @@ test('Pay in Full notation is generated from the Pay Off Script view itself whil
   assert.match(payoff, /id="copy-followup"[^>]*>Copy Stage 3<\/button>/);
   assert.match(payoff, /Confirm Payment Account/);
   assert.match(payoff, /Payoff &amp; Payment Authorization/);
-  assert.match(payoff, /Processing &amp; Customer Care Contact/);
+  assert.match(payoff, /class="chat-stage-title">Customer Care Contact<\/span>/);
   // Only the fields with no Pay Off Script equivalent are added; the rest are reused.
   for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
@@ -558,37 +558,46 @@ test('Bank Lookup button text palettes exceed 4.5:1 contrast in both themes', ()
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent-hover')) >= 4.5);
 });
 
-test('Chat Desk Pay Off Version 1 renders and copies account confirmation, payoff authorization, and processing contact in order', async () => {
+test('Chat Desk Pay Off Version 1 renders and copies account confirmation, payoff authorization, and customer care contact in order', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the processing and customer care script\.<\/p>/);
+  assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the customer care contact line\.<\/p>/);
 
   const els = {};
   const field = (id, value = '') => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {}, add() {} });
   field('pay-brand', 'Minto Money');
-  field('pay-name', '  Jane   Doe  ');
-  field('pay-amount', '$752.30');
-  field('pay-date', '2026-11-04');
-  field('pay-authdate', '2026-11-03');
-  field('pay-lastfour', '4242');
-  field('pay-phone', '(844) 456-4686');
+  field('pay-name', '  Braden   Hawk  ');
+  field('pay-amount', '$1,430.77');
+  field('pay-date', '2026-12-07');
+  field('pay-authdate', '2026-12-06');
+  field('pay-lastfour', '9336');
+  field('pay-method', 'ACH');
+  field('pay-phone');
   field('pay-v1-stage1-text', '');
-  field('consent-prompt-text', '');
   field('followup-prompt-text', '');
   field('copy-pay-v1-stage1', '');
   field('copy-consent', '');
   field('copy-followup', '');
 
   const { context } = loadApp(els);
-  els['pay-date'].value = '2026-11-04';
-  els['pay-authdate'].value = '2026-11-03';
+  field('consent-prompt-text').replaceChildren = function (...nodes) {
+    this.children = nodes;
+    this.textContent = nodes.map(node => node.textContent).join('');
+  };
+  context.document.createTextNode = textContent => ({ textContent });
+  context.document.createElement = tagName => ({ tagName });
+  els['pay-date'].value = '2026-12-07';
+  els['pay-authdate'].value = '2026-12-06';
   context.updateResponses();
 
-  const expectedStage1 = 'Alright, will you be using your checking account information on file ending 4242 to make the payment?';
-  const expectedConsent = 'Today I am scheduling your request to pay this loan in full. You, Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/04/26 via your Checking account ending in 4242. You are authorizing this transaction on 11/03/26. Please say (Yes) if you agree to this payment.';
-  const expectedFollowup = 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.';
+  const expectedStage1 = 'Alright, will you be using your checking account information on file ending 9336 to make the payment?';
+  const expectedConsent = 'Braden Hawk, your request to pay this loan in full will be processed today in the amount of $1,430.77. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.\n\nYou, Braden Hawk, have agreed to make a payment to Minto Money in the amount of $1,430.77 on 12/07/2026 via your bank account ending in 9336. You are authorizing this transaction on 12/06/2026. Do you agree to this payment? (say yes)';
+  const expectedFollowup = 'If you have any additional questions, please contact our customer care team at (844) 446-4686.';
 
   assert.equal(els['pay-v1-stage1-text'].textContent, expectedStage1);
   assert.equal(els['consent-prompt-text'].textContent, expectedConsent);
+  assert.deepEqual(els['consent-prompt-text'].children.filter(node => node.tagName === 'strong').map(node => node.textContent),
+    ['Braden Hawk', '$1,430.77', 'Braden Hawk', '1,430.77', '12/07/2026', '9336', '12/06/2026']);
+  assert.equal(els['pay-phone'].value, '(844) 446-4686');
   assert.equal(els['followup-prompt-text'].textContent, expectedFollowup);
   assert.equal(els['copy-pay-v1-stage1'].textContent, 'Copy Stage 1');
   assert.equal(els['copy-consent'].textContent, 'Copy Stage 2');
@@ -596,12 +605,12 @@ test('Chat Desk Pay Off Version 1 renders and copies account confirmation, payof
   assert.equal(
     context.makePayoff({
       brand: 'Minto Money',
-      name: '  Jane   Doe  ',
-      amount: '$752.30',
-      paymentDate: '2026-11-04',
-      authorizationDate: '2026-11-03',
-      lastFour: '4242',
-      phone: '(844) 456-4686'
+      name: '  Braden   Hawk  ',
+      amount: '$1,430.77',
+      paymentDate: '2026-12-07',
+      authorizationDate: '2026-12-06',
+      lastFour: '9336',
+      phone: '(844) 446-4686'
     }).full,
     [expectedStage1, expectedConsent, expectedFollowup].join('\n\n')
   );
@@ -618,7 +627,7 @@ test('Chat Desk Pay Off Version 1 renders and copies account confirmation, payof
   context.updateResponses();
   assert.equal(els['pay-v1-stage1-text'].textContent, 'Complete details on the left to generate the payment account confirmation script.');
   assert.equal(els['consent-prompt-text'].textContent, 'Complete details on the left to generate the payoff and authorization script.');
-  assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the processing and customer care script.');
+  assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the customer care contact line.');
   for (const id of copyIds) assert.equal(els[id].disabled, true);
 });
 
@@ -4775,13 +4784,13 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   assert.equal(els['pp-ach-policy'].value, 'N');
 });
 
-test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Version 2 wording, and 4-slot isolation', () => {
+test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Version 2 wording, and 4-slot isolation', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
     'pay-script-version-toggle', 'pay-script-v1-btn', 'pay-script-v2-btn',
     'pay-v1-stages', 'pay-v2-stage-card',
-    'pay-v2-disclosure-text', 'pay-v2-stage2-text', 'pay-v2-followup-text',
-    'copy-pay-v2-disclosure', 'copy-pay-v2-stage2', 'copy-pay-v2-followup', 'copy-pay-v2-full'
+    'pay-v2-confirmation-text', 'pay-v2-disclosure-text', 'pay-v2-processing-text', 'pay-v2-followup-text',
+    'copy-pay-v2-confirmation', 'copy-pay-v2-disclosure', 'copy-pay-v2-processing', 'copy-pay-v2-followup', 'copy-pay-v2-full'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
   }
@@ -4813,7 +4822,9 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
       replaceChildren(...ns) { this.children.length = 0; this.children.push(...ns); },
       querySelector: () => null,
       scrollTo() { },
-      addEventListener() { },
+      handlers: {},
+      addEventListener(event, fn) { (this.handlers[event] ||= []).push(fn); },
+      dispatch(event) { for (const fn of this.handlers[event] || []) fn({ target: this }); },
       add() { }
     };
     return els[id];
@@ -4824,7 +4835,7 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
   makeNode('pay-amount', '$752.30', 'INPUT');
   makeNode('pay-date', '2026-11-23', 'INPUT');
   makeNode('pay-authdate', '2026-11-20', 'INPUT');
-  makeNode('pay-lastfour', '4242', 'INPUT');
+  makeNode('pay-lastfour', '2311', 'INPUT');
   makeNode('pay-phone', '(844) 456-4686', 'INPUT');
   makeNode('pay-method', 'ACH', 'SELECT');
   makeNode('pay-script-v1-btn', '', 'BUTTON');
@@ -4832,20 +4843,22 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
   makeNode('pay-v1-stages', '', 'DIV');
   makeNode('pay-v2-stage-card', '', 'DIV');
   makeNode('pay-v1-stage1-text', '', 'P');
-  makeNode('consent-prompt-text', '', 'P');
+  makeNode('pp-phone', '', 'INPUT');
   makeNode('followup-prompt-text', '', 'P');
+  makeNode('pay-v2-confirmation-text', '', 'P');
   makeNode('pay-v2-disclosure-text', '', 'P');
-  makeNode('pay-v2-stage2-text', '', 'P');
+  makeNode('pay-v2-processing-text', '', 'P');
   makeNode('pay-v2-followup-text', '', 'P');
   makeNode('copy-pay-v1-stage1', '', 'BUTTON');
   makeNode('copy-consent', '', 'BUTTON');
   makeNode('copy-followup', '', 'BUTTON');
+  makeNode('copy-pay-v2-confirmation', '', 'BUTTON');
   makeNode('copy-pay-v2-disclosure', '', 'BUTTON');
-  makeNode('copy-pay-v2-stage2', '', 'BUTTON');
+  makeNode('copy-pay-v2-processing', '', 'BUTTON');
   makeNode('copy-pay-v2-followup', '', 'BUTTON');
   makeNode('copy-pay-v2-full', '', 'BUTTON');
 
-  const { api } = loadApp(els);
+  const { api, context, stored } = loadApp(els);
 
   // Default is Version 1
   assert.equal(els['pay-v1-stages'].hidden, false);
@@ -4853,6 +4866,7 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
   assert.equal(els['pay-script-v1-btn'].classList.contains('active'), true);
   assert.equal(els['pay-script-v2-btn'].classList.contains('active'), false);
 
+  assert.equal(els['pay-phone'].value, '(844) 446-4686');
   // Toggle to Version 2
   els['pay-script-v2-btn'].onclick();
   assert.equal(els['pay-v1-stages'].hidden, true);
@@ -4862,7 +4876,7 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
 
   api.updateResponses();
   assert.equal(els['copy-pay-v2-disclosure'].disabled, false);
-  assert.equal(els['copy-pay-v2-stage2'].disabled, false);
+  assert.equal(els['copy-pay-v2-processing'].disabled, false);
   assert.equal(els['copy-pay-v2-followup'].disabled, false);
   assert.equal(els['copy-pay-v2-full'].disabled, false);
   assert.equal(
@@ -4870,7 +4884,7 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
     'Today I am scheduling your request to pay this loan in full. You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your Bank Account. You are authorizing this transaction on 11/20/26. Please say (Yes) if you agree to this payment.'
   );
   assert.equal(
-    els['pay-v2-stage2-text'].textContent,
+    els['pay-v2-processing-text'].textContent,
     'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification.'
   );
   assert.equal(
@@ -4878,17 +4892,71 @@ test('Chat Desk Pay Off Script supports Version 1 / Version 2 toggle, exact Vers
     'If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
   );
 
+  assert.equal(els['pay-phone'].value, '(844) 456-4686');
+  assert.equal(els['pay-v2-confirmation-text'].textContent, 'Alright, will you be using your checking account information on file ending 2311 to make the payment?');
+  const ids = ['confirmation', 'disclosure', 'processing', 'followup'];
+  const displayed = ids.map(id => els[`pay-v2-${id}-text`].textContent);
+  const clipboard = [], history = [];
+  context.navigator = { clipboard: { writeText: async text => clipboard.push(text) } };
+  context.JPWorkspaceCopyHistory = { record: (label, text) => history.push([label, text]) };
+  for (const [i, id] of ids.entries()) {
+    const button = els[`copy-pay-v2-${id}`];
+    assert.equal(button.disabled, false);
+    assert.equal(button.textContent, `Copy Stage ${i + 1}`);
+    await button.onclick();
+  }
+  await els['copy-pay-v2-full'].onclick();
+  assert.deepEqual(clipboard, [...displayed, displayed.join('\n\n')]);
+  assert.equal(clipboard[4].split(displayed[2]).length - 1, 1);
+  assert.deepEqual(history.map(([label]) => label), [
+    'Pay Off V2 Stage 1 - Confirm Payment Account', 'Pay Off V2 Stage 2 - Payoff & Payment Authorization',
+    'Pay Off V2 Stage 3 - Payment Processing', 'Pay Off V2 Stage 4 - Customer Care Contact', 'Pay Off V2 Full Script'
+  ]);
+  assert.deepEqual(history.map(([, text]) => text), clipboard);
+
   // Switching payment method to Debit Card updates Version 2 payment type
   els['pay-method'].value = 'Debit Card';
   api.updateResponses();
   assert.match(els['pay-v2-disclosure-text'].textContent, /via your Debit Card\./);
+
+  els['pay-lastfour'].value = '';
+  api.updateResponses();
+  assert.equal(els['pay-v2-confirmation-text'].textContent, 'Alright, will you be using your debit card information on file to make the payment?');
+  els['pay-script-v1-btn'].onclick();
+  els['pay-phone'].value = '(800) 555-0100';
+  els['pay-phone'].dispatch('input');
+  assert.match(els['followup-prompt-text'].textContent, /800\) 555-0100\.$/);
+  assert.equal(stored['jp-workspace.brand-phones.v2'], undefined);
+  els['pay-script-v2-btn'].onclick();
 
   // 4-slot isolation: Chat 2 defaults to v1 while Chat 1 stays v2
   api.switchChatSlot(1);
   assert.equal(els['pay-v1-stages'].hidden, false);
   assert.equal(els['pay-v2-stage-card'].hidden, true);
 
+  assert.equal(els['pay-phone'].value, '(844) 446-4686');
+  assert.equal(els['pp-phone'].value, '(844) 456-4686');
+  assert.equal(els['copy-pay-v2-full'].disabled, true);
+  els['pay-brand'].value = 'Birch Lending';
+  els['pay-brand'].dispatch('change');
+  assert.equal(els['pay-phone'].value, '(833) 742-4724');
+  els['pay-script-v2-btn'].onclick();
+  assert.equal(els['pay-phone'].value, '(833) 742-4724');
+  els['pay-name'].value = 'Test Customer';
+  els['pay-amount'].value = '$25.00';
+  els['pay-lastfour'].value = '0007';
+  els['pay-method'].value = 'ACH';
+  api.updateResponses();
+  await els['copy-pay-v2-full'].onclick();
+  assert.match(clipboard.at(-1), /checking account information on file ending 0007 to make the payment\?/);
+  assert.match(clipboard.at(-1), /payment to Birch Lending/);
+  assert.match(clipboard.at(-1), /\(833\) 742-4724\.$/);
   api.switchChatSlot(0);
+  assert.equal(els['pay-phone'].value, '(800) 555-0100');
+  els['pay-lastfour'].value = '0012';
+  api.updateResponses();
+  await els['copy-pay-v2-confirmation'].onclick();
+  assert.equal(clipboard.at(-1), 'Alright, will you be using your debit card information on file ending 0012 to make the payment?');
   assert.equal(els['pay-v1-stages'].hidden, true);
   assert.equal(els['pay-v2-stage-card'].hidden, false);
 });
@@ -6616,7 +6684,7 @@ test('Chat Desk support closings use one terminal period even when the phone inp
   };
   const payoff = api.makePayoff(fields);
   const reschedule = api.makeReschedulePaymentScript(fields);
-  assert.match(payoff.consent, /Please say \(Yes\) if you agree to this payment\.$/);
+  assert.match(payoff.consent, /Do you agree to this payment\? \(say yes\)$/);
   assert.match(reschedule.stage1, /Do you agree to this payment\?$/);
   for (const [name, text] of Object.entries({
     payoff: payoff.followup,
@@ -10335,8 +10403,16 @@ test('Phase 1.1 & 1.2 & 1.3: single #pp-method + legacy migration, unified Activ
   const resetBtn = hint.children.find(c => c.className === 'brand-override-reset-btn');
   assert.ok(resetBtn);
   resetBtn.dispatch('click');
-  assert.equal(els['pay-phone'].value, '(844) 456-4686');
+  assert.equal(els['pay-phone'].value, '(844) 446-4686');
   assert.equal(hint.hidden, true);
+
+  // An existing saved Minto override is still honored by both Pay Off versions.
+  const savedPhone = '(800) 555-0198';
+  const savedEls = { 'pay-brand': mkEl({ value: 'Minto Money' }), 'pay-phone': mkEl() };
+  const saved = loadApp(savedEls, { 'jp-workspace.brand-phones.v2': JSON.stringify({ 'Minto Money': savedPhone }) });
+  assert.equal(savedEls['pay-phone'].value, savedPhone);
+  saved.context.setPayScriptVersion('v2');
+  assert.equal(savedEls['pay-phone'].value, savedPhone);
 
   // 1.3 Live Quick-Fill per-slot source of truth across Chat Desk scripts
   els['pay-name'].value = 'Taylor Swift';
