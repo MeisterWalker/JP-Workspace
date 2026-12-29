@@ -728,7 +728,10 @@
     }
 
     function getState() {
+      const orig = readOriginalInterest();
       return {
+        origInterest: orig,
+        originalInterest: orig,
         confirmed,
         currentNotation,
         appliedNotation,
@@ -738,7 +741,8 @@
     }
 
     function setState(partial = {}) {
-      if ('originalInterest' in partial) writeOriginalInterest(partial.originalInterest);
+      if ('origInterest' in partial) writeOriginalInterest(partial.origInterest);
+      else if ('originalInterest' in partial) writeOriginalInterest(partial.originalInterest);
       if ('confirmed' in partial) confirmed = Boolean(partial.confirmed);
       if ('currentNotation' in partial) currentNotation = String(partial.currentNotation || '');
       if ('appliedNotation' in partial) appliedNotation = String(partial.appliedNotation || '');

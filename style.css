@@ -9024,6 +9024,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   gap: 12px;
 }
 
+#pay-v1-stages:not([hidden]),
+#pay-v2-stage-card:not([hidden]),
+#pp-v1-stages:not([hidden]),
+#pp-v2-stages:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 #payoffview .stage-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);

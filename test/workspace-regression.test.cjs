@@ -338,15 +338,18 @@ test('updatePayoffNotation normalizes empty and whitespace-only pending payment 
   const { api } = loadApp();
   assert.match(api.generatePifNote({ requestDate: '2026-11-03', processDate: '2026-11-04', pifAmount: '1.00' }), /Pending Payment \(if applicable\): NA\n/);
 });
-test('Pay Off Stage 1 requires a valid account ending for ACH', () => {
+test('Pay Off Stage 1 and Stage 2 require a valid account ending for ACH', () => {
   const { context } = loadApp();
   const base = { brand: vm.runInContext('payoffBrands[0]', context), name: 'Jane Doe', amount: '752.30', paymentDate: '2026-11-04', authorizationDate: '2026-11-03', phone: '8005551234' };
-  assert.match(context.makePayoff({ ...base, lastFour: '4242' }).disclosure, /via your bank account ending in 4242\./);
+  const generated = context.makePayoff({ ...base, lastFour: '4242' });
+  assert.equal(generated.stage1, 'Alright, will you be using your checking account information on file ending 4242 to make the payment?');
+  assert.equal(generated.disclosure, generated.stage1);
+  assert.match(generated.consent, /via your Checking account ending in 4242\./);
   for (const lastFour of ['', undefined, '42', '42a4', ' 4242']) {
     assert.equal(context.makePayoff({ ...base, lastFour }), null);
   }
 });
-test('Pay in Full notation is generated from the Pay Off Script view itself', () => {
+test('Pay in Full notation is generated from the Pay Off Script view itself while Managed Fees live in Call Companion', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   const payoff = html.slice(html.indexOf('id="pay-view"'), html.indexOf('id="brandsview"'));
   // The standalone Pay in Full tab and its duplicate inputs are gone.
@@ -362,9 +365,12 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   assert.match(payoff, /id="copy-payoff-notation"/);
   assert.match(payoff, /id="payoff-notation-status"/);
   assert.doesNotMatch(payoff, /id="pay-output"|id="copy-payoff"|Complete Combined Script/, 'Complete Combined Script removed from Pay Off Script view');
-  assert.match(payoff, /id="copy-pay-v1-stage1"/);
-  assert.match(payoff, /id="copy-consent"/);
-  assert.match(payoff, /id="copy-followup"/);
+  assert.match(payoff, /id="copy-pay-v1-stage1"[^>]*>Copy Stage 1<\/button>/);
+  assert.match(payoff, /id="copy-consent"[^>]*>Copy Stage 2<\/button>/);
+  assert.match(payoff, /id="copy-followup"[^>]*>Copy Stage 3<\/button>/);
+  assert.match(payoff, /Confirm Payment Account/);
+  assert.match(payoff, /Payoff &amp; Payment Authorization/);
+  assert.match(payoff, /Processing &amp; Customer Care Contact/);
   // Only the fields with no Pay Off Script equivalent are added; the rest are reused.
   for (const id of ['pay-amount', 'pay-authdate', 'pay-date', 'pay-method', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
@@ -376,24 +382,15 @@ test('Pay in Full notation is generated from the Pay Off Script view itself', ()
   assert.match(pendingSelect[0], /<option value="NA" selected>NA \(Not Applicable\)<\/option>/, 'pending payment defaults to NA');
   assert.match(pendingSelect[0], /<option value="Y">Y \(Yes\)<\/option>/);
   assert.match(pendingSelect[0], /<option value="N">N \(No\)<\/option>/);
-  const leftPanel = payoff.slice(0, payoff.indexOf('class="staged-deck"'));
-  const rightPanel = payoff.slice(payoff.indexOf('class="staged-deck"'));
-  assert.doesNotMatch(leftPanel, /id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card moved out of left panel');
-  assert.match(rightPanel, /<details[^>]*id="pay-interest-adj-box"/, 'Chat Desk Managed Fee card is a collapsible <details> in right column');
-  assert.ok(rightPanel.indexOf('id="pay-interest-adj-box"') < rightPanel.indexOf('id="pay-v1-stage1-text"'), 'Chat Desk Managed Fee card sits at the top of the right column');
+  assert.doesNotMatch(html, /id="pay-interest-adj-box"|id="pay-calc-fee-jump"|id="pay-originterest"/, 'Duplicate inline Pay Off fee card and jump button removed');
   for (const id of [
-    'pay-epicamount', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
-    'pay-interest-adj-box', 'pay-adj-interest-badge', 'pay-originterest', 'pay-adj-proc-diff',
-    'pay-adj-interest-val', 'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-label', 'pay-adj-red-guidance-box',
-    'pay-adj-guidance-amount-val', 'pay-copy-adj-fee-direct-btn', 'pay-copy-adj-direct-label',
-    'pay-adj-red-fee', 'pay-adj-red-diff', 'pay-adj-notation-box', 'pay-adj-notation-code',
-    'pay-adj-notation-status', 'pay-adj-apply-btn', 'pay-adj-apply-label', 'pay-copy-fee-notation',
-    'pay-copy-fee-label', 'pay-adj-clear-btn'
+    'pay-epicamount', 'pay-manage-fee-btn', 'pay-diff-calc-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note',
+    'shift-pad-tab-fee', 'shift-pad-panel-fee', 'companion-fee-orig-input'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist exactly once`);
   }
 });
-test('Chat Desk fee calculator computes difference, applies to note, and resets on Clear Details', () => {
+test('Chat Desk fee calculator computes difference, applies via Call Companion controller, and resets on Clear Details', () => {
   const els = {};
   const makeEl = (id, value = '') => {
     const classes = new Set();
@@ -414,42 +411,29 @@ test('Chat Desk fee calculator computes difference, applies to note, and resets 
   };
   for (const [id, val] of [
     ['pay-authdate', '2026-11-03'], ['pay-date', '2026-11-04'], ['pay-amount', '752.30'],
-    ['pay-epicamount', '761.04'], ['pay-originterest', '104.91'], ['pay-method', 'ACH'],
-    ['pay-disclosure', 'Y'], ['pay-fees', ''], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
+    ['pay-epicamount', '761.04'], ['pay-method', 'ACH'],
     ['pay-disclosure', 'Y'], ['pay-pending', 'NA'], ['pay-authemail', 'Y'],
     ['pay-name', 'Jane Doe'], ['pay-lastfour', '4242']
   ]) makeEl(id, val);
   for (const id of [
-    'pay-interest-adj-box', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note', 'pay-calc-fee-jump',
-    'pay-adj-proc-diff', 'pay-adj-interest-val', 'pay-adj-interest-badge',
-    'pay-adj-notation-code', 'pay-adj-notation-status', 'pay-adj-red-guidance-box',
-    'pay-adj-guidance-amount-val', 'pay-adj-red-fee', 'pay-adj-red-diff',
-    'pay-copy-adj-fee-btn', 'pay-copy-adj-fee-direct-btn', 'pay-adj-apply-btn',
-    'pay-adj-apply-label', 'pay-copy-fee-notation', 'pay-adj-clear-btn',
+    'pay-manage-fee-btn', 'pay-diff-badge', 'pay-diff-calc-formula', 'pay-diff-calc-note',
     'payoff-notation-output', 'copy-payoff-notation', 'payoff-notation-status',
     'response-clear', 'pay-v1-stage1-text', 'consent-prompt-text', 'followup-prompt-text'
   ]) makeEl(id, '');
+  els['pay-manage-fee-btn'].hidden = true;
 
-  const { context } = loadApp(els);
+  const { context, api } = loadApp(els);
+  api.payFeeCalc.setOriginalInterest('$104.91');
   context.updatePayoffNotation();
 
   assert.equal(els['pay-diff-badge'].textContent, '+$8.74');
   assert.equal(els['pay-diff-calc-formula'].textContent, "EpicLoan ($761.04) − Today's PIF ($752.30)");
   assert.equal(els['pay-diff-calc-note'].textContent, 'EpicLoan is $8.74 higher than PIF quote');
-  assert.equal(els['pay-adj-proc-diff'].textContent, '$8.74');
-  assert.equal(els['pay-adj-interest-val'].textContent, '$96.17');
-  assert.equal(els['pay-adj-notation-code'].textContent, '$104.91 - $96.17= Y $8.74');
-  assert.equal(els['pay-adj-apply-btn'].disabled, false);
-  assert.equal(els['pay-copy-fee-notation'].disabled, false);
-  assert.equal(els['pay-adj-red-guidance-box'].hidden, false);
-  assert.equal(els['pay-interest-adj-box'].open, true, 'Auto-expands when Processing Amount Difference is non-zero');
-  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), true);
-  assert.equal(els['pay-adj-interest-badge'].textContent, 'Action Needed • $8.74');
-  assert.equal(els['pay-calc-fee-jump'].hidden, false);
-
-  // Clicking Calculate Fee jump opens/focuses Original EpicLoan Interest Fee
-  els['pay-calc-fee-jump'].onclick();
-  assert.equal(els['pay-interest-adj-box'].open, true);
+  assert.equal(els['pay-manage-fee-btn'].hidden, false);
+  const snap = api.payFeeCalc.getSnapshot();
+  assert.equal(snap.needsFeeManagement, true);
+  assert.equal(snap.adjResult.adjCents, 9617);
+  assert.equal(snap.currentNotation, '$104.91 - $96.17= Y $8.74');
 
   // Pending Payment dropdown options Y, N, NA flow cleanly into notation.
   for (const val of ['Y', 'N', 'NA']) {
@@ -460,34 +444,28 @@ test('Chat Desk fee calculator computes difference, applies to note, and resets 
   els['pay-pending'].value = 'Y';
 
   // Confirm & Apply to Note updates the Pay Off Script notation directly from calculator state.
-  els['pay-adj-apply-btn'].onclick();
-  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirmed (Applied)');
+  assert.equal(api.payFeeCalc.apply(), true);
+  assert.equal(api.payFeeCalc.getState().confirmed, true);
   assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
 
-  // Clear Fee clears #pay-originterest and removes the fee string from the notation preview immediately.
-  els['pay-adj-clear-btn'].onclick();
-  assert.equal(els['pay-originterest'].value, '$');
-  assert.equal(els['pay-adj-apply-label'].textContent, 'Confirm & Apply to Note');
+  // Clear Fee clears in-memory origInterest and removes the fee string from the notation preview immediately.
+  api.payFeeCalc.clear();
+  assert.equal(api.payFeeCalc.getState().origInterest, '$');
+  assert.equal(api.payFeeCalc.getState().confirmed, false);
   assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \n/);
 
   // Re-apply then Clear Details resets both calculator state and notation preview.
-  els['pay-originterest'].value = '$104.91';
-  context.updatePayoffNotation();
-  els['pay-adj-apply-btn'].onclick();
+  api.payFeeCalc.setOriginalInterest('$104.91');
+  api.payFeeCalc.apply();
   assert.match(els['payoff-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$104\.91 - \$96\.17= Y \$8\.74\n/);
   els['response-clear'].onclick();
   assert.equal(els['pay-epicamount'].value, '$');
-  assert.equal(els['pay-originterest'].value, '$');
+  assert.equal(api.payFeeCalc.getState().origInterest, '$');
+  assert.equal(api.payFeeCalc.getState().confirmed, false);
   assert.equal(els['pay-diff-badge'].textContent, '$0.00');
   assert.equal(els['pay-diff-calc-note'].textContent, 'Amounts match');
-  assert.equal(els['pay-adj-interest-val'].textContent, '$0.00');
-  assert.equal(els['pay-adj-apply-btn'].disabled, true);
-  assert.equal(els['pay-adj-red-guidance-box'].hidden, true);
+  assert.equal(els['pay-manage-fee-btn'].hidden, true);
   assert.equal(els['pay-pending'].value, 'NA');
-  assert.equal(els['pay-interest-adj-box'].open, false);
-  assert.equal(els['pay-interest-adj-box'].classList.contains('has-difference'), false);
-  assert.equal(els['pay-adj-interest-badge'].textContent, 'Optional • $0.00');
-  assert.equal(els['pay-calc-fee-jump'].hidden, true);
 });
 test('Phone Desk keeps PAY IN FULL controls and removes the redundant bottom fee card', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
@@ -580,9 +558,9 @@ test('Bank Lookup button text palettes exceed 4.5:1 contrast in both themes', ()
   assert.ok(contrast(token(dark, 'bg-app'), token(dark, 'accent-hover')) >= 4.5);
 });
 
-test('Chat Desk Pay Off Version 1 renders and copies the authorization, consent prompt, and contact line in order', async () => {
+test('Chat Desk Pay Off Version 1 renders and copies account confirmation, payoff authorization, and processing contact in order', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the follow-up &amp; contact script\.<\/p>/);
+  assert.match(html, /id="followup-prompt-text"[^>]*>Complete details on the left to generate the processing and customer care script\.<\/p>/);
 
   const els = {};
   const field = (id, value = '') => (els[id] = { id, value, textContent: '', disabled: false, addEventListener() {}, add() {} });
@@ -605,16 +583,16 @@ test('Chat Desk Pay Off Version 1 renders and copies the authorization, consent 
   els['pay-authdate'].value = '2026-11-03';
   context.updateResponses();
 
-  const expectedStage1 = [
-    'Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.',
-    'You, Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/04/26 via your bank account ending in 4242. You are authorizing this transaction on 11/03/26. Do you agree to this payment?'
-  ].join('\n\n');
-  const expectedConsent = 'Please say yes.';
-  const expectedFollowup = 'If you have any additional questions, please contact our customer care team at (844) 456-4686.';
+  const expectedStage1 = 'Alright, will you be using your checking account information on file ending 4242 to make the payment?';
+  const expectedConsent = 'Today I am scheduling your request to pay this loan in full. You, Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/04/26 via your Checking account ending in 4242. You are authorizing this transaction on 11/03/26. Please say (Yes) if you agree to this payment.';
+  const expectedFollowup = 'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.';
 
   assert.equal(els['pay-v1-stage1-text'].textContent, expectedStage1);
   assert.equal(els['consent-prompt-text'].textContent, expectedConsent);
   assert.equal(els['followup-prompt-text'].textContent, expectedFollowup);
+  assert.equal(els['copy-pay-v1-stage1'].textContent, 'Copy Stage 1');
+  assert.equal(els['copy-consent'].textContent, 'Copy Stage 2');
+  assert.equal(els['copy-followup'].textContent, 'Copy Stage 3');
   assert.equal(
     context.makePayoff({
       brand: 'Minto Money',
@@ -638,9 +616,9 @@ test('Chat Desk Pay Off Version 1 renders and copies the authorization, consent 
 
   els['pay-name'].value = '';
   context.updateResponses();
-  assert.equal(els['pay-v1-stage1-text'].textContent, 'Complete details on the left to generate the payoff and authorization script.');
-  assert.equal(els['consent-prompt-text'].textContent, 'Complete details on the left to generate the authorization consent script.');
-  assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the follow-up & contact script.');
+  assert.equal(els['pay-v1-stage1-text'].textContent, 'Complete details on the left to generate the payment account confirmation script.');
+  assert.equal(els['consent-prompt-text'].textContent, 'Complete details on the left to generate the payoff and authorization script.');
+  assert.equal(els['followup-prompt-text'].textContent, 'Complete details on the left to generate the processing and customer care script.');
   for (const id of copyIds) assert.equal(els[id].disabled, true);
 });
 
@@ -684,7 +662,7 @@ test('Chat Desk canned response search header, PIF Quote dropdown, and wrapping 
 });
 test('All amount inputs default to $ and normalize/parse currency cleanly without double $$', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
-  for (const id of ['note-pifamount', 'note-epicamount', 'quote-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest']) {
+  for (const id of ['note-pifamount', 'note-epicamount', 'quote-amount', 'pay-amount', 'pay-epicamount', 'companion-fee-orig-input']) {
     assert.match(html, new RegExp(`id="${id}"[^>]*value="\\$"`), `${id} must default to value="$"`);
   }
 
@@ -997,9 +975,8 @@ test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only 
   els['pay-brand'].value = 'Minto Money';
   els['pay-amount'].value = '$752.30';
   els['pay-epicamount'].value = '$767.30';
-  els['pay-originterest'].value = '$104.91';
-  api.updatePayoffFeeCalculator();
-  els['pay-adj-apply-btn'].click?.();
+  api.payFeeCalc.setOriginalInterest('$104.91');
+  api.payFeeCalc.apply();
   context.updateResponses();
 
   assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[0]), /Jane Doe • MM • Payoff/);
@@ -1009,6 +986,8 @@ test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only 
   assert.equal(api.getChatSessionState().activeIndex, 1);
   assert.equal(els['pay-name'].value, '', 'Chat 2 starts clean');
   assert.equal(els['pay-amount'].value, '$', 'Chat 2 amount defaults to $');
+  assert.equal(api.payFeeCalc.getState().origInterest, '$', 'Chat 2 starts with clean in-memory fee input');
+  assert.equal(api.payFeeCalc.getState().confirmed, false);
 
   els['pay-name'].value = 'Mark Vance';
   els['pay-brand'].value = 'Birch Lending';
@@ -1017,18 +996,22 @@ test('4-Slot Chat Desk session tabs isolate concurrent customers and clear only 
   context.updateResponses();
   assert.match(api.formatChatSlotSummary(api.getChatSessionState().slots[1]), /Mark Vance • BL • PIF Quote/);
 
-  // Switch back to Chat 1: Jane Doe's values must be intact
+  // Switch back to Chat 1: Jane Doe's values and confirmed in-memory fee state must be intact
   api.switchChatSlot(0);
   assert.equal(els['pay-name'].value, 'Jane Doe');
   assert.equal(els['pay-brand'].value, 'Minto Money');
   assert.equal(els['pay-amount'].value, '$752.30');
   assert.equal(els['pay-epicamount'].value, '$767.30');
-  assert.equal(els['pay-originterest'].value, '$104.91');
+  assert.equal(api.payFeeCalc.getState().origInterest, '$104.91');
+  assert.equal(api.payFeeCalc.getState().confirmed, true);
+  assert.equal(api.payFeeCalc.getState().appliedNotation, '$104.91 - $89.91= Y $15.00');
 
   // Clear Chat 1 only: Chat 2 must remain intact
   api.resetChatSlot(0, { keepCurrentView: true });
   assert.equal(els['pay-name'].value, '');
   assert.equal(els['pay-amount'].value, '$');
+  assert.equal(api.payFeeCalc.getState().origInterest, '$');
+  assert.equal(api.payFeeCalc.getState().confirmed, false);
   assert.equal(api.getChatSessionState().slots[1].payName, 'Mark Vance');
   assert.equal(api.getChatSessionState().slots[1].brand, 'Birch Lending');
   assert.equal(api.getChatSessionState().slots[1].quoteAmount, '$1,120.00');
@@ -4453,7 +4436,7 @@ test('Phone Desk RESCIND PENDING renders Communications Method dropdown with SMS
 test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage 1, Stage 2, combined output, syncs brand, and isolates across 4 chat slots', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
   for (const id of [
-    'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
+    'pending-pif-view', 'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount', 'pp-pending-date',
     'pp-debit-date', 'pp-method', 'pp-lastfour', 'pp-auth-date',
     'pp-dba', 'pp-phone', 'pp-stage1-text', 'pp-stage2-text', 'pp-stage3-text',
     'copy-pp-stage1', 'copy-pp-stage2', 'copy-pp-stage3', 'copy-pp-full', 'copy-pp-v2-full'
@@ -4502,6 +4485,7 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   makeNode('pp-name', '', 'INPUT');
   makeNode('pp-pif-amount', '$', 'INPUT');
   makeNode('pp-pending-amount', '$', 'INPUT');
+  makeNode('pp-pending-date', '', 'INPUT');
   makeNode('pp-pay-amount', '$', 'INPUT');
   makeNode('pp-debit-date', '', 'INPUT');
   makeNode('pp-method', 'ACH', 'SELECT');
@@ -4529,23 +4513,26 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['copy-pp-stage2'].disabled, true);
   assert.equal(els['copy-pp-full'].disabled, true);
 
-  // Stage 1 appears immediately once Customer Name, PIF Amount, and Pending Payment Amount are filled (even with None title and before Stage 2 fields)
+  // Stage 1 appears once ACH + 4-digit ending are provided, while Stage 2 waits for pending date/debit date
   els['pp-salutation'].value = '';
   els['pp-name'].value = 'Jane Doe';
   els['pp-pif-amount'].value = '$752.30';
   els['pp-pending-amount'].value = '$89.66';
+  els['pp-method'].value = 'ACH';
+  els['pp-lastfour'].value = '0980';
   api.updatePendingPif();
   assert.equal(els['copy-pp-stage1'].disabled, false);
   assert.equal(els['copy-pp-stage2'].disabled, true);
   assert.equal(
     els['pp-stage1-text'].textContent,
-    'Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised there is a regular scheduled payment that is currently pending in the amount of $89.66. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.'
+    'Alright, will you be using your checking account information on file ending 0980 to make the payment?'
   );
 
   els['pp-salutation'].value = 'Mrs.';
   els['pp-name'].value = 'Jane Doe';
   els['pp-pif-amount'].value = '$752.30';
   els['pp-pending-amount'].value = '$89.66';
+  els['pp-pending-date'].value = '2026-11-21';
   els['pp-pay-amount'].value = '$752.30';
   els['pp-debit-date'].value = '2026-11-23';
   els['pp-method'].value = 'Debit Card';
@@ -4559,17 +4546,20 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['copy-pp-full'].disabled, false);
   assert.equal(
     els['pp-stage1-text'].textContent,
-    'Mrs. Jane Doe, your request to pay this loan in full will be processed today in the amount of $752.30. Please be advised there is a regular scheduled payment that is currently pending in the amount of $89.66. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.'
+    'Alright, will you be using your debit card information on file ending 4242 to make the payment?'
   );
   assert.equal(
     els['pp-stage2-text'].textContent,
-    'You Jane Doe have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Do you agree to this payment? (Say yes.)'
+    'Today I am scheduling your request to pay this loan in full. Please be advised there is currently a pending payment in the amount of $89.66 on 11/21/26. You, Mrs. Jane Doe, have agreed to make a payment to Minto Money in the amount of $752.30 on 11/23/26 via your debit card ending in 4242. You are authorizing this transaction on 11/20/26. Please say (Yes) if you agree to this payment.'
   );
   assert.equal(
     els['pp-stage3-text'].textContent,
-    'If you have any additional questions, please contact our customer care team at (844) 456-4686.'
+    'Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at (844) 456-4686.'
   );
-  assert.match(els['pp-full-output'].value, /^Mrs\. Jane Doe[\s\S]*\n\nYou Jane Doe have agreed to make a payment[\s\S]*Do you agree to this payment\? \(Say yes\.\)\n\nIf you have any additional questions, please contact our customer care team at \(844\) 456-4686\.$/);
+  assert.equal(
+    els['pp-full-output'].value,
+    [els['pp-stage1-text'].textContent, els['pp-stage2-text'].textContent, els['pp-stage3-text'].textContent].join('\n\n')
+  );
   assert.doesNotMatch(els['pp-full-output'].value, /Pending Payment \+ Pay in Full Payment Disclosure|ACH\/Debit Payment Disclosure:/);
 
   // Brand sync updates DBA and phone across Stage 2 and Stage 3
@@ -4577,27 +4567,28 @@ test('Chat Desk Pending Payment + Pay in Full Payment Disclosure generates Stage
   assert.equal(els['pp-dba'].value, 'Birch Lending');
   assert.equal(els['pp-phone'].value, '(833) 742-4724');
   assert.match(els['pp-stage2-text'].textContent, /Birch Lending/);
-  assert.match(els['pp-stage3-text'].textContent, /\(833\) 742-4724/);
+  assert.match(els['pp-stage3-text'].textContent, /\(833\) 742-4724\.$/);
 
-  // 4-slot isolation: Chat 2 starts fresh while Chat 1 preserves values
+  // 4-slot isolation: Chat 2 starts fresh while Chat 1 preserves values including pp-pending-date
   api.switchChatSlot(1);
   assert.equal(els['pp-name'].value, '');
   assert.equal(els['pp-pif-amount'].value, '$');
+  assert.equal(els['pp-pending-date'].value, '');
   assert.equal(els['copy-pp-full'].disabled, true);
 
   api.switchChatSlot(0);
   assert.equal(els['pending-pif-view'].hidden, false);
   assert.equal(els['pp-name'].value, 'Jane Doe');
+  assert.equal(els['pp-pending-date'].value, '2026-11-21');
   assert.equal(els['pp-lastfour'].value, '4242');
 });
 
-test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan notation, Processing Difference, Managed Fee adjustment, and 4-slot isolation', async () => {
+test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan notation, Processing Difference, Call Companion Managed Fee adjustment, and 4-slot isolation', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  assert.doesNotMatch(html, /id="pp-interest-adj-box"|id="pp-calc-fee-jump"|id="pp-originterest"/, 'Duplicate inline Pending + PIF fee card and jump button removed');
   for (const id of [
-    'pp-epicamount', 'pp-diff-badge', 'pp-diff-calc-formula', 'pp-diff-calc-note', 'pp-calc-fee-jump',
+    'pp-epicamount', 'pp-manage-fee-btn', 'pp-diff-badge', 'pp-diff-calc-formula', 'pp-diff-calc-note',
     'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail',
-    'pp-interest-adj-box', 'pp-originterest', 'pp-adj-proc-diff', 'pp-adj-interest-val', 'pp-adj-interest-badge',
-    'pp-adj-red-guidance-box', 'pp-adj-notation-code', 'pp-adj-apply-btn', 'pp-copy-fee-notation', 'pp-adj-clear-btn',
     'pp-pif-notation-output', 'copy-pp-pif-notation', 'pp-pif-notation-blocker-banner', 'pp-pif-notation-status'
   ]) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} must exist once`);
@@ -4654,6 +4645,7 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-name', 'Jane Doe', 'INPUT');
   makeNode('pp-pif-amount', '$255.00', 'INPUT');
   makeNode('pp-pending-amount', '$50.00', 'INPUT');
+  makeNode('pp-pending-date', '2026-11-21', 'INPUT');
   makeNode('pp-pay-amount', '$255.00', 'INPUT');
   makeNode('pp-debit-date', '2026-11-23', 'INPUT');
   makeNode('pp-pay-type', 'debit card', 'SELECT');
@@ -4673,10 +4665,11 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-status', '', 'DIV');
 
   makeNode('pp-epicamount', '$', 'INPUT');
+  makeNode('pp-manage-fee-btn', '', 'BUTTON');
+  els['pp-manage-fee-btn'].hidden = true;
   makeNode('pp-diff-badge', '$0.00', 'SPAN');
   makeNode('pp-diff-calc-formula', '', 'SPAN');
   makeNode('pp-diff-calc-note', '', 'SPAN');
-  makeNode('pp-calc-fee-jump', '', 'BUTTON');
   makeNode('pp-method', '', 'SELECT');
   makeNode('pp-dc-dispute', 'N', 'SELECT');
   makeNode('pp-ach-policy', 'N', 'SELECT');
@@ -4684,24 +4677,6 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   makeNode('pp-pending-notify', 'Y', 'SELECT');
   makeNode('pp-authemail', 'Y', 'SELECT');
 
-  makeNode('pp-interest-adj-box', '', 'DETAILS');
-  makeNode('pp-originterest', '$', 'INPUT');
-  makeNode('pp-adj-proc-diff', '$0.00', 'STRONG');
-  makeNode('pp-adj-interest-val', '$0.00', 'STRONG');
-  makeNode('pp-adj-interest-badge', '$0.00', 'SPAN');
-  makeNode('pp-adj-red-indicator', '', 'SPAN');
-  makeNode('pp-adj-red-guidance-box', '', 'DIV');
-  makeNode('pp-adj-red-fee', '$0.00', 'STRONG');
-  makeNode('pp-adj-red-diff', '$0.00', 'STRONG');
-  makeNode('pp-adj-guidance-amount-val', '$0.00', 'STRONG');
-  makeNode('pp-adj-notation-code', '', 'SPAN');
-  makeNode('pp-adj-notation-status', '', 'SPAN');
-  makeNode('pp-adj-apply-btn', '', 'BUTTON');
-  makeNode('pp-adj-apply-label', '', 'SPAN');
-  makeNode('pp-copy-fee-notation', '', 'BUTTON');
-  makeNode('pp-copy-adj-fee-btn', '', 'BUTTON');
-  makeNode('pp-copy-fee-label', 'Copy Fee', 'SPAN');
-  makeNode('pp-adj-clear-btn', '', 'BUTTON');
   makeNode('pp-pif-notation-output', '', 'TEXTAREA');
   makeNode('copy-pp-pif-notation', '', 'BUTTON');
   makeNode('pp-pif-notation-blocker-banner', '', 'DIV');
@@ -4727,17 +4702,16 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   els['pp-dc-dispute'].value = 'Y';
   els['pp-ach-policy'].value = 'Y';
   els['pp-epicamount'].value = '$270.00';
-  els['pp-originterest'].value = '$45.00';
+  api.ppFeeCalc.setOriginalInterest('$45.00');
   api.updatePendingPifNotation();
 
   assert.equal(els['pp-diff-badge'].textContent, '$15.00');
-  assert.equal(els['pp-adj-proc-diff'].textContent, '$15.00');
-  assert.equal(els['pp-adj-interest-val'].textContent, '$30.00');
-  assert.equal(els['pp-interest-adj-box'].open, true);
-  assert.equal(els['pp-adj-apply-btn'].disabled, false);
+  assert.equal(els['pp-manage-fee-btn'].hidden, false);
+  assert.equal(api.ppFeeCalc.getSnapshot().adjResult.adjCents, 3000);
+  assert.equal(api.ppFeeCalc.getSnapshot().currentNotation, '$45.00 - $30.00= Y $15.00');
 
   // Confirm & Apply Managed Fee into PAY IN FULL notation
-  els['pp-adj-apply-btn'].onclick();
+  assert.equal(api.ppFeeCalc.apply(), true);
   assert.match(els['pp-pif-notation-output'].value, /^PAY IN FULL\n/);
   assert.match(els['pp-pif-notation-output'].value, /Customer requested to Pay in Full on: 11\/20\/26/);
   assert.match(els['pp-pif-notation-output'].value, /PIF Processing Date: 11\/23\/26/);
@@ -4750,29 +4724,33 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   assert.match(els['pp-pif-notation-output'].value, /PAYMENT AUTHORIZATION EMAIL SENT: Y/);
 
   // Error guidance triggers when difference exceeds original fee ($10.00 vs $15.00)
-  els['pp-originterest'].value = '$10.00';
-  api.updatePendingPifNotation();
-  assert.equal(els['pp-adj-apply-btn'].disabled, true);
-  assert.match(els['pp-adj-notation-code'].textContent, /exceeds original interest fee/i);
+  api.ppFeeCalc.setOriginalInterest('$10.00');
+  assert.equal(api.ppFeeCalc.getSnapshot().adjResult.valid, false);
+  assert.match(api.ppFeeCalc.getSnapshot().adjResult.message, /exceeds original interest fee/i);
 
   // Clear Fee resets Managed Fee line
-  els['pp-adj-clear-btn'].onclick();
-  assert.equal(els['pp-originterest'].value, '$');
+  api.ppFeeCalc.clear();
+  assert.equal(api.ppFeeCalc.getState().origInterest, '$');
   assert.match(els['pp-pif-notation-output'].value, /Managed Fee\(s\) \(if applicable\): $/m);
 
-  // Switch to ACH with NA checks and verify 4-slot isolation
+  // Re-apply fee and switch to ACH with NA checks to verify 4-slot isolation of both form and in-memory fee state
+  api.ppFeeCalc.setOriginalInterest('$45.00');
+  api.ppFeeCalc.apply();
   els['pp-method'].value = 'ACH';
   els['pp-dc-dispute'].value = 'NA';
   els['pp-ach-policy'].value = 'NA';
   api.updatePendingPifNotation();
   assert.match(els['pp-pif-notation-output'].value, /Payment Method: ACH/);
   assert.match(els['pp-pif-notation-output'].value, /Agent validated there is no DC Dispute Flag on the account: NA/);
+  assert.match(els['pp-pif-notation-output'].value, /Managed Fee\(s\) \(if applicable\): \$45\.00 - \$30\.00= Y \$15\.00/);
 
   api.switchChatSlot(1);
   assert.equal(els['pp-epicamount'].value, '$');
   assert.equal(els['pp-method'].value, '');
   assert.equal(els['pp-dc-dispute'].value, 'N');
   assert.equal(els['pp-ach-policy'].value, 'N');
+  assert.equal(api.ppFeeCalc.getState().origInterest, '$');
+  assert.equal(api.ppFeeCalc.getState().confirmed, false);
   assert.equal(els['copy-pp-pif-notation'].disabled, true);
 
   api.switchChatSlot(0);
@@ -4780,10 +4758,15 @@ test('Chat Desk Pending Payment + Pay in Full includes Pay in Full EpicLoan nota
   assert.equal(els['pp-method'].value, 'ACH');
   assert.equal(els['pp-dc-dispute'].value, 'NA');
   assert.equal(els['pp-ach-policy'].value, 'NA');
+  assert.equal(api.ppFeeCalc.getState().origInterest, '$45.00');
+  assert.equal(api.ppFeeCalc.getState().confirmed, true);
+  assert.equal(api.ppFeeCalc.getState().appliedNotation, '$45.00 - $30.00= Y $15.00');
   assert.equal(els['copy-pp-pif-notation'].disabled, false);
   api.resetChatSlot(0, { keepCurrentView: true });
   assert.equal(els['pp-dc-dispute'].value, 'N');
   assert.equal(els['pp-ach-policy'].value, 'N');
+  assert.equal(api.ppFeeCalc.getState().origInterest, '$');
+  assert.equal(api.ppFeeCalc.getState().confirmed, false);
   const olderSlot = api.getChatSessionState().slots[3];
   delete olderSlot.ppDcDispute;
   delete olderSlot.ppAchPolicy;
@@ -6215,7 +6198,7 @@ test('All static notation date inputs use typeable text boxes and normalize flex
     'note-reqdate', 'note-procdate', 'quote-date', 'pay-authdate', 'pay-date',
     'lt-first-pay-date', 'lo-first-pay-date', 'rescind-debit-date', 'rescind-auth-date',
     'tu-first-pay-date', 'sp-orig-date', 'sp-next-date', 'sp-final-date',
-    'pp-debit-date', 'pp-auth-date',
+    'pp-pending-date', 'pp-debit-date', 'pp-auth-date',
   ];
 
   assert.equal(html.includes('type="date"'), false, 'Static HTML should not contain raw browser type="date" inputs that trap keyboard input');
@@ -6626,14 +6609,14 @@ test('Chat Desk support closings use one terminal period even when the phone inp
   const phone = ' (844) 456-4686. ';
   const fields = {
     brand: 'Minto Money', dbaName: 'Minto Money', customerName: 'Alex Example', name: 'Alex Example',
-    lastFour: '1234', amount: '100', pifAmount: '100', pendingAmount: '50', paymentAmount: '100',
+    lastFour: '1234', amount: '100', pifAmount: '100', pendingAmount: '50', pendingDate: '2026-12-24', paymentAmount: '100',
     origDate: '2026-12-23', paymentDate: '2026-12-28', debitDate: '2026-12-28', newDate: '2026-12-28',
     authDate: '2026-12-22', authorizationDate: '2026-12-22', finalDate: '2027-02-15', finalAmount: '200',
     nextDate: '2027-01-12', nextAmount: '100', phone, dbaPhone: phone,
   };
   const payoff = api.makePayoff(fields);
   const reschedule = api.makeReschedulePaymentScript(fields);
-  assert.match(payoff.disclosure, /Do you agree to this payment\?$/);
+  assert.match(payoff.consent, /Please say \(Yes\) if you agree to this payment\.$/);
   assert.match(reschedule.stage1, /Do you agree to this payment\?$/);
   for (const [name, text] of Object.entries({
     payoff: payoff.followup,
@@ -9951,35 +9934,14 @@ test('JPPaymentUtils formatting, #note-paymethod options, and Pending + PIF Fee 
   const els = {
     'pp-pif-amount': mkEl({ value: '$100.00' }),
     'pp-epicamount': mkEl({ value: '$115.00' }),
-    'pp-originterest': mkEl({ value: '$45.00' }),
+    'pp-manage-fee-btn': mkEl({ hidden: true }),
     'pp-diff-badge': mkEl(),
     'pp-diff-calc-formula': mkEl(),
     'pp-diff-calc-note': mkEl(),
-    'pp-calc-fee-jump': mkEl({ hidden: true }),
-    'pp-interest-adj-box': mkEl({ open: false }),
-    'pp-adj-proc-diff': mkEl(),
-    'pp-adj-interest-val': mkEl(),
-    'pp-adj-interest-badge': mkEl(),
-    'pp-adj-red-indicator': mkEl(),
-    'pp-adj-red-guidance-box': mkEl({ hidden: true }),
-    'pp-adj-guidance-amount-val': mkEl(),
-    'pp-adj-red-fee': mkEl(),
-    'pp-adj-red-diff': mkEl(),
-    'pp-adj-notation-code': mkEl(),
-    'pp-adj-notation-status': mkEl(),
-    'pp-adj-apply-btn': mkEl(),
-    'pp-adj-apply-label': mkEl(),
-    'pp-copy-fee-notation': mkEl(),
-    'pp-copy-fee-label': mkEl(),
-    'pp-copy-adj-fee-btn': mkEl(),
-    'pp-copy-adj-fee-label': mkEl(),
-    'pp-copy-adj-fee-direct-btn': mkEl(),
-    'pp-copy-adj-direct-label': mkEl(),
-    'pp-adj-clear-btn': mkEl(),
   };
 
   const copied = [];
-  const { context } = loadApp(els);
+  const { context, api } = loadApp(els);
   context.navigator = {
     clipboard: {
       writeText: text => {
@@ -9992,16 +9954,16 @@ test('JPPaymentUtils formatting, #note-paymethod options, and Pending + PIF Fee 
   assert.equal(context.JPPaymentUtils.formatUsDate('2026-12-04', { shortYear: true }), '12/04/26');
   assert.equal(context.JPPaymentUtils.formatUsDate('2026-12-04', { shortYear: false }), '12/04/2026');
 
-  els['pp-originterest'].dispatch('input');
-  assert.equal(els['pp-adj-red-guidance-box'].hidden, false);
-  assert.equal(els['pp-adj-red-fee'].textContent, '$30.00');
-  assert.equal(els['pp-interest-adj-box'].classList.contains('has-difference'), true);
-  assert.equal(els['pp-adj-notation-code'].textContent, '$45.00 - $30.00= Y $15.00');
+  api.ppFeeCalc.setOriginalInterest('$45.00');
+  const snap = api.ppFeeCalc.getSnapshot();
+  assert.equal(els['pp-manage-fee-btn'].hidden, false);
+  assert.equal(snap.adjResult.adjCents, 3000);
+  assert.equal(snap.currentNotation, '$45.00 - $30.00= Y $15.00');
 
-  await els['pp-copy-fee-notation'].onclick({ target: els['pp-copy-fee-notation'], preventDefault() {} });
+  await api.ppFeeCalc.copyFeeNotation();
   assert.equal(copied.at(-1), '$45.00 - $30.00= Y $15.00');
 
-  await els['pp-copy-adj-fee-btn'].onclick({ target: els['pp-copy-adj-fee-btn'], preventDefault() {} });
+  await api.ppFeeCalc.copyAdjustedFee();
   assert.equal(copied.at(-1), '30.00');
 });
 
@@ -10093,6 +10055,7 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
     'pp-name': mkEl({ value: 'Michelle Mejia' }),
     'pp-pif-amount': mkEl({ value: '$444.70' }),
     'pp-pending-amount': mkEl({ value: '$216.04' }),
+    'pp-pending-date': mkEl({ value: '12/02/2026' }),
     'pp-method': mkEl({ value: 'Debit Card' }),
     'pp-debit-date': mkEl({ value: '12/01/2026' }),
     'pp-lastfour': mkEl({ value: 'N/A' }),
@@ -10116,20 +10079,23 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
   const ppStage2NoDigits = api.makePendingPifStage2({
     name: 'Michelle Mejia',
     dbaName: 'Rise Up Lending',
-    paymentAmount: '$444.70',
+    pifAmount: '$444.70',
+    pendingAmount: '$216.04',
+    pendingDate: '12/02/2026',
     debitDate: '12/01/2026',
     payType: 'debit card',
     lastFour: 'N/A',
     authDate: '12/01/2026',
     phone: '(855) 609-7473',
   });
-  assert.match(ppStage2NoDigits, /via your debit card\. You are authorizing this transaction on 12\/01\/26\./);
+  assert.match(ppStage2NoDigits, /pending payment in the amount of \$216\.04 on 12\/02\/26\. You, Michelle Mejia, have agreed to make a payment to Rise Up Lending in the amount of \$444\.70 on 12\/01\/26 via your debit card\. You are authorizing this transaction on 12\/01\/26\./);
   assert.doesNotMatch(ppStage2NoDigits, /\bending in\b/);
 
   const ppFullNoDigits = api.makePendingPifFull({
     name: 'Michelle Mejia',
     pifAmount: '$444.70',
     pendingAmount: '$216.04',
+    pendingDate: '12/02/2026',
     dbaName: 'Rise Up Lending',
     paymentAmount: '$444.70',
     debitDate: '12/01/2026',
@@ -10138,12 +10104,15 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
     authDate: '12/01/2026',
     phone: '(855) 609-7473',
   });
+  assert.match(ppFullNoDigits, /^Alright, will you be using your debit card information on file to make the payment\?/);
   assert.match(ppFullNoDigits, /via your debit card\./);
 
   assert.equal(api.makePendingPifStage2({
     name: 'Michelle Mejia',
     dbaName: 'Rise Up Lending',
-    paymentAmount: '$444.70',
+    pifAmount: '$444.70',
+    pendingAmount: '$216.04',
+    pendingDate: '12/02/2026',
     debitDate: '12/01/2026',
     payType: 'bank account',
     lastFour: '',
@@ -10163,14 +10132,21 @@ test('Chat Desk Debit Card scripts generate cleanly without Last 4 digits while 
   };
   const payoffDebitBlank = api.makePayoff({ ...payoffBase, paymentMethod: 'Debit Card', lastFour: '' });
   assert.ok(payoffDebitBlank);
-  assert.match(payoffDebitBlank.disclosure, /via your debit card\. You are authorizing this transaction/);
-  assert.doesNotMatch(payoffDebitBlank.disclosure, /\bending in\b/);
+  assert.equal(payoffDebitBlank.disclosure, 'Alright, will you be using your debit card information on file to make the payment?');
+  assert.match(payoffDebitBlank.consent, /via your debit card\. You are authorizing this transaction/);
+  assert.doesNotMatch(payoffDebitBlank.consent, /\bending in\b/);
   assert.match(payoffDebitBlank.v2Disclosure, /via your Debit Card\./);
   assert.ok(payoffDebitBlank.v2Full.includes('Michelle Mejia'));
 
   const payoffDebitNa = api.makePayoff({ ...payoffBase, paymentMethod: 'Debit Card', lastFour: 'N/A' });
   assert.ok(payoffDebitNa);
-  assert.match(payoffDebitNa.disclosure, /via your debit card\./);
+  assert.equal(payoffDebitNa.disclosure, 'Alright, will you be using your debit card information on file to make the payment?');
+  assert.match(payoffDebitNa.consent, /via your debit card\./);
+
+  const payoffDebitDigits = api.makePayoff({ ...payoffBase, paymentMethod: 'Debit Card', lastFour: '9876' });
+  assert.ok(payoffDebitDigits);
+  assert.equal(payoffDebitDigits.disclosure, 'Alright, will you be using your debit card information on file ending 9876 to make the payment?');
+  assert.match(payoffDebitDigits.consent, /via your debit card ending in 9876\./);
 
   assert.equal(api.makePayoff({ ...payoffBase, paymentMethod: 'ACH', lastFour: '' }), null);
 
@@ -10440,7 +10416,7 @@ test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 19 verbatim scripts, Qu
     'quote-amount': mkEl({ value: '$450.00' }),
     'quote-date': mkEl({ value: '12/04/2026' }),
     'quote-pending-amount': mkEl({ value: '$125.50' }),
-    'quote-pending-date': mkEl({ value: '12/04/2026' }),
+    'quote-pending-date': mkEl({ value: '12/08/2026' }),
     'quote-decision': mkEl({ value: 'Accepted' }),
     'quote-pending': mkEl({ value: 'Y' }),
     'quote-output': mkEl(),
@@ -10449,6 +10425,7 @@ test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 19 verbatim scripts, Qu
     'quote-decision-hint': mkEl(),
     'pp-pif-amount': mkEl({ value: '$' }),
     'pp-pending-amount': mkEl({ value: '$' }),
+    'pp-pending-date': mkEl({ value: '' }),
     'pp-debit-date': mkEl({ value: '' }),
     'pending-pif-view': mkEl({ hidden: true }),
     'quote-view': mkEl({ hidden: false }),
@@ -10462,7 +10439,7 @@ test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 19 verbatim scripts, Qu
   const lookupRestricted = Array.from(context.JPStateLookup.STATES).filter(s => s.restricted).map(s => s.code).sort();
   assert.deepEqual(lookupRestricted, [...statesMod.RESTRICTED_CODES].sort());
 
-  // 2.3 Quote + Pending accepted enables #btn-proceed-pending-pif and hands off to Pending + PIF
+  // 2.3 Quote + Pending accepted enables #btn-proceed-pending-pif and hands off to Pending + PIF (including #quote-pending-date -> #pp-pending-date)
   api.responseMode('quote-pending');
   api.updateResponses();
   assert.equal(els['btn-proceed-payoff'].hidden, true);
@@ -10473,6 +10450,8 @@ test('Phase 2.1, 2.3, 2.5: scripts.config.js renders all 19 verbatim scripts, Qu
   assert.equal(els['pending-pif-view'].hidden, false);
   assert.equal(els['pp-pif-amount'].value, '$450.00');
   assert.equal(els['pp-pending-amount'].value, '$125.50');
+  assert.equal(els['pp-pending-date'].value, '12/08/2026');
+  assert.equal(els['pp-debit-date'].value, '12/04/2026');
 });
 
 
@@ -14234,7 +14213,7 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
     'companion-fee-copy-note-label', 'companion-fee-clear-btn', 'companion-fee-none-state', 'companion-fee-active-body',
     'companion-fee-context-label', 'companion-fee-applied-pill', 'companion-fee-pif-val', 'companion-fee-epic-val',
     'companion-fee-diff-val', 'shift-fee-diff-pill', 'shift-pad-tab-fee', 'shift-pad-panel-fee', 'shift-pad-tabs',
-    'pay-amount', 'pay-epicamount', 'pay-originterest', 'pay-manage-fee-btn', 'pp-pif-amount', 'pp-epicamount', 'pp-originterest',
+    'pay-amount', 'pay-epicamount', 'pay-manage-fee-btn', 'pp-pif-amount', 'pp-epicamount', 'pp-manage-fee-btn',
   ];
   const els = {
     'topbar-scratchpad-btn': mkEl(),
@@ -14246,7 +14225,7 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
     'notes-output-pane': mkEl(), 'copy-note': mkEl(),
   };
   for (const id of ids) els[id] = mkEl();
-  for (const id of ['note-pifamount', 'note-epicamount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'pp-pif-amount', 'pp-epicamount', 'pp-originterest', 'companion-fee-orig-input']) {
+  for (const id of ['note-pifamount', 'note-epicamount', 'pay-amount', 'pay-epicamount', 'pp-pif-amount', 'pp-epicamount', 'companion-fee-orig-input']) {
     els[id].value = '$';
   }
   els['shift-pad-tab-fee'].hidden = true;
@@ -14348,7 +14327,7 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
   assert.equal(els['shift-pad-tab-fee'].hidden, true);
   assert.notEqual(pad.getActiveTab(), 'fee');
 
-  // Chat Desk contexts are keyed per slot and read only the active slot's inputs
+  // Chat Desk contexts are keyed per slot and store/restore origInterest in memory via Call Companion
   context.selectEpicNote('note-pay-in-full');
   vm.runInContext("currentDesk = 'chat'; currentSection = 'payoff'; activeChatSlotIndex = 0;", context);
   els['pay-amount'].value = '$1,000.00';
@@ -14358,18 +14337,19 @@ test('Call Companion Manage Fee: auto-open, debounce, anti-nagging, bi-direction
   assert.equal(slot1.snapshot.diffCents, 5000);
   els['companion-fee-orig-input'].value = '$125.00';
   els['companion-fee-orig-input'].dispatch('input');
-  assert.equal(els['pay-originterest'].value, '$125.00');
-  els['pay-originterest'].value = '$200.00';
-  pad.syncFeeContext();
+  assert.equal(context.module.exports.payFeeCalc.getState().origInterest, '$125.00');
+  context.module.exports.payFeeCalc.setOriginalInterest('$200.00');
   assert.equal(els['companion-fee-orig-input'].value, '$200.00');
-  vm.runInContext('activeChatSlotIndex = 1;', context);
-  els['pay-amount'].value = '$';
-  els['pay-epicamount'].value = '$';
-  els['pay-originterest'].value = '$';
+  context.module.exports.switchChatSlot(1);
   const slot2 = pad.getActiveFeeContext();
   assert.equal(slot2.contextKey, 'chat:1:pay-off');
   assert.equal(slot2.snapshot.needsFeeManagement, false);
+  assert.equal(context.module.exports.payFeeCalc.getState().origInterest, '$');
+  assert.equal(els['companion-fee-orig-input'].value, '$');
   assert.equal(els['companion-fee-diff-val'].textContent, '$0.00', 'slot 2 does not inherit slot 1 values');
+  context.module.exports.switchChatSlot(0);
+  assert.equal(context.module.exports.payFeeCalc.getState().origInterest, '$200.00');
+  assert.equal(els['companion-fee-orig-input'].value, '$200.00');
   vm.runInContext("currentDesk = 'phone'; currentSection = 'notes'; activeChatSlotIndex = 0;", context);
 
   // clearAll wipes everything and never touches storage

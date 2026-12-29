@@ -1180,15 +1180,57 @@ function resolvePaymentInstrumentClause(paymentMethod = '', lastFour = '', { str
   return { isDebitCard, digits, hasValidLast4, viaClause };
 }
 
+function resolvePifV1InstrumentClauses(paymentMethod = '', lastFour = '', { strictLast4 = false } = {}) {
+  const methodRaw = String(paymentMethod || '').trim().toLowerCase();
+  const isDebitCard = methodRaw.includes('debit');
+  const rawLast4 = String(lastFour ?? '');
+  const digits = strictLast4 ? rawLast4 : rawLast4.replace(/\D/g, '').slice(-4);
+  const hasValidLast4 = /^\d{4}$/.test(digits);
+  if (isDebitCard) {
+    return {
+      isDebitCard: true,
+      digits,
+      hasValidLast4,
+      stage1Clause: hasValidLast4 ? `debit card information on file ending ${digits}` : 'debit card information on file',
+      stage2ViaClause: hasValidLast4 ? `debit card ending in ${digits}` : 'debit card',
+    };
+  }
+  const isCashiersCheck = methodRaw === "cashier's check" || methodRaw === 'cashiers check';
+  const isMoneyOrder = methodRaw === 'money order';
+  if (isCashiersCheck) {
+    return {
+      isDebitCard: false,
+      digits,
+      hasValidLast4,
+      stage1Clause: `cashier's check information on file ending ${digits}`,
+      stage2ViaClause: `cashier's check ending in ${digits}`,
+    };
+  }
+  if (isMoneyOrder) {
+    return {
+      isDebitCard: false,
+      digits,
+      hasValidLast4,
+      stage1Clause: `money order information on file ending ${digits}`,
+      stage2ViaClause: `money order ending in ${digits}`,
+    };
+  }
+  return {
+    isDebitCard: false,
+    digits,
+    hasValidLast4,
+    stage1Clause: `checking account information on file ending ${digits}`,
+    stage2ViaClause: `Checking account ending in ${digits}`,
+  };
+}
+
 function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastFour, phone, paymentMethod = '', today = localDateValue() }) {
   const money = responseAmount(amount), payment = responseDate(paymentDate), authorization = responseDate(authorizationDate), customer = String(name).trim().replace(/\s+/g, ' ');
-  const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(paymentMethod, lastFour, { strictLast4: true });
+  const { isDebitCard, hasValidLast4, stage1Clause, stage2ViaClause } = resolvePifV1InstrumentClauses(paymentMethod, lastFour, { strictLast4: true });
   if (!payoffBrands.includes(brand) || !customer || !money || !payment || !authorization || (!isDebitCard && !hasValidLast4) || !responsePhone(phone)) return null;
-  const payoffSummary = `${customer}, your request to pay this loan in full will be processed today in the amount of ${money}. Please be advised that processing may take 1-2 business days to be reflected in your bank account. Once this payment has been posted successfully, this account will be paid in full, and you will receive an email notification.`;
-  const authorizationScript = `You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${viaClause}. You are authorizing this transaction on ${authorization}. Do you agree to this payment?`;
-  const disclosure = [payoffSummary, authorizationScript].join('\n\n');
-  const consent = 'Please say yes.';
-  const followup = `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
+  const stage1 = `Alright, will you be using your ${stage1Clause} to make the payment?`;
+  const stage2 = `Today I am scheduling your request to pay this loan in full. You, ${customer}, have agreed to make a payment to ${brand} in the amount of ${money} on ${payment} via your ${stage2ViaClause}. You are authorizing this transaction on ${authorization}. Please say (Yes) if you agree to this payment.`;
+  const stage3 = `Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at ${JPPaymentUtils.formatScriptPhoneEnding(phone)}`;
   const payTypeLabel = (!paymentMethod || paymentMethod === 'ACH') ? 'Bank Account' : paymentMethod;
   const { v2Disclosure, v2Stage2, v2Followup, v2Full } = JPPaymentUtils.buildPifV2Scripts({
     customer,
@@ -1199,7 +1241,19 @@ function makePayoff({ brand, name, amount, paymentDate, authorizationDate, lastF
     paymentTypeLabel: payTypeLabel,
     phone,
   });
-  return { disclosure, consent, followup, full: [disclosure, consent, followup].join('\n\n'), v2Disclosure, v2Stage2, v2Followup, v2Full };
+  return {
+    stage1,
+    stage2,
+    stage3,
+    disclosure: stage1,
+    consent: stage2,
+    followup: stage3,
+    full: [stage1, stage2, stage3].join('\n\n'),
+    v2Disclosure,
+    v2Stage2,
+    v2Followup,
+    v2Full,
+  };
 }
 
 // --- 4. DECISIONLOGIC PAYROLL DEPOSIT PARSER & MATCHER (delegated to JPPayrollEngine) ---
@@ -1220,7 +1274,7 @@ function formatPayrollSummary(rows, includeAverage = true) { return getPayrollEn
 
 // --- 5. WORKSPACE DOM BINDINGS & CONTROLLERS ---
 const $ = id => document.getElementById(id);
-for (const currencyId of ['note-pifamount', 'note-epicamount', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'pay-originterest', 'companion-fee-orig-input']) {
+for (const currencyId of ['note-pifamount', 'note-epicamount', 'quote-amount', 'quote-pending-amount', 'pay-amount', 'pay-epicamount', 'companion-fee-orig-input']) {
   if ($(currencyId)) attachCurrencyInput($(currencyId));
 }
 let parsed = { entries: [], names: [], ignored: 0 }, timer, manualRoles = false, manualOpening = false, detectedRoles = {};
@@ -1676,17 +1730,17 @@ function updateResponses() {
   const payMethodValue = $('pay-method')?.value || '';
   const isPayDebit = String(payMethodValue).toLowerCase().includes('debit');
   if ($('pay-lastfour')) $('pay-lastfour').placeholder = isPayDebit ? 'Not required for Debit Card' : '0000';
-  if ($('pay-v1-stage1-text')) $('pay-v1-stage1-text').textContent = generatedPayoff?.disclosure || 'Complete details on the left to generate the payoff and authorization script.';
-  if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the authorization consent script.';
-  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the follow-up & contact script.';
+  if ($('pay-v1-stage1-text')) $('pay-v1-stage1-text').textContent = generatedPayoff?.disclosure || 'Complete details on the left to generate the payment account confirmation script.';
+  if ($('consent-prompt-text')) $('consent-prompt-text').textContent = generatedPayoff?.consent || 'Complete details on the left to generate the payoff and authorization script.';
+  if ($('followup-prompt-text')) $('followup-prompt-text').textContent = generatedPayoff?.followup || 'Complete details on the left to generate the processing and customer care script.';
   if ($('pay-v2-disclosure-text')) $('pay-v2-disclosure-text').textContent = generatedPayoff?.v2Disclosure || 'Complete details on the left to generate Version 2 Stage 1.';
   if ($('pay-v2-stage2-text')) $('pay-v2-stage2-text').textContent = generatedPayoff?.v2Stage2 || 'Complete details on the left to generate Version 2 Stage 2.';
   if ($('pay-v2-followup-text')) $('pay-v2-followup-text').textContent = generatedPayoff?.v2Followup || 'Complete details on the left to generate the Customer Care contact line.';
 
   for (const [id, text] of [
     ['copy-pay-v1-stage1', 'Copy Stage 1'],
-    ['copy-consent', 'Copy Consent'],
-    ['copy-followup', 'Copy Follow-up'],
+    ['copy-consent', 'Copy Stage 2'],
+    ['copy-followup', 'Copy Stage 3'],
     ['copy-pay-v2-disclosure', 'Copy Stage 1'],
     ['copy-pay-v2-stage2', 'Copy Stage 2'],
     ['copy-pay-v2-followup', 'Copy Stage 3'],
@@ -3374,6 +3428,8 @@ function clearChatQuickFill() {
     for (const id of CHAT_QF_PENDING_AMOUNT_IDS) setChatQuickFillFieldValue(id, '$');
     for (const id of CHAT_QF_PAY_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
     for (const id of CHAT_QF_AUTH_DATE_IDS) setChatQuickFillFieldValue(id, '', { isDate: true });
+    setChatQuickFillFieldValue('pp-pending-date', '', { isDate: true });
+    setChatQuickFillFieldValue('quote-pending-date', '', { isDate: true });
     if ($('quote-pending')) $('quote-pending').value = 'NA';
   } finally {
     isSyncingChatSlotField = false;
@@ -3437,31 +3493,10 @@ const payFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   ids: {
     pifInput: 'pay-amount',
     epicInput: 'pay-epicamount',
-    origInterestInput: 'pay-originterest',
     diffBadge: 'pay-diff-badge',
     diffFormula: 'pay-diff-calc-formula',
     diffNote: 'pay-diff-calc-note',
-    calcFeeJump: 'pay-calc-fee-jump',
     manageFeeBtn: 'pay-manage-fee-btn',
-    adjBox: 'pay-interest-adj-box',
-    procDiff: 'pay-adj-proc-diff',
-    adjInterestVal: 'pay-adj-interest-val',
-    adjInterestBadge: 'pay-adj-interest-badge',
-    redGuidanceBox: 'pay-adj-red-guidance-box',
-    guidanceAmountVal: 'pay-adj-guidance-amount-val',
-    redFee: 'pay-adj-red-fee',
-    redDiff: 'pay-adj-red-diff',
-    notationCode: 'pay-adj-notation-code',
-    notationStatus: 'pay-adj-notation-status',
-    applyBtn: 'pay-adj-apply-btn',
-    applyLabel: 'pay-adj-apply-label',
-    copyFeeBtn: 'pay-copy-fee-notation',
-    copyFeeLabel: 'pay-copy-fee-label',
-    copyAdjFeeBtn: 'pay-copy-adj-fee-btn',
-    copyAdjFeeLabel: 'pay-copy-adj-fee-label',
-    copyAdjFeeDirectBtn: 'pay-copy-adj-fee-direct-btn',
-    copyAdjDirectLabel: 'pay-copy-adj-direct-label',
-    clearBtn: 'pay-adj-clear-btn',
   },
   diffBadgeSign: 'plus-prefix',
   formatAdjBadge: (_adjResult, diffCents, diffNonZero) =>
@@ -5159,16 +5194,13 @@ if ($('copy-rp-notation')) {
 
 // ─── Pending Payment + Pay in Full Payment Disclosure Controller ────────────
 function makePendingPifStage1({
-  salutation = '',
-  name,
-  pifAmount,
-  pendingAmount
+  payType = 'bank account',
+  paymentMethod = '',
+  lastFour = ''
 } = {}) {
-  const fullCustomer = formatRescindCustomerName(salutation, name);
-  const pifMoney = responseAmount(pifAmount);
-  const pendingMoney = responseAmount(pendingAmount);
-  if (!fullCustomer || !pifMoney || !pendingMoney) return '';
-  return `${fullCustomer}, your request to pay this loan in full will be processed today in the amount of ${pifMoney}. Please be advised there is a regular scheduled payment that is currently pending in the amount of ${pendingMoney}. Processing may take 1-2 business days to be reflected in your bank account. Once both of these payments are posted successfully, this account will be paid in full and you will receive an email notification.`;
+  const { isDebitCard, hasValidLast4, stage1Clause } = resolvePifV1InstrumentClauses(paymentMethod || payType, lastFour);
+  if (!isDebitCard && !hasValidLast4) return '';
+  return `Alright, will you be using your ${stage1Clause} to make the payment?`;
 }
 
 function mapPpMethodToPayType(method = '') {
@@ -5189,35 +5221,44 @@ function mapLegacyPpPayTypeToMethod(payType = '') {
 }
 
 function makePendingPifStage2({
+  salutation = '',
   name,
   dbaName,
+  pifAmount,
   paymentAmount,
+  pendingAmount,
+  pendingDate,
   debitDate,
   payType = 'bank account',
+  paymentMethod = '',
   lastFour,
   authDate,
   phone
 } = {}) {
-  const customer = String(name || '').trim().replace(/\s+/g, ' ');
+  const fullCustomer = formatRescindCustomerName(salutation, name);
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
-  const payMoney = responseAmount(paymentAmount);
-  const debitFormatted = formatSkipPaymentDate(debitDate);
-  const authFormatted = formatSkipPaymentDate(authDate);
-  const { isDebitCard, hasValidLast4, viaClause } = resolvePaymentInstrumentClause(payType, lastFour);
-  const resolvedPhone = resolveBrandPhone(dba, phone);
+  const rawPif = (pifAmount !== undefined && String(pifAmount).trim() !== '' && String(pifAmount).trim() !== '$')
+    ? pifAmount
+    : paymentAmount;
+  const pifMoney = responseAmount(rawPif);
+  const pendingMoney = responseAmount(pendingAmount);
+  const pendingDateFormatted = responseDate(pendingDate);
+  const debitFormatted = responseDate(debitDate);
+  const authFormatted = responseDate(authDate);
+  const { isDebitCard, hasValidLast4, stage2ViaClause } = resolvePifV1InstrumentClauses(paymentMethod || payType, lastFour);
 
-  if (!customer || !dba || !payMoney || !debitFormatted || (!isDebitCard && !hasValidLast4) || !authFormatted) {
+  if (!fullCustomer || !dba || !pifMoney || !pendingMoney || !pendingDateFormatted || !debitFormatted || (!isDebitCard && !hasValidLast4) || !authFormatted) {
     return '';
   }
 
-  return `You ${customer} have agreed to make a payment to ${dba} in the amount of ${payMoney} on ${debitFormatted} via your ${viaClause}. You are authorizing this transaction on ${authFormatted}. Do you agree to this payment? (Say yes.)`;
+  return `Today I am scheduling your request to pay this loan in full. Please be advised there is currently a pending payment in the amount of ${pendingMoney} on ${pendingDateFormatted}. You, ${fullCustomer}, have agreed to make a payment to ${dba} in the amount of ${pifMoney} on ${debitFormatted} via your ${stage2ViaClause}. You are authorizing this transaction on ${authFormatted}. Please say (Yes) if you agree to this payment.`;
 }
 
 function makePendingPifStage3({ dbaName, phone } = {}) {
   const dba = String(dbaName || '').trim() || ($('pay-brand')?.value || payoffBrands[0]);
   const resolvedPhone = resolveBrandPhone(dba, phone);
   if (!resolvedPhone) return '';
-  return `If you have any additional questions, please contact our customer care team at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`;
+  return `Please note that processing may take up to 3 business days. Once this payment has been posted successfully, this account will be paid in full and you will receive an email notification. If you have any additional questions, please contact our Customer Care Team at ${JPPaymentUtils.formatScriptPhoneEnding(resolvedPhone)}`;
 }
 
 function makePendingPifV2Stage1({
@@ -5261,16 +5302,10 @@ function makePendingPifFull(params = {}) {
   const stage2 = makePendingPifStage2(params);
   const stage3 = makePendingPifStage3(params);
   if (!stage1 || !stage2 || !stage3) return '';
-  return [
-    stage1,
-    '',
-    stage2,
-    '',
-    stage3
-  ].join('\n');
+  return [stage1, stage2, stage3].join('\n\n');
 }
 
-for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-epicamount', 'pp-originterest']) {
+for (const id of ['pp-pif-amount', 'pp-pending-amount', 'pp-epicamount']) {
   attachCurrencyInput($(id));
 }
 if ($('pp-auth-date') && !$('pp-auth-date').value) {
@@ -5307,31 +5342,33 @@ function updatePendingPif() {
   const name = $('pp-name')?.value || '';
   const pifAmount = $('pp-pif-amount')?.value || '';
   const pendingAmount = $('pp-pending-amount')?.value || '';
+  const pendingDate = $('pp-pending-date')?.value || '';
   const paymentAmount = pifAmount;
   const debitDate = $('pp-debit-date')?.value || '';
-  const payType = mapPpMethodToPayType($('pp-method')?.value || '');
+  const rawMethod = $('pp-method')?.value || '';
+  const payType = mapPpMethodToPayType(rawMethod);
   const lastFour = $('pp-lastfour')?.value || '';
   const authDate = $('pp-auth-date')?.value || '';
   const dbaName = $('pp-dba')?.value || ($('pay-brand')?.value || payoffBrands[0]);
   const phone = resolveBrandPhone(dbaName, $('pp-phone')?.value);
 
-  const stage1 = makePendingPifStage1({ salutation, name, pifAmount, pendingAmount });
-  const stage2 = makePendingPifStage2({ name, dbaName, paymentAmount, debitDate, payType, lastFour, authDate, phone });
+  const stage1 = makePendingPifStage1({ payType, paymentMethod: rawMethod, lastFour });
+  const stage2 = makePendingPifStage2({ salutation, name, dbaName, pifAmount, paymentAmount, pendingAmount, pendingDate, debitDate, payType, paymentMethod: rawMethod, lastFour, authDate, phone });
   const stage3 = makePendingPifStage3({ dbaName, phone });
   const v2Stage1 = makePendingPifV2Stage1({ name, dbaName, paymentAmount, debitDate, payType, authDate });
   const v2Stage2 = makePendingPifV2Stage2();
   const v2Stage3 = makePendingPifV2Stage3({ dbaName, phone });
   const full = ppScriptVersion === 'v2'
     ? (v2Stage1 && v2Stage3 ? [v2Stage1, '', v2Stage2, '', v2Stage3].join('\n') : '')
-    : (stage1 && stage2 && stage3 ? [stage1, '', stage2, '', stage3].join('\n') : '');
+    : (stage1 && stage2 && stage3 ? [stage1, stage2, stage3].join('\n\n') : '');
 
   if ($('pp-stage1-text')) {
-    $('pp-stage1-text').textContent = stage1 || 'Complete the customer and payoff details on the left to generate Stage 1.';
+    $('pp-stage1-text').textContent = stage1 || 'Complete the payment account details on the left to generate Stage 1.';
   }
   if ($('copy-pp-stage1')) $('copy-pp-stage1').disabled = !stage1;
 
   if ($('pp-stage2-text')) {
-    $('pp-stage2-text').textContent = stage2 || 'Complete the ACH/Debit disclosure details on the left to generate Stage 2.';
+    $('pp-stage2-text').textContent = stage2 || 'Complete the pending payment and payoff authorization details on the left to generate Stage 2.';
   }
   if ($('copy-pp-stage2')) $('copy-pp-stage2').disabled = !stage2;
 
@@ -5373,9 +5410,10 @@ function updatePendingPif() {
     { el: $('pp-name'), label: 'Customer Name', valid: Boolean(String(name).trim()) },
     { el: $('pp-pif-amount'), label: 'PIF Amount ($)', valid: Boolean(responseAmount(pifAmount)) },
     { el: $('pp-pending-amount'), label: 'Pending Payment Amount ($)', valid: Boolean(responseAmount(pendingAmount)) },
-    { el: $('pp-debit-date'), label: 'Date Account Will Be Debited', valid: Boolean(formatSkipPaymentDate(debitDate)) },
+    { el: $('pp-pending-date'), label: 'Pending Payment Date', valid: ppScriptVersion === 'v2' || Boolean(responseDate(pendingDate)) },
+    { el: $('pp-debit-date'), label: 'Date Account Will Be Debited', valid: Boolean(responseDate(debitDate)) },
     { el: $('pp-lastfour'), label: 'Account / Card Last 4 Digits', valid: isPpDebit || /^\d{4}$/.test(String(lastFour).replace(/\D/g, '')) },
-    { el: $('pp-auth-date'), label: "Today's Date (Authorization Date)", valid: Boolean(formatSkipPaymentDate(authDate)) },
+    { el: $('pp-auth-date'), label: "Today's Date (Authorization Date)", valid: Boolean(responseDate(authDate)) },
     { el: $('pp-dba'), label: 'DBA Name', valid: Boolean(String(dbaName).trim()) },
     { el: $('pp-phone'), label: 'DBA Customer Service Phone #', valid: Boolean(String(phone).trim()) }
   ];
@@ -5400,7 +5438,7 @@ function updatePendingPifProgress(scriptMissing = ppScriptMissingCount, scriptRe
 }
 
 for (const id of [
-  'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount',
+  'pp-salutation', 'pp-name', 'pp-pif-amount', 'pp-pending-amount', 'pp-pending-date',
   'pp-debit-date', 'pp-lastfour',
   'pp-auth-date', 'pp-dba', 'pp-phone'
 ]) {
@@ -5457,32 +5495,10 @@ const ppFeeCalc = JPPaymentUtils.createPifFeeCalculatorController({
   ids: {
     pifInput: 'pp-pif-amount',
     epicInput: 'pp-epicamount',
-    origInterestInput: 'pp-originterest',
     diffBadge: 'pp-diff-badge',
     diffFormula: 'pp-diff-calc-formula',
     diffNote: 'pp-diff-calc-note',
-    calcFeeJump: 'pp-calc-fee-jump',
     manageFeeBtn: 'pp-manage-fee-btn',
-    adjBox: 'pp-interest-adj-box',
-    procDiff: 'pp-adj-proc-diff',
-    adjInterestVal: 'pp-adj-interest-val',
-    adjInterestBadge: 'pp-adj-interest-badge',
-    redIndicator: 'pp-adj-red-indicator',
-    redGuidanceBox: 'pp-adj-red-guidance-box',
-    guidanceAmountVal: 'pp-adj-guidance-amount-val',
-    redFee: 'pp-adj-red-fee',
-    redDiff: 'pp-adj-red-diff',
-    notationCode: 'pp-adj-notation-code',
-    notationStatus: 'pp-adj-notation-status',
-    applyBtn: 'pp-adj-apply-btn',
-    applyLabel: 'pp-adj-apply-label',
-    copyFeeBtn: 'pp-copy-fee-notation',
-    copyFeeLabel: 'pp-copy-fee-label',
-    copyAdjFeeBtn: 'pp-copy-adj-fee-btn',
-    copyAdjFeeLabel: 'pp-copy-adj-fee-label',
-    copyAdjFeeDirectBtn: 'pp-copy-adj-fee-direct-btn',
-    copyAdjDirectLabel: 'pp-copy-adj-direct-label',
-    clearBtn: 'pp-adj-clear-btn',
   },
   diffBadgeSign: 'plain',
   diffZeroNote: 'Amounts match',
@@ -5586,7 +5602,7 @@ if ($('pp-method')) {
     if (!isRestoringChatSlot && typeof updatePendingPif === 'function') updatePendingPif();
   });
 }
-for (const id of ['pp-epicamount', 'pp-originterest', 'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail']) {
+for (const id of ['pp-epicamount', 'pp-method', 'pp-dc-dispute', 'pp-ach-policy', 'pp-disclosure', 'pp-pending-notify', 'pp-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePendingPifNotation);
     $(id).addEventListener('change', updatePendingPifNotation);
@@ -5601,7 +5617,7 @@ ppFeeCalc.bindEvents();
 if ($('copy-pp-pif-notation')) {
   $('copy-pp-pif-notation').onclick = () => copyNotationOutput('pp-pif-notation-output', 'copy-pp-pif-notation', 'Copy Notation', 'pending-pif');
 }
-for (const id of ['pay-epicamount', 'pay-originterest', 'pay-method', 'pay-dc-dispute', 'pay-ach-policy', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
+for (const id of ['pay-epicamount', 'pay-method', 'pay-dc-dispute', 'pay-ach-policy', 'pay-disclosure', 'pay-pending', 'pay-authemail']) {
   if ($(id)) {
     $(id).addEventListener('input', updatePayoffNotation);
     $(id).addEventListener('change', updatePayoffNotation);
@@ -5929,6 +5945,7 @@ function createEmptyChatSlot(today = getUsBusinessToday()) {
     ppName: '',
     ppPifAmount: '$',
     ppPendingAmount: '$',
+    ppPendingDate: '',
     ppPayAmount: '$',
     ppDebitDate: '',
     ppLastFour: '',
@@ -6037,6 +6054,7 @@ function isChatSlotPopulated(slot) {
     String(slot.ppName || '').trim() ||
     hasCurrencyDigits(slot.ppPifAmount) ||
     hasCurrencyDigits(slot.ppPendingAmount) ||
+    String(slot.ppPendingDate || '').trim() ||
     hasCurrencyDigits(slot.ppPayAmount) ||
     String(slot.ppDebitDate || '').trim() ||
     String(slot.ppLastFour || '').trim()
@@ -6083,6 +6101,7 @@ function formatChatSlotSummary(slot) {
     String(slot.ppName || '').trim() ||
     hasCurrencyDigits(slot.ppPifAmount) ||
     hasCurrencyDigits(slot.ppPendingAmount) ||
+    String(slot.ppPendingDate || '').trim() ||
     hasCurrencyDigits(slot.ppPayAmount) ||
     String(slot.ppDebitDate || '').trim() ||
     String(slot.ppLastFour || '').trim() ||
@@ -6191,7 +6210,7 @@ function snapshotActiveChatSlot() {
     payDisclosure: $('pay-disclosure') ? $('pay-disclosure').value : prev.payDisclosure,
     payPending: $('pay-pending') ? $('pay-pending').value : prev.payPending,
     payAuthEmail: $('pay-authemail') ? $('pay-authemail').value : prev.payAuthEmail,
-    payOrigInterest: $('pay-originterest') ? $('pay-originterest').value : prev.payOrigInterest,
+    payOrigInterest: payFeeCalc.getState().origInterest || '$',
     payAdjustmentConfirmed: Boolean(payFeeCalc.getState().confirmed),
     payCurrentAdjustmentNotation: payFeeCalc.getState().currentNotation || '',
     payAppliedManagedFee: payFeeCalc.getState().appliedNotation || '',
@@ -6317,6 +6336,7 @@ function snapshotActiveChatSlot() {
     ppName: $('pp-name') ? $('pp-name').value : prev.ppName,
     ppPifAmount: $('pp-pif-amount') ? $('pp-pif-amount').value : prev.ppPifAmount,
     ppPendingAmount: $('pp-pending-amount') ? $('pp-pending-amount').value : prev.ppPendingAmount,
+    ppPendingDate: $('pp-pending-date') ? $('pp-pending-date').value : prev.ppPendingDate,
     ppPayAmount: $('pp-pay-amount') ? $('pp-pay-amount').value : prev.ppPayAmount,
     ppDebitDate: $('pp-debit-date') ? $('pp-debit-date').value : prev.ppDebitDate,
     ppLastFour: $('pp-lastfour') ? $('pp-lastfour').value : prev.ppLastFour,
@@ -6324,7 +6344,7 @@ function snapshotActiveChatSlot() {
     ppDba: $('pp-dba') ? $('pp-dba').value : prev.ppDba,
     ppPhone: $('pp-phone') ? $('pp-phone').value : prev.ppPhone,
     ppEpicAmount: $('pp-epicamount') ? $('pp-epicamount').value : prev.ppEpicAmount,
-    ppOrigInterest: $('pp-originterest') ? $('pp-originterest').value : prev.ppOrigInterest,
+    ppOrigInterest: ppFeeCalc.getState().origInterest || '$',
     ppMethod: $('pp-method') ? $('pp-method').value : prev.ppMethod,
     ppDcDispute: $('pp-dc-dispute') ? $('pp-dc-dispute').value : (prev.ppDcDispute || 'N'),
     ppAchPolicy: $('pp-ach-policy') ? $('pp-ach-policy').value : (prev.ppAchPolicy || 'N'),
@@ -6368,9 +6388,9 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pay-disclosure')) $('pay-disclosure').value = slot.payDisclosure || 'Y';
     if ($('pay-pending')) $('pay-pending').value = slot.payPending || 'NA';
     if ($('pay-authemail')) $('pay-authemail').value = slot.payAuthEmail || 'Y';
-    if ($('pay-originterest')) $('pay-originterest').value = slot.payOrigInterest || '$';
 
     payFeeCalc.setState({
+      origInterest: slot.payOrigInterest || '$',
       confirmed: Boolean(slot.payAdjustmentConfirmed),
       currentNotation: slot.payCurrentAdjustmentNotation || '',
       appliedNotation: slot.payAppliedManagedFee || '',
@@ -6516,6 +6536,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-name')) $('pp-name').value = slot.ppName ?? '';
     if ($('pp-pif-amount')) $('pp-pif-amount').value = slot.ppPifAmount || '$';
     if ($('pp-pending-amount')) $('pp-pending-amount').value = slot.ppPendingAmount || '$';
+    if ($('pp-pending-date')) setDateInputValue($('pp-pending-date'), slot.ppPendingDate ?? '', { preserveRaw: true });
     if ($('pp-pay-amount')) $('pp-pay-amount').value = slot.ppPayAmount || '$';
     if ($('pp-debit-date')) setDateInputValue($('pp-debit-date'), slot.ppDebitDate ?? '');
     if ($('pp-lastfour')) $('pp-lastfour').value = slot.ppLastFour ?? '';
@@ -6523,7 +6544,6 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if ($('pp-dba')) $('pp-dba').value = slot.ppDba || activeBrand;
     if ($('pp-phone')) $('pp-phone').value = slot.ppPhone || resolveBrandPhone(activeBrand);
     if ($('pp-epicamount')) $('pp-epicamount').value = slot.ppEpicAmount || '$';
-    if ($('pp-originterest')) $('pp-originterest').value = slot.ppOrigInterest || '$';
     if ($('pp-method')) $('pp-method').value = slot.ppMethod || mapLegacyPpPayTypeToMethod(slot.ppPayType);
     if ($('pp-dc-dispute')) $('pp-dc-dispute').value = slot.ppDcDispute || 'N';
     if ($('pp-ach-policy')) $('pp-ach-policy').value = slot.ppAchPolicy || 'N';
@@ -6533,6 +6553,7 @@ function loadChatSlotIntoDom(slot, { switchSection = true } = {}) {
     if (typeof setPendingPifScriptVersion === 'function') setPendingPifScriptVersion(slot.ppScriptVersion || 'v1');
 
     ppFeeCalc.setState({
+      origInterest: slot.ppOrigInterest || '$',
       confirmed: Boolean(slot.ppAdjustmentConfirmed),
       currentNotation: slot.ppCurrentAdjustmentNotation || '',
       appliedNotation: slot.ppAppliedManagedFee || '',
@@ -6791,6 +6812,9 @@ function proceedQuotePendingToPendingPif() {
 
   if ($('pp-pif-amount')) $('pp-pif-amount').value = quoteAmt;
   if ($('pp-pending-amount')) $('pp-pending-amount').value = pendingAmt;
+  if ($('quote-pending-date')?.value && $('pp-pending-date')) {
+    setDateInputValue($('pp-pending-date'), $('quote-pending-date').value, { preserveRaw: true });
+  }
   if ($('quote-date')?.value && $('pp-debit-date') && !$('pp-debit-date').value) {
     setDateInputValue($('pp-debit-date'), $('quote-date').value, { preserveRaw: true });
   }
@@ -19033,10 +19057,14 @@ if (typeof module !== 'undefined' && module.exports) {
     setPayScriptVersion,
     setPendingPifScriptVersion,
     updateResponses,
+    updatePayoffFeeCalculator,
     updatePayoffNotation,
     updatePendingPif,
     updatePendingPifFeeCalculator,
     updatePendingPifNotation,
+    payFeeCalc,
+    ppFeeCalc,
+    resolvePifV1InstrumentClauses,
     makePayoff,
     calculateInterestAdjustment,
     formatCurrency,
@@ -21225,6 +21253,7 @@ if (typeof module !== 'undefined' && module.exports) {
     } else if (draft.chatScript === 'pending-pif') {
       setField('pp-pif-amount', f.amount);
       setField('pp-pending-amount', f.pendingAmount);
+      setField('pp-pending-date', f.pendingDate);
       setField('pp-debit-date', f.paymentDate);
       if (f.paymentMethod) setField('pp-method', f.paymentMethod);
       if (typeof updatePendingPif === 'function') updatePendingPif();
@@ -22609,6 +22638,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let feeCopyAdjTimer = null;
   let feeCopyNoteTimer = null;
   let openedAutomaticallyForFee = false;
+  let lastSyncedFeeContextKey = '';
   const dismissedFeeSignatures = new Set();
   const lastContextAmountKey = new Map();
 
@@ -22645,7 +22675,6 @@ if (typeof module !== 'undefined' && module.exports) {
           controller: payFeeCalc,
           pifInputId: 'pay-amount',
           epicInputId: 'pay-epicamount',
-          origInputId: 'pay-originterest',
         };
       }
       if (activeChatScriptId === 'pending-pif' && (!$('pending-pif-view') || !$('pending-pif-view').hidden)) {
@@ -22655,7 +22684,6 @@ if (typeof module !== 'undefined' && module.exports) {
           controller: ppFeeCalc,
           pifInputId: 'pp-pif-amount',
           epicInputId: 'pp-epicamount',
-          origInputId: 'pp-originterest',
         };
       }
     }
@@ -22691,6 +22719,7 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function resetCompanionFeeDom() {
+    lastSyncedFeeContextKey = '';
     if (feeDiffPill) {
       feeDiffPill.textContent = '$0.00';
       feeDiffPill.classList?.remove?.('is-action-needed', 'is-applied');
@@ -22774,8 +22803,10 @@ if (typeof module !== 'undefined' && module.exports) {
     if (companionFeeNoneState) companionFeeNoneState.hidden = snap.needsFeeManagement;
     if (companionFeeActiveBody) companionFeeActiveBody.hidden = !snap.needsFeeManagement;
 
+    const contextChanged = lastSyncedFeeContextKey !== ctx.contextKey;
+    lastSyncedFeeContextKey = ctx.contextKey;
     if (companionFeeOrigInput) {
-      const isFocusedHere = typeof document !== 'undefined' && document.activeElement === companionFeeOrigInput;
+      const isFocusedHere = !contextChanged && typeof document !== 'undefined' && document.activeElement === companionFeeOrigInput;
       if (!isFocusedHere) {
         const syncedVal = normalizeCurrencyInput(snap.origInterestRaw || '$');
         if (companionFeeOrigInput.value !== syncedVal) {
