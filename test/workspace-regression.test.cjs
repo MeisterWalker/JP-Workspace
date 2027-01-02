@@ -13931,6 +13931,8 @@ test('Static Holiday Theme toggle & AFK removal: static assets, prepaint + app.j
   }
 
   for (const keptRel of [
+    'assets/sinulog/santo-nino-small.png',
+    'assets/sinulog/sinulog-2027.svg',
     'assets/sinulog/header-banderitas.svg',
     'assets/holiday/christmas-garland.svg',
     'assets/holiday/santa-hat.svg',
@@ -13938,12 +13940,16 @@ test('Static Holiday Theme toggle & AFK removal: static assets, prepaint + app.j
   ]) {
     assert.equal(fs.existsSync(path.join(rootDir, keptRel)), true, `${keptRel} must remain on disk`);
   }
-  assert.match(html, /class="holiday-workspace-label">Sinulog sa Cebu<\/span>/);
-  const band = css.match(/html\[data-season="holiday"\] \.topbar::after\s*\{([^}]+)\}/)?.[1] || '';
-  assert.match(band, /assets\/sinulog\/header-banderitas\.svg/);
+  assert.doesNotMatch(html + css, /holiday-workspace-label|Sinulog sa Cebu/);
+  assert.equal((html.match(/alt="Sinulog 2027"/g) || []).length, 1);
+  assert.match(html, /class="topbar">\s*<div class="sinulog-band">\s*<img src="assets\/sinulog\/sinulog-2027\.svg" alt="Sinulog 2027"/);
+  assert.match(css, /\.sinulog-band,\s*\.holiday-sidebar-scene\s*\{\s*display: none/);
+  const band = css.match(/html\[data-season="holiday"\] \.topbar \.sinulog-band\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(band, /grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/);
   assert.match(band, /pointer-events:\s*none/);
-  assert.doesNotMatch(band, /animation|christmas-garland/);
-  assert.doesNotMatch(css, /\.brand-badge::after/);
+  assert.match(css, /\.sinulog-band::before,\s*\.sinulog-band::after\s*\{[^}]*header-banderitas\.svg/);
+  assert.doesNotMatch(css, /\.topbar::after|\.brand-badge::after/);
+  assert.match(css, /html\[data-season="holiday"\] \.brand-badge::before\s*\{[^}]*santo-nino-small\.png[^}]*pointer-events: none/);
   assert.match(css, /\.pub-header-inner::after\s*\{[^}]*christmas-garland\.svg/);
   assert.match(css, /\.pub-brand-mark::after\s*\{[^}]*santa-hat\.svg/);
 
