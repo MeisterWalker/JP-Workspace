@@ -13931,12 +13931,22 @@ test('Static Holiday Theme toggle & AFK removal: static assets, prepaint + app.j
   }
 
   for (const keptRel of [
+    'assets/sinulog/header-banderitas.svg',
     'assets/holiday/christmas-garland.svg',
     'assets/holiday/santa-hat.svg',
     'assets/holiday/winter_holiday_expansion_48.png',
   ]) {
     assert.equal(fs.existsSync(path.join(rootDir, keptRel)), true, `${keptRel} must remain on disk`);
   }
+  assert.match(html, /class="holiday-workspace-label">Sinulog sa Cebu<\/span>/);
+  const band = css.match(/html\[data-season="holiday"\] \.topbar::after\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(band, /assets\/sinulog\/header-banderitas\.svg/);
+  assert.match(band, /pointer-events:\s*none/);
+  assert.doesNotMatch(band, /animation|christmas-garland/);
+  assert.doesNotMatch(css, /\.brand-badge::after/);
+  assert.match(css, /\.pub-header-inner::after\s*\{[^}]*christmas-garland\.svg/);
+  assert.match(css, /\.pub-brand-mark::after\s*\{[^}]*santa-hat\.svg/);
+
   const expansionBuf = fs.readFileSync(path.join(rootDir, 'assets/holiday/winter_holiday_expansion_48.png'));
   assert.equal(expansionBuf.toString('ascii', 1, 4), 'PNG', 'winter_holiday_expansion_48.png must be a valid PNG');
 
