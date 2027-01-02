@@ -13942,14 +13942,18 @@ test('Static Holiday Theme toggle & AFK removal: static assets, prepaint + app.j
   }
   assert.doesNotMatch(html + css, /holiday-workspace-label|Sinulog sa Cebu/);
   assert.equal((html.match(/alt="Sinulog 2027"/g) || []).length, 1);
-  assert.match(html, /class="topbar">\s*<div class="sinulog-band">\s*<img src="assets\/sinulog\/sinulog-2027\.svg" alt="Sinulog 2027"/);
+  assert.match(html, /class="topbar">\s*<div class="sinulog-band">\s*<span class="sinulog-center">\s*<img src="assets\/sinulog\/santo-nino-small\.png" alt=""[^>]*>\s*<img src="assets\/sinulog\/sinulog-2027\.svg" alt="Sinulog 2027"/);
   assert.match(css, /\.sinulog-band,\s*\.holiday-sidebar-scene\s*\{\s*display: none/);
   const band = css.match(/html\[data-season="holiday"\] \.topbar \.sinulog-band\s*\{([^}]+)\}/)?.[1] || '';
   assert.match(band, /grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/);
   assert.match(band, /pointer-events:\s*none/);
   assert.match(css, /\.sinulog-band::before,\s*\.sinulog-band::after\s*\{[^}]*header-banderitas\.svg/);
   assert.doesNotMatch(css, /\.topbar::after|\.brand-badge::after/);
-  assert.match(css, /html\[data-season="holiday"\] \.brand-badge::before\s*\{[^}]*santo-nino-small\.png[^}]*pointer-events: none/);
+  assert.doesNotMatch(css, /\.brand-badge::before|\.sidebar-head\s*\{[^}]*padding-top: 32px/);
+  assert.match(css, /\.sinulog-center\s*\{[^}]*gap: 5px/);
+  assert.match(band, /height: var\(--festival-height\)/);
+  assert.match(css, /--festival-height: 32px/);
+  assert.match(css, /padding-bottom: var\(--festival-height\)/);
   assert.match(css, /\.pub-header-inner::after\s*\{[^}]*christmas-garland\.svg/);
   assert.match(css, /\.pub-brand-mark::after\s*\{[^}]*santa-hat\.svg/);
 

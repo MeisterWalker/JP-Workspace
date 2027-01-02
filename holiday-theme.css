@@ -301,46 +301,47 @@ html[data-season="holiday"][data-theme="light"] body:not(.jp-public-showcase-mod
   display: none;
 }
 html[data-season="holiday"] {
-  --header-height: 78px;
+  --festival-height: 32px;
+  --header-height: calc(54px + var(--festival-height));
 }
 html[data-season="holiday"][data-density="compact"] {
-  --header-height: 70px;
+  --header-height: calc(46px + var(--festival-height));
 }
 html[data-season="holiday"] .app-workspace-frame .topbar {
   height: var(--header-height);
-  padding-bottom: 24px;
+  padding-bottom: var(--festival-height);
 }
-/* Leave room above the monogram in both sidebar positions. */
-html[data-season="holiday"] #workspace-sidebar .sidebar-head {
-  padding-top: 32px;
-}
-html[data-season="holiday"] .brand-badge::before {
-  content: "";
-  position: absolute;
-  bottom: calc(100% - 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: 21px;
-  height: 31px;
-  background: url("assets/sinulog/santo-nino-small.png") center / contain no-repeat;
-  pointer-events: none;
-}
-
 html[data-season="holiday"] .topbar .sinulog-band {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   position: absolute;
   inset: auto 0 0;
-  height: 18px;
+  height: var(--festival-height);
   pointer-events: none;
+}
+.sinulog-center {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sinulog-center img {
+  width: auto;
+  height: 28px;
 }
 .sinulog-band::before,
 .sinulog-band::after {
   content: "";
+  height: 18px;
   background: url("assets/sinulog/header-banderitas.svg") repeat-x right top;
 }
 .sinulog-band::after {
   background-position: left top;
+}
+@media (max-width: 480px) {
+  .sinulog-center img:last-child {
+    height: 25px;
+  }
 }
 html[data-season="holiday"] .pub-header-inner::after {
   left: 0;
